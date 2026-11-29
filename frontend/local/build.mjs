@@ -1,0 +1,124 @@
+import { build } from "esbuild";
+import { writeFile, mkdir, copyFile, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { slot } from "../src/exportStorefront.js";
+const cwd = fileURLToPath(new URL("../", import.meta.url));
+async function page(entry, role, extra = "", template = "") {
+  const output = await build({
+    absWorkingDir: cwd,
+    entryPoints: [entry],
+    bundle: true,
+    format: "iife",
+    outfile: "page.js",
+    write: false,
+    minify: true,
+    loader: { ".png": "dataurl", ".webp": "dataurl" },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      __NW_ROLE__: JSON.stringify(role),
+      __NW_TEMPLATE__: JSON.stringify(template),
+    },
+  });
+  const js = output.outputFiles
+    .find((f) => f.path.endsWith(".js"))
+    .text.replace(/<\/script/gi, "<\\/script");
+  const css = output.outputFiles.find((f) => f.path.endsWith(".css")).text;
+  return (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (role==="owner" ? "Store Engine" : role==="admin" ? "E-Com Store Engine" : "Store") + '</title><style>' +
+    css +
+    '</style></head><body><div id="root"></div><noscript>Enable JavaScript to open the store.</noscript>' +
+    extra +
+    "<script>" +
+    js +
+    "</script></body></html>"
+  );
+}
+const root = new URL("../../", import.meta.url);
+const blank = await page(
+  "local/pages-entry.js",
+  "pages",
+  '<script type="application/json" id="connection-data">{"apiOrigin":"","slug":""}</script>' +
+    slot +
+    "{}</script>",
+);
+const landing = await page("local/shared-entry.js", "store");
+await mkdir(new URL("github-pages/", root), { recursive: true });
+await writeFile(new URL("github-pages/index.html", root), landing);
+await writeFile(new URL("frontend/public/store-template.html", root), blank);
+for (const role of ["store", "admin", "owner"]) {
+  const html = await page(
+    role === "store" ? "local/shared-entry.js" : "local/entry.js",
+    role,
+    "",
+    role === "admin" ? blank : "",
+  );
+  const direct = role === "store" ? html.replace("<head>", '<head><script>if (location.protocol!=="file:") location.replace("index.html"+location.search+location.hash);</script>') : html;
+  await writeFile(new URL(role + ".html", root), direct);
+  if (role === "owner") await writeFile(new URL("github-pages/executive.html", root), html);
+  if (role === "admin")
+    await writeFile(new URL("github-pages/admin.html", root), html);
+}
+
+await writeFile(
+  new URL("github-pages/store.html", root),
+  '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Store</title><a href="index.html">Open store</a><script>location.replace("index.html"+location.search+location.hash)</script></html>',
+);
+
+// Keep the optional Pages redirect out of standalone downloads and private portal builds.
+await copyFile(
+  new URL("frontend/local/central-config.js", root),
+  new URL("github-pages/central-config.js", root),
+);
+const launch = await readFile(
+  new URL("frontend/local/pages-launch.js", root),
+  "utf8",
+);
+for (const file of ["index.html", "admin.html","executive.html"]) {
+  const path = new URL("github-pages/" + file, root);
+  const html = await readFile(path, "utf8");
+  const main = html.indexOf("<script>", html.indexOf("<body>"));
+  const end = html.lastIndexOf("</script></body>");
+  if (main < 0 || end <= main) throw Error("Pages entry script was not found");
+  const page =
+    html.slice(0, main) +
+    "<script>if(!window.NATUR_WALA_PLATFORM){" +
+    html.slice(main + 8, end) +
+    "}" +
+    html.slice(end);
+  await writeFile(
+    path,
+    page.replace(
+      "<head>",
+      '<head><script src="central-config.js"></script><script>' +
+        launch +
+        "</script>",
+    ),
+  );
+}
+// The full-source repository can itself be the Pages publishing root.
+for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {
+  await copyFile(new URL("github-pages/"+file,root),new URL(file,root));
+}
+await copyFile(new URL("executive.html",root),new URL("owner.html",root));
+const launcher = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Store</title></head><body><a href="store.html">Open store</a><script>const target=location.protocol==="file:"?"store.html":"index.html";const url=target+location.search+location.hash;document.querySelector("a").href=url;location.replace(url);</script></body></html>';
+for(const file of ["RUN-LOCAL.html","PORTAL-START.html"])await writeFile(new URL(file,root),launcher);
+const service = new URL("checkout-service/", root);
+await build({
+  absWorkingDir: cwd,
+  entryPoints: ["local/checkout-engine.js"],
+  platform: "node",
+  target: "node20",
+  format: "esm",
+  bundle: true,
+  outfile: fileURLToPath(new URL("engine.mjs", service)),
+  define: { __NW_ROLE__: '"service"' },
+});
+await mkdir(new URL("github-pages/checkout-service/", root), {
+  recursive: true,
+});
+for (const name of ["engine.mjs", "service.mjs", "run.sh", "connect-pages.mjs", "SETUP.md"]) {
+  await copyFile(
+    new URL(name, service),
+    new URL("github-pages/checkout-service/" + name, root),
+  );
+}

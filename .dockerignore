@@ -1,0 +1,10 @@
+**
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+**/node_modules
+**/dist
+**/bin
+**/obj
+**/.env*

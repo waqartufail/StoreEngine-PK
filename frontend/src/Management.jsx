@@ -1,0 +1,284 @@
+import {MerchantPlans} from "./ExecutiveTools";
+import { useGitHubSync } from "./GitHubSync";
+import { Menu, PanelLeft, ExternalLink, LogOut } from "lucide-react";
+import { Overview, TrafficReport } from "./MerchantDashboard";
+import ProductConfiguration from "./ProductConfiguration";
+import {
+  currentPath,
+  currentTab,
+  setTabLocation,
+  link,
+  local,
+} from "./navigation";
+import React, { useEffect, useState } from "react";
+
+import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
+import { LoginPage } from "./Accounts";
+import PublishStore from "./PublishStore";
+import Promotions from "./Promotions";
+import { exportStorefront } from "./exportStorefront";
+import Products from "./Products";
+import Settings from "./Settings";
+import { Orders, Detail } from "./Orders";
+
+const tabs = {
+  dashboard: "Dashboard",
+  orders: "Orders Status",
+  products: "Product Addition",
+  details: "Product Details",
+  promotions: "Promotions",
+  traffic: "Traffic report",
+  plan: "Active plan",
+  shipping: "Courier Configuration",
+  payments: "Payment Configurations",
+  themes: "Themes & Appearance",
+  store: "Store",
+  designer: "Store designer",
+  hero: "Hero banner",
+  collections: "Category showcase",
+  featured: "Featured products",
+  catalog: "Catalog section",
+  story: "Store story",
+  footer: "Footer",
+  languages: "Languages",
+  publish:
+    window.NW_LOCAL && !window.NW_LOCAL.checkoutOrigin
+      ? "Publish & sync"
+      : "Store link",
+};
+export function Admin({ settings, refresh, logout }) {
+  const [tab, setTab] = useState(tabs[currentTab()] ? currentTab() : "dashboard");
+  const [syncError,setSyncError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [products, setProducts] = useState([]),
+    [orders, setOrders] = useState([]);
+  const a = useAction();
+  const publisher = useGitHubSync(settings.brand.slug);
+  useTheme(settings.brand);
+  const reloadProducts = async () => setProducts(await api("/admin/products"));
+  const reloadOrders = async () => setOrders(await api("/admin/orders"));
+  const id = currentPath().match(/^\/admin\/orders\/(\d+)\/?$/)?.[1];
+  useEffect(() => {
+    const origin = window.NW_LOCAL?.checkoutOrigin;
+    if (!origin || id || !["orders", "products"].includes(tab)) return;
+    let active = true,
+      sequence = 0;
+    const refresh = async () => {
+      const ticket = ++sequence;
+      try {
+        const rows = await api(
+          tab === "orders" ? "/admin/orders" : "/admin/products",
+        );
+        if (active && ticket === sequence) {
+          (tab === "orders" ? setOrders : setProducts)(rows); setSyncError("");
+        }
+      } catch(e) { if(active && ticket === sequence) setSyncError("Live update unavailable. "+e.message); }
+    };
+    const events = new EventSource(
+      origin + "/api/stores/" + settings.brand.slug + "/events",
+    );
+    events.onmessage = refresh;
+    window.addEventListener("focus",refresh);
+    refresh();
+    const timer = setInterval(refresh, 8000);
+    return () => {
+      active = false;
+      events.close();
+      window.removeEventListener("focus",refresh);
+      clearInterval(timer);
+    };
+  }, [tab, id, settings.brand.slug]);
+  useEffect(() => {
+    if (
+      id ||
+      (window.NW_LOCAL?.checkoutOrigin && ["orders", "products"].includes(tab))
+    )
+      return;
+    if (["products", "promotions", "details", "featured"].includes(tab))
+      reloadProducts().catch((e) => a.setMessage(e.message));
+    if (tab === "orders") reloadOrders().catch((e) => a.setMessage(e.message));
+  }, [tab, id]);
+  useEffect(() => {
+    if (window.NW_LOCAL?.checkoutOrigin || tab !== "products" || id) return;
+    let active = true,
+      seq = 0,
+      lastRevision;
+    async function update() {
+      if (document.hidden) return;
+      const ticket = ++seq;
+      try {
+        const revision = await api(
+          "/stores/" + settings.brand.slug + "/revision",
+        );
+        if (!active || ticket !== seq || revision === lastRevision) return;
+        const rows = await api("/admin/products");
+        if (active && ticket === seq) {
+          lastRevision = revision;
+          setProducts(rows);
+        }
+      } catch {}
+    }
+    const timer = setInterval(update, 8000);
+    window.addEventListener("focus", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [tab, id, settings.brand.slug]);
+  useEffect(() => {
+    const cb = () => setTab(tabs[currentTab()] ? currentTab() : "dashboard");
+    window.addEventListener("hashchange", cb);
+    return () => window.removeEventListener("hashchange", cb);
+  }, []);
+  async function download() {
+    const [products, orders] = await Promise.all([
+      api("/admin/products"),
+      api("/admin/orders"),
+    ]);
+    exportJson(settings.brand.slug + ".json", {
+      products,
+      orders,
+      brand: settings.brand,
+      config: settings.config,
+    });
+  }
+  function go(key) {
+    setMenuOpen(false);
+    if (id && !local) { location.href = "/admin#" + key; return; }
+    setTabLocation(key);
+    setTab(key);
+    window.scrollTo(0,0);
+  }
+  return (
+    <div className="merchantShell">
+      <aside className="merchantRail" aria-label="Administration">
+        <div className="merchantIdentity">
+          {settings.brand.logo ? <img src={settings.brand.logo} alt="" /> : <span className="merchantInitial">{settings.brand.name?.slice(0,1)}</span>}
+          <div><strong>{settings.brand.name}</strong><small>Store administration</small></div>
+          <button className="menuToggle" onClick={()=>setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-controls="merchant-navigation" aria-label="Toggle admin menu"><Menu size={22}/></button>
+        </div>
+        <nav id="merchant-navigation" className="merchantNav" data-open={menuOpen}>
+          {Object.entries(tabs).map(([k,label])=><button key={k} aria-pressed={k===(id?"orders":tab)} onClick={()=>go(k)}>{label}</button>)}
+          <a href={publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open store ↗</a>
+              <button onClick={() => a.run(download)}>Export data</button>
+              <button
+                onClick={() =>
+                  a.run(async () =>
+                    exportStorefront(
+                      await api("/stores/" + settings.brand.slug),
+                      window.NW_LOCAL?.checkoutOrigin ? { apiOrigin: window.NW_LOCAL.checkoutOrigin, slug: settings.brand.slug } : !local && location.protocol === "https:"
+                        ? {
+                            apiOrigin: location.origin,
+                            slug: settings.brand.slug,
+                          }
+                        : null,
+                    ),
+                  )
+                }
+              >
+                Download GitHub storefront
+              </button>
+            <button onClick={logout}><LogOut size={15}/> Sign out</button>
+        </nav>
+      </aside>
+      <main className="merchantMain">
+        <div className="merchantKicker"><PanelLeft size={14}/> {settings.brand.name}</div>
+        <h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</h1>
+        {id ? <Detail id={id} settings={settings}/> : (<>
+            <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
+            {publisher.target && <Message text={publisher.status} />}
+            {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "traffic" ? <TrafficReport/> : tab === "publish" ? (
+              <PublishStore brand={settings.brand} publisher={publisher} />
+            ) : tab === "products" ? (
+              <Products products={products} reload={reloadProducts} />
+            ) : tab === "details" ? (
+              <ProductConfiguration
+                products={products}
+                reload={reloadProducts}
+              />
+            ) : tab === "promotions" ? (
+              <Promotions
+                products={products}
+                reload={reloadProducts}
+                settings={settings}
+                refresh={refresh}
+              />
+            ) : tab === "orders" ? (
+              <Orders orders={orders} reload={reloadOrders} />
+            ) : (
+              <Settings
+                products={products}
+                key={tab}
+                tab={tab}
+                settings={settings}
+                reload={refresh}
+              />
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+export function AccountPortal({ role, Dashboard }) {
+  const [session, set] = useState(null),
+    [ready, mark] = useState(false),
+    [reason, explain] = useState("");
+  useTheme(session?.brand);
+  const load = async () => {
+    const data = await api(
+      role === "owner" ? "/owner/stores" : "/admin/settings",
+    );
+    set(role === "owner" ? true : data);
+    explain("");
+  };
+  useEffect(() => {
+    const lost = (e) => {
+      set(null);
+      explain(e.detail);
+    };
+    window.addEventListener("access-lost", lost);
+    load()
+      .catch((e) => explain(e.status === 401 ? "" : e.message))
+      .finally(() => mark(true));
+    return () => window.removeEventListener("access-lost", lost);
+  }, [role]);
+  useEffect(() => {
+    if (!session || role === "owner") return;
+    // Refresh access separately so an in-progress form keeps its original revision.
+    const verify = () => api("/admin/access").then(status => {if(status?.renewalOnly && !session.renewalOnly) return load();}).catch(() => {});
+    const t = setInterval(verify, 30000);
+    window.addEventListener("focus", verify);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", verify);
+    };
+  }, [!!session, session?.renewalOnly, role]);
+  async function logout() {
+    try {
+      await api("/auth/" + role + "/logout", "POST");
+      set(null);
+      explain("Signed out.");
+    } catch (e) {
+      explain(e.message);
+    }
+  }
+  if (!ready) return <main className="wrap">Loading portal…</main>;
+  if (!session) return <LoginPage role={role} reason={reason} onLogin={async () => {
+    if (role === "admin") {
+      if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
+      setTabLocation("dashboard");
+    }
+    await load();
+  }} />;
+  if(session.renewalOnly) return <main className="wrap"><h1>Renew your plan</h1><MerchantPlans settings={session}/><button onClick={logout}>Sign out</button></main>;
+  return (
+    <>
+      <Message text={reason} />
+      <Dashboard settings={session} refresh={load} logout={logout} />
+    </>
+  );
+}

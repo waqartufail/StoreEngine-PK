@@ -1,0 +1,44 @@
+import React from "react";
+import { createRoot } from "react-dom/client";
+import Store, { Directory } from "../src/Store";
+import { currentPath } from "../src/navigation";
+import "../src/style.css";
+const subscribe = (fn) => {
+  window.addEventListener("hashchange", fn);
+  window.addEventListener("nw-store-changed", fn);
+  return () => {
+    window.removeEventListener("hashchange", fn);
+    window.removeEventListener("nw-store-changed", fn);
+  };
+};
+function App() {
+  React.useSyncExternalStore(
+    subscribe,
+    () => currentPath() + ":" + window.NW_LOCAL.slug,
+  );
+  const path = currentPath();
+
+  const match = path.match(/^\/store\/([a-z0-9-]+)(?:\/products\/(\d+))?$/);
+  const strict = window.NW_LOCAL.strictStore;
+  const explicit = new URLSearchParams(location.search).get("store");
+  const slug = strict ? (explicit ?? match?.[1]) : window.NW_LOCAL.published
+    ? window.NW_LOCAL.slug : match?.[1] || window.NW_LOCAL.slug;
+  const mismatch = match && match[1] !== slug;
+  React.useEffect(() => {
+    if (strict && match && (!explicit || mismatch)) {
+      const url=new URL(location.href);
+      url.searchParams.set("store",slug);
+      if (mismatch) url.hash="";
+      history.replaceState(null,"",url);
+    } else if (mismatch && window.NW_LOCAL.multiStore) {
+      const url = new URL(location.href);
+      url.searchParams.set("store", match[1]);
+      location.replace(url.href);
+    }
+  }, [path, slug]);
+  if (mismatch && !strict)
+    return <main className="wrap">Store unavailable at this address.</main>;
+  if (!slug || (path === "/store" && !window.NW_LOCAL.published)) return <Directory />;
+  return <Store key={slug} slug={slug} productId={mismatch ? undefined : match?.[2]} />;
+}
+createRoot(document.getElementById("root")).render(<App />);

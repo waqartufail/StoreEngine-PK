@@ -1,0 +1,103 @@
+import React, { useEffect, useState } from "react";
+import { Activity, ArrowUpRight, Box, CreditCard, PackageCheck, ShieldCheck, Truck, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { api } from "./ui";
+
+function useReport(path,slug) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true, pending = false;
+    async function load() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try { const result = await api(path); if (active) { setData(result); setError(""); } }
+      catch(e) { if (active) setError(e.message); }
+      finally { pending = false; }
+    }
+    load();
+    const origin = window.NW_LOCAL?.checkoutOrigin;
+    const events = origin && slug ? new EventSource(origin+"/api/stores/"+encodeURIComponent(slug)+"/events") : null;
+    if(events) events.onmessage=load;
+    const timer = setInterval(load, 8000);
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", load);
+    return () => { active = false; events?.close(); clearInterval(timer); window.removeEventListener("focus",load); document.removeEventListener("visibilitychange",load); };
+  }, [path,slug]);
+  return {data,error};
+}
+
+function Tile({ label, icon: Icon, go, children, controls }) {
+  return <article className="metricTile"><button className="metricBody" onClick={go}>
+    <span className="metricLabel"><span className="metricIcon"><Icon size={19}/></span>{label}<ArrowUpRight size={16} className="metricArrow"/></span>
+    {children}</button>{controls}</article>;
+}
+function CarouselTile({slides, ...props}) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const length = slides.length;
+  useEffect(() => {
+    if (paused || length < 2) return;
+    const timer = setInterval(() => setIndex(i => (i+1)%length), 4400);
+    return () => clearInterval(timer);
+  }, [paused,length]);
+  const i = index % length;
+  return <Tile {...props} controls={length > 1 && <div className="slideControls" role="group" aria-label={props.label+" slides"}>
+    <button aria-label={"Previous "+props.label+" slide"} onClick={()=>setIndex((i+length-1)%length)}><ChevronLeft size={16}/></button>
+    <span>{i+1} / {length}</span>
+    <button aria-label={(paused?"Play ":"Pause ")+props.label+" slides"} onClick={()=>setPaused(!paused)}>{paused?<Play size={14}/>:<Pause size={14}/>}</button>
+    <button aria-label={"Next "+props.label+" slide"} onClick={()=>setIndex((i+1)%length)}><ChevronRight size={16}/></button>
+    </div>}>{slides[i]}</Tile>;
+}
+const number = value => value?.toLocaleString() ?? "…";
+const planName = plan => plan || "Unassigned";
+export function Overview({settings,go}) {
+  const {data,error} = useReport("/admin/overview",settings.brand.slug);
+  const products = data?.products || [];
+  const enabled = list => list.filter(x=>x.enabled).map(x=>x.name).join(" · ") || "None enabled";
+  return <>{error && <p role="alert">{error}</p>}<div className="metricGrid">
+    <Tile label="Total orders" icon={PackageCheck} go={()=>go("orders")}><strong>{number(data?.totalOrders)}</strong><small>View order status</small></Tile>
+    <CarouselTile label="Products" icon={Box} go={()=>go("products")} slides={products.length ? products.map(p=><React.Fragment key={p.id}><strong>{p.name}</strong><small>Available stock · {number(p.stock)}</small></React.Fragment>) : [<strong key="empty">{data?"No products yet":"…"}</strong>]}/>
+    <CarouselTile label="Traffic" icon={Activity} go={()=>go("traffic")} slides={["Current traffic","Maximum traffic"].map((label,i)=><React.Fragment key={label}><strong>{number(i?data?.maximum:data?.current)}</strong><small>{label} · active sessions</small></React.Fragment>)}/>
+    <Tile label="Courier" icon={Truck} go={()=>go("shipping")}><strong>{enabled(settings.config.couriers)}</strong><small>Enabled courier services</small></Tile>
+    <Tile label="Payment" icon={CreditCard} go={()=>go("payments")}><strong>{enabled(settings.config.payments)}</strong><small>Enabled payment methods</small></Tile>
+    <Tile label="Active plan" icon={ShieldCheck} go={()=>go("plan")}><strong>{planName(settings.plan)}</strong><small>{settings.expiresAt?"Expires "+new Date(settings.expiresAt).toLocaleDateString():"View plan details"}</small></Tile>
+  </div></>;
+}
+
+function chartRows(days, group, month, year) {
+  const rows = new Map();
+  const add = key => rows.set(key, {key,visits:0,peak:0});
+  if (group === "Date" && month) {
+    const [y,m] = month.split("-").map(Number);
+    for(let d=1; d<=new Date(Date.UTC(y,m,0)).getUTCDate(); d++) add(month+"-"+String(d).padStart(2,"0"));
+  }
+  if(group==="Month") for(let m=1;m<=12;m++) add(year+"-"+String(m).padStart(2,"0"));
+  for(const day of days) {
+    const key = day.date.slice(0,group==="Year"?4:group==="Month"?7:10);
+    if(group==="Year" && !rows.has(key)) add(key);
+    const row = rows.get(key);
+    if(row) {row.visits+=day.visits; row.peak=Math.max(row.peak,day.peak);}
+  }
+  return [...rows.values()].sort((a,b)=>a.key.localeCompare(b.key));
+}
+export function TrafficReport() {
+  const {data,error} = useReport("/admin/traffic");
+  const today = new Date().toISOString();
+  const [group,setGroup] = useState("Date"), [month,setMonth] = useState(today.slice(0,7)), [year,setYear] = useState(today.slice(0,4));
+  const rows = chartRows(data?.days || [],group,month,year);
+  const max = Math.max(1,...rows.map(r=>r.visits));
+  const years = [...new Set([today.slice(0,4),...(data?.days||[]).map(d=>d.date.slice(0,4))])].sort().reverse();
+  return <section className="panel trafficReport"><h2>Storefront traffic</h2>
+    <p>Current sessions <b>{number(data?.current)}</b> · All-time peak <b>{number(data?.maximum)}</b></p>
+    <div className="chartFilters"><label>Group by<select value={group} onChange={e=>setGroup(e.target.value)}>{["Date","Month","Year"].map(v=><option key={v}>{v}</option>)}</select></label>
+    {group==="Date" && <label>Month<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>}
+    {group==="Month" && <label>Year<select value={year} onChange={e=>setYear(e.target.value)}>{years.map(y=><option key={y}>{y}</option>)}</select></label>}</div>
+    {error && <p role="alert">{error}</p>}
+    {!data ? <p>Waiting for traffic data…</p> : !rows.some(r=>r.visits) ? <p>No visits recorded for this period.</p> :
+      <><div className="visitChart" role="img" aria-label={"Store visits by "+group.toLowerCase()+". Exact counts in the table below."}>{rows.map(r=><div key={r.key} title={r.key+" · "+r.visits+" visits"} style={{height:(r.visits/max*100)+"%"}}/>)}</div>
+      <div className="chartAxis"><span>{rows[0].key}</span><span>{rows.at(-1).key}</span></div>
+      <details><summary>View traffic counts</summary><table><thead><tr><th>{group}</th><th>Visits</th><th>Peak active</th></tr></thead><tbody>{rows.map(r=><tr key={r.key}><td>{r.key}</td><td>{r.visits}</td><td>{r.peak}</td></tr>)}</tbody></table></details></>}
+    <p className="muted">Active sessions viewed this store within 90 seconds. After 30 minutes of inactivity or at midnight UTC, a returning session counts as a new visit.</p>
+    {window.NW_LOCAL && !window.NW_LOCAL.checkoutOrigin && <p>Connect the checkout service to measure visits across devices on GitHub Pages.</p>}
+  </section>;
+}

@@ -1,0 +1,953 @@
+// local/platformGoogle.js
+function folderGoogleClient() {
+  const id = globalThis.NATUR_WALA_GOOGLE_CLIENT_ID;
+  return typeof id === "string" && /^[a-zA-Z0-9-]{1,220}\.apps\.googleusercontent\.com$/.test(id.trim()) ? id.trim() : "";
+}
+function effectiveNewsletter(state, shop, defaultRule) {
+  const rule = shop?.config.newsletter || defaultRule;
+  const enabled = rule.googleEnabled ?? Boolean(rule.googleClientId);
+  const merchant = shop && Object.hasOwn(shop, "sessionVersion");
+  const client = folderGoogleClient() || (merchant ? state.googleClientId : rule.googleClientId);
+  return {
+    ...rule,
+    googleEnabled: enabled,
+    googleClientId: enabled ? client || "" : ""
+  };
+}
+
+// src/freshId.js
+function freshId() {
+  return crypto.randomUUID?.() || "10000000-1000-4000-8000-100000000000".replace(
+    /[018]/g,
+    (c) => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16)
+  );
+}
+
+// local/googleEmail.js
+function bytes(value) {
+  return Uint8Array.from(
+    atob(value.replace(/-/g, "+").replace(/_/g, "/")),
+    (c) => c.charCodeAt(0)
+  );
+}
+async function googleEmail(token, clientId, authoritative = false) {
+  const [h, p, s, ...extra] = token.split(".");
+  if (!h || !p || !s || extra.length || !clientId || token.length > 8192)
+    throw Error("Invalid Google sign-in.");
+  const json = (v) => JSON.parse(new TextDecoder().decode(bytes(v)));
+  const header = json(h), claims = json(p);
+  if (header.alg !== "RS256" || claims.aud !== clientId || !["accounts.google.com", "https://accounts.google.com"].includes(
+    claims.iss
+  ) || claims.email_verified !== true || typeof claims.email !== "string" || !claims.email || authoritative && !claims.email.toLowerCase().endsWith("@gmail.com") && !claims.hd || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1e3)
+    throw Error("Google sign-in could not be verified.");
+  const r = await fetch("https://www.googleapis.com/oauth2/v3/certs");
+  if (!r.ok) throw Error("Google verification unavailable.");
+  const key = (await r.json()).keys.find(
+    (k) => k.kid === header.kid && k.kty === "RSA"
+  );
+  if (!key) throw Error("Unknown Google signing key.");
+  const pub = await crypto.subtle.importKey(
+    "jwk",
+    key,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+  if (!await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5",
+    pub,
+    bytes(s),
+    new TextEncoder().encode(h + "." + p)
+  ))
+    throw Error("Invalid Google signature.");
+  return claims.email;
+}
+
+// src/newsletterRule.js
+var defaultOffer = {
+  enabled: false,
+  percent: 15,
+  minimum: 0,
+  googleClientId: "",
+  googleOnly: false
+};
+function validOffer(r) {
+  return !!r && Number.isInteger(r.percent) && r.percent >= 1 && r.percent <= 100 && Number.isFinite(r.minimum) && r.minimum >= 0 && r.minimum <= 1e7 && Number(r.minimum.toFixed(2)) === r.minimum && (!r.googleClientId || /^[\w-]+\.apps\.googleusercontent\.com$/.test(r.googleClientId)) && (!r.googleOnly || r.googleEnabled === true);
+}
+
+// local/traffic.js
+var activeWindow = 9e4;
+var visitWindow = 30 * 6e4;
+var dateKey = (ms) => new Date(ms).toISOString().slice(0, 10);
+function trafficReport(store2, now2 = Date.now()) {
+  const data = store2.traffic;
+  const current = Object.values(data?.sessions || {}).filter((time) => now2 - time < activeWindow).length;
+  const days = Object.values(data?.days || {}).sort((a, b) => a.date.localeCompare(b.date));
+  return { current, maximum: days.reduce((peak, day) => Math.max(peak, day.peak), 0), days };
+}
+function recordVisit(store2, id, now2 = Date.now()) {
+  if (typeof id !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id))
+    throw Object.assign(new Error("Invalid visit ID."), { status: 400 });
+  const data = store2.traffic ??= { sessions: {}, days: {} };
+  for (const [key, time] of Object.entries(data.sessions))
+    if (now2 - time >= visitWindow) delete data.sessions[key];
+  const date = dateKey(now2);
+  const day = data.days[date] ??= { date, visits: 0, peak: 0 };
+  if (!data.sessions[id] || dateKey(data.sessions[id]) !== date) day.visits++;
+  data.sessions[id] = now2;
+  const current = Object.values(data.sessions).filter((time) => now2 - time < activeWindow).length;
+  day.peak = Math.max(day.peak, current);
+}
+
+// local/commerce.js
+function fail(message, status = 400) {
+  throw Object.assign(Error(message), { status });
+}
+function active(s) {
+  return s?.status === "Active" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now());
+}
+var amount = (n) => Number.isFinite(n) && n >= 0 && n <= 1e7;
+var cents = (n) => Math.round(n * 100);
+var text = (v, max = 500) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+var isHttps = (s) => {
+  try {
+    return new URL(s).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+var stale = () => fail("Data changed. Refresh and review before saving.", 409);
+function checkout(s, state, b) {
+  const receipt = s.orders.find((o2) => o2.requestId === b.requestId);
+  if (receipt) return receipt;
+  if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
+    fail("Complete your delivery details.");
+  const payment = s.config.payments.find(
+    (p) => p.enabled && p.name === b.paymentMethod
+  );
+  if (!payment || payment.kind !== "cod" && !text(b.paymentReference))
+    fail("Select an enabled method and enter the payment reference.");
+  let subtotal = 0, grams = 0, highest = 0;
+  const seen = /* @__PURE__ */ new Set();
+  const items = b.items.map(({ productId, quantity }) => {
+    const p = s.products.find((x) => x.id === productId);
+    if (!p || !Number.isInteger(quantity) || quantity < 1 || p.stock < quantity || seen.has(productId))
+      fail("Stock changed. Review your bag.", 409);
+    seen.add(productId);
+    p.stock -= quantity;
+    p.version++;
+    grams += Math.round(p.weightKg * 1e3) * quantity;
+    highest = Math.max(highest, cents(p.shippingCharge));
+    subtotal += cents(p.salePrice) * quantity;
+    return {
+      id: p.id,
+      productId: p.id,
+      productName: p.name,
+      unitPrice: p.salePrice,
+      listPrice: p.price,
+      promoLabel: p.promoLabel,
+      netQuantity: p.netQuantity ?? null,
+      netUnit: p.netUnit || "",
+      weightKg: p.weightKg,
+      quantity
+    };
+  });
+  const rate = s.config.shipping;
+  const shipping = (highest || cents(rate.baseCharge)) + Math.max(
+    0,
+    Math.ceil((grams - Math.round(rate.includedWeight * 1e3)) / 1e3)
+  ) * cents(rate.extraPerKg);
+  let discount = 0;
+  if (b.newsletterCode) {
+    const rule = s.config.newsletter;
+    const sub = s.subscribers?.find(
+      (x) => x.code === b.newsletterCode && !x.used
+    );
+    if (!rule?.enabled || !sub || subtotal < cents(rule.minimum))
+      fail("Newsletter offer unavailable for this order.");
+    discount = Math.round(subtotal * rule.percent / 100);
+    sub.used = true;
+  }
+  if (cents(b.expectedTotal) !== subtotal - discount + shipping) stale();
+  const { newsletterCode, ...delivery } = b;
+  const o = {
+    ...delivery,
+    newsletterDiscount: discount / 100,
+    id: state.nextOrder++,
+    subtotal: subtotal / 100,
+    shipping: shipping / 100,
+    total: (subtotal - discount + shipping) / 100,
+    weightKg: grams / 1e3,
+    items,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+    status: "Pending",
+    isCod: payment.kind === "cod",
+    paymentVerified: false,
+    courier: s.config.defaultShipper,
+    booking: "Unbooked",
+    tracking: ""
+  };
+  s.orders.unshift(o);
+  return o;
+}
+function publicRoute(state, parts, method, body, verifiedClient = null) {
+  const [area, slug, action] = parts;
+  if (area === "directory" && method === "GET")
+    return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
+  const s = state.stores.find((x) => x.slug === slug);
+  if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
+  if (action === "traffic" && method === "POST") return recordVisit(s, body.id);
+  if (action === "newsletter" && method === "POST") {
+    const rule = effectiveNewsletter(state, s, defaultOffer);
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!rule?.enabled || body.consent !== true || (verifiedClient || rule.googleOnly) && verifiedClient !== rule.googleClientId || body.credential || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
+      fail(
+        "Use a valid email with consent and the sign-in method selected by this store."
+      );
+    s.subscribers ??= [];
+    const prior = s.subscribers.find((x) => x.email === email);
+    if (prior && (!verifiedClient || prior.used))
+      fail("A welcome offer is unavailable for this address.");
+    const code = freshId();
+    if (prior) prior.code = code;
+    else
+      s.subscribers.push({
+        email,
+        used: false,
+        joined: (/* @__PURE__ */ new Date()).toISOString(),
+        code
+      });
+    return { code };
+  }
+  if (action === "products" && parts[4] === "rating") {
+    const productId = Number(parts[3]);
+    if (!s.products.some((p) => p.id === productId))
+      fail("Product unavailable.", 404);
+    const rows = s.ratings || [];
+    if (method === "POST") {
+      if (!Number.isInteger(body.stars) || body.stars < 1 || body.stars > 5 || !text(body.voter, 64))
+        fail("Choose one to five stars.");
+      const old = rows.find(
+        (x) => x.id === productId && x.voter === body.voter
+      );
+      if (old) old.stars = body.stars;
+      else rows.push({ id: productId, voter: body.voter, stars: body.stars });
+      s.ratings = rows;
+    }
+    const votes = rows.filter((x) => x.id === productId);
+    return {
+      count: votes.length,
+      average: votes.length ? Math.round(
+        votes.reduce((n, x) => n + x.stars, 0) * 10 / votes.length
+      ) / 10 : 0
+    };
+  }
+  if (action === "orders" && method === "POST") return checkout(s, state, body);
+  const revision = String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version).join(",");
+  if (action === "revision" && method === "GET") return revision;
+  if (action || method !== "GET") fail("Page unavailable.", 404);
+  return {
+    revision,
+    brand: s.brand,
+    newsletter: effectiveNewsletter(state, s, defaultOffer),
+    shipping: s.config.shipping,
+    payments: s.config.payments.filter((x) => x.enabled),
+    products: s.products
+  };
+}
+var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
+  const parts = path.split("/").filter(Boolean);
+  let verified = null;
+  if (parts[2] === "newsletter" && method === "POST" && body.credential) {
+    verified = await transaction2(
+      false,
+      (state) => effectiveNewsletter(state, state.stores.find((s) => s.slug === parts[1]), defaultOffer).googleClientId
+    );
+    const email = await googleEmail(body.credential, verified);
+    body = { ...body, email, credential: null };
+  }
+  return transaction2(
+    method !== "GET",
+    (s) => publicRoute(s, parts, method, body, verified)
+  );
+};
+
+// local/database.js
+function createWorkspace(databaseName2, seed2) {
+  let connection;
+  function open() {
+    if (!connection)
+      connection = new Promise((resolve, reject) => {
+        const req = indexedDB.open(databaseName2, 1);
+        req.onupgradeneeded = () => {
+          if (!seed2) {
+            req.transaction.abort();
+            return;
+          }
+          req.result.createObjectStore("workspace").add(seed2(), "data");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => {
+          connection = null;
+          reject(
+            Error(
+              "Browser storage is unavailable. Open this file in a regular Chrome or Edge window."
+            )
+          );
+        };
+      });
+    return connection;
+  }
+  async function transaction2(write, fn) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("workspace", write ? "readwrite" : "readonly");
+      const box = tx.objectStore("workspace"), req = box.get("data");
+      let result, failure;
+      req.onsuccess = () => {
+        try {
+          result = fn(req.result);
+          if (write) box.put(req.result, "data");
+        } catch (e) {
+          failure = e;
+          tx.abort();
+        }
+      };
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(
+        failure || Error(
+          "Changes could not be saved. Check browser storage space and try again."
+        )
+      );
+    });
+  }
+  return transaction2;
+}
+
+// local/storage.js
+var databaseName = "StoreEngine.Platform.v1:" + (typeof location === "undefined" ? "" : new URL("RUN-LOCAL.html", location.href).pathname);
+var now = () => (/* @__PURE__ */ new Date()).toISOString();
+function config() {
+  return {
+    shipping: { baseCharge: 200, includedWeight: 5, extraPerKg: 50 },
+    defaultShipper: "PostEx",
+    couriers: ["PostEx", "TCS", "Leopards", "M&P"].map((name, i) => ({
+      name,
+      enabled: !i,
+      pickupCode: "",
+      notes: "",
+      apiUrl: ""
+    })),
+    payments: [
+      "Cash on Delivery",
+      "Easypaisa",
+      "JazzCash",
+      "Bank Transfer",
+      "Card Payment"
+    ].map((name, i) => ({
+      name,
+      kind: i === 0 ? "cod" : i === 4 ? "card" : "online",
+      enabled: i === 0,
+      qr: "",
+      url: "",
+      details: i === 0 ? "Pay on delivery" : ""
+    })),
+    whatsApp: {
+      enabled: false,
+      businessPhone: "",
+      template: "order_confirmation",
+      phoneId: ""
+    }
+  };
+}
+function store(id, name, adminName, email, identity, slug) {
+  return {
+    id,
+    name,
+    adminName,
+    email,
+    identity,
+    slug,
+    status: "Pending",
+    plan: "",
+    expiresAt: null,
+    createdAt: now(),
+    sessionVersion: 0,
+    version: 0,
+    brand: {
+      name,
+      browserTitle: name,
+      logo: "",
+      banner: "",
+      theme: "royal",
+      slug
+    },
+    config: config(),
+    products: [],
+    orders: []
+  };
+}
+function seed() {
+  return { stores: [], nextStore: 1, nextProduct: 1, nextOrder: 1 };
+}
+var transaction = createWorkspace(databaseName, seed);
+async function hash(password, salt = crypto.randomUUID()) {
+  const bytes2 = new TextEncoder(), key = await crypto.subtle.importKey(
+    "raw",
+    bytes2.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      iterations: 12e4,
+      salt: bytes2.encode(salt)
+    },
+    key,
+    256
+  );
+  return {
+    salt,
+    digest: Array.from(
+      new Uint8Array(bits),
+      (x) => x.toString(16).padStart(2, "0")
+    ).join("")
+  };
+}
+function session(role, value) {
+  const key = databaseName + ":" + role;
+  if (value === null) sessionStorage.removeItem(key);
+  else if (value !== void 0)
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({ ...value, until: Date.now() + 8 * 36e5 })
+    );
+  const s = JSON.parse(sessionStorage.getItem(key) || "null");
+  return s?.until > Date.now() ? s : null;
+}
+
+// local/executives.js
+function executiveEmails(state, primary) {
+  return [primary, ...(state.executives || []).map((x) => x.email)];
+}
+async function newExecutive(input) {
+  const email = String(input.email || "").toLowerCase().trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof input.password !== "string" || input.password.length < 12 || input.password.length > 128)
+    throw Object.assign(Error("Enter a valid email and a password of 12\u2013128 characters."), { status: 400 });
+  return { email, identity: await hash(input.password) };
+}
+function addExecutive(state, primary, entry) {
+  if (executiveEmails(state, primary).includes(entry.email)) throw Object.assign(Error("Executive already exists."), { status: 409 });
+  (state.executives ??= []).push(entry);
+}
+
+// src/planTerms.js
+var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime"];
+function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
+  const term = custom?.find((p) => p.name === name);
+  if (!term && !builtInPlans.includes(name)) throw Object.assign(Error("Choose a configured plan."), { status: 400 });
+  if (name === "Lifetime") return null;
+  const d = new Date(now2);
+  if (term || name === "Trial") d.setUTCDate(d.getUTCDate() + (term?.days ?? 14));
+  else {
+    const day = d.getUTCDate();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() + (name === "Yearly" ? 12 : 1));
+    const end = new Date(d);
+    end.setUTCMonth(end.getUTCMonth() + 1, 0);
+    d.setUTCDate(Math.min(day, end.getUTCDate()));
+  }
+  return d.toISOString();
+}
+function planPrices(state) {
+  const fees = state.planFees || [];
+  return [...builtInPlans, ...(state.customPlans || []).map((p) => p.name)].map((name) => ({
+    name,
+    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null
+  }));
+}
+
+// src/categories.js
+function categories(value = "") {
+  const seen = /* @__PURE__ */ new Map();
+  for (const raw of value.split(",")) {
+    const name = raw.trim();
+    const key = name.toLowerCase();
+    if (name && !seen.has(key)) seen.set(key, name);
+  }
+  return [...seen.values()];
+}
+
+// src/themes.js
+var themes = [
+  {
+    id: "midnight",
+    name: "Midnight Luxe",
+    desc: "Deep navy with electric violet gradients",
+    colors: ["#111827", "#6366f1", "#a855f7"],
+    vars: {
+      ink: "#e5e7eb",
+      muted: "#a7b0c0",
+      paper: "#0b1020",
+      line: "#29334a",
+      gold: "#c4b5fd",
+      accent: "#6366f1",
+      accent2: "#a855f7",
+      surface: "#151d31",
+      soft: "#29264b"
+    }
+  },
+  {
+    id: "royal",
+    name: "Royal Gold",
+    desc: "Premium black, royal purple and gold",
+    colors: ["#171027", "#7c3aed", "#d4a84f"],
+    vars: {
+      ink: "#f7f0ff",
+      muted: "#b9adc9",
+      paper: "#110d1c",
+      line: "#392d4e",
+      gold: "#e8c66a",
+      accent: "#7c3aed",
+      accent2: "#d4a84f",
+      surface: "#20172f",
+      soft: "#38264d"
+    }
+  },
+  {
+    id: "ocean",
+    name: "Ocean Blue",
+    desc: "Fresh blue gradients and crisp whites",
+    colors: ["#0c4a6e", "#0284c7", "#22d3ee"],
+    vars: {
+      ink: "#102a43",
+      muted: "#627d98",
+      paper: "#f0f9ff",
+      line: "#cfe8f5",
+      gold: "#0284c7",
+      accent: "#0284c7",
+      accent2: "#22d3ee",
+      surface: "#fff",
+      soft: "#dff6ff"
+    }
+  },
+  {
+    id: "emerald",
+    name: "Emerald Green",
+    desc: "Elegant green with mint highlights",
+    colors: ["#064e3b", "#059669", "#6ee7b7"],
+    vars: {
+      ink: "#12372c",
+      muted: "#648579",
+      paper: "#f0fdf7",
+      line: "#cce9dc",
+      gold: "#059669",
+      accent: "#059669",
+      accent2: "#34d399",
+      surface: "#fff",
+      soft: "#d1fae5"
+    }
+  },
+  {
+    id: "sunset",
+    name: "Sunset Glow",
+    desc: "Warm coral, orange and pink",
+    colors: ["#9f1239", "#f97316", "#fb7185"],
+    vars: {
+      ink: "#44202a",
+      muted: "#916b70",
+      paper: "#fff7f3",
+      line: "#f3d8d2",
+      gold: "#ea580c",
+      accent: "#f97316",
+      accent2: "#ec4899",
+      surface: "#fff",
+      soft: "#ffe4e6"
+    }
+  },
+  {
+    id: "rose",
+    name: "Rose Gold",
+    desc: "Soft blush with rose-gold accents",
+    colors: ["#881337", "#e11d48", "#f9a8d4"],
+    vars: {
+      ink: "#492333",
+      muted: "#967381",
+      paper: "#fff7fa",
+      line: "#f1dce5",
+      gold: "#be5675",
+      accent: "#e11d48",
+      accent2: "#be5675",
+      surface: "#fff",
+      soft: "#ffe4ef"
+    }
+  },
+  {
+    id: "lavender",
+    name: "Lavender Dream",
+    desc: "Calm lilac and purple gradients",
+    colors: ["#4c1d95", "#8b5cf6", "#c4b5fd"],
+    vars: {
+      ink: "#30234c",
+      muted: "#807396",
+      paper: "#faf7ff",
+      line: "#e5dcf4",
+      gold: "#8b5cf6",
+      accent: "#8b5cf6",
+      accent2: "#c084fc",
+      surface: "#fff",
+      soft: "#ede9fe"
+    }
+  },
+  {
+    id: "minimal",
+    name: "Minimal Slate",
+    desc: "Modern neutral grey with blue accent",
+    colors: ["#334155", "#64748b", "#0ea5e9"],
+    vars: {
+      ink: "#1e293b",
+      muted: "#64748b",
+      paper: "#f8fafc",
+      line: "#e2e8f0",
+      gold: "#475569",
+      accent: "#475569",
+      accent2: "#0ea5e9",
+      surface: "#fff",
+      soft: "#e2e8f0"
+    }
+  },
+  {
+    id: "copper",
+    name: "Copper Premium",
+    desc: "Earthy charcoal and copper highlights",
+    colors: ["#292524", "#c2410c", "#fb923c"],
+    vars: {
+      ink: "#292524",
+      muted: "#78716c",
+      paper: "#faf7f2",
+      line: "#e7ddd0",
+      gold: "#c2410c",
+      accent: "#c2410c",
+      accent2: "#ea580c",
+      surface: "#fff",
+      soft: "#ffedd5"
+    }
+  },
+  {
+    id: "neon",
+    name: "Neon Pop",
+    desc: "Bold dark theme with vibrant cyan and pink",
+    colors: ["#09090b", "#06b6d4", "#ec4899"],
+    vars: {
+      ink: "#f4f4f5",
+      muted: "#a1a1aa",
+      paper: "#09090b",
+      line: "#27272a",
+      gold: "#22d3ee",
+      accent: "#06b6d4",
+      accent2: "#ec4899",
+      surface: "#18181b",
+      soft: "#27272a"
+    }
+  }
+];
+var extraPalettes = [
+  ["glacier", "Glacier Glass", "#075985", "#0891b2", "#d7f5ff", true],
+  ["orchid", "Orchid Glass", "#7431a2", "#c02683", "#fae8ff", true],
+  ["seafoam", "Seafoam Glass", "#10695c", "#25875a", "#dbf8e9", true],
+  ["amber", "Amber Glass", "#92400e", "#b75d15", "#fff1c7", true],
+  ["coral", "Coral Glass", "#ae3731", "#b95075", "#ffe2db", true],
+  ["cobalt", "Cobalt Glass", "#284d9e", "#5544b3", "#e1e8ff", true],
+  ["sage", "Sage Glass", "#465c30", "#728240", "#eaf2d6", true],
+  ["berry", "Berry Glass", "#891d53", "#a33774", "#ffdeee", true],
+  ["lagoon", "Lagoon Glass", "#155367", "#207e85", "#d5f3f2", true],
+  ["pearl", "Pearl Glass", "#51536c", "#74708a", "#eeeeff", true],
+  ["terracotta", "Terracotta Studio", "#833b2d", "#ac5632", "#f8e7dd"],
+  ["editorial", "Editorial Ink", "#273248", "#566681", "#e6eaf1"],
+  ["meadow", "Meadow Market", "#405520", "#71882c", "#edf2d7"],
+  ["marigold", "Marigold Market", "#80500c", "#a57514", "#fff0c2"],
+  ["denim", "Denim Workshop", "#324e6e", "#446f93", "#e1ecf3"]
+];
+for (const [id, name, accent, accent2, soft, glass = false] of extraPalettes) {
+  themes.push({
+    id,
+    name,
+    glass,
+    desc: glass ? "Translucent surfaces and tinted gradients" : "Solid surfaces and coordinated accents",
+    colors: [accent, accent2, soft],
+    vars: {
+      ink: "#1e2630",
+      muted: "#495461",
+      paper: "#fafafa",
+      line: "color-mix(in srgb," + accent + " 24%,white)",
+      gold: accent,
+      accent,
+      accent2,
+      surface: glass ? "rgba(255,255,255,.79)" : "#ffffff",
+      soft
+    }
+  });
+}
+
+// local/api.js
+function admin(s, renewal) {
+  const auth = session("admin"), shop = s.stores.find((x) => x.id === auth?.id);
+  if (!shop) fail("Please sign in to your store.", 401);
+  if (!active(shop) && !(renewal && shop.status === "Active"))
+    fail(
+      "Store access: " + (shop.status === "Active" ? "plan expired" : shop.status) + ".",
+      403
+    );
+  if (auth.version !== shop.sessionVersion)
+    fail("Your plan changed. Please sign in again.", 401);
+  return shop;
+}
+function product(s, state, id, b, method, query) {
+  if (!id && method === "GET") return s.products;
+  const index = s.products.findIndex((p2) => p2.id === id);
+  if (id && index < 0) fail("Product unavailable.", 404);
+  if (id && s.products[index].version !== Number(method === "DELETE" ? query.get("version") : b.version))
+    stale();
+  if (method === "DELETE") {
+    s.products.splice(index, 1);
+    return;
+  }
+  if (!text(b.name, 160) || !text(b.category, 1e3) || !categories(b.category).length || !amount(b.price) || b.price <= 0 || !Number.isInteger(b.stock) || b.stock < 0 || !(b.weightKg > 0) || !amount(b.shippingCharge))
+    fail("Check product details.");
+  if (!["None", "Percent", "Fixed"].includes(b.promoKind) || !amount(b.promoValue) || b.promoKind !== "None" && (!text(b.promoLabel, 100) || b.promoValue <= 0) || b.promoKind === "Percent" && b.promoValue > 100 || b.promoKind === "Fixed" && b.promoValue > b.price)
+    fail("Check the promotion amount.");
+  if (b.netQuantity != null) {
+    if (!Number.isFinite(b.netQuantity) || b.netQuantity <= 0 || b.netQuantity > 1e7 || Number(b.netQuantity.toFixed(3)) !== b.netQuantity || !["g", "ml"].includes(b.netUnit))
+      fail(
+        "Enter a positive net quantity in grams or millilitres, with up to three decimal places."
+      );
+  } else if (b.netUnit)
+    fail("Enter the net quantity or leave the product size blank.");
+  const list = cents(b.price);
+  const sale = b.promoKind === "Percent" ? Math.round(list * (1e4 - cents(b.promoValue)) / 1e4) : b.promoKind === "Fixed" ? list - cents(b.promoValue) : list;
+  const p = {
+    ...id ? s.products[index] : {},
+    ...b,
+    id: id || state.nextProduct++,
+    netQuantity: b.netUnit != null ? b.netQuantity ?? null : s.products[index]?.netQuantity ?? null,
+    netUnit: b.netUnit ?? s.products[index]?.netUnit ?? "",
+    name: b.name.trim(),
+    category: categories(b.category).join(", "),
+    salePrice: sale / 100,
+    version: id ? s.products[index].version + 1 : 1
+  };
+  if (id) s.products[index] = p;
+  else s.products.push(p);
+  return p;
+}
+function executiveRoute(state, [, section, arg], method, b) {
+  if (section === "fees") {
+    if (method === "PUT") {
+      if (!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
+      state.planFees = [...(state.planFees || []).filter((p) => p.name !== b.name), { name: b.name, fee: b.fee }];
+    }
+    return planPrices(state);
+  }
+  if (section === "plans") {
+    if (method === "PUT") {
+      const name = typeof b.name === "string" ? b.name.trim() : "";
+      if (!name || name.length > 60 || builtInPlans.some((p) => p.toLowerCase() === name.toLowerCase()) || !Number.isInteger(b.days) || b.days < 1 || b.days > 3650)
+        fail("Choose a unique custom name and a duration from 1 to 3650 days.");
+      const rows = state.customPlans ??= [];
+      const existing = rows.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      if (existing) existing.days = b.days;
+      else rows.push({ name, days: b.days });
+    }
+    return state.customPlans || [];
+  }
+  if (section === "google") {
+    if (method === "PUT") {
+      const value = b.clientId?.trim();
+      if (typeof value !== "string" || value && !/^[a-zA-Z0-9-]{1,220}\.apps\.googleusercontent\.com$/.test(value)) fail("Enter the Google web client ID.");
+      state.googleClientId = value;
+      for (const shop of state.stores) shop.version++;
+    }
+    return { clientId: state.googleClientId || "" };
+  }
+  if (section !== "stores") fail("Unavailable.", 404);
+  if (!arg)
+    return state.stores.map(
+      ({ id, name, email, adminName, slug, status, plan, expiresAt, requestedPlan, requestedFee }) => ({
+        id,
+        name,
+        email,
+        adminName,
+        slug,
+        status,
+        plan,
+        expiresAt,
+        requestedPlan,
+        requestedFee
+      })
+    );
+  const s = state.stores.find((x) => x.id === Number(arg));
+  if (!s) fail("Store unavailable.", 404);
+  if (b.action === "Activate" || b.action === "Set plan") {
+    if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
+    s.status = "Active";
+    s.plan = b.plan;
+    s.expiresAt = planExpiry(b.plan, state.customPlans);
+  } else if (["Deactivate", "Reject"].includes(b.action))
+    s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";
+  else fail("Invalid action.");
+  s.requestedPlan = null;
+  s.requestedFee = null;
+  s.sessionVersion++;
+  return;
+}
+function route(state, parts, query, method, b, authorizedShop) {
+  const [area, section, arg, action] = parts;
+  if (area === "owner") {
+    if (!session("owner")) fail("Please sign in to the owner portal.", 401);
+    return executiveRoute(state, parts, method, b);
+  }
+  if (area !== "admin") fail("Page unavailable.", 404);
+  const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
+  const s = authorizedShop ?? admin(state, renewal);
+  if (section === "plans") {
+    const plans = planPrices(state);
+    if (method === "PUT") {
+      if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
+        fail("The plan fee has changed. Refresh and select an available plan.");
+      s.requestedPlan = b.name;
+      s.requestedFee = b.fee;
+    }
+    return { plans, requestedPlan: s.requestedPlan, requestedFee: s.requestedFee };
+  }
+  if (section === "settings" && method === "GET" && !active(s))
+    return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
+  if (section === "overview" && method === "GET") {
+    const report = trafficReport(s);
+    return { totalOrders: s.orders.length, products: s.products.map(({ id, name, stock }) => ({ id, name, stock })), current: report.current, maximum: report.maximum };
+  }
+  if (section === "traffic" && method === "GET") return trafficReport(s);
+  if (section === "import-public" && method === "PUT") {
+    if (b.brand?.slug !== s.slug || !Array.isArray(b.products) || !b.shipping || !Array.isArray(b.payments))
+      fail("This published catalog belongs to a different store.");
+    s.brand = { ...s.brand, ...b.brand, slug: s.slug };
+    s.name = s.brand.name;
+    s.products = b.products;
+    state.nextProduct = s.products.reduce(
+      (n, p) => Math.max(n, p.id + 1),
+      state.nextProduct
+    );
+    s.config.shipping = b.shipping;
+    if (b.newsletter) s.config.newsletter = b.newsletter;
+    s.config.payments = [
+      ...b.payments,
+      ...s.config.payments.filter((p) => !b.payments.some((x) => x.name === p.name)).map((p) => ({ ...p, enabled: false }))
+    ];
+    s.version++;
+    return;
+  }
+  if (section === "subscribers" && method === "GET")
+    return (s.subscribers || []).map(({ email, used, joined }) => ({
+      email,
+      used,
+      joined
+    }));
+  if (section === "newsletter-rule" && method === "PUT") {
+    if (b.version !== s.version) stale();
+    if (!validOffer(b.rule) || b.rule.googleClientId || b.rule.googleOnly && !b.rule.googleEnabled) fail("Check newsletter rule.");
+    s.config.newsletter = b.rule;
+    return { version: ++s.version };
+  }
+  if (section === "access") return active(s) ? void 0 : { renewalOnly: true };
+  if (section === "settings" && method === "GET")
+    return {
+      brand: s.brand,
+      config: s.config,
+      version: s.version,
+      googleConfigured: !!(folderGoogleClient() || state.googleClientId),
+      adminEmail: s.email,
+      id: s.id,
+      plan: s.plan,
+      expiresAt: s.expiresAt
+    };
+  if (method === "PUT" && ["settings", "brand"].includes(section)) {
+    if (s.version !== b.version) stale();
+    if (section === "brand") {
+      if (!text(b.name, 100) || !text(b.browserTitle, 120) || !themes.some((t) => t.id === b.theme))
+        fail("Check the store name, title and theme.");
+      const links = b.socialLinks ?? s.brand.socialLinks ?? [];
+      if (!Array.isArray(links) || links.length > 12 || links.some(
+        (x) => !text(x?.label, 48) || !text(x.url, 2048) || !isHttps(x.url)
+      ))
+        fail("Enter a name and HTTPS URL for each social link.");
+      const video = b.promoVideo ?? s.brand.promoVideo ?? "";
+      if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
+        fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
+      s.name = b.name.trim();
+      s.brand = {
+        name: s.name,
+        browserTitle: b.browserTitle,
+        slug: s.slug,
+        banner: b.banner,
+        homepage: b.homepage ?? s.brand.homepage,
+        bannerSlides: b.bannerSlides ?? s.brand.bannerSlides ?? [],
+        languages: b.languages ?? s.brand.languages,
+        socialLinks: links,
+        promoVideo: video,
+        logo: b.logo,
+        theme: b.theme
+      };
+    } else {
+      const c = b.config, rate = c.shipping;
+      const unique = (xs) => new Set(xs.map((x) => x.name.trim().toLowerCase())).size === xs.length;
+      if (!amount(rate.baseCharge) || !amount(rate.extraPerKg) || !(rate.includedWeight > 0) || !unique(c.couriers) || !unique(c.payments) || !c.couriers.some((x) => x.enabled && x.name === c.defaultShipper) || !c.payments.some((x) => x.enabled) || c.payments.some(
+        (x) => !text(x.name, 64) || x.kind === "card" && x.enabled && !isHttps(x.url)
+      ))
+        fail(
+          "Check rates, the default courier, payment names and hosted card link."
+        );
+      s.config = { ...c, newsletter: s.config.newsletter };
+    }
+    return { version: ++s.version };
+  }
+  if (section === "products")
+    return product(s, state, Number(arg), b, method, query);
+  if (section === "orders") {
+    if (!arg) return s.orders;
+    const o = s.orders.find((x) => x.id === Number(arg));
+    if (!o) fail("Order unavailable.", 404);
+    if (method === "GET") return o;
+    if (action === "status" && [
+      "Pending",
+      "Confirmed",
+      "Processing",
+      "Shipped",
+      "Delivered",
+      "Cancelled"
+    ].includes(b.status))
+      o.status = b.status;
+    else if (action === "tracking" && text(b.tracking, 120)) {
+      o.booking = "Booked";
+      o.tracking = b.tracking.trim();
+    } else if (action === "verify-payment" && !o.isCod)
+      o.paymentVerified = true;
+    else fail("This action is unavailable in local mode.");
+    return;
+  }
+  fail("Page unavailable.", 404);
+}
+export {
+  active,
+  addExecutive,
+  executiveEmails,
+  executiveRoute,
+  googleEmail,
+  hash,
+  newExecutive,
+  publicRequest,
+  route,
+  seed,
+  store
+};
