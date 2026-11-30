@@ -2,5 +2,6 @@
 private/postex/*.token
 *.token
 node_modules/
+cloudflare/wrangler.jsonc
 bin/
 obj/

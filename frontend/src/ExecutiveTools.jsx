@@ -35,7 +35,7 @@ export function ExecutiveTeam() {
   useEffect(()=>{a.run(read);},[]);
   return <section className="panel"><h2>Executive access</h2><ul>{emails.map(email=><li key={email}>{email}</li>)}</ul>
     <form className="form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const body=Object.fromEntries(new FormData(form));a.run(async()=>{
-      await api("/owner/executives","POST",body);form.reset();await read();a.setMessage("Executive added.");
+      await api("/owner/executives","POST",body);form.reset();await read();a.setMessage(local && window.NATUR_WALA_AUTH_MODE==="firebase" ? "Executive added. Ask them to verify their Firebase email before using password login." : "Executive added.");
     });}}>
     <Field label="Executive email" type="email" name="email" required/>
     <Field label="Executive password" type="password" name="password" minLength={12} maxLength={128} autoComplete="new-password" required/>

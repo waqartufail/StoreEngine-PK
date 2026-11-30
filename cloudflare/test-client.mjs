@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { serviceClient } from "../frontend/local/checkoutClient.js";
+
+globalThis.location = new URL("https://waqartufail.github.io/StoreEngine-PK/admin.html");
+const sessions = new Map();
+globalThis.sessionStorage = {
+  getItem: (key) => sessions.get(key) || null,
+  setItem: (key, value) => sessions.set(key, value),
+  removeItem: (key) => sessions.delete(key),
+};
+globalThis.NATUR_WALA_AUTH_MODE = "firebase";
+globalThis.NATUR_WALA_FIREBASE_API_KEY = "public-api-key";
+const observed = [];
+globalThis.fetch = async (input, options) => {
+  const url = String(input);
+  const body = JSON.parse(options?.body || "{}");
+  observed.push({ url, body, headers: options?.headers });
+  if (url.includes("identitytoolkit.googleapis.com")) {
+    if (url.includes("sendOobCode")) return Response.json({ email: "test@example.com" });
+    return Response.json({ idToken: "temporary-firebase-token" });
+  }
+  if (url.endsWith("/api/auth/owner/login")) {
+    if (globalThis.NATUR_WALA_AUTH_MODE === "firebase")
+      assert.deepEqual(body, { firebaseIdToken: "temporary-firebase-token" });
+    return Response.json({ token: "storeengine-owner-session" });
+  }
+  if (url.endsWith("/api/auth/signup")) {
+    assert.equal(body.email, "new@example.com");
+    assert.equal(body.firebaseIdToken, "temporary-firebase-token");
+    assert.equal("password" in body, false);
+    return Response.json({ slug: "new-store-1" });
+  }
+  if (url.endsWith("/api/owner/executives")) {
+    assert.deepEqual(body, { email: "another@example.com", firebaseIdToken: "temporary-firebase-token" });
+    return Response.json(["another@example.com"]);
+  }
+  return Response.json({ status: "ok" });
+};
+const client = serviceClient("https://storeengine-api.test", true);
+assert.equal((await client("/auth/owner/login", "POST", {
+  email: "test@example.com", password: "my-strong-password",
+})).token, "storeengine-owner-session");
+assert.equal(observed[0].body.password, "my-strong-password");
+assert.equal(observed[1].body.firebaseIdToken, "temporary-firebase-token");
+assert.equal((await client("/auth/signup", "POST", {
+  name: "New Store", adminName: "Manager", email: "new@example.com", password: "my-strong-password",
+})).slug, "new-store-1");
+assert.equal(observed.filter((x) => x.url.includes("sendOobCode")).length, 1);
+await client("/owner/executives", "POST", {
+  email: "another@example.com", password: "another-strong-password",
+});
+assert.equal(observed.filter((x) => x.url.includes("sendOobCode")).length, 2);
+assert.match((await client("/auth/password-reset", "POST", { email: "test@example.com" })).message, /password reset link/);
+assert.deepEqual(observed.at(-1).body, { requestType: "PASSWORD_RESET", email: "test@example.com" });
+assert.equal(observed.filter((x) => x.url.endsWith("/api/auth/password-reset")).length, 0);
+globalThis.NATUR_WALA_AUTH_MODE = "";
+await client("/auth/owner/login", "POST", {
+  email: "test@example.com", password: "legacy-password",
+});
+assert.equal(observed.at(-1).body.password, "legacy-password");
+console.log("StoreEngine Firebase browser client: login, signup, verification, password reset and legacy fallback passed.");

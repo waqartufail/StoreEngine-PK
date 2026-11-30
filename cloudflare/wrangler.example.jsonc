@@ -1,0 +1,20 @@
+{
+  // Copy to cloudflare/wrangler.jsonc and paste the D1 database UUID below.
+  "name": "storeengine-api",
+  "main": "./worker.mjs",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": true,
+  "vars": {
+    "PAGES_ORIGIN": "https://waqartufail.github.io",
+    "FIREBASE_PROJECT_ID": "REPLACE_WITH_FIREBASE_PROJECT_ID",
+    "FIREBASE_API_KEY": "REPLACE_WITH_FIREBASE_WEB_API_KEY",
+    "GOOGLE_CLIENT_ID": "365690360134-fm7g1pujdnq7rthgnt7j36n3n7ntbolr.apps.googleusercontent.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "storeengine-db",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID"
+    }
+  ]
+}

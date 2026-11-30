@@ -1,0 +1,405 @@
+// Cloudflare Workers adapter for checkout-service/engine.mjs.
+// This is deliberately separate from the existing Codespaces Node server.
+import {
+  active, addExecutive, executiveEmails, executiveRoute, googleEmail,
+  publicRequest, route, store,
+} from "../checkout-service/engine.mjs";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const maxChunkChars = 60000;
+// Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
+// The write batch uses 3 fixed queries plus one per workspace chunk.
+const maxWorkspaceChunks = 40;
+const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
+const maxBodyBytes = 32 * 1024 * 1024;
+const adminRoutes = {
+  GET: /^\/admin\/(?:templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:templates|plans|brand|settings|newsletter-rule|products\/\d+)$/,
+  POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
+  DELETE: /^\/admin\/products\/\d+$/,
+  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
+};
+
+function fail(message, status = 400) {
+  throw Object.assign(new Error(message), { status });
+}
+function splitJson(data) {
+  const json = JSON.stringify(data);
+  if (json.length > maxWorkspaceChars) fail("Workspace exceeds the free-tier D1 atomic-write limit. Export media to external URLs first.", 413);
+  const chunks = [];
+  for (let start = 0; start < json.length;) {
+    let end = Math.min(start + maxChunkChars, json.length);
+    // Avoid writing half of a Unicode surrogate pair into a D1 text cell.
+    if (end < json.length && /[\uD800-\uDBFF]/.test(json[end - 1])) end--;
+    chunks.push(json.slice(start, end));
+    start = end;
+  }
+  return chunks;
+}
+async function readWorkspace(db) {
+  // D1 batch reads the metadata and chunks from one transaction snapshot.
+  const result = await db.batch([
+    db.prepare("SELECT revision,chunk_count FROM workspace_meta WHERE id=1"),
+    db.prepare("SELECT chunk_no,content FROM workspace_chunks ORDER BY chunk_no"),
+  ]);
+  const meta = result[0].results[0];
+  if (!meta) return null;
+  const rows = result[1].results;
+  if (rows.length !== meta.chunk_count || rows.some((r, i) => r.chunk_no !== i))
+    fail("Stored workspace is incomplete.", 503);
+  let data;
+  try { data = JSON.parse(rows.map((r) => r.content).join("")); }
+  catch { fail("Stored workspace could not be read.", 503); }
+  return { data, revision: meta.revision };
+}
+async function writeWorkspace(db, expectedRevision, data) {
+  const chunks = splitJson(data);
+  const token = crypto.randomUUID();
+  const statements = [
+    db.prepare("UPDATE workspace_meta SET revision=revision+1,chunk_count=?,write_token=? WHERE id=1 AND revision=?")
+      .bind(chunks.length, token, expectedRevision),
+    db.prepare("INSERT INTO workspace_guard(id,write_token) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET write_token=excluded.write_token").bind(token),
+    db.prepare("DELETE FROM workspace_chunks"),
+    ...chunks.map((part, i) => db.prepare("INSERT INTO workspace_chunks(chunk_no,content) VALUES(?,?)").bind(i, part)),
+  ];
+  try { await db.batch(statements); }
+  catch (e) {
+    if (String(e).includes("workspace_conflict")) fail("The workspace changed concurrently.", 409);
+    throw e;
+  }
+}
+async function bootstrapWorkspace(db, data) {
+  if (!data || !Array.isArray(data.stores) || !data.executive?.identity?.digest ||
+      !emailPattern.test(data.executive.email || "") ||
+      typeof data.origin !== "string" || !data.origin.startsWith("https://"))
+    fail("Invalid workspace export.");
+  // The legacy password verifiers are intentionally not copied to Cloudflare.
+  // Firebase manages passwords; the original private Codespace remains intact.
+  const clean = structuredClone(data);
+  delete clean.executive.identity;
+  for (const executive of clean.executives || []) delete executive.identity;
+  for (const merchant of clean.stores) delete merchant.identity;
+  const chunks = splitJson(clean);
+  const token = crypto.randomUUID();
+  const statements = [
+    db.prepare("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,?,?)").bind(chunks.length, token),
+    ...chunks.map((part, i) => db.prepare("INSERT INTO workspace_chunks(chunk_no,content) VALUES(?,?)").bind(i, part)),
+  ];
+  try { await db.batch(statements); }
+  catch (e) {
+    if (String(e).includes("UNIQUE constraint") || String(e).includes("constraint failed"))
+      fail("Workspace already initialized; import was refused to protect existing data.", 409);
+    throw e;
+  }
+}
+async function transaction(db, write, fn) {
+  if (!write) {
+    const snapshot = await readWorkspace(db);
+    if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
+    return fn(snapshot.data);
+  }
+  for (let tries = 0; tries < 5; tries++) {
+    const snapshot = await readWorkspace(db);
+    if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
+    const next = structuredClone(snapshot.data);
+    const result = await fn(next);
+    try {
+      await writeWorkspace(db, snapshot.revision, next);
+      return result;
+    } catch (e) {
+      if (e.status !== 409 || tries === 4) throw e;
+    }
+  }
+}
+function byteToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (v) => v.toString(16).padStart(2, "0")).join("");
+}
+async function tokenHash(token) {
+  if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function verifiedFirebaseUser(env, idToken) {
+  if (!env.FIREBASE_API_KEY || !env.FIREBASE_PROJECT_ID)
+    fail("Firebase Authentication is not configured.", 503);
+  if (typeof idToken !== "string" || idToken.length < 100 || idToken.length > 8192)
+    fail("Firebase sign-in required.", 401);
+  // Untrusted JWT claims are only an early rejection filter. Google's lookup
+  // below is the actual server-side token verification and account check.
+  let claims;
+  try {
+    const payload = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    claims = JSON.parse(atob(payload));
+  } catch { fail("Invalid Firebase session.", 401); }
+  if (claims.aud !== env.FIREBASE_PROJECT_ID ||
+      claims.iss !== "https://securetoken.google.com/" + env.FIREBASE_PROJECT_ID ||
+      claims.exp <= Date.now() / 1000 || !claims.exp || !claims.sub)
+    fail("Firebase session belongs to another project or has expired.", 401);
+  let user;
+  try {
+    const result = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(env.FIREBASE_API_KEY),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    if (!result.ok) fail("Firebase session is invalid.", 401);
+    user = (await result.json()).users?.[0];
+  } catch (error) {
+    if (error.status) throw error;
+    fail("Firebase verification is temporarily unavailable.", 503);
+  }
+  if (!user?.localId || user.localId !== claims.sub ||
+      typeof user.email !== "string" || user.disabled)
+    fail("Firebase session is invalid.", 401);
+  return { email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true };
+}
+async function createSession(db, role, storeId = null, sessionVersion = null) {
+  const token = byteToken(), digest = await tokenHash(token);
+  await db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(Date.now()).run();
+  await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)")
+    .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
+  return { token };
+}
+async function readSession(db, token) {
+  const digest = await tokenHash(token);
+  if (!digest) return null;
+  return db.prepare("SELECT role,store_id,session_version,expires_at FROM auth_sessions WHERE token_hash=?")
+    .bind(digest).first();
+}
+async function deleteSession(db, token) {
+  const digest = await tokenHash(token);
+  if (digest) await db.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(digest).run();
+}
+async function throttle(db, key, max) {
+  const now = Date.now();
+  const result = await db.prepare(
+    "INSERT INTO rate_limits(key,count,window_end) VALUES(?,1,?) " +
+    "ON CONFLICT(key) DO UPDATE SET count=CASE WHEN window_end<? THEN 1 ELSE count+1 END," +
+    "window_end=CASE WHEN window_end<? THEN excluded.window_end ELSE window_end END RETURNING count"
+  ).bind(key, now + 60000, now, now).first();
+  if (result.count > max) fail("Try again shortly.", 429);
+}
+function bySlug(state, slug) {
+  const shop = state.stores.find((s) => s.slug === slug);
+  if (!shop) fail("Unknown store", 404);
+  return shop;
+}
+function authorized(data, session, renewal = false) {
+  const shop = session?.role === "admin" && data.stores.find((s) => s.id === session.store_id);
+  if (!shop || session.expires_at < Date.now() ||
+      session.session_version !== shop.sessionVersion ||
+      (!active(shop) && !(renewal && shop.status === "Active")))
+    fail("Please sign in to an active store.", 401);
+  return shop;
+}
+async function readBody(request, limit = maxBodyBytes) {
+  if (Number(request.headers.get("Content-Length")) > limit) fail("Request too large.", 413);
+  const body = await request.text();
+  if (new TextEncoder().encode(body).length > limit) fail("Request too large.", 413);
+  try {
+    const data = JSON.parse(body || "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data)) fail("Expected an object.");
+    return data;
+  } catch (e) {
+    if (e.status) throw e;
+    fail("Invalid JSON.");
+  }
+}
+function cors(requestOrigin, allowedOrigin) {
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+    "Vary": "Origin",
+  });
+  if (requestOrigin && requestOrigin === allowedOrigin) headers.set("Access-Control-Allow-Origin", requestOrigin);
+  return headers;
+}
+async function dispatch(request, env, data) {
+  const db = env.DB;
+  const url = new URL(request.url), path = url.pathname, method = request.method;
+  const b = method === "GET" ? {} : await readBody(request,  path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
+  const api = path.slice(4);
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  const session = await readSession(db, token);
+  const state = data;
+  const txn = (write, fn) => transaction(db, write, fn);
+  const publicApi = publicRequest(txn);
+  if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
+  if (api === "/auth/owner/google" && method === "GET")
+    return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "" };
+  if (api === "/auth/owner/google" && method === "POST") {
+    await throttle(db, "executive-google", 40);
+    const clientId = state.googleClientId || env.GOOGLE_CLIENT_ID;
+    if (!clientId || typeof b.credential !== "string") fail("Executive Google sign-in is unavailable.", 401);
+    let email;
+    try { email = (await googleEmail(b.credential, clientId, true)).toLowerCase(); }
+    catch { fail("Google sign-in could not be verified.", 401); }
+    if (!state.executive || !executiveEmails(state, state.executive.email).includes(email))
+      fail("This Google account has no Executive access.", 403);
+    return createSession(db, "executive");
+  }
+  if (api === "/auth/owner/login" && method === "POST") {
+    await throttle(db, "executive-login", 20);
+    const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
+    const account = [state.executive, ...(state.executives || [])].find((x) => x?.email === user.email);
+    if (!account)
+      fail("Check the executive email and password.", 401);
+    if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
+    return createSession(db, "executive");
+  }
+  if (api === "/auth/owner/logout" && method === "POST") {
+    await deleteSession(db, token);
+    return;
+  }
+  if (api.startsWith("/owner/")) {
+    if (session?.role !== "executive" || session.expires_at <= Date.now())
+      fail("Executive login required.", 401);
+    if (api === "/owner/executives" && ["POST", "GET"].includes(method)) {
+      if (method === "POST") {
+        const email = String(b.email || "").trim().toLowerCase();
+        if (!emailPattern.test(email) || email.length > 254 ||
+            typeof b.firebaseIdToken !== "string")
+          fail("Create and verify the Firebase account first.");
+        const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
+        if (user.email !== email) fail("Firebase account does not match.", 403);
+        const entry = { email };
+        await txn(true, (d) => addExecutive(d, d.executive.email, entry));
+      }
+      return txn(false, (d) => executiveEmails(d, d.executive.email));
+    }
+    const permitted = method === "GET" ? /^\/owner\/(stores|plans|fees|templates|google)$/ :
+      method === "PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|google)$/ : null;
+    if (!permitted?.test(api)) fail("Unavailable.", 404);
+    return txn(method === "PUT", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+  }
+  if (api === "/auth/admin/login" && method === "POST") {
+    await throttle(db, "all-logins", 120);
+    const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
+    await throttle(db, "email:" + user.email, 20);
+    const shop = state.stores.find((s) => s.email === user.email);
+    if (!shop)
+      fail("Check your email and password.", 401);
+    if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
+    if (shop.status !== "Active") fail("Owner approval or reactivation is required.", 403);
+    return createSession(db, "admin", shop.id, shop.sessionVersion);
+  }
+  if (api === "/auth/admin/logout" && method === "POST") {
+    await deleteSession(db, token);
+    return;
+  }
+  if (api === "/auth/signup" && method === "POST") {
+    await throttle(db, "signup", 12);
+    const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
+    if (typeof b.email !== "string" || !emailPattern.test(b.email) || b.email.length > 254 ||
+        user.email !== b.email.trim().toLowerCase() ||
+        ![b.name, b.adminName].every((v) => typeof v === "string" && v.trim() && v.length <= 100))
+      fail("Check registration details.");
+    return txn(true, (d) => {
+      const email = b.email.trim().toLowerCase();
+      if (d.stores.some((s) => s.email === email)) fail("This email is already registered.", 409);
+      const id = d.nextStore++;
+      const prefix = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "store";
+      let slug = prefix + "-" + id;
+      while (d.stores.some((s) => s.slug === slug))
+        slug = prefix + "-" + crypto.randomUUID().slice(0, 8);
+      d.stores.push(store(id, b.name.trim(), b.adminName.trim(), email, null, slug));
+      return { slug };
+    });
+  }
+  if (api.startsWith("/admin/")) {
+    const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
+      (method === "PUT" && api === "/admin/plans");
+    authorized(state, session, renewal);
+    if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
+    return txn(method !== "GET", (d) =>
+      route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
+  }
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|products\/\d+\/rating))?$/);
+  if (!match) fail("Unavailable.", 404);
+  const [, slug, action] = match;
+  if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
+  if (action === "traffic" && method === "POST")
+    return publicApi(api, method, { id: b.id });
+  if (action === "events" && method === "GET")
+    return { sse: true };
+  if (action === "orders" && method === "POST") {
+    await throttle(db, "orders:" + slug, 180);
+    const order = Object.fromEntries(
+      ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
+       "expectedTotal", "newsletterCode", "requestId", "items"].map((key) => [key, b[key]]));
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
+        !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
+      fail("Check order details.");
+    const placed = await publicApi(api, method, order);
+    return Object.fromEntries(
+      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "paymentMethod"]
+        .map((key) => [key, placed[key]]));
+  }
+  if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||
+      (method === "POST" && (action === "newsletter" || action?.endsWith("/rating")))) {
+    if (method === "POST") await throttle(db, "feedback:" + slug, 120);
+    return publicApi(api, method, b);
+  }
+  fail("Unavailable.", 404);
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    let allowed = env.PAGES_ORIGIN || "";
+    try {
+      if (!env.DB) fail("D1 binding DB is missing.", 503);
+      if (url.pathname === "/internal/bootstrap") {
+        if (request.method !== "POST") fail("Unavailable.", 404);
+        const secret = env.BOOTSTRAP_TOKEN;
+        const provided = request.headers.get("Authorization")?.replace(/^Bearer /, "");
+        if (!secret || !provided || secret !== provided) fail("Unauthorized.", 401);
+        if (await readWorkspace(env.DB)) fail("Backend is already initialized.", 409);
+        const data = await readBody(request);
+        if (new URL(data.origin).origin !== allowed) fail("The workspace Pages origin does not match.", 400);
+        await bootstrapWorkspace(env.DB, data);
+        return Response.json({ status: "ok", importedStores: data.stores.length });
+      }
+      const snapshot = await readWorkspace(env.DB);
+      if (snapshot) allowed = snapshot.data.origin;
+      const headers = cors(origin, allowed);
+      if (origin && origin !== allowed) fail("Unknown Pages origin.", 403);
+      if (url.pathname === "/health" && request.method === "GET") {
+        const check = await env.DB.prepare("SELECT 1 AS connected").first();
+        return Response.json({
+          status: check?.connected === 1 ? "ok" : "error",
+          database: "connected",
+          initialized: Boolean(snapshot),
+        }, { headers });
+      }
+      if (request.method === "OPTIONS") {
+        headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-NW-Request");
+        headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+        return new Response(null, { status: 204, headers });
+      }
+      if (!url.pathname.startsWith("/api/")) fail("Unavailable.", 404);
+      if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
+      if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal")
+        fail("Missing request header.", 403);
+      globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
+      const result = await dispatch(request, env, snapshot.data);
+      if (result?.sse) {
+        headers.set("Content-Type", "text/event-stream");
+        return new Response("retry: 30000\ndata: ready\n\n", { headers });
+      }
+      return result === undefined ? new Response(null, { status: 204, headers }) :
+        Response.json(result, { headers });
+    } catch (e) {
+      const status = Number.isInteger(e.status) ? e.status : 500;
+      if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
+      const headers = cors(origin, allowed);
+      return Response.json({
+        message: status === 500 ? "The service could not complete the request." : e.message,
+      }, { status, headers });
+    }
+  },
+};
