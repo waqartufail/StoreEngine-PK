@@ -272,6 +272,855 @@ var publicRequest = (transaction2) => async (path, method = "GET", body = {}) =>
   );
 };
 
+// src/businessTemplates.json
+var businessTemplates_default = [
+  {
+    id: "pantry",
+    name: "Pantry Market",
+    industry: "Grocery",
+    free: true,
+    theme: "meadow",
+    layout: {
+      order: [
+        "collections",
+        "hero",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "right",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "left",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "pills",
+      placement: "top",
+      alignment: "left"
+    }
+  },
+  {
+    id: "thread",
+    name: "Everyday Threads",
+    industry: "Clothing",
+    free: true,
+    theme: "denim",
+    layout: {
+      order: [
+        "hero",
+        "collections",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "cover",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "editorial",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "mobile",
+    name: "Mobile Counter",
+    industry: "Phones & accessories",
+    free: true,
+    theme: "cobalt",
+    layout: {
+      order: [
+        "catalog",
+        "hero",
+        "collections",
+        "featured",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "vertical",
+      filterPosition: "left",
+      filterStyle: "select",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "tiles",
+      placement: "left",
+      alignment: "left"
+    }
+  },
+  {
+    id: "craft",
+    name: "Maker Studio",
+    industry: "Handmade goods",
+    free: true,
+    theme: "terracotta",
+    layout: {
+      order: [
+        "story",
+        "hero",
+        "collections",
+        "featured",
+        "catalog"
+      ],
+      heroStyle: "right",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "horizontal",
+      productLayout: "grid",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "horizontal"
+    },
+    menu: {
+      style: "outline",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "corner",
+    name: "Corner Shop",
+    industry: "General retail",
+    free: true,
+    theme: "minimal",
+    layout: {
+      order: [
+        "hero",
+        "collections",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "bar",
+      placement: "top",
+      alignment: "left"
+    }
+  },
+  {
+    id: "couture",
+    name: "Atelier Runway",
+    industry: "Designer fashion",
+    free: false,
+    theme: "royal",
+    layout: {
+      order: [
+        "hero",
+        "collections",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "cover",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "grid",
+      productLayout: "horizontal",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "editorial",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "jewel",
+    name: "Velvet Vault",
+    industry: "Jewellery",
+    free: false,
+    theme: "copper",
+    layout: {
+      order: [
+        "featured",
+        "hero",
+        "collections",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "right",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "horizontal",
+      productLayout: "grid",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "glass",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "beauty",
+    name: "Petal Beauty",
+    industry: "Beauty & skincare",
+    free: false,
+    theme: "rose",
+    layout: {
+      order: [
+        "hero",
+        "collections",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "right",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "pills",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "tech",
+    name: "Circuit Supply",
+    industry: "Electronics",
+    free: false,
+    theme: "neon",
+    layout: {
+      order: [
+        "collections",
+        "hero",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "vertical",
+      filterPosition: "left",
+      filterStyle: "select",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "contrast",
+      placement: "left",
+      alignment: "left"
+    }
+  },
+  {
+    id: "living",
+    name: "Form & Living",
+    industry: "Furniture",
+    free: false,
+    theme: "pearl",
+    layout: {
+      order: [
+        "featured",
+        "hero",
+        "collections",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "cover",
+      heroAlign: "right",
+      logoAlign: "right",
+      featuredLayout: "horizontal",
+      productLayout: "grid",
+      filterPosition: "right",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "editorial",
+      placement: "top",
+      alignment: "right"
+    }
+  },
+  {
+    id: "bakery",
+    name: "Morning Bakehouse",
+    industry: "Bakery",
+    free: false,
+    theme: "amber",
+    layout: {
+      order: [
+        "featured",
+        "hero",
+        "collections",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "right",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "horizontal",
+      productLayout: "horizontal",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "pills",
+      placement: "top",
+      alignment: "left"
+    }
+  },
+  {
+    id: "fitness",
+    name: "Motion Athletics",
+    industry: "Sportswear",
+    free: false,
+    theme: "midnight",
+    layout: {
+      order: [
+        "hero",
+        "collections",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "right",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "left",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "contrast",
+      placement: "top",
+      alignment: "left"
+    }
+  },
+  {
+    id: "books",
+    name: "Reading Room",
+    industry: "Books & stationery",
+    free: false,
+    theme: "editorial",
+    layout: {
+      order: [
+        "catalog",
+        "hero",
+        "collections",
+        "featured",
+        "story"
+      ],
+      heroStyle: "right",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "vertical",
+      filterPosition: "left",
+      filterStyle: "select",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "outline",
+      placement: "left",
+      alignment: "left"
+    }
+  },
+  {
+    id: "garden",
+    name: "Greenhouse",
+    industry: "Plants & gardening",
+    free: false,
+    theme: "sage",
+    layout: {
+      order: [
+        "collections",
+        "hero",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "cover",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "right",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "tiles",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "kids",
+    name: "Little Day",
+    industry: "Baby & kids",
+    free: false,
+    theme: "coral",
+    layout: {
+      order: [
+        "collections",
+        "hero",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "pills",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "pets",
+    name: "Paw Pantry",
+    industry: "Pet supplies",
+    free: false,
+    theme: "marigold",
+    layout: {
+      order: [
+        "catalog",
+        "hero",
+        "collections",
+        "featured",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "grid",
+      filterPosition: "left",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "tiles",
+      placement: "left",
+      alignment: "left"
+    }
+  },
+  {
+    id: "coffee",
+    name: "Roaster House",
+    industry: "Coffee & tea",
+    free: false,
+    theme: "terracotta",
+    layout: {
+      order: [
+        "story",
+        "hero",
+        "collections",
+        "featured",
+        "catalog"
+      ],
+      heroStyle: "left",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "horizontal",
+      productLayout: "vertical",
+      filterPosition: "top",
+      filterStyle: "select",
+      storyLayout: "horizontal"
+    },
+    menu: {
+      style: "editorial",
+      placement: "top",
+      alignment: "left"
+    }
+  },
+  {
+    id: "outdoor",
+    name: "Trail Supply",
+    industry: "Camping & outdoors",
+    free: false,
+    theme: "emerald",
+    layout: {
+      order: [
+        "hero",
+        "collections",
+        "featured",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "cover",
+      heroAlign: "right",
+      logoAlign: "right",
+      featuredLayout: "grid",
+      productLayout: "horizontal",
+      filterPosition: "left",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "outline",
+      placement: "top",
+      alignment: "right"
+    }
+  },
+  {
+    id: "art",
+    name: "Gallery Edition",
+    industry: "Art & prints",
+    free: false,
+    theme: "lavender",
+    layout: {
+      order: [
+        "featured",
+        "hero",
+        "collections",
+        "catalog",
+        "story"
+      ],
+      heroStyle: "left",
+      heroAlign: "center",
+      logoAlign: "center",
+      featuredLayout: "horizontal",
+      productLayout: "horizontal",
+      filterPosition: "top",
+      filterStyle: "chips",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "glass",
+      placement: "top",
+      alignment: "center"
+    }
+  },
+  {
+    id: "auto",
+    name: "Workshop Parts",
+    industry: "Automotive",
+    free: false,
+    theme: "ocean",
+    layout: {
+      order: [
+        "catalog",
+        "hero",
+        "collections",
+        "featured",
+        "story"
+      ],
+      heroStyle: "right",
+      heroAlign: "left",
+      logoAlign: "left",
+      featuredLayout: "grid",
+      productLayout: "vertical",
+      filterPosition: "right",
+      filterStyle: "select",
+      storyLayout: "vertical"
+    },
+    menu: {
+      style: "compact",
+      placement: "left",
+      alignment: "left"
+    }
+  }
+];
+
+// src/storeDesign.js
+var sectionNames = {
+  hero: "Hero banner",
+  collections: "Category showcase",
+  featured: "Featured products",
+  catalog: "Product catalog",
+  story: "Store story"
+};
+var align = { left: "Left", center: "Center", right: "Right" };
+var shelves = {
+  grid: "Grid",
+  vertical: "Vertical list",
+  horizontal: "Horizontal scroll"
+};
+var designGroups = {
+  header: [
+    "Header & logo",
+    {
+      logoAlign: ["Logo position", { original: "Theme default", ...align }],
+      logoShape: [
+        "Logo shape",
+        {
+          rounded: "Rounded",
+          circle: "Circle",
+          square: "Square",
+          natural: "Original proportions"
+        }
+      ],
+      logoSize: [
+        "Logo size",
+        { normal: "Medium", small: "Small", large: "Large" }
+      ],
+      logoText: [
+        "Store name beside logo",
+        { beside: "Beside logo", below: "Below logo", hidden: "Logo only" }
+      ]
+    }
+  ],
+  hero: [
+    "Hero banner",
+    {
+      heroStyle: [
+        "Banner layout",
+        { cover: "Full cover", left: "Photo on left", right: "Photo on right" }
+      ],
+      bannerFit: ["Banner image fit", { contain: "Show full image", cover: "Fill banner (crop edges)" }],
+      heroAlign: [
+        "Banner text alignment",
+        { original: "Theme default", ...align }
+      ]
+    }
+  ],
+  collections: [
+    "Category showcase",
+    { categoriesLayout: ["Category layout", shelves] }
+  ],
+  featured: [
+    "Featured products",
+    { featuredLayout: ["Featured product layout", shelves] }
+  ],
+  catalog: [
+    "Catalog & filters",
+    {
+      productLayout: ["Product layout", shelves],
+      filterPosition: [
+        "Filter position",
+        { top: "Above products", left: "Left sidebar", right: "Right sidebar" }
+      ],
+      filterStyle: [
+        "Category filter style",
+        { chips: "Buttons", select: "Dropdown" }
+      ]
+    }
+  ],
+  story: [
+    "Store story",
+    {
+      storyLayout: [
+        "Story layout",
+        { vertical: "Stacked", horizontal: "Side by side" }
+      ],
+      storyAlign: [
+        "Story text alignment",
+        { original: "Theme default", ...align }
+      ]
+    }
+  ],
+  footer: [
+    "Footer",
+    {
+      nameAlign: [
+        "Footer name alignment",
+        { original: "Theme default", ...align }
+      ],
+      messageAlign: [
+        "Footer message alignment",
+        { original: "Theme default", ...align }
+      ],
+      categoryAlign: [
+        "Footer category alignment",
+        { center: "Center", left: "Left", right: "Right" }
+      ],
+      socialAlign: [
+        "Social icon alignment",
+        { center: "Center", left: "Left", right: "Right" }
+      ]
+    }
+  ]
+};
+function readDesign(raw) {
+  let data;
+  try {
+    data = JSON.parse(raw || "{}");
+  } catch {
+    data = {};
+  }
+  const output = {};
+  for (const [, fields] of Object.values(designGroups)) {
+    for (const [key, [, choices]] of Object.entries(fields)) {
+      const v = data?.[key];
+      output[key] = typeof v === "string" && Object.hasOwn(choices, v) ? v : Object.keys(choices)[0];
+    }
+  }
+  output.blocks = {};
+  for (const [id, block] of Object.entries(data?.blocks || {})) {
+    if (!/^block-[a-z0-9-]{1,80}$/.test(id) || !block || typeof block !== "object")
+      continue;
+    output.blocks[id] = {
+      title: typeof block.title === "string" ? block.title : "",
+      text: typeof block.text === "string" ? block.text : "",
+      image: typeof block.image === "string" && /^https:\/\//i.test(block.image) ? block.image : "",
+      layout: block.layout === "horizontal" ? "horizontal" : "vertical",
+      align: Object.hasOwn(align, block.align) ? block.align : "left",
+      visible: block.visible !== false
+    };
+  }
+  const order = Array.isArray(data?.order) ? data.order : [];
+  output.order = [
+    .../* @__PURE__ */ new Set([
+      ...order.filter(
+        (k) => typeof k === "string" && (Object.hasOwn(sectionNames, k) || Object.hasOwn(output.blocks, k))
+      ),
+      ...Object.keys(sectionNames),
+      ...Object.keys(output.blocks)
+    ])
+  ];
+  return output;
+}
+
+// src/menuLinks.js
+var menuStyles = {
+  bar: "Classic bar",
+  pills: "Rounded tabs",
+  tiles: "Tile grid",
+  glass: "Frosted glass",
+  editorial: "Editorial serif",
+  outline: "Outline buttons",
+  contrast: "High contrast",
+  compact: "Collapsible menu"
+};
+var placements = { top: "Top bar", left: "Left sidebar" };
+var alignments = { left: "Left", center: "Center", right: "Right" };
+var densities = { regular: "Regular", tight: "Compact", roomy: "Spacious" };
+var destinations = {
+  home: "Store home",
+  catalog: "All products",
+  category: "Category",
+  product: "Product detail",
+  external: "Website link"
+};
+function readMenu(raw) {
+  let saved;
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+  }
+  const defaults = [{ label: "Home", kind: "home", value: "" }, { label: "Shop", kind: "catalog", value: "" }];
+  function items(list, nested = false) {
+    return list.filter((x) => x && typeof x.label === "string" && typeof x.value === "string" && (Object.hasOwn(destinations, x.kind) || !nested && x.kind === "group")).slice(0, 20).map((x) => ({
+      kind: x.kind,
+      value: x.value,
+      label: x.label,
+      ...!nested && Array.isArray(x.children) && x.children.length ? { children: items(x.children, true) } : {}
+    }));
+  }
+  return {
+    enabled: saved?.enabled === true,
+    style: Object.hasOwn(menuStyles, saved?.style) ? saved.style : "bar",
+    placement: Object.hasOwn(placements, saved?.placement) ? saved.placement : "top",
+    alignment: Object.hasOwn(alignments, saved?.alignment) ? saved.alignment : "left",
+    density: Object.hasOwn(densities, saved?.density) ? saved.density : "regular",
+    items: items(Array.isArray(saved?.items) ? saved.items : defaults)
+  };
+}
+
+// src/templateDesign.js
+var businessTemplates = businessTemplates_default;
+function templateBrand(brand, template) {
+  const homepage = { ...brand.homepage };
+  const current = readDesign(homepage.layout);
+  const layout = {
+    ...current,
+    ...template.layout,
+    order: [...template.layout.order, ...current.order.filter((id) => current.blocks[id])]
+  };
+  const menu = { ...readMenu(homepage.menu), ...template.menu };
+  if (!homepage.menu) menu.enabled = true;
+  return { ...brand, theme: template.theme, homepage: { ...homepage, layout: JSON.stringify(layout), menu: JSON.stringify(menu) } };
+}
+
+// local/templateMarket.js
+function templateFor(id) {
+  const item = businessTemplates.find((t) => t.id === id);
+  if (!item) fail("Unknown template.");
+  return item;
+}
+function feeFor(state, item) {
+  return item.free ? 0 : state.templateFees?.[item.id] ?? null;
+}
+function merchantTemplates(state, shop, method, b) {
+  if (method === "PUT") {
+    const item = templateFor(b.id);
+    const fee = feeFor(state, item);
+    const licenses = shop.templateLicenses ??= {};
+    const owned = item.free || licenses[item.id]?.status === "Approved";
+    if (b.action === "Request") {
+      if (!owned && licenses[item.id]?.status !== "Pending") {
+        if (fee === null || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
+        licenses[item.id] = { fee, status: "Pending", requestId: crypto.randomUUID() };
+      }
+    } else if (b.action === "Apply") {
+      if (!owned) fail("Executive approval is required for this template.", 409);
+      if (b.version !== shop.version) stale();
+      const brand = templateBrand(shop.brand, item);
+      if ([brand.homepage.menu, brand.homepage.layout].some((s) => s.length > 12e3)) fail("Shorten the current menu or layout before applying.");
+      shop.brand = brand;
+      shop.lastTemplate = item.id;
+      shop.version++;
+    } else fail("Unknown template action.");
+  }
+  return { last: shop.lastTemplate || "", rows: businessTemplates.map((t) => ({
+    id: t.id,
+    ...shop.templateLicenses?.[t.id],
+    fee: feeFor(state, t),
+    quote: shop.templateLicenses?.[t.id]?.fee ?? null
+  })) };
+}
+function executiveTemplates(state, method, b) {
+  if (method === "PUT") {
+    const item = templateFor(b.id);
+    if (item.free) fail("Free templates do not have a fee.");
+    if (b.action === "Price") {
+      if (typeof b.fee !== "number" || !(b.fee > 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
+        fail("Enter a positive PKR price with up to two decimal places.");
+      (state.templateFees ??= {})[item.id] = b.fee;
+    } else {
+      if (!["Approve", "Reject"].includes(b.action)) fail("Unknown decision.");
+      const license = state.stores.find((s) => s.id === b.shopId)?.templateLicenses?.[item.id];
+      if (!license || license.requestId !== b.requestId || license.status !== "Pending") fail("Refresh the pending requests.", 409);
+      license.status = b.action === "Approve" ? "Approved" : "Rejected";
+    }
+  }
+  return { fees: state.templateFees || {}, requests: state.stores.flatMap((shop) => Object.entries(shop.templateLicenses || {}).filter(([, v]) => v.status === "Pending").map(([id, v]) => ({ id, shopId: shop.id, store: shop.name, ...v }))) };
+}
+
 // local/database.js
 function createWorkspace(databaseName2, seed2) {
   let connection;
@@ -744,6 +1593,7 @@ function product(s, state, id, b, method, query) {
   return p;
 }
 function executiveRoute(state, [, section, arg], method, b) {
+  if (section === "templates") return executiveTemplates(state, method, b);
   if (section === "fees") {
     if (method === "PUT") {
       if (!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
@@ -812,6 +1662,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
+  if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "plans") {
     const plans = planPrices(state);
     if (method === "PUT") {

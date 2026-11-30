@@ -264,8 +264,8 @@ async function jsonBody(req, limit) {
   }
 }
 const adminRoutes = {
-  GET: /^\/admin\/(?:plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:plans|brand|settings|newsletter-rule|products\/\d+)$/,
+  GET: /^\/admin\/(?:templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:templates|plans|brand|settings|newsletter-rule|products\/\d+)$/,
   POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
   PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
@@ -343,7 +343,7 @@ async function dispatch(req, res) {
       }
       return executiveEmails(state,state.executive.email);
     }
-    const permitted = method==="GET" ? /^\/owner\/(stores|plans|fees|google)$/ : method==="PUT" ? /^\/owner\/(stores\/\d+|plans|fees|google)$/ : null;
+    const permitted = method==="GET" ? /^\/owner\/(stores|plans|fees|templates|google)$/ : method==="PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|google)$/ : null;
     if (!permitted?.test(api)) fail("Unavailable.",404);
     return transaction(method==="PUT",d=>executiveRoute(d,api.slice(1).split("/"),method,b));
   }
