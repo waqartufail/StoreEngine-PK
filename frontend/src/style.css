@@ -1389,6 +1389,7 @@ code {
 
 :root[data-glass="true"] body {background:radial-gradient(ellipse at 10% 4%,var(--soft),transparent 65%),linear-gradient(130deg,var(--paper) 25%,var(--soft));background-attachment:fixed}
 :root[data-glass="true"] :is(.metricTile,.merchantRail,.panel,.product,.top) {background:linear-gradient(130deg,rgba(255,255,255,.82),color-mix(in srgb,var(--soft) 55%,transparent));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:color-mix(in srgb,var(--accent) 25%,white);box-shadow:inset 0 1px 0 #ffffffca,0 6px 24px color-mix(in srgb,var(--accent) 10%,transparent)}
+
 /* Business Templates gallery: source-controlled so every Pages rebuild retains it. */
 .businessTemplateGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1.1rem;margin-block:1.3rem}
 .businessTemplateCard{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:1rem;background:var(--paper);box-shadow:0 .5rem 1.8rem #131c3412}
@@ -1408,9 +1409,19 @@ code {
 .businessTemplateMeta span{font-weight:650;color:var(--accent)}.businessTemplateStatus{display:block;margin-top:.35rem;color:var(--ink)}
 .businessTemplateActions{display:flex;gap:.85rem;flex-wrap:wrap;align-items:center;margin-top:1rem}
 .businessTemplateActions button{min-height:2.6rem}.businessTemplateNote{font-size:.86rem;opacity:.8}
-.businessTemplatePreview{margin-top:1rem;padding:.6rem;border:1px solid var(--line);border-radius:.7rem;background:var(--soft)}
-.businessTemplatePreview iframe{display:block;width:100%;height:480px;max-width:100%;background:white;border:0;border-radius:.4rem}
-.businessTemplatePreview small{display:block;margin:.6rem 0 .2rem}
+.businessTemplateOverlay{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;padding:clamp(.4rem,2vw,1.6rem);background:#091221d9;backdrop-filter:blur(7px)}
+.businessTemplateDialog{width:min(100%,88rem);max-height:96vh;overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:1rem;box-shadow:0 2rem 5rem #0006}
+.businessTemplateToolbar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1.1rem;padding:1rem 1.3rem;background:var(--paper);border-bottom:1px solid var(--line)}
+.businessTemplateToolbar>div:first-child{display:grid;gap:.15rem}.businessTemplateToolbar strong{font-size:1.15rem}
+.businessTemplateToolbar small{font-size:.8rem;opacity:.8}.businessTemplateToolbar>.secondary{margin-inline-start:auto}
+.businessTemplateDeviceSwitch{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
+.businessTemplateDeviceSwitch button{min-height:2.6rem;padding:.4rem .85rem;border-radius:.6rem;border:1px solid var(--line);background:var(--soft);color:var(--ink)}
+.businessTemplateDeviceSwitch button[aria-pressed="true"]{background:var(--accent);color:white;border-color:var(--accent)}
+.businessTemplatePreviewStage{min-height:13rem;overflow:auto;padding:1rem;background:repeating-linear-gradient(45deg,#ced5df39,#ced5df39 1rem,#f0f3f731 1rem,#f0f3f731 2rem)}
+.businessTemplateScaledFrame{position:relative;margin-inline:auto;overflow:hidden;background:white;border-radius:.5rem;box-shadow:0 .6rem 2.5rem #0b152b40}
+.businessTemplateScaledFrame iframe{position:absolute;top:0;left:0;border:0;background:white}
+.businessTemplatePreviewNotice{font-size:.85rem;padding:0 1.3rem .8rem;opacity:.8}
+@media(max-width:600px){.businessTemplateToolbar{gap:.7rem;padding:.8rem}.businessTemplateToolbar>.secondary{margin-inline-start:0}.businessTemplateDeviceSwitch{width:100%}.businessTemplatePreviewStage{padding:.35rem}}
 .businessTemplatePriceGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.9rem}
 .businessTemplatePrice{display:grid;align-content:start;gap:.7rem;padding:1rem;border:1px solid var(--line);border-radius:.8rem}
 .businessTemplatePrice label{display:grid;gap:.45rem}.businessTemplatePrice small,.businessTemplateRequest small{display:block;opacity:.8}
