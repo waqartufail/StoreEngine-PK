@@ -1,4 +1,5 @@
 import {MerchantPlans} from "./ExecutiveTools";
+import { MerchantBusinessTemplates } from "./BusinessTemplates";
 import { useGitHubSync } from "./GitHubSync";
 import { Menu, PanelLeft, ExternalLink, LogOut } from "lucide-react";
 import { Overview, TrafficReport } from "./MerchantDashboard";
@@ -29,6 +30,7 @@ const tabs = {
   promotions: "Promotions",
   traffic: "Traffic report",
   plan: "Active plan",
+  businessTemplates: "Business Templates",
   shipping: "Courier Configuration",
   payments: "Payment Configurations",
   themes: "Themes & Appearance",
@@ -190,7 +192,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "traffic" ? <TrafficReport/> : tab === "publish" ? (
+            {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : tab === "publish" ? (
               <PublishStore brand={settings.brand} publisher={publisher} />
             ) : tab === "products" ? (
               <Products products={products} reload={reloadProducts} />

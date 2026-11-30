@@ -1389,3 +1389,29 @@ code {
 
 :root[data-glass="true"] body {background:radial-gradient(ellipse at 10% 4%,var(--soft),transparent 65%),linear-gradient(130deg,var(--paper) 25%,var(--soft));background-attachment:fixed}
 :root[data-glass="true"] :is(.metricTile,.merchantRail,.panel,.product,.top) {background:linear-gradient(130deg,rgba(255,255,255,.82),color-mix(in srgb,var(--soft) 55%,transparent));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:color-mix(in srgb,var(--accent) 25%,white);box-shadow:inset 0 1px 0 #ffffffca,0 6px 24px color-mix(in srgb,var(--accent) 10%,transparent)}
+/* Business Templates gallery: source-controlled so every Pages rebuild retains it. */
+.businessTemplateGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1.1rem;margin-block:1.3rem}
+.businessTemplateCard{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:1rem;background:var(--paper);box-shadow:0 .5rem 1.8rem #131c3412}
+.businessTemplateArt{--template-accent:#597d85;position:relative;min-height:11rem;padding:1.3rem;display:flex;flex-direction:column;justify-content:end;gap:.3rem;overflow:hidden;color:#fff;background:linear-gradient(140deg,#12202b,var(--template-accent))}
+.businessTemplateArt:before{content:"";position:absolute;inset:-5rem -4rem auto auto;width:15rem;height:15rem;border-radius:50%;background:linear-gradient(135deg,#ffffff86,transparent 70%);filter:blur(1px)}
+.businessTemplateArt:after{content:"";position:absolute;inset:auto -3rem -6rem auto;width:16rem;height:11rem;border:1px solid #ffffff70;border-radius:2rem;transform:rotate(-22deg);background:linear-gradient(110deg,#ffffff24,#ffffff08);backdrop-filter:blur(5px)}
+.businessTemplateArt b,.businessTemplateArt small,.businessTemplateWindow{position:relative;z-index:1}
+.businessTemplateArt b{font-size:1.5rem;letter-spacing:.02em}.businessTemplateArt small{color:#fffd}
+.businessTemplateArt[data-theme="meadow"],.businessTemplateArt[data-theme="sage"],.businessTemplateArt[data-theme="emerald"]{--template-accent:#3a8965}
+.businessTemplateArt[data-theme="denim"],.businessTemplateArt[data-theme="cobalt"],.businessTemplateArt[data-theme="ocean"]{--template-accent:#437ad5}
+.businessTemplateArt[data-theme="terracotta"],.businessTemplateArt[data-theme="copper"],.businessTemplateArt[data-theme="amber"],.businessTemplateArt[data-theme="marigold"]{--template-accent:#c77942}
+.businessTemplateArt[data-theme="royal"],.businessTemplateArt[data-theme="lavender"],.businessTemplateArt[data-theme="midnight"]{--template-accent:#8463be}
+.businessTemplateArt[data-theme="rose"],.businessTemplateArt[data-theme="coral"]{--template-accent:#cf648c}
+.businessTemplateArt[data-theme="neon"],.businessTemplateArt[data-theme="pearl"]{--template-accent:#409da5}
+.businessTemplateWindow{display:flex;gap:.3rem;margin-bottom:1.5rem}.businessTemplateWindow i{display:block;width:.55rem;height:.55rem;border-radius:50%;background:#fff9}
+.businessTemplateBody{padding:1rem}.businessTemplateMeta{display:flex;justify-content:space-between;align-items:start;gap:.6rem;flex-wrap:wrap}
+.businessTemplateMeta span{font-weight:650;color:var(--accent)}.businessTemplateStatus{display:block;margin-top:.35rem;color:var(--ink)}
+.businessTemplateActions{display:flex;gap:.85rem;flex-wrap:wrap;align-items:center;margin-top:1rem}
+.businessTemplateActions button{min-height:2.6rem}.businessTemplateNote{font-size:.86rem;opacity:.8}
+.businessTemplatePreview{margin-top:1rem;padding:.6rem;border:1px solid var(--line);border-radius:.7rem;background:var(--soft)}
+.businessTemplatePreview iframe{display:block;width:100%;height:480px;max-width:100%;background:white;border:0;border-radius:.4rem}
+.businessTemplatePreview small{display:block;margin:.6rem 0 .2rem}
+.businessTemplatePriceGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.9rem}
+.businessTemplatePrice{display:grid;align-content:start;gap:.7rem;padding:1rem;border:1px solid var(--line);border-radius:.8rem}
+.businessTemplatePrice label{display:grid;gap:.45rem}.businessTemplatePrice small,.businessTemplateRequest small{display:block;opacity:.8}
+.businessTemplatePrice input{max-width:100%}.businessTemplateRequest{gap:1.2rem}
