@@ -1,0 +1,5 @@
+{
+  "name": "StoreEngine-PK",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postAttachCommand": "bash checkout-service/resume.sh"
+}

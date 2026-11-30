@@ -1,10 +1,16 @@
 # Store Engine • New GitHub repository se pehla live order tak
 
-Yeh guide GitHub account **waqartufail** aur nayi public repository **store-engine-live** ke liye hai. Agar naam badlein to steps aur links mein bhi wahi naam use karein. Is release ki initial directory mein zero stores, products aur orders hain. Purani repo, Codespace aur private data ko chherne ki zaroorat nahi hai.
+Yeh guide GitHub account **waqartufail** aur nayi public repository **StoreEngine-PK** ke liye hai. Agar naam badlein to steps aur links mein bhi wahi naam use karein. Is release ki initial directory mein zero stores, products aur orders hain. Purani repo, Codespace aur private data ko chherne ki zaroorat nahi hai.
+
+## Existing StoreEngine-PK repo update
+
+Menu aur responsive images add karne ke liye Pages ZIP se sirf `admin.html` aur `index.html` existing repo ke root mein replace karke commit karein. Apni connected `central-config.js` aur private data sambhal kar rakhein. GitHub Pages deployment complete hone par Admin reload karein.
+
+Admin → Store menu → Show menu on storefront. Choose a design, add links and click Save menu. Store home, all products, a category, a product and an HTTPS website are supported. The order of the links is editable. To change banner framing, open Store designer → Hero banner → Banner image fit. Product and logo images scale with their proportions preserved.
 
 ## 1 — Nayi repo aur files
 
-1. GitHub mein **+ → New repository** kholein. Owner **waqartufail**, repository name **store-engine-live**, visibility **Public**, aur **Add a README file** select karein. **Create repository** karein.
+1. GitHub mein **+ → New repository** kholein. Owner **waqartufail**, repository name **StoreEngine-PK**, visibility **Public**, aur **Add a README file** select karein. **Create repository** karein.
 2. Laptop par **Natur-Wala-GitHub-Pages.zip** extract karein. Nayi repo ki **Code** screen mein **Add file → Upload files** kholein. Extracted folder ke andar ke **index.html, admin.html, executive.html, store.html, central-config.js** aur poora **checkout-service** folder drag karein. **Commit changes** karein.
 3. Repo ke root mein **index.html** aur **checkout-service/run.sh** dikhne chahiye. Purani repo ki config, exports, workspace.json, nw-store ya koi token copy karne ki zaroorat nahi hai.
 4. Repo mein **Settings → Pages → Build and deployment** kholein. **Deploy from a branch → main → /(root) → Save** select karein. Pages deployment complete hone par **Visit site** link milega. Service connect karne se pehle setup message expected hai.
@@ -15,7 +21,7 @@ Yeh guide GitHub account **waqartufail** aur nayi public repository **store-engi
 2. Neeche ka block repo ke root mein jaata hai, us repo ka naya checkout address set karta hai aur sirf public central-config.js commit karta hai.
 
 ```bash
-cd /workspaces/store-engine-live &&
+cd /workspaces/StoreEngine-PK &&
 node checkout-service/connect-pages.mjs &&
 git add central-config.js &&
 git commit -m "Connect Pages to this Codespace" &&
@@ -29,12 +35,12 @@ Terminal ka printed HTTPS checkout address note karein. **Is repo ka apna Codesp
 Isi terminal mein:
 
 ```bash
-cd /workspaces/store-engine-live &&
+cd /workspaces/StoreEngine-PK &&
 unset NW_DATA_DIR &&
-bash checkout-service/run.sh init https://waqartufail.github.io/store-engine-live/ samar4250@gmail.com
+bash checkout-service/run.sh init https://waqartufail.github.io/StoreEngine-PK/ samar4250@gmail.com
 ```
 
-**Registered stores: 0** aur generated **Executive password** dekhein. Password private save karein. Yeh Store Engine ka password hai. Google account ka password use karne ki zaroorat nahi hai. Yeh one-time initialization hai. Private directory **/workspaces/.store-engine-private/store-engine-live** hogi. Existing workspace par init data overwrite nahi karta.
+**Registered stores: 0** aur generated **Executive password** dekhein. Password private save karein. Yeh Store Engine ka password hai. Google account ka password use karne ki zaroorat nahi hai. Yeh one-time initialization hai. Private directory **/workspaces/.store-engine-private/StoreEngine-PK** hogi. Existing workspace par init data overwrite nahi karta.
 
 ```bash
 bash checkout-service/run.sh serve
@@ -44,7 +50,7 @@ Service wala terminal chalne dein. **Ports** tab mein **8787** ki row dekhein. A
 
 ## 4 — Executive password login aur Google setup
 
-1. Executive kholein: https://waqartufail.github.io/store-engine-live/executive.html . **samar4250@gmail.com** aur Step 3 ka generated password use karein.
+1. Executive kholein: https://waqartufail.github.io/StoreEngine-PK/executive.html . **samar4250@gmail.com** aur Step 3 ka generated password use karein.
 2. Google Auth Platform mein apna project kholein ya banayein. **Branding** aur **Audience** configure karein. Agar External app **Testing** mein hai to samar4250@gmail.com aur apne testers ko **Test users** mein add karein.
 3. **Clients → Create client → Web application**. **Authorized JavaScript origins** mein **https://waqartufail.github.io** save karein. **Client ID** copy karein (ending **.apps.googleusercontent.com**).
 4. Executive → **Google settings → Google web client ID → Save Google settings**. Ab sign out karke Executive ya Admin login page reload karein, **Sign in with Google** use karein aur **samar4250@gmail.com** select karein. Verified Executive account approvals screen par jaata hai. Email in the signup form does not grant Executive access.
@@ -53,8 +59,8 @@ Service wala terminal chalne dein. **Ports** tab mein **8787** ki row dekhein. A
 
 ## 5 — Pehla merchant aur pending approval
 
-1. Nayi tab mein https://waqartufail.github.io/store-engine-live/admin.html kholein. **Create a store** form mein store name, manager name, merchant email aur alag password enter karein. **Request approval** dabayein aur confirmation dekhein.
-2. Executive mein **Approvals** tab khula rakhein. Pending store aam tor par paanch seconds mein top par aata hai. **Refresh** se foran check karein. Agar naam nahi milta to dono URLs mein **/store-engine-live/** check karein aur Step 3 ka health check kholein.
+1. Nayi tab mein https://waqartufail.github.io/StoreEngine-PK/admin.html kholein. **Create a store** form mein store name, manager name, merchant email aur alag password enter karein. **Request approval** dabayein aur confirmation dekhein.
+2. Executive mein **Approvals** tab khula rakhein. Pending store aam tor par paanch seconds mein top par aata hai. **Refresh** se foran check karein. Agar naam nahi milta to dono URLs mein **/StoreEngine-PK/** check karein aur Step 3 ka health check kholein.
 3. Store ke saamne **Approval plan → Trial → Activate**. Ab merchant Admin page par usi merchant email/password se login kar sakta hai.
 
 ## 6 — Plan fees aur trial ke baad renewal

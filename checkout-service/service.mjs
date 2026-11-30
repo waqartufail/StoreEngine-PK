@@ -279,12 +279,12 @@ async function dispatch(req, res) {
   const url = new URL(req.url, "http://service"),
     path = url.pathname,
     method = req.method;
-  if (path === "/health" && method === "GET") return { status: "ok" };
   const origin = req.headers.origin;
   if (origin && origin !== state.origin) fail("Unknown Pages origin.", 403);
   if (origin) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
   res.setHeader("Cache-Control", "no-store");
+  if (path === "/health" && method === "GET") return { status: "ok" };
   if (method === "OPTIONS") {
     res.setHeader(
       "Access-Control-Allow-Headers",
