@@ -34,6 +34,10 @@ async function page(entry, role, extra = "", template = "") {
   );
 }
 const root = new URL("../../", import.meta.url);
+// Keep user-specific hosted service URLs and OAuth client IDs when rebuilding
+// generated HTML. The template config is only a default for fresh installs.
+const savedRootConfig = await readFile(new URL("central-config.js", root), "utf8").catch(() => null);
+const savedPagesConfig = await readFile(new URL("github-pages/central-config.js", root), "utf8").catch(() => null);
 const blank = await page(
   "local/pages-entry.js",
   "pages",
@@ -100,25 +104,33 @@ for (const file of ["index.html","admin.html","executive.html","central-config.j
   await copyFile(new URL("github-pages/"+file,root),new URL(file,root));
 }
 await copyFile(new URL("executive.html",root),new URL("owner.html",root));
+if (savedRootConfig !== null)
+  await writeFile(new URL("central-config.js", root), savedRootConfig);
+if (savedPagesConfig !== null)
+  await writeFile(new URL("github-pages/central-config.js", root), savedPagesConfig);
 const launcher = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Store</title></head><body><a href="store.html">Open store</a><script>const target=location.protocol==="file:"?"store.html":"index.html";const url=target+location.search+location.hash;document.querySelector("a").href=url;location.replace(url);</script></body></html>';
 for(const file of ["RUN-LOCAL.html","PORTAL-START.html"])await writeFile(new URL(file,root),launcher);
 const service = new URL("checkout-service/", root);
-await build({
-  absWorkingDir: cwd,
-  entryPoints: ["local/checkout-engine.js"],
-  platform: "node",
-  target: "node20",
-  format: "esm",
-  bundle: true,
-  outfile: fileURLToPath(new URL("engine.mjs", service)),
-  define: { __NW_ROLE__: '"service"' },
-});
-await mkdir(new URL("github-pages/checkout-service/", root), {
-  recursive: true,
-});
-for (const name of ["engine.mjs", "service.mjs", "run.sh", "connect-pages.mjs", "SETUP.md"]) {
-  await copyFile(
-    new URL(name, service),
-    new URL("github-pages/checkout-service/" + name, root),
-  );
+// Rebuilding browser pages must not silently change the production Node
+// checkout engine. Opt in explicitly when that separate backend is changing.
+if (process.env.NW_REBUILD_NODE_SERVICE === "1") {
+  await build({
+    absWorkingDir: cwd,
+    entryPoints: ["local/checkout-engine.js"],
+    platform: "node",
+    target: "node20",
+    format: "esm",
+    bundle: true,
+    outfile: fileURLToPath(new URL("engine.mjs", service)),
+    define: { __NW_ROLE__: '"service"' },
+  });
+  await mkdir(new URL("github-pages/checkout-service/", root), {
+    recursive: true,
+  });
+  for (const name of ["engine.mjs", "service.mjs", "run.sh", "connect-pages.mjs", "SETUP.md"]) {
+    await copyFile(
+      new URL(name, service),
+      new URL("github-pages/checkout-service/" + name, root),
+    );
+  }
 }

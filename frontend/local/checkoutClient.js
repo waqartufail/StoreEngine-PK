@@ -17,10 +17,110 @@ export function serviceOrigin() {
     throw Error("Check the checkout service origin in central-config.js.");
   return u.origin;
 }
+
+function firebaseMode() {
+  return globalThis.NATUR_WALA_AUTH_MODE === "firebase";
+}
+async function firebasePassword(action, email, password) {
+  const apiKey = globalThis.NATUR_WALA_FIREBASE_API_KEY;
+  if (typeof apiKey !== "string" || !apiKey.trim())
+    throw Error("Firebase email/password login is not configured.");
+  if (typeof email !== "string" || typeof password !== "string")
+    throw Error("Enter your email and password.");
+  if (action === "signUp" && (password.length < 12 || password.length > 128))
+    throw Error("Choose a password between 12 and 128 characters.");
+  let response;
+  try {
+    response = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:" + action + "?key=" + encodeURIComponent(apiKey),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ email: email.trim(), password, returnSecureToken: true }),
+        signal: AbortSignal.timeout(25000),
+      }
+    );
+  } catch {
+    throw Error("Firebase Authentication is unreachable. Try again.");
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.idToken) {
+    const errorCode = data.error?.message || "";
+    const message = errorCode.includes("EMAIL_EXISTS") ? "This email already has a Firebase account. Sign in or reset its password." :
+      errorCode.includes("OPERATION_NOT_ALLOWED") ? "Enable Email/Password in Firebase Authentication." :
+      errorCode.includes("TOO_MANY_ATTEMPTS") ? "Too many sign-in attempts. Try again later." :
+      "Check your email and password in Firebase Authentication.";
+    throw Error(message);
+  }
+  return data.idToken;
+}
+async function sendVerificationEmail(idToken) {
+  try {
+    await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" +
+      encodeURIComponent(globalThis.NATUR_WALA_FIREBASE_API_KEY),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestType: "VERIFY_EMAIL", idToken }),
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+  } catch { /* The account was created; its verification can be retried in Firebase. */ }
+}
+
+async function sendPasswordReset(email) {
+  const apiKey = globalThis.NATUR_WALA_FIREBASE_API_KEY;
+  if (typeof apiKey !== "string" || !apiKey.trim())
+    throw Error("Firebase email/password login is not configured.");
+  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+    throw Error("Enter your email address to reset your password.");
+  let response;
+  try {
+    response = await fetch(
+      "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" + encodeURIComponent(apiKey),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ requestType: "PASSWORD_RESET", email: email.trim() }),
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+  } catch {
+    throw Error("Firebase Authentication is unreachable. Try again.");
+  }
+  // Deliberately do not reveal whether the address exists in Firebase.
+  if (!response.ok) {
+    const code = (await response.json().catch(() => ({}))).error?.message || "";
+    if (code.includes("OPERATION_NOT_ALLOWED") || code.includes("API_KEY_INVALID"))
+      throw Error("Check the Firebase Email/Password setup.");
+    if (response.status === 429 || code.includes("TOO_MANY_ATTEMPTS"))
+      throw Error("Please try again later.");
+  }
+  return { message: "If this email has a Firebase account, you will receive a password reset link." };
+}
+
 export function serviceClient(origin, merchant = false) {
   const directory=new URL(".",location.href).pathname;
   const roleKey=role=>"storeengine.session."+directory+"."+origin+"."+role;
   return async (path, method = "GET", body) => {
+    if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
+      return sendPasswordReset(body?.email);
+    let verificationToken, loginIdToken;
+    if (firebaseMode() && method === "POST") {
+      if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
+        loginIdToken = await firebasePassword("signInWithPassword", body?.email, body?.password);
+        body = { firebaseIdToken: loginIdToken };
+      } else if (path === "/auth/signup") {
+        verificationToken = await firebasePassword("signUp", body?.email, body?.password);
+        body = { name: body.name, adminName: body.adminName, email: body.email, firebaseIdToken: verificationToken };
+      } else if (path === "/owner/executives") {
+        verificationToken = await firebasePassword("signUp", body?.email, body?.password);
+        body = { email: body.email, firebaseIdToken: verificationToken };
+      }
+    }
     const role=/^\/(?:auth\/)?owner(?:\/|$)/.test(path) ? "owner" : "admin";
     const key=roleKey(role);
     const headers = { "X-NW-Request": "portal" };
@@ -38,17 +138,18 @@ export function serviceClient(origin, merchant = false) {
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw Error(
-        "Checkout service is unreachable. Resume the Codespace and try again.",
-      );
+      throw Error("Checkout service is unreachable. Check the backend connection and try again.");
     }
     const result =
       res.status === 204 ? null : await res.json().catch(() => null);
+    if (!res.ok && result?.message?.includes("Verify your Firebase email") && loginIdToken)
+      await sendVerificationEmail(loginIdToken);
     if (!res.ok || (!result && res.status !== 204))
       throw Object.assign(
         Error(result?.message || "The checkout service is unavailable."),
         { status: res.status },
       );
+    if (verificationToken) await sendVerificationEmail(verificationToken);
     if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path))
       sessionStorage.setItem(key, result.token);
     if (merchant && ["/auth/admin/logout","/auth/owner/logout"].includes(path))

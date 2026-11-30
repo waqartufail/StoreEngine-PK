@@ -11,6 +11,15 @@ export function LoginPage({ role, onLogin, reason }) {
   const a = useAction();
   const admin = role === "admin";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
+  const firebase = local && Boolean(window.NW_LOCAL.checkoutOrigin) && window.NATUR_WALA_AUTH_MODE === "firebase";
+  async function resetPassword(e) {
+    const form = e.currentTarget.closest("form");
+    const email = form?.elements.namedItem("email")?.value?.trim();
+    await a.run(async () => {
+      const result = await api("/auth/password-reset", "POST", { email });
+      a.setMessage(result.message);
+    });
+  }
   async function submit(e, signup) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -20,7 +29,8 @@ export function LoginPage({ role, onLogin, reason }) {
         await api("/auth/signup", "POST", body);
         form.reset();
         a.setMessage(
-          "Registration received. Your store is pending owner approval.",
+          firebase ? "Registration received. Check your email for a Firebase verification link. Your store is pending Executive approval." :
+            "Registration received. Your store is pending owner approval.",
         );
       } else {
         await api("/auth/" + role + "/login", "POST", body);
@@ -65,6 +75,9 @@ export function LoginPage({ role, onLogin, reason }) {
               <button disabled={a.busy} className="cta">
                 Sign in
               </button>
+              {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={resetPassword}>
+                Forgot password? Send reset email
+              </button>}
             </form>
             <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
           </section>
