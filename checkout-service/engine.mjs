@@ -1098,6 +1098,12 @@ function merchantTemplates(state, shop, method, b) {
   }
   return { last: shop.lastTemplate || "", rows: businessTemplates.map((t) => ({
     id: t.id,
+    name: t.name,
+    industry: t.industry,
+    free: t.free,
+    theme: t.theme,
+    layout: t.layout,
+    menu: t.menu,
     ...shop.templateLicenses?.[t.id],
     fee: feeFor(state, t),
     quote: shop.templateLicenses?.[t.id]?.fee ?? null
@@ -1118,7 +1124,7 @@ function executiveTemplates(state, method, b) {
       license.status = b.action === "Approve" ? "Approved" : "Rejected";
     }
   }
-  return { fees: state.templateFees || {}, requests: state.stores.flatMap((shop) => Object.entries(shop.templateLicenses || {}).filter(([, v]) => v.status === "Pending").map(([id, v]) => ({ id, shopId: shop.id, store: shop.name, ...v }))) };
+  return { catalog: businessTemplates.filter((item) => !item.free).map(({ id, name, industry }) => ({ id, name, industry })), fees: state.templateFees || {}, requests: state.stores.flatMap((shop) => Object.entries(shop.templateLicenses || {}).filter(([, v]) => v.status === "Pending").map(([id, v]) => ({ id, shopId: shop.id, store: shop.name, ...v }))) };
 }
 
 // local/database.js

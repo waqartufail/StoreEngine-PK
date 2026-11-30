@@ -1,4 +1,5 @@
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
+import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import ExecutivePlans from "./ExecutivePlans";
 import { builtInPlans } from "./planTerms";
 import { Store } from "lucide-react";
@@ -172,8 +173,9 @@ export function Owner({ logout }) {
           </button>
         </div>
         <Message text={a.message} />
-        <nav className="execTabs" aria-label="Executive sections">{["Approvals","Plans & fees","Executive accounts","Google settings"].map(key=><button aria-pressed={page===key} key={key} onClick={()=>setPage(key)}>{key}</button>)}</nav>
+        <nav className="execTabs" aria-label="Executive sections">{["Approvals","Plans & fees","Business Templates","Executive accounts","Google settings"].map(key=><button aria-pressed={page===key} key={key} onClick={()=>setPage(key)}>{key}</button>)}</nav>
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
+        {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
         {page==="Approvals" && <section className="panel">
