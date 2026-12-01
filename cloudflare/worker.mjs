@@ -4,6 +4,7 @@ import {
   active, addExecutive, executiveEmails, executiveRoute, googleEmail,
   publicRequest, route, store,
 } from "../checkout-service/engine.mjs";
+import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
@@ -14,7 +15,7 @@ const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
   GET: /^\/admin\/(?:templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:templates|plans|brand|settings|newsletter-rule|products\/\d+)$/,
+  PUT: /^\/admin\/(?:templates|plans|slug|brand|settings|newsletter-rule|products\/\d+)$/,
   POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
   PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
@@ -185,7 +186,7 @@ async function throttle(db, key, max) {
   if (result.count > max) fail("Try again shortly.", 429);
 }
 function bySlug(state, slug) {
-  const shop = state.stores.find((s) => s.slug === slug);
+  const shop = findStoreBySlug(state, slug);
   if (!shop) fail("Unknown store", 404);
   return shop;
 }
@@ -271,10 +272,17 @@ async function dispatch(request, env, data) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
-    const permitted = method === "GET" ? /^\/owner\/(stores|plans|fees|templates|google)$/ :
-      method === "PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|google)$/ : null;
+    const permitted = method === "GET" ? /^\/owner\/(stores|plans|fees|templates|payment-methods|google)$/ :
+      method === "PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
+      method === "DELETE" ? /^\/owner\/stores\/\d+$/ : null;
     if (!permitted?.test(api)) fail("Unavailable.", 404);
-    return txn(method === "PUT", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    if (method === "DELETE" && result?.deletedStoreId != null) {
+      // Store contents are gone from the active D1 workspace. Revoke sessions
+      // in their separate table too; a stale token cannot access another shop.
+      await db.prepare("DELETE FROM auth_sessions WHERE store_id=?").bind(result.deletedStoreId).run();
+    }
+    return result;
   }
   if (api === "/auth/admin/login" && method === "POST") {
     await throttle(db, "all-logins", 120);
@@ -284,7 +292,18 @@ async function dispatch(request, env, data) {
     if (!shop)
       fail("Check your email and password.", 401);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
-    if (shop.status !== "Active") fail("Owner approval or reactivation is required.", 403);
+    if (shop.status === "AwaitingVerification") {
+      // A newly registered store starts its one free trial only after the
+      // Firebase account is verified. Historical Pending stores are unchanged.
+      await txn(true, (d) => {
+        const fresh = d.stores.find((s) => s.id === shop.id);
+        if (fresh?.status === "AwaitingVerification") {
+          fresh.status = "Active";
+          fresh.plan = "Trial";
+          fresh.expiresAt = new Date(Date.now() + 14 * 86400000).toISOString();
+        }
+      });
+    } else if (shop.status !== "Active") fail("Store inactive or awaiting review.", 403);
     return createSession(db, "admin", shop.id, shop.sessionVersion);
   }
   if (api === "/auth/admin/logout" && method === "POST") {
@@ -302,12 +321,15 @@ async function dispatch(request, env, data) {
       const email = b.email.trim().toLowerCase();
       if (d.stores.some((s) => s.email === email)) fail("This email is already registered.", 409);
       const id = d.nextStore++;
-      const prefix = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "store";
-      let slug = prefix + "-" + id;
-      while (d.stores.some((s) => s.slug === slug))
-        slug = prefix + "-" + crypto.randomUUID().slice(0, 8);
-      d.stores.push(store(id, b.name.trim(), b.adminName.trim(), email, null, slug));
-      return { slug };
+      const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
+      const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
+      next.status = user.verified ? "Active" : "AwaitingVerification";
+      if (user.verified) {
+        next.plan = "Trial";
+        next.expiresAt = new Date(Date.now() + 14 * 86400000).toISOString();
+      }
+      d.stores.push(next);
+      return { slug, verificationRequired: !user.verified, trialDays: 14 };
     });
   }
   if (api.startsWith("/admin/")) {

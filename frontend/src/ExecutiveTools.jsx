@@ -54,7 +54,9 @@ export function FeeEditor({custom}) {
     <button className="cta" disabled={a.busy}>Publish fee</button></form><Message text={a.message}/></section>;
 }
 export function MerchantPlans({settings}) {
-  const [data,setData]=useState(null);const a=useAction();
+  const [data,setData]=useState(null), [selected,setSelected]=useState(null);
+  const [method,setMethod]=useState(""), [reference,setReference]=useState("");
+  const a=useAction();
   const read=async()=>setData(await api("/admin/plans"));
   useEffect(()=>{let live=true;async function load(){try{const d=await api("/admin/plans");if(live)setData(d);}catch(e){if(live)a.setMessage(e.message);}}
     load();const t=setInterval(load,8000);window.addEventListener("focus",load);
@@ -62,8 +64,28 @@ export function MerchantPlans({settings}) {
   },[]);
   return <section className="panel"><h2>{settings.plan || "Your plan"}</h2>
     <p>{settings.brand.name}{settings.expiresAt && " · "+(settings.renewalOnly?"Expired ":"Expires ")+new Date(settings.expiresAt).toLocaleDateString()}</p>
-    <h3>Available plans</h3>{data?.requestedPlan && <p role="status">Awaiting Executive approval · {data.requestedPlan} · {feeText(data.requestedFee)}</p>}
+    <h3>Available plans</h3>{data?.requestedPlan && <p role="status">Awaiting payment verification and Executive activation · {data.requestedPlan} · {feeText(data.requestedFee)}{data.requestedPayment && " · "+data.requestedPayment.label+" · Ref: "+data.requestedPayment.reference}</p>}
     <div className="subscriptionList">{data?.plans.map(p=><div key={p.name}><span><b>{p.name}</b><small>{feeText(p.fee)}</small></span>
-    {p.name!=="Trial" && p.fee!=null && <button className="secondary" disabled={a.busy || data.requestedPlan===p.name && p.fee===data.requestedFee}
-    onClick={()=>a.run(async()=>{await api("/admin/plans","PUT",p);await read();a.setMessage("Plan request sent for Executive approval.");})}>Select {p.name}</button>}</div>)}</div><Message text={a.message}/></section>;
+    {p.name!=="Trial" && p.fee!=null && <button type="button" className="secondary" disabled={a.busy || !data.paymentMethods?.length}
+    onClick={()=>{setSelected(p);setMethod(data.paymentMethods[0]?.kind||"");setReference("");}}>Select & pay</button>}</div>)}</div>
+    {!data?.paymentMethods?.length && <p className="muted">Executive has not enabled a platform payment method yet. Plan payments will become available when configured.</p>}
+    {selected && <form className="planPaymentForm" onSubmit={e=>{e.preventDefault();a.run(async()=>{
+      await api("/admin/plans","PUT",{...selected,paymentMethod:method,paymentReference:reference.trim()});
+      await read();setSelected(null);setReference("");a.setMessage("Payment reference submitted. Your plan activates after Executive confirms the payment.");
+    });}}>
+      <h3>Pay for {selected.name} · {feeText(selected.fee)}</h3>
+      <label>Payment method<select required value={method} onChange={e=>setMethod(e.target.value)}>
+        {data.paymentMethods?.map(row=><option key={row.kind} value={row.kind}>{row.label}</option>)}
+      </select></label>
+      {(() => {const current=data.paymentMethods?.find(row=>row.kind===method);return current && <div className="planPaymentInstructions">
+        {current.kind==="card" ? <a className="cta" href={current.checkoutUrl} target="_blank" rel="noreferrer noopener">Open secure card checkout ↗</a>
+          : <p><strong>{current.accountName}</strong><span>{current.accountNumber}</span></p>}
+        {current.instructions && <p>{current.instructions}</p>}
+      </div>;})()}
+      <label>Transaction / payment reference<input required minLength="4" maxLength="120" value={reference} onChange={e=>setReference(e.target.value)} placeholder="Enter the provider transaction ID"/></label>
+      <div className="businessTemplateActions"><button className="cta" disabled={a.busy}>Send for payment verification</button>
+        <button type="button" className="secondary" onClick={()=>setSelected(null)}>Cancel</button></div>
+      <small>Never enter your card number or CVV here. Executive verifies payment before changing the plan.</small>
+    </form>}
+    <Message text={a.message}/></section>;
 }

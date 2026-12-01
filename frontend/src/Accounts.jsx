@@ -1,8 +1,9 @@
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import ExecutivePlans from "./ExecutivePlans";
+import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
 import { builtInPlans } from "./planTerms";
-import { Store } from "lucide-react";
+import { Store, LayoutDashboard, CreditCard, Paintbrush, Users, Settings2, LogOut, ExternalLink, ShieldAlert, Trash2, PanelLeft } from "lucide-react";
 import "./dashboard.css";
 import OwnerGoogle from "./OwnerGoogle";
 import { link, local } from "./navigation";
@@ -30,7 +31,7 @@ export function LoginPage({ role, onLogin, reason }) {
         await api("/auth/signup", "POST", body);
         form.reset();
         a.setMessage(
-          firebase ? "Registration received. Check your email for a Firebase verification link. Your store is pending Executive approval." :
+          firebase ? "Store created! Verify your Firebase email, then sign in to activate your free 14-day Trial automatically. No Executive approval needed." :
             "Registration received. Your store is pending owner approval.",
         );
       } else {
@@ -86,7 +87,7 @@ export function LoginPage({ role, onLogin, reason }) {
             <section className="panel">
               <h2>Create a store</h2>
               <p className="muted">
-                The owner reviews registrations before opening a store.
+                {firebase ? "Start a free 14-day Trial after verifying your email. No Executive approval required." : "The owner reviews registrations before opening a store."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 <Field
@@ -101,6 +102,7 @@ export function LoginPage({ role, onLogin, reason }) {
                   required
                   maxLength="100"
                 />
+                {firebase && <Field label="Custom store link (optional, e.g. my-boutique)" name="slug" minLength="3" maxLength="60" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Auto-generated from store name"/>}
                 <Field label="Admin email" name="email" type="email" required />
                 <Field
                   label="New password (12 characters minimum)"
@@ -112,7 +114,7 @@ export function LoginPage({ role, onLogin, reason }) {
                   required
                 />
                 <button disabled={a.busy} className="cta">
-                  Request approval
+                  {firebase ? "Create free Trial" : "Request approval"}
                 </button>
               </form>
             </section>
@@ -124,6 +126,7 @@ export function LoginPage({ role, onLogin, reason }) {
 }
 export function Owner({ logout }) {
   const [page,setPage]=useState("Approvals");
+  const [menuOpen,setMenuOpen]=useState(false);
   const generation=useRef(0);
   const [stores, setStores] = useState(null),
     [plans, setPlans] = useState({});
@@ -158,13 +161,40 @@ export function Owner({ logout }) {
       a.setMessage(s.name + " updated.");
     });
   }
+  async function permanentlyDelete(s) {
+    if (!window.confirm(`PERMANENTLY DELETE ${s.name}? This removes its products, orders, settings and customer data from the active database. This cannot be undone through StoreEngine.`)) return;
+    const confirmationName = window.prompt(`Type the exact store name to confirm deletion:\n${s.name}`);
+    if (confirmationName !== s.name) return;
+    const confirmationSlug = window.prompt(`Type the exact store link slug to DELETE permanently:\n${s.slug}`);
+    if (confirmationSlug !== s.slug) return;
+    await a.run(async () => {
+      await api("/owner/stores/" + s.id, "DELETE", {action:"Delete",confirmationName,confirmationSlug});
+      await load();
+      a.setMessage(`${s.name} permanently deleted from the active database. Cloudflare D1 backups may retain prior snapshots.`);
+    });
+  }
+  const executiveSections = [
+    {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
+    {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
+    {key:"Payment methods",label:"Payment methods",Icon:CreditCard},
+    {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
+    {key:"Executive accounts",label:"Executive team",Icon:Users},
+    {key:"Google settings",label:"Google settings",Icon:Settings2},
+  ];
   return (
-    <div className="executiveShell">
-      <Header brand={{name:"Store Engine"}}>
-        <a href={link("/admin")}>Admin portal</a>
-        <button onClick={logout}>Sign out</button>
-      </Header>
-      <main className="wrap">
+    <div className="executiveShell executiveWorkspace">
+      <aside className="executiveRail">
+        <div className="executiveBrand"><span className="engineMark"><Store size={26}/></span><span><strong>Store Engine</strong><small>EXECUTIVE STUDIO</small></span>
+          <button className="menuToggle" aria-label="Toggle Executive menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}><PanelLeft size={21}/></button>
+        </div>
+        <nav className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
+          {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
+          <div className="executiveNavDivider"/>
+          <a href={link("/admin")}><ExternalLink size={17}/>Admin portal</a>
+          <button onClick={logout}><LogOut size={18}/>Sign out</button>
+        </nav>
+      </aside>
+      <main className="executiveContent wrap">
         <div className="eyebrow">EXECUTIVE WORKSPACE</div>
         <div className="head">
           <h1>{page==="Approvals"?"Store approvals":page}</h1>
@@ -173,8 +203,8 @@ export function Owner({ logout }) {
           </button>
         </div>
         <Message text={a.message} />
-        <nav className="execTabs" aria-label="Executive sections">{["Approvals","Plans & fees","Business Templates","Executive accounts","Google settings"].map(key=><button aria-pressed={page===key} key={key} onClick={()=>setPage(key)}>{key}</button>)}</nav>
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
+        {page==="Payment methods" && <ExecutivePaymentMethods/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
@@ -196,7 +226,9 @@ export function Owner({ logout }) {
                     : s.status}
                 </span>{" "}
                 {s.plan}
-                {s.requestedPlan && <p>Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}</p>}
+                {s.requestedPlan && <p>Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}
+                  {s.requestedPayment && <small>Payment · {s.requestedPayment.label} · Ref: <b>{s.requestedPayment.reference}</b> · Submitted {new Date(s.requestedPayment.requestedAt).toLocaleString()}</small>}
+                </p>}
                 {s.expiresAt && (
                   <small>
                     Expires {new Date(s.expiresAt).toLocaleString()}
@@ -228,6 +260,7 @@ export function Owner({ logout }) {
                     {action}
                   </button>
                 ))}
+                <button className="remove executiveDelete" disabled={a.busy} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
             </article>
           ))}

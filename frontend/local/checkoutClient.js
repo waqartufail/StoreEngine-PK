@@ -115,7 +115,7 @@ export function serviceClient(origin, merchant = false) {
         body = { firebaseIdToken: loginIdToken };
       } else if (path === "/auth/signup") {
         verificationToken = await firebasePassword("signUp", body?.email, body?.password);
-        body = { name: body.name, adminName: body.adminName, email: body.email, firebaseIdToken: verificationToken };
+        body = { name: body.name, adminName: body.adminName, email: body.email, slug: body.slug, firebaseIdToken: verificationToken };
       } else if (path === "/owner/executives") {
         verificationToken = await firebasePassword("signUp", body?.email, body?.password);
         body = { email: body.email, firebaseIdToken: verificationToken };
