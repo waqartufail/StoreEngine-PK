@@ -103,7 +103,12 @@ function TemplatePreviewModal({ item, slug, onClose }) {
     if (!source || !item.layout || !item.menu) return { html: "", error: "" };
     try {
       const store = snapshot(source.view, "template-preview");
-      return { html: fillTemplate(source.template, {
+      const previewTemplate = source.template.replace(
+  '{"apiOrigin":"","slug":""}',
+  JSON.stringify({ preview: "header" }),
+);
+
+return { html: fillTemplate(previewTemplate, {
         ...store,
         brand: previewBrand(store.brand, item),
       }), error: "" };
