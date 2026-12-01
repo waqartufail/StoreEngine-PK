@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { logo } from "./navigation";
 export default function StoreBanner({ brand, t }) {
+  const experience = brand.homepage?.templateExperience || {};
+  const fallbackSlides = experience.style === "slider" ? [
+    { title: brand.name, subtitle: "Discover the collection" },
+    { title: "Made for your next favorite find", subtitle: "Explore new arrivals" },
+    { title: "A fresh way to shop", subtitle: "Find your style" },
+  ] : [];
   const slides = [
     ...new Set(
       [brand.promoVideo, brand.banner, ...(brand.bannerSlides || [])].filter(
@@ -12,17 +18,18 @@ export default function StoreBanner({ brand, t }) {
     [broken, mark] = useState([]);
   const visible = slides.filter((s) => !broken.includes(s)),
     count = visible.length;
-  const pos = count ? index % count : 0,
+  const total = count || fallbackSlides.length;
+  const pos = total ? index % total : 0,
     src = visible[pos];
   const seconds = Math.min(
     30,
     Math.max(2, Number(brand.homepage?.slideSeconds) || 5),
   );
   useEffect(() => {
-    if (count < 2) return;
+    if (total < 2) return;
     const timer = setTimeout(() => change(pos + 1), seconds * 1000);
     return () => clearTimeout(timer);
-  }, [pos, count, seconds, src]);
+  }, [pos, total, seconds, src]);
   const fail = () => mark((list) => [...list, src]);
   return (
     <div className="bannerStage">
@@ -42,25 +49,31 @@ export default function StoreBanner({ brand, t }) {
         />
       ) : src ? (
         <img src={src} onError={fail} alt={brand.name + " store banner"} />
+      ) : fallbackSlides.length ? (
+        <div className="templateGradientSlide" data-slide={pos % fallbackSlides.length}>
+          <span className="templateGradientOrb" aria-hidden="true" />
+          <strong>{fallbackSlides[pos % fallbackSlides.length].title}</strong>
+          <small>{fallbackSlides[pos % fallbackSlides.length].subtitle}</small>
+        </div>
       ) : (
         <img className="heroLogo" src={brand.logo || logo} alt={brand.name} />
       )}
-      {count > 1 && (
+      {total > 1 && (
         <div className="bannerControls">
           <button
             type="button"
             aria-label={t("Previous banner")}
-            onClick={() => change((pos - 1 + count) % count)}
+            onClick={() => change((pos - 1 + total) % total)}
           >
             ‹
           </button>
           <span>
-            {pos + 1} / {count}
+            {pos + 1} / {total}
           </span>
           <button
             type="button"
             aria-label={t("Next banner")}
-            onClick={() => change(pos + 1)}
+            onClick={() => change((pos + 1) % total)}
           >
             ›
           </button>

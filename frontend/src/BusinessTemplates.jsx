@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { api, Message, useAction } from "./ui";
 import { readDesign } from "./storeDesign";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
+import { themes } from "./themes";
 
 const price = fee => fee == null ? "Price not published yet" :
   "PKR " + Number(fee).toLocaleString("en-PK", { maximumFractionDigits: 2 });
@@ -55,7 +56,9 @@ function previewBrand(brand, item) {
   return {
     ...brand,
     theme: item.theme,
-    homepage: { ...homepage, layout: JSON.stringify(design), menu: JSON.stringify(menu) },
+    homepage: { ...homepage, layout: JSON.stringify(design), menu: JSON.stringify(menu),
+      templateExperience: item.experience || { style: "classic" },
+      ...(item.experience?.style === "slider" ? { slideSeconds: String(item.experience.slideSeconds || 5) } : {}) },
   };
 }
 
@@ -181,6 +184,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
               <strong>{item.name || item.id}</strong>
               <span>{item.free ? "Free" : price(item.fee)}</span>
             </div>
+            <small className="businessTemplateStyle">{item.experience?.style || "Classic"} design{item.published === false ? " · Retired" : ""}</small>
             {item.status && <small className="businessTemplateStatus">{item.status}{item.status === "Pending" ? " · Awaiting Executive" : ""}</small>}
             {data.last === item.id && <small className="businessTemplateStatus">Currently applied</small>}
             <div className="businessTemplateActions">
@@ -199,9 +203,98 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
   </section>;
 }
 
+const STYLE_OPTIONS = [
+  ["classic", "Classic"], ["glass", "Glassy / shiny"], ["gradient", "Gradient color"],
+  ["slider", "Auto slider"], ["popup", "Promotion popup"],
+  ["festival", "Global festival"], ["editorial", "Editorial"],
+];
+const FESTIVALS = [
+  ["new-year", "New Year"], ["lunar-new-year", "Lunar New Year"],
+  ["diwali", "Diwali"], ["eid", "Eid"], ["christmas", "Christmas"],
+  ["halloween", "Halloween"], ["black-friday", "Black Friday"],
+  ["valentines", "Valentine's Day"], ["spring", "Spring"], ["summer", "Summer"],
+];
+const SETTINGS = [
+  ["layout", "heroStyle", "Hero arrangement", ["cover", "left", "right"]],
+  ["layout", "heroAlign", "Hero text", ["left", "center", "right"]],
+  ["layout", "featuredLayout", "Featured products", ["grid", "horizontal", "vertical"]],
+  ["layout", "productLayout", "Catalog layout", ["grid", "horizontal", "vertical"]],
+  ["layout", "filterStyle", "Category filters", ["chips", "select"]],
+  ["menu", "style", "Navigation style", ["bar", "pills", "tiles", "glass", "editorial", "outline", "contrast", "compact"]],
+];
+
+function TemplateStudioEditor({ current, busy, onSave, onClose }) {
+  const [item, setItem] = useState(current.item);
+  const [fee, setFee] = useState(current.fee);
+  const edit = (key, value) => setItem(old => ({ ...old, [key]: value }));
+  const editNested = (group, key, value) => setItem(old => ({ ...old, [group]: { ...old[group], [key]: value } }));
+  const style = item.experience?.style || "classic";
+  return <div className="businessTemplateOverlay" onMouseDown={e => {
+    if (e.target === e.currentTarget) onClose();
+  }}>
+    <section className="businessTemplateDialog businessTemplateStudioDialog" role="dialog" aria-modal="true" aria-label="Template Studio editor">
+      <div className="businessTemplateToolbar">
+        <div><strong>{current.id ? "Edit template" : "Create template"}</strong><small>Changes affect future applications only. Products, orders and previous designs stay intact.</small></div>
+        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+      </div>
+      <form className="businessTemplateStudioForm" onSubmit={e => {
+        e.preventDefault();
+        const amount = fee === "" ? null : Number(fee);
+        if (!item.free && item.published && (!amount || amount <= 0)) { alert("Set a PKR price before publishing a paid template."); return; }
+        onSave({ ...item, experience: { ...item.experience, style } }, amount);
+      }}>
+        <div className="businessTemplateStudioFields">
+          <label>Name<input maxLength="80" required value={item.name} onChange={e => edit("name", e.target.value)}/></label>
+          <label>Business category<input maxLength="70" required value={item.industry} onChange={e => edit("industry", e.target.value)}/></label>
+          <label>Color theme<select value={item.theme} onChange={e => edit("theme", e.target.value)}>
+            {themes.map(theme => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
+          </select></label>
+          <label>Visual style<select value={style} onChange={e => editNested("experience", "style", e.target.value)}>
+            {STYLE_OPTIONS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select></label>
+          {style === "festival" && <label>Festival / season<select value={item.experience?.festival || ""} required onChange={e => editNested("experience", "festival", e.target.value)}>
+            <option value="">Select festival</option>
+            {FESTIVALS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select></label>}
+          {style === "slider" && <label>Slide interval (seconds)<input type="number" min="2" max="30" step="1" value={item.experience?.slideSeconds ?? 5}
+            onChange={e => editNested("experience", "slideSeconds", Number(e.target.value))}/></label>}
+          {style === "popup" && <>
+            <label>Popup heading<input maxLength="90" value={item.experience?.popupTitle || ""} required onChange={e => editNested("experience", "popupTitle", e.target.value)}/></label>
+            <label>Popup message<input maxLength="220" value={item.experience?.popupBody || ""} onChange={e => editNested("experience", "popupBody", e.target.value)}/></label>
+          </>}
+          {SETTINGS.map(([group, key, label, values]) => <label key={group + key}>{label}
+            <select value={item[group]?.[key] || values[0]} onChange={e => editNested(group, key, e.target.value)}>
+              {values.map(value => <option key={value} value={value}>{value.replaceAll("-", " ")}</option>)}
+            </select>
+          </label>)}
+          <label>Availability<select value={item.free ? "free" : "paid"} onChange={e => edit("free", e.target.value === "free")}>
+            <option value="free">Free</option><option value="paid">Paid</option>
+          </select></label>
+          {!item.free && <label>Price (PKR)<input type="number" min="0.01" max="10000000" step="0.01" placeholder="e.g. 1500"
+            value={fee} onChange={e => setFee(e.target.value)}/></label>}
+          <label>Store gallery<select value={item.published ? "published" : "hidden"} onChange={e => edit("published", e.target.value === "published")}>
+            <option value="published">Published</option><option value="hidden">Hidden / draft</option>
+          </select></label>
+        </div>
+        <div className="businessTemplateStudioPreview">
+          <div className="businessTemplateArt" data-theme={item.theme} data-style={style}>
+            <span className="businessTemplateWindow"><i/><i/><i/></span>
+            <b>{item.name || "New design"}</b><small>{item.industry || "Business category"}</small>
+          </div>
+          <small>Instant palette preview. Admin Preview shows the complete live storefront before applying.</small>
+          <p><strong>{item.free ? "Free" : fee ? price(Number(fee)) : "Price required"}</strong> · {item.published ? "Published" : "Draft"}</p>
+          <button type="submit" className="cta" disabled={busy}>{busy ? "Saving…" : "Save template"}</button>
+        </div>
+      </form>
+    </section>
+  </div>;
+}
+
 export function ExecutiveBusinessTemplates() {
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState({});
+  const [editor, setEditor] = useState(null);
+  const [filter, setFilter] = useState("all");
   const a = useAction();
   const read = async () => {
     const next = await api("/owner/templates");
@@ -211,18 +304,61 @@ export function ExecutiveBusinessTemplates() {
   };
   useEffect(() => { a.run(read); }, []);
   const catalog = data?.catalog?.length ? data.catalog : paidCatalog;
+  const ready = catalog.some(item => typeof item.free === "boolean" && item.layout && item.menu);
+  const paid = catalog.filter(item => item.free === false);
+  const visible = catalog.filter(item => filter === "all" || (filter === "paid" && !item.free) ||
+    (filter === "free" && item.free) || (filter === "hidden" && !item.published));
   const update = (body, message) => a.run(async () => {
     await api("/owner/templates", "PUT", body);
     await read();
     a.setMessage(message);
   });
+  const begin = (item, id) => setEditor({ id, item: structuredClone(item), fee: item.free ? "" : draft[item.id] || "" });
+  const create = () => {
+    const base = catalog.find(item => item.layout && item.menu);
+    if (!base) return;
+    begin({ ...base, name: "New Glass Collection", industry: "General retail", theme: "glacier", free: true,
+      published: false, experience: { style: "glass", festival: "", popupTitle: "", popupBody: "", slideSeconds: 5 } }, null);
+  };
+  const save = (item, amount) => a.run(async () => {
+    const body = { action: "Save", ...(editor.id ? { id: editor.id } : {}), template: item,
+      ...(!item.free && amount != null ? { fee: amount } : {}) };
+    await api("/owner/templates", "PUT", body);
+    await read();
+    setEditor(null);
+    a.setMessage("Template saved. Check its preview in Admin before applying it to a live store.");
+  });
   return <section className="panel">
-    <h2>Business Templates · Executive</h2>
-    <p>Set PKR prices for paid templates, then approve requests after confirming payment.</p>
+    <div className="businessTemplateStudioHeading">
+      <div><h2>Template Studio · Executive</h2>
+        <p>{catalog.length} designs · Set Free/Paid, create and edit designs, duplicate presets, publish or hide. Existing stores are protected.</p></div>
+      <button type="button" className="cta" disabled={!ready || a.busy} onClick={create}>+ Create template</button>
+    </div>
     <Message text={a.message}/>
-    <h3>Paid template prices</h3>
+    {!ready && <p className="businessTemplateNote">The updated Cloudflare Worker must be deployed before Template Studio can manage the catalogue.</p>}
+    <div className="businessTemplateStudioFilters" role="group" aria-label="Filter templates">
+      {[["all", "All"], ["free", "Free"], ["paid", "Paid"], ["hidden", "Hidden / drafts"]].map(([id, label]) =>
+        <button type="button" key={id} aria-pressed={filter === id} className="secondary" onClick={() => setFilter(id)}>{label}</button>)}
+    </div>
+    <div className="businessTemplateStudioGrid">
+      {visible.map(item => <article className="businessTemplateCard" key={item.id}>
+        <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"}>
+          <span className="businessTemplateWindow"><i/><i/><i/></span>
+          <b>{item.name}</b><small>{item.experience?.style || "Classic"} · {item.industry}</small>
+        </div>
+        <div className="businessTemplateBody">
+          <div className="businessTemplateMeta"><strong>{item.free ? "Free" : price(data?.fees?.[item.id])}</strong><span>{item.published ? "Live" : "Hidden"}</span></div>
+          <div className="businessTemplateActions">
+            <button type="button" className="secondary" disabled={!ready || a.busy} onClick={() => begin(item, item.id)}>Edit</button>
+            <button type="button" className="secondary" disabled={!ready || a.busy} onClick={() => update({ action: "Duplicate", id: item.id }, item.name + " duplicated as an unpublished draft.")}>Duplicate</button>
+            <button type="button" className="secondary" disabled={!ready || a.busy} onClick={() => update({ action: "Visibility", id: item.id, published: !item.published }, item.name + (item.published ? " hidden from the gallery." : " published."))}>{item.published ? "Hide" : "Publish"}</button>
+          </div>
+        </div>
+      </article>)}
+    </div>
+    <h3>Paid template prices ({paid.length})</h3>
     <div className="businessTemplatePriceGrid">
-      {catalog.map(item => <form className="businessTemplatePrice" key={item.id} onSubmit={e => {
+      {paid.map(item => <form className="businessTemplatePrice" key={item.id} onSubmit={e => {
         e.preventDefault();
         const fee = Number(draft[item.id]);
         if (!Number.isFinite(fee) || fee <= 0) { a.setMessage("Enter a positive PKR amount."); return; }
@@ -232,7 +368,7 @@ export function ExecutiveBusinessTemplates() {
           <input aria-label={item.name + " price in PKR"} type="number" min="0.01" step="0.01" max="10000000" required
             value={draft[item.id] ?? ""} onChange={e => setDraft(old => ({ ...old, [item.id]: e.target.value }))}/>
         </label>
-        <button className="secondary" type="submit" disabled={a.busy}>Publish PKR price</button>
+        <button className="secondary" type="submit" disabled={a.busy}>Publish price</button>
       </form>)}
     </div>
     <h3>Pending template requests ({data?.requests?.length ?? 0})</h3>
@@ -244,5 +380,6 @@ export function ExecutiveBusinessTemplates() {
         <button type="button" className="secondary" disabled={a.busy} onClick={() => update({ action: "Reject", id: request.id, shopId: request.shopId, requestId: request.requestId }, "Template request rejected.")}>Reject</button>
       </div>
     </div>)}
+    {editor && <TemplateStudioEditor key={editor.id || "new"} current={editor} busy={a.busy} onSave={save} onClose={() => setEditor(null)}/>}
   </section>;
 }
