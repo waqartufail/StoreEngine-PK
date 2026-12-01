@@ -1,6 +1,7 @@
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
+import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
 import NetSize from "./NetSize";
 import {
@@ -91,7 +92,8 @@ export default function Store({ slug, productId }) {
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
     [drawer, open] = useState(false),
-    [checkout, check] = useState(false);
+    [checkout, check] = useState(false),
+    [deliveryCity, setDeliveryCity] = useState("");
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -332,15 +334,14 @@ export default function Store({ slug, productId }) {
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,
   );
-  const highest = Math.max(0, ...items.map((x) => x.p?.shippingCharge || 0));
-  const shipCents = items.length
-    ? Math.round((highest || shipping.baseCharge) * 100) +
-      Math.max(
-        0,
-        Math.ceil((grams - Math.round(shipping.includedWeight * 1000)) / 1000),
-      ) *
-        Math.round(shipping.extraPerKg * 100)
-    : 0;
+  const highest = Math.max(0, ...items.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
+  const shipCents = items.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
+  const cityMode = Boolean(normalizeCity(shipping.homeCity));
+  const cityLabel = cityMode
+    ? !normalizeCity(deliveryCity) ? t("Out-of-city estimate; enter delivery city")
+      : normalizeCity(deliveryCity) === normalizeCity(shipping.homeCity)
+        ? t("Home city delivery") : t("Out-of-city delivery")
+    : "";
   const rule = data.newsletter;
   const discount =
     offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
@@ -388,6 +389,7 @@ export default function Store({ slug, productId }) {
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
+      setDeliveryCity("");
       open(false);
       check(false);
       await load();
@@ -825,7 +827,8 @@ export default function Store({ slug, productId }) {
               )}
               <p>
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
-              </p>
+               </p>
+               {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
               <p>
                 {t("Total")}
                 <b>{fmt(total)}</b>
@@ -858,12 +861,13 @@ export default function Store({ slug, productId }) {
                 {[
                   ["customerName", "Full name"],
                   ["phone", "Phone number"],
-                  ["city", "Delivery city"],
                   ["address", "Delivery address"],
                 ].map(([k, l]) => (
                   <Field key={k} label={t(l)} name={k} required />
-                ))}
-                <Select
+                 ))}
+                 <Field label={t("Delivery city")} name="city" required maxLength={100}
+                   value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
+                 <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
                   value={method?.name || ""}
@@ -890,7 +894,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={a.busy || !count || invalid || !method}
+                  disabled={a.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>

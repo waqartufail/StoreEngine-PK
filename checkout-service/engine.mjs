@@ -111,6 +111,25 @@ function active(s) {
 }
 var amount = (n) => Number.isFinite(n) && n >= 0 && n <= 1e7;
 var cents = (n) => Math.round(n * 100);
+// City rates are opt-in; legacy stores retain their original shipment rule.
+function normalizeCity(value) {
+  return typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase() : "";
+}
+function validCityRates(rate) {
+  if (!rate || typeof rate !== "object") return false;
+  if (rate.homeCity == null || rate.homeCity === "") return true;
+  if (typeof rate.homeCity !== "string" || rate.homeCity.length > 100 || !normalizeCity(rate.homeCity)) return false;
+  const amount = n => Number.isFinite(n) && n >= 0 && n <= 10000000 && Math.round(n * 100) / 100 === n;
+  return amount(rate.homeCityCharge) && amount(rate.outCityCharge) && rate.outCityCharge >= rate.homeCityCharge;
+}
+function shippingCents(rate, grams, highestProductCents, city) {
+  const home = normalizeCity(rate.homeCity);
+  const base = home && validCityRates(rate)
+    ? Math.round((normalizeCity(city) === home ? rate.homeCityCharge : rate.outCityCharge) * 100)
+    : highestProductCents || Math.round(rate.baseCharge * 100);
+  return base + Math.max(0, Math.ceil((grams - Math.round(rate.includedWeight * 1000)) / 1000)) * Math.round(rate.extraPerKg * 100);
+}
+
 var text = (v, max = 500) => typeof v === "string" && v.trim().length > 0 && v.length <= max;
 var isHttps = (s) => {
   try {
@@ -156,10 +175,7 @@ function checkout(s, state, b) {
     };
   });
   const rate = s.config.shipping;
-  const shipping = (highest || cents(rate.baseCharge)) + Math.max(
-    0,
-    Math.ceil((grams - Math.round(rate.includedWeight * 1e3)) / 1e3)
-  ) * cents(rate.extraPerKg);
+  const shipping = shippingCents(rate, grams, highest, b.city);
   let discount = 0;
   if (b.newsletterCode) {
     const rule = s.config.newsletter;
@@ -1909,7 +1925,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     } else {
       const c = b.config, rate = c.shipping;
       const unique = (xs) => new Set(xs.map((x) => x.name.trim().toLowerCase())).size === xs.length;
-      if (!amount(rate.baseCharge) || !amount(rate.extraPerKg) || !(rate.includedWeight > 0) || !unique(c.couriers) || !unique(c.payments) || !c.couriers.some((x) => x.enabled && x.name === c.defaultShipper) || !c.payments.some((x) => x.enabled) || c.payments.some(
+      if (!validCityRates(rate) || !amount(rate.baseCharge) || !amount(rate.extraPerKg) || !(rate.includedWeight > 0) || !unique(c.couriers) || !unique(c.payments) || !c.couriers.some((x) => x.enabled && x.name === c.defaultShipper) || !c.payments.some((x) => x.enabled) || c.payments.some(
         (x) => !text(x.name, 64) || x.kind === "card" && x.enabled && !isHttps(x.url)
       ))
         fail(

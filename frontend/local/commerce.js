@@ -2,6 +2,7 @@ import {effectiveNewsletter} from "./platformGoogle";
 import { freshId } from "../src/freshId";
 import { googleEmail } from "./googleEmail";
 import { defaultOffer } from "../src/newsletterRule";
+import { shippingCents } from "../src/shippingRates.js";
 export function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });
 }
@@ -77,13 +78,7 @@ export function checkout(s, state, b) {
     };
   });
   const rate = s.config.shipping;
-  const shipping =
-    (highest || cents(rate.baseCharge)) +
-    Math.max(
-      0,
-      Math.ceil((grams - Math.round(rate.includedWeight * 1000)) / 1000),
-    ) *
-      cents(rate.extraPerKg);
+  const shipping = shippingCents(rate, grams, highest, b.city);
   let discount = 0;
   if (b.newsletterCode) {
     const rule = s.config.newsletter;

@@ -205,12 +205,29 @@ export default function Settings({ tab, settings, reload, products = [] }) {
             <section className="panel form">
               <h3>Shipping rate rules</h3>
               <p className="muted">
-                The highest product shipping fee applies once. If every product
-                fee is zero, the base fee applies. Each started kilogram above
-                the included weight adds one extra charge.
+                Set a home city to use separate local and out-of-city base charges.
+                City rates replace product-level base fees; the combined-weight surcharge
+                still applies once. Leave home city blank to retain the original rule.
               </p>
+              <Field label="Home city (optional)" maxLength={100} placeholder="e.g. Lahore"
+                value={cfg.shipping.homeCity || ""}
+                onChange={(e) => patch("shipping", {
+                  ...cfg.shipping, homeCity: e.target.value,
+                  homeCityCharge: cfg.shipping.homeCityCharge ?? cfg.shipping.baseCharge,
+                  outCityCharge: cfg.shipping.outCityCharge ?? cfg.shipping.baseCharge,
+                })} />
+              {cfg.shipping.homeCity && [
+                ["homeCityCharge", "Home city delivery charge (PKR)"],
+                ["outCityCharge", "Out-of-city delivery charge (PKR)"],
+              ].map(([k, label]) => (
+                <Field key={k} label={label} type="number" min={0} max={10000000}
+                  step=".01" required value={cfg.shipping[k] ?? cfg.shipping.baseCharge}
+                  onChange={(e) => patch("shipping", {
+                    ...cfg.shipping, [k]: e.target.value === "" ? "" : Number(e.target.value),
+                  })} />
+              ))}
               {[
-                ["baseCharge", "Default base charge (PKR)"],
+                ["baseCharge", "Default base charge (PKR, legacy mode)"],
                 ["includedWeight", "Included shipment weight (kg)"],
                 ["extraPerKg", "Extra charge per additional kg (PKR)"],
               ].map(([k, l]) => (

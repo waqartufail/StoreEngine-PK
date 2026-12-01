@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import worker from "./worker.mjs";
 import { hash, seed, store } from "../checkout-service/engine.mjs";
 import { menuValidationError, readStoreMenu } from "../frontend/src/menuConfig.js";
+import { shippingCents, validCityRates } from "../frontend/src/shippingRates.js";
 
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
@@ -245,6 +246,26 @@ const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).da
 assert.equal(autoTrial.plan,"Trial");
 assert.equal(autoTrial.status,"Active");
 assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
+// City delivery: authoritative totals, backward compatibility, one shipment.
+const citySettings = (await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const cityRate = { ...citySettings.config.shipping, homeCity:"Lahore", homeCityCharge:100, outCityCharge:200, includedWeight:5, extraPerKg:50 };
+assert.equal(validCityRates(cityRate),true);
+assert.equal(validCityRates({...cityRate,outCityCharge:50}),false);
+assert.equal(shippingCents(cityRate,6000,99900," lahore "),15000);
+assert.equal(shippingCents(cityRate,3000,99900,"Karachi"),20000);
+assert.equal(shippingCents({...cityRate,homeCity:""},6000,99900,"Lahore"),104900);
+assert.equal((await api("/admin/settings","PUT",{version:citySettings.version,config:{...citySettings.config,shipping:{...cityRate,outCityCharge:50}}},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/settings","PUT",{version:citySettings.version,config:{...citySettings.config,shipping:cityRate}},newMerchant.data.token)).code,200);
+const cityProduct = await api("/admin/products","POST",{name:"City test product",description:"Test",category:"General",price:100,stock:3,weightKg:3,shippingCharge:999,promoKind:"None",promoValue:0,promoLabel:"",netQuantity:null,netUnit:"",imageUrl:""},newMerchant.data.token);
+assert.equal(cityProduct.code,200);
+const cityOrder = (requestId,city,quantity,expectedTotal) => ({...order(requestId),city,expectedTotal,items:[{productId:cityProduct.data.id,quantity}]});
+const cityOrderA = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b111"," LAHORE ",2,350));
+assert.equal(cityOrderA.code,200);assert.equal(cityOrderA.data.shipping,150);
+const badCityOrder = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b222","Karachi",1,200));
+assert.equal(badCityOrder.code,409);
+const cityOrderB = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b333","Karachi",1,300));
+assert.equal(cityOrderB.code,200);assert.equal(cityOrderB.data.shipping,200);
+assert.equal((await api("/admin/products","GET",undefined,newMerchant.data.token)).data.find(p=>p.id===cityProduct.data.id).stock,0);
 const freshSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
 assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSettings.version},newMerchant.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,200);
