@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { link } from "./navigation";
 
-export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t }) {
+export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false }) {
   const [expanded, setExpanded] = useState(false);
   if (!menu.enabled || !menu.items.length) return null;
   const home = link("/store/" + slug);
@@ -50,11 +50,12 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
     </details>;
   }
 
-  return <nav className="shopMenu" aria-label={t("Store navigation", "Store navigation")}
-    data-placement={menu.placement} data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
+  return <div className="shopMenu" role="navigation" aria-label={t("Store navigation", "Store navigation")}
+    data-placement={menu.placement} data-style={menu.style} data-align={menu.alignment} data-density={menu.density}
+    data-inline={inline} data-crowded={menu.items.length > 5}>
     <button className="shopMenuToggle" type="button" aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
       <span aria-hidden="true">☰</span> {t("Menu", "Menu")}
     </button>
     <div className="shopMenuLinks" data-open={expanded}>{menu.items.map(renderItem)}</div>
-  </nav>;
+  </div>;
 }

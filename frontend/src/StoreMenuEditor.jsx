@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { storeCategories } from "./categories";
 import {
-  blankMenuItem, menuAlignments, menuDensities, menuDestinations,
+  bagDisplayOptions, blankMenuItem, menuAlignments, menuDensities, menuDestinations,
   menuPlacements, menuStyles, menuValidationError, readStoreMenu,
 } from "./menuConfig";
 
@@ -79,7 +79,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save }
 
   return <section className="panel menuEditor">
     <h2>Store menu setup</h2>
-    <p className="muted">Customize the storefront navigation. Add product, category, external website and dropdown links. Choose a top bar or left-side menu; your existing Shop, Language and Bag header remains intact.</p>
+    <p className="muted">Top menus appear inside the same header row as your logo, language and Bag. The default Shop link is hidden when your custom menu is enabled. Left sidebar layout remains optional.</p>
     <form onSubmit={submit} className="form">
       <label className="check menuEditorEnabled"><input type="checkbox" checked={menu.enabled} onChange={e => update("enabled", e.target.checked)}/> Show menu on storefront</label>
       <div className="menuEditorOptions">
@@ -87,6 +87,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save }
         {select("Placement", menuPlacements, menu.placement, value => update("placement", value))}
         {select("Alignment", menuAlignments, menu.alignment, value => update("alignment", value))}
         {select("Spacing", menuDensities, menu.density, value => update("density", value))}
+        {select("Bag / Cart button", bagDisplayOptions, menu.bagDisplay, value => update("bagDisplay", value))}
       </div>
       <div className="menuEditorSample" data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
         <small>Design preview</small>

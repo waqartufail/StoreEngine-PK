@@ -121,7 +121,8 @@ assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token
 const menuConfig = readStoreMenu(null);
 assert.deepEqual(menuConfig.items.map(item=>item.label),["Home","Shop"]);
 assert.equal(menuConfig.enabled,false);
-const savedMenu = { ...menuConfig, enabled:true,style:"glass",placement:"left",
+assert.equal(menuConfig.bagDisplay,"text");
+const savedMenu = { ...menuConfig, enabled:true,style:"glass",placement:"top",bagDisplay:"both",
   items:[{label:"Home",kind:"home",value:""},{label:"Browse",kind:"catalog",value:""},
     {label:"More",kind:"group",value:"",children:[
       {label:"Soap",kind:"product",value:"1"},
@@ -137,6 +138,7 @@ assert.equal((await api("/admin/brand","PUT",{
 },merchant.data.token)).code,200);
 const publicMenu = (await api("/stores/test-store","GET")).data.brand.homepage.menu;
 assert.equal(readStoreMenu(publicMenu).style,"glass");
+assert.equal(readStoreMenu(publicMenu).bagDisplay,"both");
 assert.equal(readStoreMenu(publicMenu).items[2].children.length,2);
 // Subscription payments only publish Executive-approved destinations; no card data is handled here.
 const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
@@ -196,6 +198,7 @@ assert.equal((await api("/admin/templates", "PUT", {
   action: "Apply", id: "pantry", version: originalVersion,
 }, merchant.data.token)).code, 200);
 assert.equal((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.templateExperience.style, "classic");
+assert.equal(readStoreMenu((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.menu).bagDisplay, "both");
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 0);
 assert.equal((await api("/owner/templates", "PUT", {

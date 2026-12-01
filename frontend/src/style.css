@@ -1532,3 +1532,27 @@ code {
 .storeMenuFrame[data-placement=left] .shopMenuLinks{flex-direction:column;align-items:stretch;justify-content:start;gap:6px}
 .storeMenuFrame[data-placement=left] .shopMenuDropdown{position:static;box-shadow:none;margin:4px 0 8px 10px;min-width:0;max-width:100%}
 @media(max-width:850px){.storeMenuFrame[data-placement=left]{display:block}.storeMenuFrame[data-placement=left] .shopMenu{position:relative;top:auto;max-height:none;overflow:visible;border-right:0;border-bottom:1px solid var(--line);padding:10px 14px}.shopMenuToggle{display:flex}.shopMenuLinks,.storeMenuFrame[data-placement=left] .shopMenuLinks{display:none;flex-direction:column;align-items:stretch;gap:4px;margin-top:10px}.shopMenuLinks[data-open=true],.storeMenuFrame[data-placement=left] .shopMenuLinks[data-open=true]{display:flex}.shopMenuDropdown{position:static;margin:5px 0 8px 16px;box-shadow:none;min-width:0;max-width:100%}.menuEditorChildren{padding:9px}.menuEditorRow{padding:10px}}
+
+/* Inline top navigation: no second permanent menu row, no duplicate Shop link. */
+.top:has(.shopMenu[data-inline=true]) .brand{flex:0 1 auto;max-width:35%}
+.top:has(.storeLang) .nav:has(.shopMenu[data-inline=true]){flex:1 1 auto;min-width:0;justify-content:flex-end;gap:clamp(7px,1.2vw,18px)}
+.top .shopMenu[data-inline=true]{position:static;z-index:auto;flex:1 1 auto;min-width:0;margin:0;padding:0;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.top .shopMenu[data-inline=true] .shopMenuLinks{flex-wrap:nowrap;white-space:nowrap;gap:var(--menu-gap);margin:0}
+.top .shopMenu[data-inline=true] :is(.shopMenuLink,.shopMenuGroup>summary){padding:clamp(6px,1vw,11px);min-height:34px}
+.top .shopMenu[data-inline=true][data-style=glass]{background:transparent;box-shadow:none}
+.top .shopMenu[data-inline=true] .shopMenuDropdown{white-space:normal}
+.top .shopMenu[data-inline=true][data-placement=left]{display:none}
+.storeBagButton{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex-shrink:0;white-space:nowrap}
+.storeBagButton svg{width:20px;height:20px;flex:none}.storeBagButton[data-display=icon]{position:relative;gap:3px;padding-right:12px}
+.storeBagButton[data-display=icon] .storeBagCount{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:2px 4px;display:grid;place-items:center;border-radius:999px;background:var(--accent);color:white;font-weight:800;font-size:10px;box-shadow:0 2px 6px #0003}
+.top .shopMenu[data-inline=true]:is([data-crowded=true],[data-style=compact]) .shopMenuToggle{display:flex}
+.top .shopMenu[data-inline=true]:is([data-crowded=true],[data-style=compact]) .shopMenuLinks{display:none}
+.top .shopMenu[data-inline=true]:is([data-crowded=true],[data-style=compact]) .shopMenuLinks[data-open=true]{display:flex;position:absolute;top:100%;left:0;right:0;padding:15px clamp(12px,5vw,72px);margin:0;max-height:75dvh;overflow-y:auto;flex-direction:column;align-items:stretch;white-space:normal;border-bottom:1px solid var(--line);background:linear-gradient(115deg,var(--surface),var(--soft));box-shadow:0 15px 30px #142b4650;z-index:10}
+.top .shopMenu[data-inline=true] .shopMenuLinks[data-open=true] .shopMenuDropdown{position:static;box-shadow:none;margin:4px 0 8px 12px}
+@media(max-width:1050px){
+  .top .shopMenu[data-inline=true] .shopMenuToggle{display:flex}
+  .top .shopMenu[data-inline=true] .shopMenuLinks{display:none}
+  .top .shopMenu[data-inline=true] .shopMenuLinks[data-open=true]{display:flex;position:absolute;top:100%;left:0;right:0;padding:15px clamp(12px,5vw,72px);margin:0;max-height:75dvh;overflow-y:auto;flex-direction:column;align-items:stretch;white-space:normal;border-bottom:1px solid var(--line);background:linear-gradient(115deg,var(--surface),var(--soft));box-shadow:0 15px 30px #142b4650;z-index:10}
+}
+@media(max-width:560px){.top:has(.shopMenu[data-inline=true]) .brand{flex:0 1 auto;max-width:34%}.top:has(.shopMenu[data-inline=true]) .nav{gap:5px}.top:has(.shopMenu[data-inline=true]) .storeLang select{max-width:70px}.top .shopMenu[data-inline=true] .shopMenuToggle{padding:6px;font-size:.82rem}.storeBagButton svg{width:17px;height:17px}}
+@media(max-width:850px){.top .shopMenu[data-inline=true][data-placement=left]{display:block}.storeMenuFrame[data-placement=left]>.shopMenu{display:none}}
