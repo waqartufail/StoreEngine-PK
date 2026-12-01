@@ -12,6 +12,8 @@ import {
 import { visibleLanguages, localeName, translator, direction } from "./storeLocale";
 import SocialIcon from "./SocialIcon";
 import StoreBanner from "./StoreBanner";
+import StoreMenu from "./StoreMenu";
+import { readStoreMenu } from "./menuConfig";
 import TemplateExperience from "./TemplateExperience";
 import ProductPage, { ProductPhoto } from "./ProductPage";
 import { link, logo, scrollToCatalog } from "./navigation";
@@ -296,6 +298,7 @@ export default function Store({ slug, productId }) {
   }));
   const home = brand.homepage || {};
   const design = readDesign(home.layout);
+  const storeMenu = readStoreMenu(home.menu);
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
   const choices = storeCategories(products);
   function categoryUrl(c) {
@@ -415,6 +418,10 @@ export default function Store({ slug, productId }) {
           {t("Bag")} ({count})
         </button>
       </Header>
+      <div className="storeMenuFrame" data-placement={storeMenu.enabled ? storeMenu.placement : "none"}>
+        <StoreMenu menu={storeMenu} slug={slug} productId={productId}
+          categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>
+        <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
       {productId ? (
         <ProductPage
@@ -742,6 +749,8 @@ export default function Store({ slug, productId }) {
           </nav>
         )}
       </footer>
+        </div>
+      </div>
       {drawer && (
         <div className="overlay" onClick={() => open(false)}>
           <aside
