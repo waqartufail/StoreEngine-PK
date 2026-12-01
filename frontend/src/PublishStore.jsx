@@ -1,12 +1,29 @@
 import { GitHubSync } from "./GitHubSync";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { local } from "./navigation";
 import { Field, Message, useAction, api } from "./ui";
 import { exportStorefront } from "./exportStorefront";
-export default function PublishStore({ brand, publisher }) {
+export default function PublishStore({ brand, settings, refresh, publisher }) {
   const [origin, setOrigin] = useState(local ? "" : location.origin),
     [slug, setSlug] = useState(local ? "" : brand.slug);
+  const [customSlug,setCustomSlug]=useState(brand.slug);
   const a = useAction();
+  useEffect(()=>setCustomSlug(brand.slug),[brand.slug]);
+  const canEditSlug=Boolean(window.NW_LOCAL?.checkoutOrigin);
+  const slugValid=/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(customSlug) && customSlug.length>=3 && customSlug.length<=60;
+  const slugEditor = canEditSlug && <form className="storeSlugForm" onSubmit={e=>{e.preventDefault();a.run(async()=>{
+    if(!slugValid)throw Error("Link must be 3–60 lowercase letters, numbers and hyphens. No spaces.");
+    if(customSlug===brand.slug)return;
+    await api("/admin/slug","PUT",{slug:customSlug,version:settings.version});
+    await refresh();
+    a.setMessage("Store link saved. Old shared links will continue to work.");
+  });}}>
+    <h3>Customize your store URL</h3>
+    <label>Link name <input value={customSlug} minLength="3" maxLength="60" pattern="[a-z0-9]+(-[a-z0-9]+)*" onChange={e=>setCustomSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g,""))} placeholder="my-store"/></label>
+    <small>Choose a unique name without an ID number. Old store links remain valid after a change.</small>
+    <button className="secondary" disabled={a.busy||!slugValid||customSlug===brand.slug}>Save custom store link</button>
+    <Message text={a.message}/>
+  </form>;
   let host = "";
   try {
     const url = new URL(origin.trim());
@@ -27,10 +44,8 @@ export default function PublishStore({ brand, publisher }) {
       <section className="panel">
         <h2>Store link</h2>
         <a href={url.href}>{url.href}</a>
-        <p>
-          Checkout and product changes are saved in the Codespace data folder.
-          Keep the service running during testing.
-        </p>
+        <p>Products and orders are stored in your connected shared service.</p>
+        {slugEditor}
       </section>
     );
   }

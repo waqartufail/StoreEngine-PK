@@ -1479,3 +1479,12 @@ code {
 @media(max-width:800px){.businessTemplateStudioForm{grid-template-columns:1fr}.businessTemplateStudioPreview{order:-1}.businessTemplateStudioPreview>.businessTemplateArt{min-height:10rem}}
 @media(max-width:500px){.businessTemplateStudioFields{grid-template-columns:1fr}.businessTemplateStudioForm{padding:.75rem}}
 @media(prefers-reduced-motion:reduce){.businessTemplateArt[data-style="gradient"],:root[data-template-look="gradient"] .coverHero{animation:none}}
+
+/* Shopper toolbar stays in one row: logo | Shop | Language | Bag. */
+.top:has(.storeLang),.top[data-logo-align]:not([data-logo-align="original"]):has(.storeLang){display:flex;flex-direction:row;align-items:center;flex-wrap:nowrap;justify-content:space-between;gap:clamp(8px,2vw,22px);height:auto;min-height:65px;padding-block:8px}
+.top:has(.storeLang) .brand{min-width:0;max-width:52%;flex:1 1 auto;justify-self:auto;overflow:hidden}
+.top:has(.storeLang) .brand :is(b,strong,span){overflow:hidden;text-overflow:ellipsis}
+.top:has(.storeLang) .nav,.top[data-logo-align]:not([data-logo-align="original"]):has(.storeLang) .nav{display:flex;align-items:center;justify-self:auto;justify-content:flex-end;flex:0 0 auto;flex-wrap:nowrap;gap:clamp(5px,1.4vw,18px);white-space:nowrap;max-width:100%}
+.top:has(.storeLang) .storeLang{min-width:0}.top:has(.storeLang) .storeLang select{max-width:clamp(65px,12vw,150px);padding-inline:5px}
+.top:has(.storeLang) .nav button{white-space:nowrap}
+@media(max-width:560px){.top:has(.storeLang){padding-inline:3%;gap:5px}.top:has(.storeLang) .brand{max-width:35%;letter-spacing:0;font-size:.83rem}.top:has(.storeLang) .brand .mark{width:29px;height:29px;flex-shrink:0}.top:has(.storeLang) .nav{gap:5px;font-size:.8rem}.top:has(.storeLang) .nav button{padding:7px 4px}.top:has(.storeLang) .storeLang select{max-width:73px;font-size:.78rem}}

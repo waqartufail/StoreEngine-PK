@@ -111,10 +111,26 @@ const owner = await withUser("exec-1", () =>
   api("/auth/owner/login", "POST", { firebaseIdToken: firebaseToken("exec-1") }));
 assert.equal(owner.code, 200);
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].status, "Active");
-const merchant = await withUser("merchant-1", () =>
+let merchant = await withUser("merchant-1", () =>
   api("/auth/admin/login", "POST", { firebaseIdToken: firebaseToken("merchant-1") }));
 assert.equal(merchant.code, 200);
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 1);
+// Subscription payments only publish Executive-approved destinations; no card data is handled here.
+const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
+assert.equal(methods.length, 4);
+assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(row=>row.kind === "easypaisa" ? {
+  ...row, enabled:true, accountName:"Store Engine", accountNumber:"03001234567", instructions:"Transfer then submit reference",
+}:row)},owner.data.token)).code,200);
+assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.data.token)).code,200);
+const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
+assert.equal(availablePlans.paymentMethods.length,1);
+assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
+assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"easypaisa",paymentReference:"EASY1234"},merchant.data.token)).code,200);
+assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].requestedPayment.reference,"EASY1234");
+assert.equal((await api("/owner/stores/1", "PUT", {action:"Set plan",plan:"Monthly"},owner.data.token)).code,204);
+assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].requestedPayment,null);
+merchant=await withUser("merchant-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));
+assert.equal(merchant.code,200);
 const order = (uuid) => ({
   customerName: "Buyer", phone: "03001234567", city: "Lahore", address: "Test address",
   paymentMethod: "Cash on Delivery", expectedTotal: 700, requestId: uuid,
@@ -188,11 +204,30 @@ assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token))
 assert.equal((await api("/owner/stores/1", "PUT", { action: "Deactivate" }, owner.data.token)).code, 204);
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).code, 401);
 assert.equal((await api("/stores/test-store", "GET")).code, 404);
-assert.equal((await withUser("new-1", () => api("/auth/signup", "POST", {
+const freshSignup = await withUser("new-1", () => api("/auth/signup", "POST", {
   name: "New Shop", adminName: "New Owner", email: "new@example.com", firebaseIdToken: firebaseToken("new-1"),
-}))).code, 200);
+}));
+assert.equal(freshSignup.code, 200);
+assert.equal(freshSignup.data.slug,"new-shop");
 const stores = (await api("/owner/stores", "GET", undefined, owner.data.token)).data;
-assert.equal(stores.find((s) => s.email === "new@example.com").status, "Pending");
+assert.equal(stores.find((s) => s.email === "new@example.com").status, "AwaitingVerification");
+assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,403);
+users.get("new-1").emailVerified=true;
+const newMerchant=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));
+assert.equal(newMerchant.code,200);
+const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop");
+assert.equal(autoTrial.plan,"Trial");
+assert.equal(autoTrial.status,"Active");
+assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
+const freshSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSettings.version},newMerchant.data.token)).code,200);
+assert.equal((await api("/stores/new-boutique","GET")).code,200);
+assert.equal((await api("/stores/new-shop","GET")).code,200); // old link keeps working
+assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"wrong",confirmationSlug:"new-boutique"},owner.data.token)).code,409);
+assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"New Shop",confirmationSlug:"new-boutique"},owner.data.token)).code,200);
+assert.equal((await api("/stores/new-boutique","GET")).code,404);
+assert.equal((await api("/stores/new-shop","GET")).code,404);
+assert.equal((await api("/admin/settings","GET",undefined,newMerchant.data.token)).code,401);
 assert.equal((await api("/internal/bootstrap", "POST", initial)).code, 401);
 assert.equal(database.db.prepare("SELECT content FROM workspace_chunks WHERE chunk_no=0").get().content.includes("executive-password-123"), false);
-console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup and 50-template studio passed.");
+console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");

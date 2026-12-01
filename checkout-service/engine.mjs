@@ -1,4 +1,5 @@
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
+import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
 
 // local/platformGoogle.js
 function folderGoogleClient() {
@@ -196,7 +197,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   const [area, slug, action] = parts;
   if (area === "directory" && method === "GET")
     return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
-  const s = state.stores.find((x) => x.slug === slug);
+  const s = findStoreBySlug(state, slug);
   if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
   if (action === "traffic" && method === "POST") return recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
@@ -250,7 +251,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   if (action || method !== "GET") fail("Page unavailable.", 404);
   return {
     revision,
-    brand: s.brand,
+    brand: { ...s.brand, slug },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
@@ -263,7 +264,7 @@ var publicRequest = (transaction2) => async (path, method = "GET", body = {}) =>
   if (parts[2] === "newsletter" && method === "POST" && body.credential) {
     verified = await transaction2(
       false,
-      (state) => effectiveNewsletter(state, state.stores.find((s) => s.slug === parts[1]), defaultOffer).googleClientId
+      (state) => effectiveNewsletter(state, findStoreBySlug(state, parts[1]), defaultOffer).googleClientId
     );
     const email = await googleEmail(body.credential, verified);
     body = { ...body, email, credential: null };
@@ -1421,6 +1422,27 @@ function planPrices(state) {
     fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null
   }));
 }
+const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
+function planPaymentMethods(state) {
+  return planPaymentTypes.map((kind) => ({
+    kind, enabled: false, label: { easypaisa: "Easypaisa", jazzcash: "JazzCash", bank: "Bank transfer", card: "Card payment" }[kind],
+    accountName: "", accountNumber: "", checkoutUrl: "", instructions: "",
+    ...(state.planPaymentMethods || []).find((method) => method.kind === kind)
+  }));
+}
+function validatePlanPaymentMethods(raw) {
+  if (!Array.isArray(raw) || raw.length !== 4 || new Set(raw.map((m) => m?.kind)).size !== 4 ||
+    raw.some((m) => !planPaymentTypes.includes(m?.kind) || typeof m.enabled !== "boolean" ||
+      typeof m.label !== "string" || !m.label.trim() || m.label.length > 60 ||
+      !["accountName", "accountNumber", "checkoutUrl", "instructions"].every((key) => typeof m[key] === "string") ||
+      m.accountName.length > 90 || m.accountNumber.length > 90 || m.checkoutUrl.length > 2048 || m.instructions.length > 400 ||
+      (m.enabled && (m.kind === "card" ? !isHttps(m.checkoutUrl) : !m.accountName.trim() || !m.accountNumber.trim()))))
+    fail("Configure the enabled payment methods. Card payments need a hosted HTTPS checkout link.");
+  return raw.map(({ kind, enabled, label, accountName, accountNumber, checkoutUrl, instructions }) => ({
+    kind, enabled, label: label.trim(), accountName: accountName.trim(), accountNumber: accountNumber.trim(),
+    checkoutUrl: kind === "card" ? checkoutUrl.trim() : "", instructions: instructions.trim()
+  }));
+}
 
 // src/categories.js
 function categories(value = "") {
@@ -1697,6 +1719,10 @@ function product(s, state, id, b, method, query) {
 }
 function executiveRoute(state, [, section, arg], method, b) {
   if (section === "templates") return executiveTemplates(state, method, b);
+  if (section === "payment-methods") {
+    if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods);
+    return planPaymentMethods(state);
+  }
   if (section === "fees") {
     if (method === "PUT") {
       if (!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
@@ -1728,7 +1754,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (section !== "stores") fail("Unavailable.", 404);
   if (!arg)
     return state.stores.map(
-      ({ id, name, email, adminName, slug, status, plan, expiresAt, requestedPlan, requestedFee }) => ({
+      ({ id, name, email, adminName, slug, status, plan, expiresAt, requestedPlan, requestedFee, requestedPayment }) => ({
         id,
         name,
         email,
@@ -1738,11 +1764,18 @@ function executiveRoute(state, [, section, arg], method, b) {
         plan,
         expiresAt,
         requestedPlan,
-        requestedFee
+        requestedFee,
+        requestedPayment: requestedPayment || null
       })
     );
   const s = state.stores.find((x) => x.id === Number(arg));
   if (!s) fail("Store unavailable.", 404);
+  if (method === "DELETE") {
+    if (b.action !== "Delete" || b.confirmationSlug !== s.slug || b.confirmationName !== s.name)
+      fail("Enter the exact store name and store link to permanently delete it.", 409);
+    state.stores = state.stores.filter((shop) => shop.id !== s.id);
+    return { deletedStoreId: s.id };
+  }
   if (b.action === "Activate" || b.action === "Set plan") {
     if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
     s.status = "Active";
@@ -1753,6 +1786,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   else fail("Invalid action.");
   s.requestedPlan = null;
   s.requestedFee = null;
+  s.requestedPayment = null;
   s.sessionVersion++;
   return;
 }
@@ -1766,15 +1800,33 @@ function route(state, parts, query, method, b, authorizedShop) {
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
   if (section === "templates") return merchantTemplates(state, s, method, b);
+  if (section === "slug" && method === "PUT") {
+    if (s.version !== b.version) stale();
+    if (!validStoreSlug(b.slug)) fail("Choose a 3–60 character link using lowercase letters, numbers and hyphens.");
+    if (!slugAvailable(state, b.slug, s.id)) fail("That store link is already reserved or in use.", 409);
+    if (b.slug !== s.slug) {
+      s.slugAliases = [...new Set([...(s.slugAliases || []), s.slug])].filter(alias => alias !== b.slug);
+      s.slug = b.slug;
+      s.brand.slug = b.slug;
+      s.version++;
+    }
+    return { slug: s.slug, version: s.version };
+  }
   if (section === "plans") {
     const plans = planPrices(state);
     if (method === "PUT") {
       if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
         fail("The plan fee has changed. Refresh and select an available plan.");
+      const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
+      if (!method || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
+        fail("Select an enabled payment method and enter its transaction/reference number.");
       s.requestedPlan = b.name;
       s.requestedFee = b.fee;
+      s.requestedPayment = { method: method.kind, label: method.label,
+        reference: b.paymentReference.trim(), requestedAt: new Date().toISOString() };
     }
-    return { plans, requestedPlan: s.requestedPlan, requestedFee: s.requestedFee };
+    return { plans, paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
+      requestedPlan: s.requestedPlan, requestedFee: s.requestedFee, requestedPayment: s.requestedPayment || null };
   }
   if (section === "settings" && method === "GET" && !active(s))
     return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };

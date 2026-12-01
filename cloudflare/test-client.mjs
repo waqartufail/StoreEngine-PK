@@ -26,6 +26,7 @@ globalThis.fetch = async (input, options) => {
   }
   if (url.endsWith("/api/auth/signup")) {
     assert.equal(body.email, "new@example.com");
+    assert.equal(body.slug,"new-boutique");
     assert.equal(body.firebaseIdToken, "temporary-firebase-token");
     assert.equal("password" in body, false);
     return Response.json({ slug: "new-store-1" });
@@ -43,7 +44,7 @@ assert.equal((await client("/auth/owner/login", "POST", {
 assert.equal(observed[0].body.password, "my-strong-password");
 assert.equal(observed[1].body.firebaseIdToken, "temporary-firebase-token");
 assert.equal((await client("/auth/signup", "POST", {
-  name: "New Store", adminName: "Manager", email: "new@example.com", password: "my-strong-password",
+  name: "New Store", adminName: "Manager", email: "new@example.com", slug:"new-boutique", password: "my-strong-password",
 })).slug, "new-store-1");
 assert.equal(observed.filter((x) => x.url.includes("sendOobCode")).length, 1);
 await client("/owner/executives", "POST", {

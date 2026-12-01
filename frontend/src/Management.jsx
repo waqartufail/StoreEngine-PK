@@ -1,7 +1,7 @@
 import {MerchantPlans} from "./ExecutiveTools";
 import { MerchantBusinessTemplates } from "./BusinessTemplates";
 import { useGitHubSync } from "./GitHubSync";
-import { Menu, PanelLeft, ExternalLink, LogOut } from "lucide-react";
+import { Menu, PanelLeft, ExternalLink, LogOut, ChevronDown, LayoutDashboard, Package, Paintbrush, ShoppingBag, Settings2 } from "lucide-react";
 import { Overview, TrafficReport } from "./MerchantDashboard";
 import ProductConfiguration from "./ProductConfiguration";
 import {
@@ -48,8 +48,16 @@ const tabs = {
       ? "Publish & sync"
       : "Store link",
 };
+const menuGroups = [
+  {id:"home",name:"Overview",Icon:LayoutDashboard,items:["dashboard","traffic","plan"]},
+  {id:"products",name:"Products",Icon:Package,items:["products","details","promotions"]},
+  {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","store","themes","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
+  {id:"sales",name:"Sales & orders",Icon:ShoppingBag,items:["orders","shipping","payments"]},
+  {id:"settings",name:"Store settings",Icon:Settings2,items:["publish"]},
+];
 export function Admin({ settings, refresh, logout }) {
   const [tab, setTab] = useState(tabs[currentTab()] ? currentTab() : "dashboard");
+  const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(currentTab()))?.id||"home"]);
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [products, setProducts] = useState([]),
@@ -131,7 +139,11 @@ export function Admin({ settings, refresh, logout }) {
     };
   }, [tab, id, settings.brand.slug]);
   useEffect(() => {
-    const cb = () => setTab(tabs[currentTab()] ? currentTab() : "dashboard");
+    const cb = () => {
+      const next=tabs[currentTab()] ? currentTab() : "dashboard";
+      setTab(next);
+      setExpanded(old=>[...new Set([...old,menuGroups.find(group=>group.items.includes(next))?.id].filter(Boolean))]);
+    };
     window.addEventListener("hashchange", cb);
     return () => window.removeEventListener("hashchange", cb);
   }, []);
@@ -149,6 +161,7 @@ export function Admin({ settings, refresh, logout }) {
   }
   function go(key) {
     setMenuOpen(false);
+    setExpanded(old=>[...new Set([...old,menuGroups.find(g=>g.items.includes(key))?.id].filter(Boolean))]);
     if (id && !local) { location.href = "/admin#" + key; return; }
     setTabLocation(key);
     setTab(key);
@@ -163,7 +176,17 @@ export function Admin({ settings, refresh, logout }) {
           <button className="menuToggle" onClick={()=>setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-controls="merchant-navigation" aria-label="Toggle admin menu"><Menu size={22}/></button>
         </div>
         <nav id="merchant-navigation" className="merchantNav" data-open={menuOpen}>
-          {Object.entries(tabs).map(([k,label])=><button key={k} aria-pressed={k===(id?"orders":tab)} onClick={()=>go(k)}>{label}</button>)}
+          {menuGroups.map(({id:groupId,name,Icon,items})=>{
+            const isOpen=expanded.includes(groupId);
+            const selected=items.includes(id?"orders":tab);
+            return <div className="merchantNavGroup" key={groupId}>
+              <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
+                <Icon size={17}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
+              </button>
+              {isOpen && <div className="merchantSubmenu">{items.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}>{tabs[key]}</button>)}</div>}
+            </div>;
+          })}
+          <div className="merchantNavDivider"/>
           <a href={publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open store ↗</a>
               <button onClick={() => a.run(download)}>Export data</button>
               <button
@@ -193,7 +216,7 @@ export function Admin({ settings, refresh, logout }) {
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
             {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : tab === "publish" ? (
-              <PublishStore brand={settings.brand} publisher={publisher} />
+              <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} />
             ) : tab === "products" ? (
               <Products products={products} reload={reloadProducts} />
             ) : tab === "details" ? (
