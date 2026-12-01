@@ -13,6 +13,7 @@ export const menuStyles = {
 export const menuPlacements = { top: "Top bar", left: "Left sidebar" };
 export const menuAlignments = { left: "Left", center: "Center", right: "Right" };
 export const menuDensities = { regular: "Regular", tight: "Compact", roomy: "Spacious" };
+export const bagDisplayOptions = { text: "Text only", icon: "Icon only", both: "Icon + Text" };
 export const menuDestinations = {
   home: "Store home",
   catalog: "All products",
@@ -49,6 +50,7 @@ export function readStoreMenu(raw) {
     placement: choose(menuPlacements, saved.placement, "top"),
     alignment: choose(menuAlignments, saved.alignment, "left"),
     density: choose(menuDensities, saved.density, "regular"),
+    bagDisplay: choose(bagDisplayOptions, saved.bagDisplay, "text"),
     items: itemList(saved.items ?? [
       { label: "Home", kind: "home", value: "" },
       { label: "Shop", kind: "catalog", value: "" },

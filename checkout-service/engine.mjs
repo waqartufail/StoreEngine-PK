@@ -1050,6 +1050,7 @@ function readMenu(raw) {
     placement: Object.hasOwn(placements, saved?.placement) ? saved.placement : "top",
     alignment: Object.hasOwn(alignments, saved?.alignment) ? saved.alignment : "left",
     density: Object.hasOwn(densities, saved?.density) ? saved.density : "regular",
+    bagDisplay: ["text", "icon", "both"].includes(saved?.bagDisplay) ? saved.bagDisplay : "text",
     items: items(Array.isArray(saved?.items) ? saved.items : defaults)
   };
 }

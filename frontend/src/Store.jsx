@@ -14,6 +14,7 @@ import SocialIcon from "./SocialIcon";
 import StoreBanner from "./StoreBanner";
 import StoreMenu from "./StoreMenu";
 import { readStoreMenu } from "./menuConfig";
+import { ShoppingBag } from "lucide-react";
 import TemplateExperience from "./TemplateExperience";
 import ProductPage, { ProductPhoto } from "./ProductPage";
 import { link, logo, scrollToCatalog } from "./navigation";
@@ -395,12 +396,15 @@ export default function Store({ slug, productId }) {
   return (
     <>
       <Header brand={brand} design={design}>
-        <a
+        {storeMenu.enabled && storeMenu.items.length > 0 ?
+          <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
+            categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
+        {(!storeMenu.enabled || !storeMenu.items.length) && <a
           href={productId ? link("/store/" + slug) : "#catalog"}
           onClick={productId ? undefined : scrollToCatalog}
         >
           {t("Shop")}
-        </a>
+        </a>}
         <label className="storeLang">
           <select
             aria-label={t("Language")}
@@ -414,13 +418,15 @@ export default function Store({ slug, productId }) {
             ))}
           </select>
         </label>
-        <button onClick={() => open(true)}>
-          {t("Bag")} ({count})
+        <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={() => open(true)}>
+          {storeMenu.bagDisplay !== "text" && <ShoppingBag size={20} aria-hidden="true"/>}
+          {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
+          <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
       </Header>
-      <div className="storeMenuFrame" data-placement={storeMenu.enabled ? storeMenu.placement : "none"}>
-        <StoreMenu menu={storeMenu} slug={slug} productId={productId}
-          categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>
+      <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
+        {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
+          categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
       {productId ? (
