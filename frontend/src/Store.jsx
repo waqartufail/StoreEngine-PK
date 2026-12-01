@@ -1,6 +1,7 @@
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
+import { Description } from "./Description";
 import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
 import NetSize from "./NetSize";
@@ -473,7 +474,7 @@ export default function Store({ slug, productId }) {
                       <h2>{t("home:" + id + ":title", block.title)}</h2>
                     )}
                     {block.text && (
-                      <p>{t("home:" + id + ":text", block.text)}</p>
+                      <Description text={t("home:" + id + ":text", block.text)} />
                     )}
                   </div>
                 </section>
@@ -486,6 +487,7 @@ export default function Store({ slug, productId }) {
                   className="hero coverHero"
                   data-section="hero"
                   data-hero={design.heroStyle}
+                   data-banner-fit={design.bannerFit}
                   data-align={design.heroAlign}
                 >
                   <div className="heroImg">
@@ -651,25 +653,23 @@ export default function Store({ slug, productId }) {
                                 : t("Out of stock")}
                             </span>
                           </div>
-                          <h3>
-                            <a
-                              href={link(
-                                "/store/" + slug + "/products/" + p.id,
+                          <h3 className="cardName" title={p.name}>
+                             <a href={link("/store/" + slug + "/products/" + p.id,
                               )}
                             >
                               {p.name}
                             </a>
                           </h3>
-                          <NetSize product={p} />
-                          <p>{p.description}</p>
-                          {p.promoLabel && (
-                            <p>
-                              <span className="statusPill">{p.promoLabel}</span>{" "}
-                              <del>{fmt(p.price)}</del>
-                            </p>
-                          )}
-                          <strong>{fmt(p.salePrice)}</strong>
-                          <button
+                          <div className="cardUnit"><NetSize product={p} /></div>
+                           <a className="cardDescription" title={p.description}
+                             href={link("/store/" + slug + "/products/" + p.id)}>
+                             {p.description}
+                           </a>
+                           <div className="cardPromo" title={p.promoLabel || ""}>
+                             {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
+                           </div>
+                           <div className="cardBuy"><strong>{fmt(p.salePrice)}</strong>
+                           <button
                             className="add"
                             aria-label={"Add " + p.name + " to bag"}
                             disabled={p.stock <= (bag.items[p.id] || 0)}
@@ -678,9 +678,9 @@ export default function Store({ slug, productId }) {
                             }
                           >
                             +
-                          </button>
-                        </div>
-                      </article>
+                           </button></div>
+                         </div>
+                       </article>
                     ))}
                   </div>
                   {!filtered.length && (
@@ -700,7 +700,7 @@ export default function Store({ slug, productId }) {
                     data-align={design.storyAlign}
                   >
                     <h2>{copy("storyTitle", "Our story")}</h2>
-                    <p>{copy("storyText", "")}</p>
+                    <Description text={copy("storyText", "")} />
                   </section>
                 )
               );
@@ -714,15 +714,17 @@ export default function Store({ slug, productId }) {
         claim={claim}
         t={t}
       />
-      <footer className="foot" data-section="footer">
-        <b className="footName" data-align={design.nameAlign}>
-          {brand.name}
-        </b>
-        {home.footerText && (
+      {((home.footerNameVisible !== "off") ||
+         (home.footerMessageVisible !== "off" && home.footerText) ||
+         (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
+         (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
+       <footer className="foot" data-section="footer">
+         {home.footerNameVisible !== "off" && <b className="footName" data-align={design.nameAlign}>{brand.name}</b>}
+         {home.footerMessageVisible !== "off" && home.footerText && (
           <p data-align={design.messageAlign}>{copy("footerText", "")}</p>
         )}
-        {choices.length > 0 && (
-          <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
+        {home.footerCategoriesVisible !== "off" && choices.length > 0 && (
+           <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
             {choices.map((c) => (
               <a
                 key={c}
@@ -747,7 +749,7 @@ export default function Store({ slug, productId }) {
             ))}
           </nav>
         )}
-        {!!brand.socialLinks?.length && (
+        {home.footerSocialVisible !== "off" && !!brand.socialLinks?.length && (
           <nav data-align={design.socialAlign} aria-label={t("Social media")}>
             {brand.socialLinks
               .filter((x) => /^https:\/\//i.test(x.url))
@@ -756,7 +758,7 @@ export default function Store({ slug, productId }) {
               ))}
           </nav>
         )}
-      </footer>
+      </footer>)}
         </div>
       </div>
       {drawer && (

@@ -7,6 +7,7 @@ import worker from "./worker.mjs";
 import { hash, seed, store } from "../checkout-service/engine.mjs";
 import { menuValidationError, readStoreMenu } from "../frontend/src/menuConfig.js";
 import { shippingCents, validCityRates } from "../frontend/src/shippingRates.js";
+import { inlineParts, descriptionBlocks } from "../frontend/src/descriptionBlocks.js";
 
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
@@ -266,6 +267,8 @@ assert.equal(badCityOrder.code,409);
 const cityOrderB = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b333","Karachi",1,300));
 assert.equal(cityOrderB.code,200);assert.equal(cityOrderB.data.shipping,200);
 assert.equal((await api("/admin/products","GET",undefined,newMerchant.data.token)).data.find(p=>p.id===cityProduct.data.id).stock,0);
+assert.deepEqual(inlineParts("Hello **bold** and *italic*"),[{type:"text",text:"Hello "},{type:"strong",text:"bold"},{type:"text",text:" and "},{type:"em",text:"italic"}]);
+assert.equal(descriptionBlocks("Line one\nLine two")[0].content,"Line one\nLine two");
 const freshSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
 assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSettings.version},newMerchant.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,200);

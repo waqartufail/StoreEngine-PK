@@ -42,6 +42,7 @@ export const designGroups = {
         "Banner layout",
         { cover: "Full cover", left: "Photo on left", right: "Photo on right" },
       ],
+      bannerFit: ["Banner image fit", { contain: "Fit full image (no cropping)", cover: "Fill banner (may crop edges)" }],
       heroAlign: [
         "Banner text alignment",
         { original: "Theme default", ...align },

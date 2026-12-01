@@ -3,6 +3,7 @@ import { Field } from "./ui";
 import { link, logo } from "./navigation";
 import { matchesCategory } from "./categories";
 import { ProductPhoto } from "./ProductPage";
+import { DescriptionEditor } from "./Description";
 
 export const sections = {
   hero: [
@@ -59,7 +60,9 @@ export function HomeFields({ tab, home, update, products }) {
           Show this section
         </label>
       )}
-      {sections[tab][1].map(([key, label, fallback]) => (
+      {sections[tab][1].map(([key, label, fallback]) => key === "storyText" ? (
+        <DescriptionEditor key={key} value={String(home[key] ?? "").replace(/\r\n?/g, "\n")} onChange={v => update(key, v)} maxLength={2400} label="Our story" allowTable={false} />
+      ) : (
         <Field
           key={key}
           label={label}
@@ -69,6 +72,15 @@ export function HomeFields({ tab, home, update, products }) {
           onChange={(e) => update(key, e.target.value)}
         />
       ))}
+      {tab === "footer" && (
+        <fieldset>
+          <legend>Footer sections</legend>
+          {[["footerNameVisible","Store name"],["footerMessageVisible","Footer message"],["footerCategoriesVisible","Categories"],["footerSocialVisible","Social profile links"]].map(([key,label]) => (
+            <label className="check" key={key}><input type="checkbox" checked={home[key] !== "off"}
+              onChange={e => update(key, e.target.checked ? "on" : "off")} />{label}</label>
+          ))}
+        </fieldset>
+      )}
       {tab === "hero" && (
         <Field
           label="Seconds per slide"

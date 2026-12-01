@@ -83,7 +83,7 @@ export default function ProductPage({
           </span>
           <h1>{p.name}</h1>
           <NetSize product={p} />
-          <p>{p.description}</p>
+          <Description text={p.description || ""} />
           {p.promoLabel && (
             <p>
               <span className="statusPill">{p.promoLabel}</span>{" "}
