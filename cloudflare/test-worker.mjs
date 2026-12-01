@@ -128,6 +128,59 @@ assert.deepEqual([a.code, b.code].sort(), [200, 409]);
 const products = await api("/admin/products", "GET", undefined, merchant.data.token);
 assert.equal(products.data[0].stock, 0);
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
+// Template Studio persists only catalogue settings. It cannot mutate stock or orders.
+const allTemplates = await api("/owner/templates", "GET", undefined, owner.data.token);
+assert.equal(allTemplates.code, 200);
+assert.equal(allTemplates.data.catalog.length, 50);
+assert.equal(new Set(allTemplates.data.catalog.map((item) => item.id)).size, 50);
+assert.equal((await api("/owner/templates")).code, 401);
+const original = allTemplates.data.catalog.find((item) => item.id === "pantry");
+const paidPantry = { ...original, free: false, name: "Pantry Plus", published: true };
+assert.equal((await api("/owner/templates", "PUT", {
+  action: "Save", id: "pantry", template: paidPantry, fee: 1200,
+}, owner.data.token)).code, 200);
+const merchantGallery = (await api("/admin/templates", "GET", undefined, merchant.data.token)).data;
+assert.equal(merchantGallery.rows.length, 50);
+assert.equal(merchantGallery.rows.find((item) => item.id === "pantry").fee, 1200);
+assert.equal(merchantGallery.rows.find((item) => item.id === "pantry").free, false);
+assert.equal((await api("/admin/templates", "PUT", {
+  action: "Request", id: "pantry", fee: 1200,
+}, merchant.data.token)).code, 200);
+const pendingTemplate = (await api("/owner/templates", "GET", undefined, owner.data.token)).data.requests
+  .find((item) => item.id === "pantry");
+assert.ok(pendingTemplate?.requestId);
+assert.equal((await api("/owner/templates", "PUT", {
+  action: "Approve", id: "pantry", shopId: pendingTemplate.shopId, requestId: pendingTemplate.requestId,
+}, owner.data.token)).code, 200);
+const originalVersion = (await api("/admin/settings", "GET", undefined, merchant.data.token)).data.version;
+assert.equal((await api("/admin/templates", "PUT", {
+  action: "Apply", id: "pantry", version: originalVersion,
+}, merchant.data.token)).code, 200);
+assert.equal((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.templateExperience.style, "classic");
+assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
+assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 0);
+assert.equal((await api("/owner/templates", "PUT", {
+  action: "Save", id: "pantry", template: { ...paidPantry, free: true },
+}, owner.data.token)).code, 200);
+const studioBase = allTemplates.data.catalog.find((item) => item.id === "glass-aurora");
+assert.equal((await api("/owner/templates", "PUT", {
+  action: "Save", template: { ...studioBase, name: "Custom Glass Studio", published: false },
+}, owner.data.token)).code, 200);
+const customCatalog = (await api("/owner/templates", "GET", undefined, owner.data.token)).data.catalog;
+assert.equal(customCatalog.length, 51);
+const custom = customCatalog.find((item) => item.name === "Custom Glass Studio");
+assert.ok(custom?.id.startsWith("custom-"));
+assert.equal((await api("/admin/templates", "GET", undefined, merchant.data.token)).data.rows.some((item) => item.id === custom.id), false);
+assert.equal((await api("/owner/templates", "PUT", {
+  action: "Visibility", id: custom.id, published: true,
+}, owner.data.token)).code, 200);
+assert.equal((await api("/admin/templates", "GET", undefined, merchant.data.token)).data.rows.some((item) => item.id === custom.id), true);
+assert.equal((await api("/owner/templates", "PUT", { action: "Duplicate", id: custom.id }, owner.data.token)).code, 200);
+assert.equal((await api("/owner/templates", "GET", undefined, owner.data.token)).data.catalog.length, 52);
+assert.equal((await api("/owner/templates", "PUT", {
+  action: "Save", template: { ...studioBase, theme: "unsafe-injection", name: "Bad palette" },
+}, owner.data.token)).code, 400);
+assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
 // Duplicate checkout request must return the prior receipt, without a second deduction.
 const successful = a.code === 200 ? "0134b060-6a4c-413f-906b-22412ce0a111" : "0134b060-6a4c-413f-906b-22412ce0a222";
 assert.equal((await api("/stores/test-store/orders", "POST", order(successful))).code, 200);
@@ -142,4 +195,4 @@ const stores = (await api("/owner/stores", "GET", undefined, owner.data.token)).
 assert.equal(stores.find((s) => s.email === "new@example.com").status, "Pending");
 assert.equal((await api("/internal/bootstrap", "POST", initial)).code, 401);
 assert.equal(database.db.prepare("SELECT content FROM workspace_chunks WHERE chunk_no=0").get().content.includes("executive-password-123"), false);
-console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals and signup passed.");
+console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup and 50-template studio passed.");

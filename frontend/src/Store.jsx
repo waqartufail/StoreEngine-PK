@@ -12,6 +12,7 @@ import {
 import { visibleLanguages, localeName, translator, direction } from "./storeLocale";
 import SocialIcon from "./SocialIcon";
 import StoreBanner from "./StoreBanner";
+import TemplateExperience from "./TemplateExperience";
 import ProductPage, { ProductPhoto } from "./ProductPage";
 import { link, logo, scrollToCatalog } from "./navigation";
 import { engineFavicon } from "./ui";
@@ -414,6 +415,7 @@ export default function Store({ slug, productId }) {
           {t("Bag")} ({count})
         </button>
       </Header>
+      <TemplateExperience brand={brand} productId={productId}/>
       {productId ? (
         <ProductPage
           key={productId}
