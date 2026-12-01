@@ -10,7 +10,9 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
   const platforms = readSharePlatforms(home.productSharePlatforms);
   if (!platforms.length || !/^https?:$/.test(location.protocol)) return null;
   const url = shareProductUrl(new URL(link("/store/" + slug + "/products/" + product.id), location.href).href, slug, product.id, Boolean(window.NW_LOCAL));
-  const photo = product.imageUrl || product.gallery?.[0] || "";
+  const photo = [product.imageUrl, ...(product.gallery || [])].find(src =>
+    typeof src === "string" && (/^https:\/\//i.test(src) || /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i.test(src))
+  ) || "";
   const caption = product.name + "\n" + url;
   const external = {
     facebook: "https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(url),
@@ -71,7 +73,7 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
         <input ref={copyBox} readOnly value={url} aria-label={t("Product link")} onFocus={e=>e.target.select()} />
         <button type="button" className="secondary" onClick={copy}>{t("Copy link")}</button>
         <button type="button" className="cta" disabled={loading} onClick={sharePhoto}>{t(loading ? "Preparing photo…" : "Share using device")}</button>
-        {photo && <a href={photo} target="_blank" rel="noopener noreferrer">{t("Open product photo")}</a>}
+        {photo && (photo.startsWith("data:") ? <a href={photo} download={"product-" + product.id + "." + (photo.match(/^data:image\/([^;]+)/)?.[1] || "jpg")}>{t("Save product photo")}</a> : <a href={photo} target="_blank" rel="noopener noreferrer">{t("Open product photo")}</a>)}
         <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">{t("Open Instagram")}</a>
         <button type="button" className="secondary" onClick={()=>dialog.current.close()}>{t("Close")}</button>
         {message && <p role="status">{message}</p>}

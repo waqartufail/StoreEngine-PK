@@ -874,6 +874,7 @@ export default function Store({ slug, productId }) {
                  ))}
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
+                 {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
                  <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
