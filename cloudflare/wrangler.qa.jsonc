@@ -1,4 +1,5 @@
 {
+  // Cloudflare Workers Builds: production branch qa, preview builds disabled.
   "name": "storeengine-api-qa",
   "main": "./worker.mjs",
   "compatibility_date": "2026-11-30",
