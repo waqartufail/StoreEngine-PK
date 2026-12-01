@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import worker from "./worker.mjs";
 import { hash, seed, store } from "../checkout-service/engine.mjs";
+import { menuValidationError, readStoreMenu } from "../frontend/src/menuConfig.js";
 
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
@@ -115,6 +116,28 @@ let merchant = await withUser("merchant-1", () =>
   api("/auth/admin/login", "POST", { firebaseIdToken: firebaseToken("merchant-1") }));
 assert.equal(merchant.code, 200);
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 1);
+// The Admin menu editor persists to the same public brand used by connected
+// storefronts and exports. No new database schema or store migration is needed.
+const menuConfig = readStoreMenu(null);
+assert.deepEqual(menuConfig.items.map(item=>item.label),["Home","Shop"]);
+assert.equal(menuConfig.enabled,false);
+const savedMenu = { ...menuConfig, enabled:true,style:"glass",placement:"left",
+  items:[{label:"Home",kind:"home",value:""},{label:"Browse",kind:"catalog",value:""},
+    {label:"More",kind:"group",value:"",children:[
+      {label:"Soap",kind:"product",value:"1"},
+      {label:"Our website",kind:"external",value:"https://example.com/shop"},
+    ]}],
+};
+assert.equal(menuValidationError(savedMenu),"");
+assert.ok(menuValidationError({ ...savedMenu,items:[{label:"Unsafe",kind:"external",value:"javascript:alert(1)"}] }));
+const menuSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
+assert.equal((await api("/admin/brand","PUT",{
+  ...menuSettings.brand,version:menuSettings.version,
+  homepage:{...menuSettings.brand.homepage,menu:JSON.stringify(savedMenu)},
+},merchant.data.token)).code,200);
+const publicMenu = (await api("/stores/test-store","GET")).data.brand.homepage.menu;
+assert.equal(readStoreMenu(publicMenu).style,"glass");
+assert.equal(readStoreMenu(publicMenu).items[2].children.length,2);
 // Subscription payments only publish Executive-approved destinations; no card data is handled here.
 const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
 assert.equal(methods.length, 4);

@@ -1,4 +1,5 @@
 import StoreDesigner from "./StoreDesigner";
+import StoreMenuEditor from "./StoreMenuEditor";
 import { HomeFields, sections } from "./HomeSections";
 import { GalleryEditor } from "./ProductMedia";
 import StoreLanguages from "./StoreLanguages";
@@ -71,6 +72,16 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               homepage: { ...brand.homepage, layout: JSON.stringify(layout) },
             })
           }
+        />
+      ) : tab === "menu" ? (
+        <StoreMenuEditor
+          savedMenu={settings.brand.homepage?.menu}
+          products={products}
+          busy={a.busy}
+          save={menu => save(null, "brand", {
+            ...brand,
+            homepage: { ...brand.homepage, menu: JSON.stringify(menu) },
+          })}
         />
       ) : tab === "store" ? (
         <section className="panel">

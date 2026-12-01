@@ -1,0 +1,104 @@
+import React, { useState } from "react";
+import { storeCategories } from "./categories";
+import {
+  blankMenuItem, menuAlignments, menuDensities, menuDestinations,
+  menuPlacements, menuStyles, menuValidationError, readStoreMenu,
+} from "./menuConfig";
+
+export default function StoreMenuEditor({ savedMenu, products = [], busy, save }) {
+  const [menu, setMenu] = useState(() => readStoreMenu(savedMenu));
+  const [notice, setNotice] = useState("");
+  const categories = storeCategories(products);
+
+  function update(key, value) { setMenu(old => ({ ...old, [key]: value })); }
+  function setList(parent, edit) {
+    setMenu(old => ({ ...old, items: parent === null ? edit(old.items) : old.items.map((item, i) =>
+      i === parent ? { ...item, children: edit(item.children || []) } : item) }));
+  }
+  function change(parent, index, patch) {
+    setList(parent, list => list.map((item, i) => i === index ? { ...item, ...patch } : item));
+  }
+  function add(parent = null) {
+    setList(parent, list => list.length >= 20 ? list : [...list, blankMenuItem()]);
+  }
+  function remove(parent, index) {
+    setList(parent, list => list.filter((_, i) => i !== index));
+  }
+  function move(parent, index, delta) {
+    setList(parent, list => {
+      if (index + delta < 0 || index + delta >= list.length) return list;
+      const copy = [...list];
+      [copy[index], copy[index + delta]] = [copy[index + delta], copy[index]];
+      return copy;
+    });
+  }
+  const select = (name, choices, value, onChange) =>
+    <label>{name}<select value={value} onChange={e => onChange(e.target.value)}>
+      {Object.entries(choices).map(([key, text]) => <option value={key} key={key}>{text}</option>)}
+    </select></label>;
+
+  function itemEditor(item, index, parent = null) {
+    const nested = parent !== null;
+    const options = nested ? Object.fromEntries(Object.entries(menuDestinations).filter(([kind]) => kind !== "group")) : menuDestinations;
+    const choices = item.kind === "category" ? categories.map(name => [name, name]) :
+      item.kind === "product" ? products.map(product => [String(product.id), product.name]) : [];
+    if (["category", "product"].includes(item.kind) && item.value && !choices.some(([value]) => value === item.value))
+      choices.unshift([item.value, item.value + " (saved)"]);
+    return <fieldset className="menuEditorRow" key={(nested ? "sub-" + parent : "root") + "-" + index}>
+      <legend>{nested ? "Submenu item" : item.kind === "group" ? "Dropdown group" : "Menu link"} {index + 1}</legend>
+      <div className="menuEditorFields">
+        <label>Display name<input maxLength={60} value={item.label} onChange={e => change(parent, index, { label: e.target.value })} placeholder="Menu label"/></label>
+        {select("Opens", options, item.kind, kind => change(parent, index, { ...blankMenuItem(kind), label: item.label }))}
+        {item.kind === "external" ? <label>Website URL (HTTPS)<input type="url" maxLength={2048} value={item.value} placeholder="https://example.com" onChange={e => change(parent, index, { value: e.target.value })}/></label>
+          : ["category", "product"].includes(item.kind) ? <label>{item.kind === "category" ? "Category" : "Product"}
+            <select value={item.value} onChange={e => change(parent, index, { value: e.target.value })}>
+              <option value="">Choose {item.kind}</option>
+              {choices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select></label> : <span className="menuEditorHint">{item.kind === "group" ? "Dropdown with nested links" : "No extra destination needed"}</span>}
+      </div>
+      <div className="menuEditorRowActions">
+        <button type="button" className="secondary" disabled={index === 0} onClick={() => move(parent, index, -1)} aria-label="Move menu item up">↑ Up</button>
+        <button type="button" className="secondary" disabled={index === (parent === null ? menu.items.length : menu.items[parent].children.length) - 1} onClick={() => move(parent, index, 1)} aria-label="Move menu item down">↓ Down</button>
+        <button type="button" className="remove" onClick={() => remove(parent, index)}>Remove</button>
+      </div>
+      {item.kind === "group" && !nested && <div className="menuEditorChildren">
+        <h4>{item.label || "Dropdown"} — submenu links</h4>
+        {(item.children || []).map((child, subIndex) => itemEditor(child, subIndex, index))}
+        <button type="button" className="secondary" disabled={(item.children || []).length >= 20} onClick={() => add(index)}>+ Add submenu link</button>
+      </div>}
+    </fieldset>;
+  }
+
+  function submit(e) {
+    e.preventDefault();
+    const issue = menuValidationError(menu);
+    if (issue) { setNotice(issue); return; }
+    setNotice("");
+    save(menu);
+  }
+
+  return <section className="panel menuEditor">
+    <h2>Store menu setup</h2>
+    <p className="muted">Customize the storefront navigation. Add product, category, external website and dropdown links. Choose a top bar or left-side menu; your existing Shop, Language and Bag header remains intact.</p>
+    <form onSubmit={submit} className="form">
+      <label className="check menuEditorEnabled"><input type="checkbox" checked={menu.enabled} onChange={e => update("enabled", e.target.checked)}/> Show menu on storefront</label>
+      <div className="menuEditorOptions">
+        {select("Menu design", menuStyles, menu.style, value => update("style", value))}
+        {select("Placement", menuPlacements, menu.placement, value => update("placement", value))}
+        {select("Alignment", menuAlignments, menu.alignment, value => update("alignment", value))}
+        {select("Spacing", menuDensities, menu.density, value => update("density", value))}
+      </div>
+      <div className="menuEditorSample" data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
+        <small>Design preview</small>
+        <div>{menu.items.map((item, index) => <span key={index}>{item.label || "New link"}{item.kind === "group" ? " ▾" : ""}</span>)}</div>
+      </div>
+      <div className="menuEditorHeading"><h3>Menu links ({menu.items.length})</h3>
+        <button className="secondary" type="button" disabled={menu.items.length >= 20} onClick={() => add()}>+ Add menu link</button>
+        <button className="secondary" type="button" disabled={menu.items.length >= 20} onClick={() => setList(null, list => [...list, blankMenuItem("group")])}>+ Add dropdown</button>
+      </div>
+      {menu.items.map((item, index) => itemEditor(item, index))}
+      {notice && <p role="alert" className="statusPill">{notice}</p>}
+      <button className="cta" disabled={busy}>Save menu</button>
+    </form>
+  </section>;
+}

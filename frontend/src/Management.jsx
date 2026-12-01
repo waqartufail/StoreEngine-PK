@@ -36,6 +36,7 @@ const tabs = {
   themes: "Themes & Appearance",
   store: "Store",
   designer: "Store designer",
+  menu: "Store menu setup",
   hero: "Hero banner",
   collections: "Category showcase",
   featured: "Featured products",
@@ -51,7 +52,7 @@ const tabs = {
 const menuGroups = [
   {id:"home",name:"Overview",Icon:LayoutDashboard,items:["dashboard","traffic","plan"]},
   {id:"products",name:"Products",Icon:Package,items:["products","details","promotions"]},
-  {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","store","themes","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
+  {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","menu","store","themes","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
   {id:"sales",name:"Sales & orders",Icon:ShoppingBag,items:["orders","shipping","payments"]},
   {id:"settings",name:"Store settings",Icon:Settings2,items:["publish"]},
 ];
@@ -104,7 +105,7 @@ export function Admin({ settings, refresh, logout }) {
       (window.NW_LOCAL?.checkoutOrigin && ["orders", "products"].includes(tab))
     )
       return;
-    if (["products", "promotions", "details", "featured"].includes(tab))
+    if (["products", "promotions", "details", "featured", "menu"].includes(tab))
       reloadProducts().catch((e) => a.setMessage(e.message));
     if (tab === "orders") reloadOrders().catch((e) => a.setMessage(e.message));
   }, [tab, id]);
