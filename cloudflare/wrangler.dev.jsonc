@@ -5,7 +5,7 @@
   "workers_dev": true,
 
   "vars": {
-    "PAGES_ORIGIN": "https://waqartufail.github.io",
+    "PAGES_ORIGIN": "https://storeengine-dev-web.pages.dev",
     "FIREBASE_PROJECT_ID": "storeengine-cb895",
     "FIREBASE_API_KEY": "AIzaSyDqN6dv2Dv8G9v-LKeDAjH-dCVaPZdA1qw",
     "GOOGLE_CLIENT_ID": "365690360134-fm7g1pujdnq7rthgnt7j36n3n7ntbolr.apps.googleusercontent.com"
