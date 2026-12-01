@@ -1,0 +1,105 @@
+name: StoreEngine CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [qa, main]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  promotion:
+    name: StoreEngine-${{ github.base_ref || github.ref_name }}-Promotion-Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate promotion path
+        env:
+          EVENT: ${{ github.event_name }}
+          SOURCE: ${{ github.head_ref }}
+          TARGET: ${{ github.base_ref }}
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == push && "$REF" == refs/heads/dev ]]; then
+            echo "Development push allowed."
+            exit 0
+          fi
+          if [[ "$EVENT" == pull_request && "$SOURCE_REPO" == "$REPOSITORY" ]]; then
+            case "$SOURCE:$TARGET" in
+              dev:qa|qa:main)
+                echo "Allowed promotion: $SOURCE -> $TARGET"
+                exit 0
+                ;;
+            esac
+          fi
+          echo "::error::Only same-repository dev -> qa and qa -> main pull requests are allowed."
+          exit 1
+
+  tests:
+    name: StoreEngine-${{ github.base_ref || github.ref_name }}-CI-Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Validate isolated Worker configurations
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const expected = [
+            ["dev", "storeengine-api-dev", "storeengine-dev-db", "2807c03b-b136-444c-b0a7-649a0a46fb78", "https://storeengine-dev-web.pages.dev"],
+            ["qa", "storeengine-api-qa", "storeengine-qa-db", "3bd764a1-5b1e-4acb-a09b-0e3870120ae6", "https://storeengine-qa-web.pages.dev"],
+            ["production", "storeengine-api", "storeengine-db", "0263ce42-a573-4d20-ac65-6f7a7b96abfe", "https://waqartufail.github.io"],
+          ];
+          const ids = new Set();
+          for (const [file, worker, db, id, origin] of expected) {
+            const config = JSON.parse(readFileSync("cloudflare/wrangler." + file + ".jsonc", "utf8").replace(/^\s*\/\/.*$/gm, ""));
+            assert.equal(config.name, worker);
+            assert.equal(config.main, "./worker.mjs");
+            assert.equal(config.vars.PAGES_ORIGIN, origin);
+            const binding = config.d1_databases.filter(x => x.binding === "DB");
+            assert.equal(binding.length, 1);
+            assert.equal(binding[0].database_name, db);
+            assert.equal(binding[0].database_id, id);
+            assert(!ids.has(id), "Duplicate environment database");
+            ids.add(id);
+            console.log(file + ": Worker, D1 binding and origin verified");
+          }
+          const routes = JSON.parse(readFileSync("github-pages/_routes.json", "utf8"));
+          assert.equal(routes.version, 1);
+          assert.deepEqual(routes.include, ["/api/*"]);
+          assert.deepEqual(routes.exclude, []);
+          NODE
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+      - name: Worker and checkout integration tests
+        run: node cloudflare/test-worker.mjs
+      - name: Firebase client tests
+        run: node cloudflare/test-client.mjs
+      - name: Build frontend
+        run: npm run build:local --prefix frontend
+      - name: Verify Pages build output
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in index.html admin.html executive.html store.html central-config.js _routes.json; do
+            test -s "github-pages/$file"
+          done
+          test -s 'functions/api/[[path]].js'
