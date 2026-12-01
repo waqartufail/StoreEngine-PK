@@ -8,6 +8,7 @@ import { hash, seed, store } from "../checkout-service/engine.mjs";
 import { menuValidationError, readStoreMenu } from "../frontend/src/menuConfig.js";
 import { shippingCents, validCityRates } from "../frontend/src/shippingRates.js";
 import { inlineParts, descriptionBlocks } from "../frontend/src/descriptionBlocks.js";
+import { readSharePlatforms, shareProductUrl } from "../frontend/src/shareConfig.js";
 
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
@@ -269,6 +270,8 @@ assert.equal(cityOrderB.code,200);assert.equal(cityOrderB.data.shipping,200);
 assert.equal((await api("/admin/products","GET",undefined,newMerchant.data.token)).data.find(p=>p.id===cityProduct.data.id).stock,0);
 assert.deepEqual(inlineParts("Hello **bold** and *italic*"),[{type:"text",text:"Hello "},{type:"strong",text:"bold"},{type:"text",text:" and "},{type:"em",text:"italic"}]);
 assert.equal(descriptionBlocks("Line one\nLine two")[0].content,"Line one\nLine two");
+assert.deepEqual(readSharePlatforms(" Instagram, FACEBOOK, invalid, instagram "),["instagram","facebook"]);
+assert.equal(shareProductUrl("https://example.test/index.html?store=new-shop#/store/new-shop/products/9","new-shop",9,true),"https://example.test/index.html?store=new-shop&product=9");
 const freshSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
 assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSettings.version},newMerchant.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,200);

@@ -4,6 +4,7 @@ import { link, logo } from "./navigation";
 import { matchesCategory } from "./categories";
 import { ProductPhoto } from "./ProductPage";
 import { DescriptionEditor } from "./Description";
+import { sharePlatforms, readSharePlatforms } from "./shareConfig.js";
 
 export const sections = {
   hero: [
@@ -78,6 +79,22 @@ export function HomeFields({ tab, home, update, products }) {
           {[["footerNameVisible","Store name"],["footerMessageVisible","Footer message"],["footerCategoriesVisible","Categories"],["footerSocialVisible","Social profile links"]].map(([key,label]) => (
             <label className="check" key={key}><input type="checkbox" checked={home[key] !== "off"}
               onChange={e => update(key, e.target.checked ? "on" : "off")} />{label}</label>
+          ))}
+        </fieldset>
+      )}
+      {tab === "catalog" && (
+        <fieldset>
+          <legend>Product sharing</legend>
+          <label className="check"><input type="checkbox" checked={home.productShareEnabled === "on"}
+            onChange={e => update("productShareEnabled", e.target.checked ? "on" : "off")} />Enable product sharing</label>
+          <p className="muted">Choose which buttons appear below product cards and on product detail pages. Instagram uses the device share sheet or copy-link fallback.</p>
+          {sharePlatforms.map(({id,label}) => (
+            <label className="check" key={id}><input type="checkbox" disabled={home.productShareEnabled !== "on"}
+              checked={readSharePlatforms(home.productSharePlatforms).includes(id)}
+              onChange={e => {
+                const selected = readSharePlatforms(home.productSharePlatforms);
+                update("productSharePlatforms", (e.target.checked ? [...selected,id] : selected.filter(x=>x!==id)).join(","));
+              }} />{label}</label>
           ))}
         </fieldset>
       )}

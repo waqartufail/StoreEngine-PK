@@ -2,6 +2,7 @@ import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
 import { Description } from "./Description";
+import ProductShare from "./ProductShare";
 import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
 import NetSize from "./NetSize";
@@ -661,10 +662,13 @@ export default function Store({ slug, productId }) {
                             </a>
                           </h3>
                           <div className="cardUnit"><NetSize product={p} /></div>
-                           <a className="cardDescription" title={p.description}
-                             href={link("/store/" + slug + "/products/" + p.id)}>
-                             {p.description}
-                           </a>
+                           <div className="cardDescriptionWrap">
+                             <a className="cardDescription" href={link("/store/" + slug + "/products/" + p.id)}
+                               aria-label={p.description || t("Product details")}>
+                               {p.description}
+                             </a>
+                             {p.description && <span className="cardDescriptionFull" aria-hidden="true">{p.description}</span>}
+                           </div>
                            <div className="cardPromo" title={p.promoLabel || ""}>
                              {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
                            </div>
@@ -679,6 +683,7 @@ export default function Store({ slug, productId }) {
                           >
                             +
                            </button></div>
+                           <ProductShare home={home} slug={slug} product={p} t={t} />
                          </div>
                        </article>
                     ))}

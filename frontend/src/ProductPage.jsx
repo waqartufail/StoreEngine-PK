@@ -2,6 +2,7 @@ import { ProductRating } from "./CustomerFeatures";
 import NetSize from "./NetSize";
 import { categories } from "./categories";
 import { Description } from "./Description";
+import ProductShare from "./ProductShare";
 import { rememberProduct, suggest } from "./suggestions";
 import React, { useEffect, useState } from "react";
 import { money } from "./ui";
@@ -95,6 +96,7 @@ export default function ProductPage({
           <button className="cta" disabled={p.stock <= quantity} onClick={add}>
             {t("Add to bag")}
           </button>
+          <ProductShare home={brand.homepage} slug={slug} product={p} t={t} />
           {p.details && (
             <>
               <h3>{t("Product details")}</h3>
