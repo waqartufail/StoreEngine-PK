@@ -16,7 +16,7 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  GET: /^\/admin\/(?:customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
   PUT: /^\/admin\/(?:warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
