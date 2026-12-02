@@ -24,7 +24,7 @@ async function page(entry, role, extra = "", template = "") {
     .text.replace(/<\/script/gi, "<\\/script");
   const css = output.outputFiles.find((f) => f.path.endsWith(".css")).text;
   return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (role==="owner" ? "Store Engine" : role==="admin" ? "E-Com Store Engine" : "Store") + '</title><style>' +
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (role==="owner" ? "Buildzy · Executive" : role==="admin" ? "Buildzy · Admin" : "Store") + '</title><style>' +
     css +
     '</style></head><body><div id="root"></div><noscript>Enable JavaScript to open the store.</noscript>' +
     extra +

@@ -1784,3 +1784,87 @@ code {
 
 /* Paid domain management */
 .domainPanel{display:grid;gap:14px}.domainHeading{display:flex;gap:14px;align-items:center}.domainHeading h2,.domainHeading p{margin:0}.domainHeading p{margin-top:6px}.domainPrice{display:flex;gap:14px;align-items:center;padding:20px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(135deg,var(--soft),var(--surface))}.domainPrice h3{font-size:1.8rem;margin:8px 0}.domainPrice p{margin:0}.domainNotice{padding:12px;border-left:3px solid var(--accent);background:var(--soft);border-radius:8px}.domainUnlocked{display:flex;gap:8px;align-items:center;font-weight:700}.domainRecord,.domainRequest{min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:8px;background:var(--surface)}.domainRecord code,.domainRequest code{overflow-wrap:anywhere;white-space:normal}.domainButtons{display:flex;flex-wrap:wrap;gap:8px}.domainButtons button{min-height:40px}.domainPay{display:grid;gap:12px}.merchantSubmenu button svg{margin-left:auto;flex:none}
+
+/* Buildzy option 4 — adaptive Spark B identity, private portals only */
+.buildzyLogo{display:inline-flex;align-items:center;gap:.55em;min-width:0;color:inherit;letter-spacing:-.045em}
+.buildzyMark{display:block;width:2.65em;height:2.65em;flex:none;filter:drop-shadow(0 4px 9px color-mix(in srgb,var(--accent,#168bd6) 28%,transparent))}
+.buildzyType{display:flex;flex-direction:column;min-width:0}.buildzyType strong{font-family:system-ui,sans-serif;font-weight:850;font-style:italic;line-height:1.08;letter-spacing:-.055em}
+.buildzyType small{font-family:system-ui,sans-serif;font-size:.48em;letter-spacing:.14em;font-weight:750;margin-top:.45em;white-space:nowrap}
+.executiveBrand .buildzyLogo{font-size:1.45rem;flex:1}.executiveBrand .buildzyMark{width:44px;height:44px}.executiveBrand .buildzyType strong{font-size:1.45rem}.executiveBrand .buildzyType small{font-size:.56rem;letter-spacing:.12em}
+.authSceneBrand .buildzyLogo{font-size:1.55rem;color:#fff}.authMiniBrand .buildzyLogo{font-size:1.2rem}
+.buildzyLoading{min-height:100vh;min-height:100dvh;display:grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;padding:24px;color:var(--bz-ink);background:radial-gradient(ellipse at 18% 12%,color-mix(in srgb,var(--bz-a) 22%,var(--bz-paper)),transparent 60%),radial-gradient(ellipse at 85% 80%,color-mix(in srgb,var(--bz-b) 24%,var(--bz-paper)),transparent 65%),var(--bz-paper)}
+.buildzyHalo{position:absolute;z-index:-1;width:min(80vw,680px);aspect-ratio:1;border-radius:50%;background:conic-gradient(from 45deg,transparent,var(--bz-a),transparent,var(--bz-b),transparent);opacity:.16;filter:blur(65px);animation:bzOrbit 10s linear infinite}
+.buildzyLoadingCard{width:min(100%,450px);padding:clamp(24px,6vw,50px) 24px;display:grid;justify-items:center;gap:16px;border:1px solid color-mix(in srgb,var(--bz-a) 25%,transparent);border-radius:30px;background:color-mix(in srgb,var(--bz-paper) 79%,transparent);box-shadow:0 22px 65px color-mix(in srgb,var(--bz-a) 17%,transparent),inset 0 1px 0 #ffffff45;backdrop-filter:blur(20px);text-align:center}
+.buildzyLoadingCard .buildzyLogo{font-size:clamp(1.8rem,7vw,2.7rem)}.buildzyLoadingCard .buildzyMark{width:1.8em;height:1.8em;animation:bzFloat 2.2s ease-in-out infinite;filter:drop-shadow(0 8px 13px color-mix(in srgb,var(--bz-a) 35%,transparent))}
+.buildzyConnector{height:35px;width:2px;background:linear-gradient(var(--bz-a),var(--bz-b));border-radius:3px;opacity:.7;position:relative}.buildzyConnector:after{content:"";position:absolute;left:-3px;bottom:0;width:8px;height:8px;border-radius:50%;background:var(--bz-b);animation:bzPulse 1.5s ease-in-out infinite}
+.buildzyMerchantMark{height:84px;width:84px;border-radius:24px;display:grid;place-items:center;overflow:hidden;background:color-mix(in srgb,var(--bz-paper) 82%,var(--bz-a));border:1px solid color-mix(in srgb,var(--bz-a) 35%,transparent);font-size:2.4rem;font-weight:800}.buildzyMerchantMark img{width:100%;height:100%;object-fit:contain;padding:6px}.buildzyMerchantName{font-size:clamp(1.05rem,5vw,1.5rem);overflow-wrap:anywhere;max-width:100%}
+.buildzyProgress{height:4px;width:min(220px,80%);overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--bz-a) 18%,transparent);position:relative;margin-top:12px}.buildzyProgress:after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,var(--bz-a),var(--bz-b),transparent);animation:storeTrack 1.65s ease-in-out infinite}
+.buildzyLoadingCard p{font-size:.85rem;color:inherit;opacity:.78;margin:0}
+@keyframes bzOrbit{to{transform:rotate(360deg)}}@keyframes bzFloat{50%{transform:translateY(-4px)}}@keyframes bzPulse{50%{opacity:.45;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.buildzyHalo,.buildzyLoadingCard .buildzyMark,.buildzyConnector:after,.buildzyProgress:after{animation:none!important}}
+
+/* Spark B: layered enamel/glass, subtle rim lighting and launch glint. */
+.buildzyMark{overflow:visible;filter:drop-shadow(0 3px 5px color-mix(in srgb,var(--bz-logo-a,#168bd6) 35%,transparent)) drop-shadow(0 1px 1px #11182724)}
+.buildzyType strong{font-weight:900;font-style:italic;letter-spacing:-.065em}
+.buildzyWordTail{color:color-mix(in srgb,var(--bz-word-b,var(--accent2,#8544ed)) 64%,currentColor)}
+.authSceneBrand .buildzyWordTail{color:inherit}
+.buildzyGlint{opacity:0;transform:translateX(-30px)}
+.buildzyLoadingCard .buildzyGlint{animation:bzGlassGlint 2.7s ease-in-out infinite}
+.buildzyLoadingCard .buildzySpark{transform-box:fill-box;transform-origin:center;animation:bzSparkGlow 2.7s ease-in-out infinite}
+@keyframes bzGlassGlint{0%,18%{transform:translateX(-30px);opacity:0}28%{opacity:.7}65%{transform:translateX(125px);opacity:0}100%{transform:translateX(125px);opacity:0}}
+@keyframes bzSparkGlow{0%,100%{opacity:.85;transform:scale(.96)}45%{opacity:1;transform:scale(1.09)}}
+.buildzyLoadingCard .buildzyLogo{gap:.35em}
+.buildzyLoadingCard .buildzyMark{width:2em;height:2em;filter:drop-shadow(0 7px 12px color-mix(in srgb,var(--bz-a) 35%,transparent))}
+@media(prefers-reduced-motion:reduce){.buildzyLoadingCard .buildzyGlint,.buildzyLoadingCard .buildzySpark{animation:none!important}}
+
+/* Buildzy's shared private workspace identity — all plan levels, no add-on.
+   Keep all overrides scoped to these shells, not merchant storefronts. */
+.bzWorkspace{position:relative;isolation:isolate;min-height:100dvh;--bz-line:color-mix(in srgb,var(--accent) 25%,var(--line));--bz-glass:linear-gradient(148deg,color-mix(in srgb,var(--surface) 94%,transparent),color-mix(in srgb,var(--soft) 44%,var(--surface)));--bz-active:linear-gradient(120deg,color-mix(in srgb,var(--accent) 68%,#111827),color-mix(in srgb,var(--accent2) 60%,#111827))}
+.bzWorkspace.merchantShell,:root[data-glass=true][data-store-theme] .bzWorkspace.executiveWorkspace[data-executive-theme],.bzRenewalWorkspace{background:radial-gradient(ellipse at 13% 0%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 48%),radial-gradient(ellipse at 97% 65%,color-mix(in srgb,var(--accent2) 19%,transparent),transparent 53%),linear-gradient(138deg,var(--paper),color-mix(in srgb,var(--soft) 65%,var(--paper)),var(--paper))}
+.bzAtmosphere{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;contain:paint}
+.bzOrbit{position:absolute;border:1px solid color-mix(in srgb,var(--accent2) 21%,transparent);border-radius:42%;transform:rotate(-24deg);box-shadow:inset 0 1px 0 #ffffff36,0 0 65px color-mix(in srgb,var(--accent) 8%,transparent)}
+.bzOrbitOne{width:850px;height:390px;top:-170px;right:-225px}.bzOrbitTwo{width:1050px;height:530px;top:110px;right:-640px}
+.bzDecor{position:absolute;display:grid;place-items:center;width:95px;height:95px;border-radius:26px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);background:linear-gradient(145deg,#ffffff13,color-mix(in srgb,var(--accent2) 10%,transparent));color:var(--accent);opacity:.25;transform:rotate(-12deg)}
+.bzDecor svg{width:44%;height:44%;stroke-width:1.2}
+.bzDecorOne{right:3%;top:46px}.bzDecorTwo{right:18%;top:12px;width:68px;height:68px}.bzDecorThree{right:2%;top:430px;width:130px;height:130px}.bzDecorFour{right:11%;top:265px;width:56px;height:56px}
+.bzWorkspace .merchantRail,.bzWorkspace .executiveRail{padding:13px 10px;gap:10px}
+.bzPortalBrand{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:7px;flex:none;padding:14px 10px;border-radius:19px;border:1px solid var(--bz-line);background:var(--bz-glass);box-shadow:inset 0 1px 0 #ffffff55,0 7px 22px color-mix(in srgb,var(--accent) 12%,transparent)}
+.bzBrandAura{position:absolute;z-index:-1;inset:-60% -20% 0 20%;background:radial-gradient(ellipse,color-mix(in srgb,var(--accent2) 20%,transparent),transparent 65%);pointer-events:none}
+.bzBrandSignature{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--ink)}
+.bzPortalBrand .buildzyLogo{font-size:1.35rem;gap:6px;max-width:100%}
+.bzPortalBrand .buildzyMark{width:43px;height:43px}
+.bzPortalBrand .buildzyType strong{font-size:1.45rem;line-height:1.12;color:var(--ink)}
+.bzPortalBrand .buildzyType small{font-size:.47rem;letter-spacing:.045em;white-space:normal;line-height:1.35;color:var(--muted)}
+.bzWorkspaceLabel{font-size:.7rem;font-weight:720;letter-spacing:.045em;color:var(--muted);margin-inline-start:2px}
+.bzWorkspace .bzMerchantIdentity{padding:9px;gap:9px;border-radius:13px;border:1px solid var(--bz-line);background:color-mix(in srgb,var(--surface) 80%,transparent);min-width:0}
+.bzMerchantIdentity img,.bzMerchantIdentity .merchantInitial{width:35px;height:35px;border-radius:9px}
+.bzMerchantIdentity>div{min-width:0}.bzMerchantIdentity strong{font-size:.88rem}.bzMerchantIdentity small{font-size:.72rem}
+.bzWorkspace .merchantNav,.bzWorkspace .executiveNavigation{min-height:0;overflow-y:auto;flex:1;align-content:start;padding:3px;scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:background .18s,border-color .18s,box-shadow .18s}
+.bzWorkspace .merchantNav .merchantGroupToggle,.bzWorkspace .executiveNavigation :is(button,a){border-radius:13px;min-height:44px;background:var(--bz-glass);border:1px solid var(--bz-line);color:var(--ink);box-shadow:inset 0 1px #ffffff35}
+.bzWorkspace .merchantNav .merchantGroupToggle[aria-current=true],.bzWorkspace .executiveNavigation button[aria-pressed=true],.bzWorkspace .merchantNav .merchantSubmenu button[aria-pressed=true]{background:var(--bz-active);color:white;border-color:transparent;box-shadow:inset 0 1px #ffffff44,0 5px 14px color-mix(in srgb,var(--accent) 22%,transparent)}
+.bzWorkspace .merchantNav .merchantGroupToggle[aria-current=true]:hover,.bzWorkspace .executiveNavigation button[aria-pressed=true]:hover,.bzWorkspace .merchantNav .merchantSubmenu button[aria-pressed=true]:hover{background:var(--bz-active);color:white}
+.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bzWorkspaceRibbon{display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:.77rem;color:var(--muted);min-width:0;margin-bottom:12px;line-height:1.4}
+.bzRibbonIcon{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--bz-glass);border:1px solid var(--bz-line);color:var(--ink)}
+.bzRibbonSlash{opacity:.6}.bzWorkspaceRibbon strong{color:var(--ink);overflow-wrap:anywhere}
+.bzWorkspace .merchantMain>h1,.bzWorkspace .executiveContent>.head h1{letter-spacing:-.045em}
+.bzWorkspace .merchantMain .metricTile{background:var(--bz-glass);border-color:var(--bz-line);box-shadow:inset 0 1px #ffffff55,0 9px 25px color-mix(in srgb,var(--accent) 9%,transparent)}
+.bzRenewalBrand{max-width:300px;padding:12px}
+@media(min-width:851px){.bzWorkspace.merchantShell,.bzWorkspace.executiveWorkspace{grid-template-columns:clamp(230px,19vw,280px) minmax(0,1fr)}}
+@media(max-width:850px){
+ .bzWorkspace.merchantShell,.bzWorkspace.executiveWorkspace{display:block}
+ .bzWorkspace.merchantShell .merchantRail,.bzWorkspace.executiveWorkspace .executiveRail{position:sticky;top:0;height:auto;padding:7px 10px;gap:5px;border-inline-end:0;border-bottom:1px solid var(--bz-line)}
+ .bzWorkspace .bzPortalBrand{padding:6px 9px;min-height:50px}
+ .bzWorkspace .bzPortalBrand .buildzyMark{width:32px;height:32px}
+ .bzWorkspace .bzPortalBrand .buildzyType strong{font-size:1.2rem}
+ .bzWorkspace .bzBrandSignature{gap:2px}
+ .bzWorkspace .bzWorkspaceLabel{font-size:.61rem}
+ .bzWorkspace .bzMenuToggle{display:grid;place-items:center;flex:none;min-width:42px;min-height:42px;color:var(--ink);margin:0}
+ .bzWorkspace .bzMerchantIdentity{padding:4px 9px}
+ .bzWorkspace .bzMerchantIdentity img,.bzWorkspace .bzMerchantIdentity .merchantInitial{width:26px;height:26px}
+ .bzWorkspace .merchantNav,.bzWorkspace .executiveNavigation{display:none}
+ .bzWorkspace .merchantNav[data-open=true],.bzWorkspace .executiveNavigation[data-open=true]{display:grid;position:absolute;inset-inline-start:0;top:100%;width:min(330px,88vw);max-height:calc(100dvh - 130px);padding:12px;overflow-y:auto;background:var(--paper);border:1px solid var(--bz-line);border-radius:0 0 18px 0;box-shadow:0 15px 35px #11182730}
+ .bzDecor{opacity:.12}.bzDecorTwo,.bzDecorThree{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:none}}

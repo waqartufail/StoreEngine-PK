@@ -1,6 +1,7 @@
 import { link, engineFavicon, local } from "./navigation";
 import React, { useEffect, useState } from "react";
 import { themes } from "./themes";
+import {buildzyFavicon} from "./buildzyBrand.js";
 
 export const money = (n) =>
   "PKR " + Number(n).toLocaleString("en-PK", { maximumFractionDigits: 2 });
@@ -85,7 +86,7 @@ export function useAction() {
 }
 
 export { engineFavicon };
-export function useTheme(brand) {
+export function useTheme(brand,role) {
   useEffect(() => {
     const t =
       themes.find((t) => t.id === brand?.theme) ||
@@ -94,12 +95,12 @@ export function useTheme(brand) {
     document.documentElement.dataset.storeTheme = t.id;
     for (const [key, value] of Object.entries(t.vars))
       document.documentElement.style.setProperty("--" + key, value);
-    document.title = brand?.browserTitle || brand?.name || (/executive|owner/i.test(location.pathname)?"Store Engine":"E-Com Store Engine");
+    document.title = role==="owner"?"Buildzy · Executive":role==="admin"?(brand?.name?brand.name+" · Buildzy Admin":"Buildzy · Admin"):(brand?.browserTitle || brand?.name || (/executive|owner/i.test(location.pathname)?"Store Engine":"E-Com Store Engine"));
     const favicon = document.querySelector("link[rel=icon]") || document.createElement("link");
     favicon.rel = "icon";
-    favicon.href = brand?.logo || engineFavicon;
+    favicon.href = brand?.logo || (role?buildzyFavicon(t.id):engineFavicon);
     if (!favicon.parentNode) document.head.appendChild(favicon);
-  }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug]);
+  }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug,role]);
 }
 export function Header({ brand, children, design }) {
   return (

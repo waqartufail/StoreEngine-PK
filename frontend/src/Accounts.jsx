@@ -5,6 +5,8 @@ import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
 import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
 import { themes } from "./themes";
+import BuildzyLogo from "./BuildzyLogo";
+import {PortalBrand,PortalAtmosphere,WorkspaceRibbon} from "./PortalBrand";
 import { executiveThemeStyle, defaultExecutiveTheme } from "./executiveTheme.js";
 import { Store, LayoutDashboard, CreditCard, Paintbrush, Users, Settings2, LogOut, ExternalLink, ShieldAlert, Trash2, PanelLeft } from "lucide-react";
 import "./dashboard.css";
@@ -12,7 +14,7 @@ import OwnerGoogle from "./OwnerGoogle";
 import { link, local } from "./navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { api, Header, Field, Select, Message, useAction } from "./ui";
-export function LoginPage({ role, onLogin, reason }) {
+export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
   const [register,setRegister]=useState(false);
@@ -49,7 +51,7 @@ export function LoginPage({ role, onLogin, reason }) {
   return (
     <main className="premiumAuth" data-auth={mode}>
       <section className="authScene" aria-label={admin?"Merchant workspace":"Executive office"}>
-        <div className="authSceneBrand"><span className="authSceneMark"><Store size={26}/></span><span>STORE ENGINE<small>{admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}</small></span></div>
+        <div className="authSceneBrand"><BuildzyLogo theme={theme} subtitle={admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}/></div>
         <div className="authArchitecture" aria-hidden="true"><i/><i/><i/><i/><i/><span/><b/></div>
         <div className="authSceneCopy"><div className="authSceneKicker">{mode==="executive"?"STRATEGY & GROWTH":mode==="register"?"START YOUR BUSINESS ONLINE":"YOUR BUSINESS, YOUR VISION"}</div>
           <h1>{mode==="executive"?"Lead with vision.":mode==="register"?"Bring your vision to life.":"Your vision. Your store."}</h1>
@@ -59,7 +61,7 @@ export function LoginPage({ role, onLogin, reason }) {
       </section>
       <section className="authWorkspace">
         <div className="authFormFrame">
-          <div className="authMiniBrand"><Store size={21}/> E-Com Store Engine</div>
+          <div className="authMiniBrand"><BuildzyLogo theme={theme}/></div>
           <Message text={a.message || reason} />
           {(!admin || !register) && <section className="panel authFormCard">
             <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>
@@ -203,12 +205,11 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Themes & Appearance",label:"Themes & appearance",Icon:Paintbrush},
   ];
   return (
-    <div className="executiveShell executiveWorkspace" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
+    <div className="executiveShell executiveWorkspace bzWorkspace" data-bz-role="owner" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
+      <PortalAtmosphere/>
       <aside className="executiveRail">
-        <div className="executiveBrand"><span className="engineMark"><Store size={26}/></span><span><strong>Store Engine</strong><small>EXECUTIVE STUDIO</small></span>
-          <button className="menuToggle" aria-label="Toggle Executive menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}><PanelLeft size={21}/></button>
-        </div>
-        <nav className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
+        <PortalBrand role="owner" theme={executiveTheme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="executive-navigation"/>
+        <nav id="executive-navigation" className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
           {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
           <div className="executiveNavDivider"/>
           <a href={link("/admin")}><ExternalLink size={17}/>Admin portal</a>
@@ -216,7 +217,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         </nav>
       </aside>
       <main className="executiveContent wrap">
-        <div className="eyebrow">EXECUTIVE WORKSPACE</div>
+        <WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/>
         <div className="head">
           <h1>{page==="Approvals"?"Store approvals":page}</h1>
           <button className="secondary" onClick={() => a.run(load)}>

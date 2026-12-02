@@ -1,4 +1,6 @@
-import React from "react";
+import React,{useState} from "react";
+import BuildzyLogo from "./BuildzyLogo";
+import {buildzyPalette,adminBrandKey,readAdminBrand,writeAdminBrand} from "./buildzyBrand.js";
 import { Store as ShopIcon, RefreshCw, ShoppingBag, ShieldCheck } from "lucide-react";
 function key(slug) {return "nw.brand-name:"+location.origin+":"+location.pathname+":"+slug;}
 export function rememberStoreName(slug,name) {
@@ -10,18 +12,32 @@ export function loadingName(slug) {
   try {const name=sessionStorage.getItem(key(slug));if(name)return name;}catch{}
   return String(slug).split("-").filter(Boolean).map(s=>s.charAt(0).toUpperCase()+s.slice(1)).join(" ") || "Store Engine";
 }
-// Tab-scoped, presentation-only cache. Never used as proof of authorization.
-function adminNameKey(){return "nw.admin.loading-name:"+location.origin+":"+new URL(".",location.href).pathname+":"+(window.NW_LOCAL?.checkoutOrigin||"local");}
-export function rememberAdminName(name){
-  try{if(typeof name==="string"&&name.trim())sessionStorage.setItem(adminNameKey(),name.slice(0,100));else sessionStorage.removeItem(adminNameKey());}catch{}
+// Presentation-only cache tied to the existing tab session. Never grants access.
+function adminCacheContext(){
+ const api=window.NW_LOCAL?.checkoutOrigin||"";
+ const directory=new URL(".",location.href).pathname;
+ const key=adminBrandKey(location.origin,directory,api);
+ const session=api?sessionStorage.getItem("storeengine.session."+directory+"."+api+".admin"):"offline";
+ // A presentation-cache identifier, not an additional copy of the bearer token.
+ let hash=2166136261;for(const c of session||"")hash=Math.imul(hash^c.charCodeAt(0),16777619);
+ return {key,session:session?String(hash>>>0):""};
 }
-export function cachedAdminName(){
-  try{
-    const origin=window.NW_LOCAL?.checkoutOrigin;
-    const directory=new URL(".",location.href).pathname;
-    if(origin&&!sessionStorage.getItem("storeengine.session."+directory+"."+origin+".admin"))return "";
-    return sessionStorage.getItem(adminNameKey())||"";
-  }catch{return "";}
+export function rememberAdminBrand(brand){
+ try{const {key,session}=adminCacheContext();writeAdminBrand(sessionStorage,key,session?brand:null,session);}catch{}
+}
+export function cachedAdminBrand(){
+ try{const {key,session}=adminCacheContext();return readAdminBrand(sessionStorage,key,session);}catch{return null;}
+}
+export function PortalLoading({role,theme,merchant}){
+ const [failed,setFailed]=useState(false);
+ const admin=role==="admin",p=buildzyPalette(admin?merchant?.theme:theme);
+ return <main className="buildzyLoading" aria-busy="true" style={{"--bz-a":p.a,"--bz-b":p.b,"--bz-paper":p.paper,"--bz-ink":p.ink}}>
+ <div className="buildzyHalo" aria-hidden="true"/>
+ <section className="buildzyLoadingCard" role="status">
+ <BuildzyLogo theme={p.id} subtitle={admin?"BUSINESS WORKSPACE":"EXECUTIVE STUDIO"}/>
+ {admin&&<><div className="buildzyConnector" aria-hidden="true"/><div className="buildzyMerchantMark">{merchant?.logo&&!failed?<img src={merchant.logo} alt="" onError={()=>setFailed(true)}/>:merchant?.name?<span>{merchant.name.slice(0,1).toUpperCase()}</span>:<ShopIcon size={34}/>}</div><strong className="buildzyMerchantName">{merchant?.name||"Your store"}</strong></>}
+ <div className="buildzyProgress" aria-hidden="true"/><p>{admin?"Preparing your store workspace":"Preparing your executive workspace"}</p>
+ </section></main>;
 }
 export default function StoreStatus({slug, name, mode="loading", retry, detail}) {
   const title=name||loadingName(slug);
