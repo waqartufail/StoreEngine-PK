@@ -146,6 +146,10 @@ function validMarketingPopup(row) {
       !Array.isArray(row.pages) || row.pages.length > 3 || new Set(row.pages).size !== row.pages.length ||
       row.pages.some(p=>!["home","product","checkout"].includes(p)) ||
       !["session","visit"].includes(row.frequency)) return false;
+  if (row.designId != null && (!Number.isInteger(row.designId) || row.designId < 0 || row.designId > 23)) return false;
+  if (row.designMood != null && !["Auto","Soft","Bold","Festive","Luxury","Minimal"].includes(row.designMood)) return false;
+  if (row.designMode != null && !["auto","image","manual"].includes(row.designMode)) return false;
+  if (row.enabled && row.designMode === "image" && !row.image) return false;
   const image = row.image;
   if (image && !(image.length <= 8192 && /^https:\/\/[^\s]+$/i.test(image)) &&
       !(image.length <= 1400000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(image))) return false;
@@ -1949,8 +1953,8 @@ function route(state, parts, query, method, b, authorizedShop) {
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
     if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
     s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires})=>({code,enabled,kind,value,minimum,expires}));
-    const {enabled,title,message,image,button,coupon,pages,frequency} = b.popup;
-    s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,version:s.version+1}};
+    const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
+    s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
     return {version:++s.version};
   }
   if (section === "newsletter-rule" && method === "PUT") {

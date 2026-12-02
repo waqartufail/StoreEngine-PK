@@ -1,10 +1,23 @@
-import React, {useState} from "react";
+import React, {useState,useRef} from "react";
 import { api, Field, ImageField, Message, useAction } from "./ui";
 import { normalizeCoupon, validCoupons, validMarketingPopup } from "./marketingRules.js";
+import { moods,designs,getDesign,randomDesign,modeOf,downloadPoster } from "./promotionDesign.js";
+import PromotionArtwork from "./PromotionArtwork";
 const blankPopup = {enabled:false,title:"Exclusive offer",message:"",image:"",button:"Shop now",coupon:"",pages:["home"],frequency:"session"};
 export default function MarketingSettings({settings,refresh}) {
   const [coupons,setCoupons] = useState(()=>settings.config.coupons || []);
-  const [popup,setPopup] = useState(()=>({...blankPopup,...settings.brand.homepage?.marketingPopup}));
+  const [popup,setPopup] = useState(()=>{
+    const saved=settings.brand.homepage?.marketingPopup;
+    return {...blankPopup,...saved,designId:saved?.designId??randomDesign(),designMood:saved?.designMood||"Auto",designMode:modeOf(saved)};
+  });
+  const preview=useRef(null);
+  const [exporting,setExporting]=useState(false);
+  async function exportImage(){
+    setExporting(true);
+    try{await downloadPoster(popup);a.setMessage("Promotion image generated.");}
+    catch(e){a.setMessage(e.message);}
+    finally{setExporting(false);}
+  }
   const [version,setVersion]=useState(settings.version);
   const a = useAction();
   const patch = (key,value)=>setPopup(p=>({...p,[key]:value}));
@@ -38,15 +51,31 @@ export default function MarketingSettings({settings,refresh}) {
         <label className="check"><input type="checkbox" checked={popup.enabled} onChange={e=>patch("enabled",e.target.checked)}/>Enable promotional popup</label>
         <Field label="Campaign heading" maxLength={100} value={popup.title} onChange={e=>patch("title",e.target.value)}/>
         <label>Campaign message<textarea rows={3} maxLength={1000} value={popup.message} onChange={e=>patch("message",e.target.value)}/></label>
-        <Field label="Banner image HTTPS URL" value={popup.image.startsWith("data:")?"":popup.image} onChange={e=>patch("image",e.target.value.trim())}/>
-        <ImageField label="Upload promotion image" value={popup.image} onChange={v=>patch("image",v)} error={a.setMessage}/>
-        {popup.image && <button type="button" className="remove" onClick={()=>patch("image","")}>Remove image</button>}
+        <fieldset className="smartPromotionControls"><legend>Design studio</legend>
+          <p className="muted">Enter your wording. The system creates the gradient and frosted-glass artwork automatically. No design experience or paid AI service needed.</p>
+          <label>Design mode<select value={popup.designMode} onChange={e=>patch("designMode",e.target.value)}>
+            <option value="auto">Auto design (text only)</option>
+            <option value="image">Uploaded image + glass overlay</option>
+            <option value="manual">Manual preset selection (image optional)</option>
+          </select></label>
+          <label>Theme mood<select value={popup.designMood} onChange={e=>{const mood=e.target.value;setPopup(p=>({...p,designMood:mood,designId:randomDesign(mood,p.designId)}));}}>{moods.map(m=><option key={m}>{m}</option>)}</select></label>
+          <button type="button" className="secondary" onClick={()=>setPopup(p=>({...p,designId:randomDesign(p.designMood,p.designId)}))}>✦ Regenerate design</button>
+          {popup.designMode==="manual" && <label>Choose design<select value={popup.designId} onChange={e=>patch("designId",Number(e.target.value))}>{designs.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+          <small>Current design: {getDesign(popup.designId).name} · 24 available designs</small>
+          {popup.designMode!=="auto" && <>
+            <Field label="Banner image HTTPS URL" value={popup.image.startsWith("data:")?"":popup.image} onChange={e=>patch("image",e.target.value.trim())}/>
+            <ImageField label="Upload promotion image" value={popup.image} onChange={v=>patch("image",v)} error={a.setMessage}/>
+          </>}
+        </fieldset>
         <Field label="Action button label" maxLength={60} value={popup.button} onChange={e=>patch("button",e.target.value)}/>
         <label>Advertised coupon<select value={popup.coupon} onChange={e=>patch("coupon",e.target.value)}><option value="">None</option>{coupons.filter(c=>c.enabled && c.code).map((c,i)=><option key={i} value={c.code}>{c.code}</option>)}</select></label>
         <p>Show popup on:</p>
         {[["home","Home / catalog"],["product","Product details"],["checkout","Checkout"]].map(([id,label])=><label className="check" key={id}><input type="checkbox" checked={popup.pages.includes(id)} onChange={e=>patch("pages",e.target.checked?[...popup.pages,id]:popup.pages.filter(p=>p!==id))}/>{label}</label>)}
         <label>Display frequency<select value={popup.frequency} onChange={e=>patch("frequency",e.target.value)}><option value="session">Once per browser session</option><option value="visit">Each selected page visit</option></select></label>
-        <div className="marketingPreview">{popup.image && <img src={popup.image} alt="Campaign preview"/>}<h3>{popup.title}</h3><p>{popup.message}</p>{popup.coupon && <strong>{popup.coupon}</strong>}<span className="cta">{popup.button||"Shop now"}</span></div>
+        <div className="smartPromotionPreview"><PromotionArtwork campaign={popup} preview/></div>
+        <div className="smartPromotionActions"><button type="button" className="secondary" onClick={()=>preview.current.showModal()}>Open full popup preview</button>
+        <button type="button" className="secondary" disabled={exporting} onClick={exportImage}>{exporting?"Generating image…":"Save generated PNG image"}</button></div>
+        <dialog ref={preview} className="campaignPopup smartPromotionDialog" aria-label="Promotion preview" onClick={e=>{if(e.target===preview.current)preview.current.close();}}><PromotionArtwork campaign={popup} preview onClose={()=>preview.current.close()}/></dialog>
       </fieldset>
       <Message text={a.message}/><button className="cta" disabled={a.busy}>Save marketing settings</button>
     </form>
