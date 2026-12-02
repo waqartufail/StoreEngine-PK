@@ -1,4 +1,4 @@
-export const columns=["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","barcode","published"];
+export const columns=["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published"];
 const numeric=new Set(["price","stock","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity"]);
 export function parseCsv(input){
   const rows=[];let row=[],field="",quoted=false,closed=false;
