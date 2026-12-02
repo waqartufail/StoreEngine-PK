@@ -1995,3 +1995,46 @@ code {
 .trafficStyleChart{display:block;width:100%;height:auto;max-height:360px;background:var(--surface);border-radius:10px}
 @media(max-width:1050px){.menuEditor .menuEditorFields{grid-template-columns:repeat(2,minmax(0,1fr))}.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields,.adminDesignerActions,.adminCourierLayout>section>.actions,.adminPaymentGrid>.actions,.menuEditor .menuEditorFields,.adminHeroGrid .galleryEdit{grid-template-columns:minmax(0,1fr)}.menuEditor .menuEditorRowActions{justify-content:flex-start}}
+
+/* Executive approval cards, plan forms, and payment configuration. */
+.executiveStoreCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+.executiveStoreCard{display:flex;flex-direction:column;gap:14px;text-align:left;align-items:stretch;min-width:0;padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--surface),var(--soft));color:var(--ink);box-shadow:none}
+.executiveStoreCard:hover{border-color:var(--accent);background:var(--soft)}
+.executiveStoreSummary{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.executiveStoreTitle{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.executiveStoreTitle>strong{font-size:1.15rem}
+.executivePresence{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:700}
+.executivePresence i{width:9px;height:9px;border-radius:50%;background:#94a3b8;flex:none}
+.executivePresence.online i{background:#22c55e;box-shadow:0 0 0 3px #22c55e25}
+.executiveStoreMeta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.executiveStoreMeta>span{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+.executiveStoreMeta b{color:var(--ink);font-size:.9rem}
+.executiveStoreRequest{background:var(--soft);padding:10px;border-radius:8px;display:grid;gap:4px}
+.executiveStoreOpen{margin-top:auto;color:var(--accent);font-size:.85rem;font-weight:700}
+.executiveStoreDetail{display:grid;gap:20px;margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:14px}
+.executiveStoreDetail>.actions{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.executivePlanSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+.executivePlanSummary>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px;border-radius:10px;background:var(--soft);min-width:0}
+.executivePlanSummary span{font-size:.85rem;overflow-wrap:anywhere}
+.executivePlanEdit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.executivePlanEdit>button{grid-column:1/-1;width:100%}
+.executivePlanEdit label{min-width:0}
+.executivePlanEdit :is(input,select){width:100%;min-width:0}
+.execPaymentPanel .execPaymentGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.execPaymentPanel .execPaymentCard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}
+.execPaymentPanel .execPaymentEnabled{grid-column:1/-1}
+.execPaymentPanel .execPaymentCard label{min-width:0}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea){width:100%;min-width:0;max-width:100%}
+.execPaymentPanel form>button{width:100%}
+@media(max-width:1000px){.executivePlanSummary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.executivePlanSummary,.executivePlanEdit,.execPaymentPanel .execPaymentCard{grid-template-columns:minmax(0,1fr)}}
+
+/* Executive desktop cards and shared theme-aware payment controls. */
+.execPaymentPanel .execPaymentCard label:not(.execPaymentEnabled){display:grid;gap:6px;color:var(--muted);font-size:12px;min-width:0}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea){border:1px solid var(--line);border-radius:9px;padding:11px;background:var(--surface);color:var(--ink);min-height:42px;box-sizing:border-box}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.execPaymentPanel .execPaymentCard textarea{resize:vertical}
+.execPaymentPanel .execPaymentEnabled{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.execPaymentPanel .execPaymentEnabled input{accent-color:var(--accent);width:18px;height:18px;margin:0;flex:none}
+@media(max-width:1050px){.executiveStoreCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.executiveStoreCards{grid-template-columns:minmax(0,1fr)}}

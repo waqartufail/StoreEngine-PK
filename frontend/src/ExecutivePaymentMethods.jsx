@@ -24,14 +24,14 @@ export default function ExecutivePaymentMethods() {
     <p>Enable payment destinations for subscription fees. Merchants choose one, pay outside StoreEngine, and submit a transaction reference. Verify the payment before activating their plan.</p>
     <Message text={a.message}/>
     {!rows && <p>Loading payment methods…</p>}
-    {rows && <form onSubmit={save}>
+    {rows && <form className="form" onSubmit={save}>
       <div className="execPaymentGrid">
         {TYPES.map(kind => {
           const item = rows.find(row => row.kind === kind);
           if (!item) return null;
           return <fieldset className="execPaymentCard" key={kind}>
             <legend>{LABELS[kind]}</legend>
-            <label className="execPaymentEnabled"><input type="checkbox" checked={item.enabled} onChange={e => change(kind, "enabled", e.target.checked)}/> Enable {LABELS[kind]}</label>
+            <label className="check execPaymentEnabled"><input type="checkbox" checked={item.enabled} onChange={e => change(kind, "enabled", e.target.checked)}/> Enable {LABELS[kind]}</label>
             <label>Display label<input maxLength="60" required value={item.label} onChange={e => change(kind, "label", e.target.value)}/></label>
             {kind === "card" ? <label>Hosted HTTPS checkout URL<input type="url" maxLength="2048" placeholder="https://your-approved-gateway.example/pay" required={item.enabled}
               value={item.checkoutUrl} onChange={e => change(kind, "checkoutUrl", e.target.value.trim())}/></label> : <>

@@ -49,3 +49,11 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count INTEGER NOT NULL,
   window_end INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS admin_presence (
+ token_hash TEXT PRIMARY KEY,
+ store_id INTEGER NOT NULL,
+ session_version INTEGER NOT NULL,
+ last_seen INTEGER NOT NULL,
+ last_logout INTEGER
+);

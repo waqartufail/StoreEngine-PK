@@ -146,8 +146,19 @@ export function LoginPage({ role, onLogin, reason , theme}) {
     </main>
   );
 }
+function StoreSummary({store:s}){
+ const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status;
+ const format=value=>value?new Date(value).toLocaleString():"Not recorded";
+ return <div className="executiveStoreSummary"><div className="executiveStoreTitle"><strong>{s.name}</strong><span className={"executivePresence "+(s.adminOnline?"online":"offline")}><i aria-hidden="true"/>{s.adminOnline?"Active · Online":"Offline"}</span></div>
+ <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug}</small>
+ {!s.adminOnline&&<small>Last logout: {format(s.lastLogoutAt)}{s.lastSeenAt&&" · Last seen: "+format(s.lastSeenAt)}</small>}
+ <div className="executiveStoreMeta"><span>Store status <b>{status}</b></span><span>Plan <b>{s.plan||"Unassigned"}</b></span><span>Expiry <b>{s.expiresAt?format(s.expiresAt):"No expiry recorded"}</b></span></div>
+ {s.requestedPlan&&<div className="executiveStoreRequest">Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}{s.requestedPayment&&<small>Payment · {s.requestedPayment.label} · Ref: {s.requestedPayment.reference} · Submitted {format(s.requestedPayment.requestedAt)}</small>}</div>}</div>;
+}
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
+  const [storeId,setStoreId]=useState(null);
+  const selectedStore=storeId;
   const account=useProfile("owner");
   const [menuOpen,setMenuOpen]=useState(false);
   const generation=useRef(0);
@@ -212,16 +223,16 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
       <aside className="executiveRail">
         <PortalBrand role="owner" theme={executiveTheme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="executive-navigation"/>
         <nav id="executive-navigation" className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
-          {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
+          {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setStoreId(null);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
           <div className="executiveNavDivider"/>
           <a href={link("/admin")}><ExternalLink size={17}/>Admin portal</a>
 
         </nav>
       </aside>
       <main className="executiveContent wrap">
-        <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>setPage("My profile")} logout={logout}/></div>
+        <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>{setStoreId(null);setPage("My profile");}} logout={logout}/></div>
         <div className="head">
-          <h1>{page==="Approvals"?"Store approvals":page}</h1>
+          <h1>{page==="Approvals"?(selectedStore!==null?"Store details":"Store approvals"):page}</h1>
           <button className="secondary" onClick={() => a.run(load)}>
             Refresh
           </button>
@@ -243,33 +254,13 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
           </button>)}</div>
         </section>}
         {page==="Approvals" && <section className="panel">
-          <h2>Registered stores ({stores?.length ?? "…"})</h2>
-          {stores?.slice().sort((x,y)=>Number(y.status==="Pending")-Number(x.status==="Pending") || y.id-x.id).map((s) => (
-            <article className="row ownerRow" key={s.id}>
-              <div>
-                <b>{s.name}</b>
-                <small>
-                  {s.adminName} · {s.email} · Store ID {s.id}
-                </small>
-                <small>{s.slug}</small>
-                <span className="statusPill">
-                  {s.status === "Active" &&
-                  s.expiresAt &&
-                  new Date(s.expiresAt) <= new Date()
-                    ? "Expired"
-                    : s.status}
-                </span>{" "}
-                {s.plan}
-                {s.requestedPlan && <p>Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}
-                  {s.requestedPayment && <small>Payment · {s.requestedPayment.label} · Ref: <b>{s.requestedPayment.reference}</b> · Submitted {new Date(s.requestedPayment.requestedAt).toLocaleString()}</small>}
-                </p>}
-                {s.expiresAt && (
-                  <small>
-                    Expires {new Date(s.expiresAt).toLocaleString()}
-                  </small>
-                )}
-              </div>
-              <div className="actions">
+          {selectedStore===null?<><h2>Registered stores ({stores?.length ?? "…"})</h2>
+          <div className="executiveStoreCards">{stores?.slice().sort((x,y)=>Number(y.status==="Pending")-Number(x.status==="Pending")||y.id-x.id).map(s=><button type="button" className="executiveStoreCard" key={s.id} onClick={()=>{setStoreId(s.id);window.scrollTo(0,0);}}>
+            <StoreSummary store={s}/><span className="executiveStoreOpen">View store details →</span>
+          </button>)}</div>{stores?.length===0&&<p>No stores have registered yet.</p>}</>:<>
+          <button type="button" className="secondary" onClick={()=>setStoreId(null)}>← Back to stores</button>
+          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/>
+                          <div className="actions">
                 <Select
                   label="Approval plan"
                   value={plans[s.id] || s.requestedPlan || s.plan || "Trial"}
@@ -296,11 +287,8 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                 ))}
                 <button className="remove executiveDelete" disabled={a.busy} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
-            </article>
-          ))}
-          {stores?.length===0 && (
-            <p className="muted">No stores have registered yet.</p>
-          )}
+
+          </article>:<p>Store unavailable or removed.</p>;})()}</>}
         </section>}
       </main>
     </div>
