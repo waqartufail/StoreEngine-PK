@@ -6,7 +6,7 @@ import {
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
 import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
-import {verifyDomain,customDomainResponse,domainRoutingReady} from "./customDomains.mjs";
+import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
@@ -286,7 +286,7 @@ async function dispatch(request, env, data) {
       return txn(true,d=>executiveDomain(d,method,b,verified));
     }
     const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
-    if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),testMode:env.CUSTOM_DOMAIN_TEST_MODE==="true",dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+    if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
     if (method === "DELETE" && result?.deletedStoreId != null) {
       // Store contents are gone from the active D1 workspace. Revoke sessions
       // in their separate table too; a stale token cannot access another shop.
@@ -347,12 +347,11 @@ async function dispatch(request, env, data) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
-    const domainTest=env.CUSTOM_DOMAIN_TEST_MODE==="true";
-    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainTest&&!domainRoutingReady(env))
+    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
     const result=await txn(method !== "GET", (d) =>
-      route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal), domainTest));
-    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),testMode:domainTest,dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainTest?result.paymentMethods.map(({kind,label})=>({kind,label})):result.paymentMethods};
+      route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
+    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
   const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|products\/\d+\/rating))?$/);

@@ -50,6 +50,7 @@ export function executiveDomain(state,method,b,verified=null){
   const d=record(s), l=d.license, domain=d.domain;
   if(["Approve","Reject"].includes(b.action)){
    if(l?.status!=="Pending"||l.requestId!==b.requestId)fail("Payment request changed. Refresh.",409);
+   if(b.action==="Approve"&&l.method==="domain-test")fail("Historical simulated payment cannot be approved. Reject it and request a real payment.",409);
    if(b.action==="Approve"&&b.confirmPayment!==true)fail("Confirm that payment was received.");
    s.domainAddon={...d,license:{...l,status:b.action==="Approve"?"Approved":"Rejected",reviewedAt:new Date().toISOString()}};
   }else if(b.action==="Activate"){

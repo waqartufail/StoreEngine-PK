@@ -1,11 +1,18 @@
 // All settings are deployment-specific. Never put a Cloudflare token in frontend code.
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
-export function domainRoutingReady(env){
+export function domainSetupStatus(env){
+ const names=["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TEMPLATE_URL","CUSTOM_DOMAIN_TOKEN"];
+ const configured=Object.fromEntries(names.map(n=>[n,typeof env[n]==="string"&&Boolean(env[n].trim())]));
  try{
   const u=new URL(env.CUSTOM_DOMAIN_TEMPLATE_URL);
-  return Boolean(env.CUSTOM_DOMAIN_API_HOST&&env.CUSTOM_DOMAIN_TARGET&&env.CUSTOM_DOMAIN_ZONE_ID&&env.CUSTOM_DOMAIN_TOKEN&&u.protocol==="https:"&&!u.username&&!u.password&&u.pathname.endsWith("/domain-storefront.html"));
- }catch{return false;}
+  configured.CUSTOM_DOMAIN_TEMPLATE_URL=u.protocol==="https:"&&!u.username&&!u.password&&u.pathname.endsWith("/domain-storefront.html");
+ }catch{configured.CUSTOM_DOMAIN_TEMPLATE_URL=false;}
+ for(const n of ["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET"]){
+  configured[n]=configured[n]&&/^[a-z0-9.-]+\.[a-z0-9-]+$/i.test(env[n]);
+ }
+ return {ready:Object.values(configured).every(Boolean),missing:names.filter(n=>!configured[n])};
 }
+export function domainRoutingReady(env){return domainSetupStatus(env).ready;}
 async function dns(name,type){
  const u=new URL("https://cloudflare-dns.com/dns-query");u.searchParams.set("name",name);u.searchParams.set("type",type);
  const r=await fetch(u,{headers:{Accept:"application/dns-json"}});

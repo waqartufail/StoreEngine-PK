@@ -43,7 +43,6 @@ const env = {
   DB: database,
   PAGES_ORIGIN: "https://waqartufail.github.io",
   BOOTSTRAP_TOKEN: "test-secret",
-  CUSTOM_DOMAIN_TEST_MODE: "true",
   FIREBASE_PROJECT_ID: "storeengine-test",
   FIREBASE_API_KEY: "public-test-key",
 };
@@ -145,22 +144,15 @@ assert.equal(readStoreMenu(publicMenu).style,"glass");
 assert.equal(readStoreMenu(publicMenu).bagDisplay,"both");
 assert.equal(readStoreMenu(publicMenu).items[2].children.length,2);
 // Subscription payments only publish Executive-approved destinations; no card data is handled here.
-// A domain test payment is available even before platform payment accounts exist.
+// Missing platform infrastructure must block real purchases and hide payment destinations.
 const domainNoMethods = await api("/admin/custom-domains","GET",undefined,merchant.data.token);
 assert.equal(domainNoMethods.data.fee,null);
-assert.deepEqual(domainNoMethods.data.paymentMethods,[{kind:"domain-test",label:"Simulated payment (no money)"}]);
+assert.deepEqual(domainNoMethods.data.paymentMethods,[]);
+const setupMissing=await api("/owner/custom-domains","GET",undefined,owner.data.token);
+assert.equal(setupMissing.data.routingReady,false);
+assert.equal(setupMissing.data.setup.missing.length,5);
 const domainTestPay={action:"Purchase",fee:2500,paymentMethod:"domain-test",paymentReference:"SIM-TEST-001"};
-assert.equal((await api("/admin/custom-domains","PUT",domainTestPay,merchant.data.token)).code,409);
-assert.equal((await api("/owner/custom-domains","PUT",{action:"Price",fee:2500},owner.data.token)).code,200);
-delete env.CUSTOM_DOMAIN_TEST_MODE;
-assert.equal((await api("/admin/custom-domains","GET",undefined,merchant.data.token)).data.paymentMethods.length,0);
 assert.equal((await api("/admin/custom-domains","PUT",{...domainTestPay,domainTest:true},merchant.data.token)).code,503);
-env.CUSTOM_DOMAIN_TEST_MODE="true";
-const simulatedDomain=await api("/admin/custom-domains","PUT",domainTestPay,merchant.data.token);
-assert.equal(simulatedDomain.code,200);
-assert.equal(simulatedDomain.data.license.status,"Pending");
-assert.equal(simulatedDomain.data.license.method,"domain-test");
-assert.equal((await api("/owner/custom-domains","PUT",{action:"Reject",shopId:1,requestId:simulatedDomain.data.license.requestId},owner.data.token)).code,200);
 const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
 assert.equal(methods.length, 4);
 assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(row=>row.kind === "easypaisa" ? {
@@ -171,10 +163,16 @@ assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.dat
 const domainPath="/admin/custom-domains", ownerDomain="/owner/custom-domains";
 const adminDomain=(b)=>api(domainPath,"PUT",b,merchant.data.token);
 const execDomain=(b)=>api(ownerDomain,"PUT",b,owner.data.token);
-assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Rejected");
+assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license,null);
 assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"})).code,403);
 assert.equal((await api(ownerDomain,"PUT",{action:"Price",fee:2500},merchant.data.token)).code,401);
 assert.equal((await execDomain({action:"Price",fee:2500})).code,200);
+assert.equal((await adminDomain({action:"Purchase",fee:2500,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"})).code,503);
+const fakeDomainEnv={CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",CUSTOM_DOMAIN_TARGET:"connect.platform.test",CUSTOM_DOMAIN_ZONE_ID:"test-zone",CUSTOM_DOMAIN_TOKEN:"test-only",CUSTOM_DOMAIN_TEMPLATE_URL:"https://platform.test/domain-storefront.html"};
+Object.assign(env,fakeDomainEnv);
+assert.equal((await api(ownerDomain,"GET",undefined,owner.data.token)).data.setup.ready,true);
+assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.paymentMethods.length,1);
+assert.equal((await adminDomain(domainTestPay)).code,400);
 assert.equal((await adminDomain({action:"Purchase",fee:1,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"})).code,409);
 const purchase=await adminDomain({action:"Purchase",fee:2500,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"});
 assert.equal(purchase.code,200);
@@ -189,6 +187,7 @@ const configured=await adminDomain({action:"Configure",hostname:"www.myshop.com"
 assert.equal(configured.code,200);
 assert.equal(configured.data.domain.status,"Pending");
 assert.equal(configured.data.license.fee,2500);
+delete env.CUSTOM_DOMAIN_TOKEN;
 assert.equal((await execDomain({action:"Activate",shopId:1,requestId:configured.data.domain.requestId,verified:true})).code,503);
 assert.equal((await api("/stores/test-store")).data.domainAddon,undefined);
 // Exercise DNS, SSL, and hostname-scoped routing against fake external services.
