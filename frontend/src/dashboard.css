@@ -74,3 +74,36 @@
 :root[data-glass="true"][data-store-theme] .merchantShell .merchantRail.merchantRail.merchantRail {background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--accent2) 18%,transparent),transparent 50%),var(--glass-fill);color:var(--ink);border-color:var(--glass-line);box-shadow:var(--glass-shadow);}
 :root[data-glass="true"][data-store-theme] .merchantNav .merchantGroupToggle {background:var(--glass-fill);color:var(--ink);border-color:var(--glass-line);box-shadow:var(--glass-shadow);}
 :root[data-glass="true"][data-store-theme] .merchantNav .merchantSubmenu button[aria-pressed=true] {background:linear-gradient(120deg,var(--soft),var(--surface));color:var(--ink);border-color:var(--accent);}
+
+/* Executive palette isolation: all glass variables resolve against the SAME
+   local palette, never an inherited merchant or default royal surface. */
+:root[data-glass="true"][data-store-theme] .executiveWorkspace[data-executive-theme] {
+ --glass-fill:linear-gradient(145deg,color-mix(in srgb,var(--surface) 92%,transparent),color-mix(in srgb,var(--soft) 65%,var(--surface)));
+ --glass-line:color-mix(in srgb,var(--accent) 27%,var(--line));
+ --glass-shadow:inset 0 1px 0 #ffffff55,0 8px 26px color-mix(in srgb,var(--accent) 12%,transparent);
+ --executive-active:linear-gradient(120deg,color-mix(in srgb,var(--accent) 70%,#142238),color-mix(in srgb,var(--accent2) 65%,#142238));
+ background:radial-gradient(ellipse at 10% 4%,color-mix(in srgb,var(--accent) 15%,var(--paper)),transparent 52%),radial-gradient(ellipse at 95% 85%,color-mix(in srgb,var(--accent2) 17%,var(--paper)),transparent 52%),linear-gradient(145deg,var(--paper),var(--soft));color:var(--ink);
+}
+:root[data-glass="true"][data-store-theme] .executiveWorkspace :is(.panel,.businessTemplateCard,.themeChoice,.execPaymentCard,.domainRequest,.businessTemplatePrice,.businessTemplateDialog,.businessTemplateToolbar) {
+ background:var(--glass-fill);color:var(--ink);border-color:var(--glass-line);box-shadow:var(--glass-shadow);
+}
+:root[data-glass="true"][data-store-theme] .executiveWorkspace .executiveRail {
+ background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--accent2) 20%,transparent),transparent 52%),var(--glass-fill);color:var(--ink);border-color:var(--glass-line);box-shadow:var(--glass-shadow);
+}
+.executiveWorkspace :is(.executiveBrand small,.eyebrow,.muted,.businessTemplateNote,.businessTemplateStyle,.businessTemplatePreviewNotice,.execPaymentCard legend){color:var(--muted);}
+.executiveWorkspace .executiveBrand .engineMark{color:var(--ink);background:linear-gradient(135deg,var(--surface),var(--soft),color-mix(in srgb,var(--accent2) 28%,var(--surface)));border-color:var(--glass-line);}
+.executiveWorkspace .executiveNavigation :is(button,a){background:var(--glass-fill);color:var(--ink);border-color:var(--glass-line);box-shadow:var(--glass-shadow);}
+.executiveWorkspace .executiveNavigation :is(button,a):hover{background:var(--soft);color:var(--ink);}
+.executiveWorkspace .executiveNavigation button[aria-pressed=true],
+:root[data-glass="true"][data-store-theme] .executiveWorkspace .businessTemplateStudioFilters button[aria-pressed=true],
+:root[data-glass="true"][data-store-theme] .executiveWorkspace .cta {background:var(--executive-active);color:white;border-color:var(--glass-line);}
+.executiveWorkspace .businessTemplateBody,.executiveWorkspace .businessTemplateMeta strong,.executiveWorkspace .businessTemplateMeta span,.executiveWorkspace .businessTemplateStatus {color:var(--ink);}
+.executiveWorkspace .businessTemplateMeta span{padding:.2em .55em;border-radius:6px;background:var(--soft);border:1px solid var(--glass-line);}
+.executiveWorkspace .businessTemplateArt :is(b,small){color:#fff;}
+:root[data-glass="true"][data-store-theme] .executiveWorkspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea,.secondary){background:var(--surface);color:var(--ink);border-color:var(--glass-line);}
+.executiveWorkspace .themeChoice small{color:var(--muted);}
+.executiveWorkspace .themeChoice.selected{outline:3px solid var(--accent);outline-offset:2px;}
+.executiveWorkspace :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+.executiveWorkspace :is(.statusPill,.domainNotice,.domainPrice,.planPaymentInstructions){background:var(--soft);color:var(--ink);border-color:var(--glass-line);}
+@media(max-width:850px){.executiveWorkspace .executiveNavigation[data-open=true]{background:var(--paper);color:var(--ink);border-color:var(--glass-line);}}
+@supports not (backdrop-filter:blur(1px)){:root[data-glass="true"][data-store-theme] .executiveWorkspace :is(.panel,.businessTemplateCard,.themeChoice,.executiveRail){background:var(--surface);}}

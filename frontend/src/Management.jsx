@@ -16,6 +16,7 @@ import React, { useEffect, useState } from "react";
 import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
 import { LoginPage } from "./Accounts";
 import StoreStatus, {cachedAdminName,rememberAdminName} from "./StoreStatus";
+import {defaultExecutiveTheme,executiveThemeKey,readExecutiveTheme,saveExecutiveTheme} from "./executiveTheme.js";
 import PublishStore from "./PublishStore";
 import {MerchantDomains} from "./CustomDomains";
 import {Globe,Lock} from "lucide-react";
@@ -253,7 +254,16 @@ export function AccountPortal({ role, Dashboard }) {
   const [session, set] = useState(null),
     [ready, mark] = useState(false),
     [reason, explain] = useState("");
-  useTheme(session?.brand);
+  const [executiveTheme,setExecutiveTheme]=useState(()=>{
+    if(role!=="owner")return defaultExecutiveTheme;
+    try{return readExecutiveTheme(localStorage,executiveThemeKey(location.pathname));}catch{return defaultExecutiveTheme;}
+  });
+  function chooseExecutiveTheme(id){
+    if(role!=="owner")return;
+    try{setExecutiveTheme(saveExecutiveTheme(localStorage,executiveThemeKey(location.pathname),id));}
+    catch{setExecutiveTheme(id);}
+  }
+  useTheme(role==="owner"?{theme:executiveTheme}:session?.brand);
   const load = async () => {
     const data = await api(
       role === "owner" ? "/owner/stores" : "/admin/settings",
@@ -307,7 +317,7 @@ export function AccountPortal({ role, Dashboard }) {
   return (
     <>
       <Message text={reason} />
-      <Dashboard settings={session} refresh={load} logout={logout} />
+      <Dashboard settings={session} refresh={load} logout={logout} {...(role==="owner"?{executiveTheme,chooseExecutiveTheme}:{})} />
     </>
   );
 }

@@ -400,4 +400,20 @@ assert.equal((await api("/stores/new-shop","GET")).code,404);
 assert.equal((await api("/admin/settings","GET",undefined,newMerchant.data.token)).code,401);
 assert.equal((await api("/internal/bootstrap", "POST", initial)).code, 401);
 assert.equal(database.db.prepare("SELECT content FROM workspace_chunks WHERE chunk_no=0").get().content.includes("executive-password-123"), false);
+const {executiveTheme,executiveThemeStyle,executiveThemeKey,readExecutiveTheme,saveExecutiveTheme,defaultExecutiveTheme}=await import("../frontend/src/executiveTheme.js");
+const {themes:executivePalettes}=await import("../frontend/src/themes.js");
+const prefs=new Map(),storage={getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)};
+const key=executiveThemeKey("/staging/executive.html");
+assert.equal(readExecutiveTheme(storage,key),defaultExecutiveTheme);
+for(const palette of executivePalettes){
+  assert.equal(saveExecutiveTheme(storage,key,palette.id),palette.id);
+  assert.equal(readExecutiveTheme(storage,key),palette.id);
+  const style=executiveThemeStyle(palette.id);
+  assert.equal(style["--surface"],palette.vars.surface);
+  assert.equal(style["--accent"],palette.vars.accent);
+}
+assert.equal(readExecutiveTheme(storage,executiveThemeKey("/executive.html")),defaultExecutiveTheme);
+assert.equal(executiveTheme("invalid").id,defaultExecutiveTheme);
+assert.equal(executiveThemeStyle("royal")["--ink"],"#f5f7ff");
+assert.equal(executiveThemeStyle("glacier")["--ink"],"#142a3c");
 console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");
