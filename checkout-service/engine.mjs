@@ -185,6 +185,12 @@ var isHttps = (s) => {
   }
 };
 var stale = () => fail("Data changed. Refresh and review before saving.", 409);
+// Warehouse allocations are private. Unallocated legacy stock belongs to Main.
+function warehouseList(s){return [{id:"main",name:"Main warehouse"},...(s.warehouses||[])];}
+function allocation(row){return row.warehouseStock||{main:row.stock};}
+function reconcileAllocation(row,old){const map={...allocation(old||{stock:0})};const sum=Object.values(map).reduce((a,b)=>a+b,0);const delta=row.stock-sum;if(delta>=0)map.main=(map.main||0)+delta;else{let left=-delta;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){const take=Math.min(left,map[id]||0);map[id]=(map[id]||0)-take;left-=take;}}row.warehouseStock=map;}
+function takeWarehouse(row,qty){const map={...allocation(row)},used=[];let left=qty;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){const take=Math.min(left,map[id]||0);if(take){map[id]-=take;used.push({warehouseId:id,quantity:take});left-=take;}}if(left)fail("Warehouse stock changed.",409);row.warehouseStock=map;return used;}
+function restoreWarehouse(row,qty,used){const map={...allocation(row)};for(const i of used||[{warehouseId:"main",quantity:qty}])map[i.warehouseId]=(map[i.warehouseId]||0)+i.quantity;row.warehouseStock=map;}
 function visibleProduct(p) {
   return p.published !== false && (!p.publishAt || Date.parse(p.publishAt) <= Date.now());
 }
@@ -232,15 +238,18 @@ function checkout(s, state, b) {
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
     const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
+    let warehouses;
     if(bundleComponents){
       for(const i of bundleComponents){
         const child=s.products.find(x=>x.id===i.productId);
         if(!child||child.stock<i.quantity) fail("Bundle stock changed.",409);
         inventoryMovement(child,child.stock,child.stock-i.quantity,"Bundle sale",b.requestId);
+        i.warehouses=takeWarehouse(child,i.quantity);
         child.stock-=i.quantity;child.version++;
       }
     }else{
       inventoryMovement(p,p.stock,p.stock-quantity,"Sale",b.requestId+(v?" / "+v.label:""));
+      warehouses=takeWarehouse(v||p,quantity);
       if(v)v.stock-=quantity;
       p.stock-=quantity;p.version++;
     }
@@ -253,7 +262,7 @@ function checkout(s, state, b) {
       productName: p.name + (v ? ' / ' + v.label : ''),
       ...(v ? {variantId: v.id, variantLabel: v.label, sku: v.sku} : {}),
       productType: p.productType || "physical",
-      ...(bundleComponents ? {bundleComponents} : {}),
+      ...(bundleComponents ? {bundleComponents} : {warehouses}),
       unitPrice: p.salePrice,
       listPrice: p.price,
       promoLabel: p.promoLabel,
@@ -390,7 +399,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, ...publicProduct }) => ({...publicProduct,stock:availableStock(s,publicProduct)}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>v),stock:availableStock(s,publicProduct)}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -1911,6 +1920,7 @@ function product(s, state, id, b, method, query) {
     inventoryHistory: previous?.inventoryHistory || [],
     version: id ? s.products[index].version + 1 : 1
   };
+  if(productType!=="bundle"){if(p.variants.length){delete p.warehouseStock;for(const v of p.variants)reconcileAllocation(v,previous?.variants?.find(x=>x.id===v.id));}else reconcileAllocation(p,previous?.variants?.length?null:previous);}else delete p.warehouseStock;
   inventoryMovement(p, previous?.stock ?? 0, p.stock, id ? "Adjustment" : "Opening stock");
   if (id) s.products[index] = p;
   else s.products.push(p);
@@ -2129,6 +2139,25 @@ function route(state, parts, query, method, b, authorizedShop) {
     }
     return { version: ++s.version };
   }
+  if(section==="warehouses"){
+    const locations=warehouseList(s);
+    if(method==="GET")return {locations,products:s.products.filter(p=>p.productType!=="bundle").map(p=>({id:p.id,name:p.name,version:p.version,rows:p.variants?.length?p.variants.map(v=>({variantId:v.id,label:v.label,stock:v.stock,allocations:allocation(v)})):[{variantId:null,label:"Default",stock:p.stock,allocations:allocation(p)}]}))};
+    if(method==="PUT"&&b.action==="create"){
+      if(typeof b.name!=="string"||!b.name.trim()||b.name.length>80||locations.length>=20||locations.some(x=>x.name.toLowerCase()===b.name.trim().toLowerCase()))fail("Choose a unique warehouse name (maximum 20 locations).");
+      (s.warehouses??=[]).push({id:crypto.randomUUID(),name:b.name.trim()});return {ok:true};
+    }
+    if(method==="PUT"&&b.action==="transfer"){
+      const p=s.products.find(x=>x.id===b.productId);
+      if(!p||p.productType==="bundle"||p.version!==b.version)stale();
+      const row=variantFor(p,b.variantId)||p;
+      if(!locations.some(x=>x.id===b.from)||!locations.some(x=>x.id===b.to)||b.from===b.to||!Number.isSafeInteger(b.quantity)||b.quantity<1)fail("Check transfer details.");
+      const map={...allocation(row)};if((map[b.from]||0)<b.quantity)fail("Insufficient source warehouse stock.",409);
+      map[b.from]-=b.quantity;map[b.to]=(map[b.to]||0)+b.quantity;row.warehouseStock=map;p.version++;
+      (p.inventoryHistory??=[]).push({at:new Date().toISOString(),reason:"Warehouse transfer "+b.from+" → "+b.to,before:p.stock,after:p.stock,delta:0,reference:String(b.quantity)});p.inventoryHistory=p.inventoryHistory.slice(-500);
+      return {ok:true};
+    }
+    fail("Invalid warehouse operation.");
+  }
   if (section === "products" && arg === "bulk" && method === "POST") {
     if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 100 || !["create","update"].includes(b.mode)) fail("Choose 1–100 products.");
     const seen = new Set();
@@ -2175,14 +2204,16 @@ function route(state, parts, query, method, b, authorizedShop) {
         return;
       }
       if (b.status === "Cancelled") {
-        const quantities = new Map();
+        const quantities = new Map(), allocations = new Map();
+        function recordAllocation(key,qty,used){const list=allocations.get(key)||[];list.push(...(used||[{warehouseId:"main",quantity:qty}]));allocations.set(key,list);}
         for (const item of o.items || []) {
-          if(item.bundleComponents){for(const i of item.bundleComponents){const key=JSON.stringify([i.productId,null]);quantities.set(key,(quantities.get(key)||0)+i.quantity);}continue;}
+          if(item.bundleComponents){for(const i of item.bundleComponents){const key=JSON.stringify([i.productId,null]);quantities.set(key,(quantities.get(key)||0)+i.quantity);recordAllocation(key,i.quantity,i.warehouses);}continue;}
           const id = item.productId ?? item.id;
           if (!Number.isSafeInteger(id) || !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
             fail("Order inventory needs manual review before cancellation.", 409);
           const key = JSON.stringify([id,item.variantId || null]);
           quantities.set(key, (quantities.get(key) || 0) + item.quantity);
+          recordAllocation(key,item.quantity,item.warehouses);
         }
         const restored = [], missing = [];
         for (const [key, quantity] of quantities) {
@@ -2192,6 +2223,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           if (!Number.isSafeInteger(p.stock) || p.stock < 0 || !Number.isSafeInteger(p.stock + quantity))
             fail("Product inventory needs manual review before cancellation.",409);
           const v = variantFor(p, variantId);
+          restoreWarehouse(v||p,quantity,allocations.get(key));
           if (v) v.stock += quantity;
           inventoryMovement(p, p.stock, p.stock + quantity, "Cancellation", String(o.id) + (v ? " / " + v.label : ""));
           p.stock += quantity;
