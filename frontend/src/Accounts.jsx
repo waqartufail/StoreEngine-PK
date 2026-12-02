@@ -46,22 +46,22 @@ export function LoginPage({ role, onLogin, reason }) {
   return (
     <main className="premiumAuth" data-auth={mode}>
       <section className="authScene" aria-label={admin?"Merchant workspace":"Executive office"}>
-        <div className="authSceneBrand"><span className="authSceneMark"><Store size={26}/></span><span>STORE ENGINE<small>{admin?"MERCHANT COLLECTION":"EXECUTIVE SUITE"}</small></span></div>
+        <div className="authSceneBrand"><span className="authSceneMark"><Store size={26}/></span><span>STORE ENGINE<small>{admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}</small></span></div>
         <div className="authArchitecture" aria-hidden="true"><i/><i/><i/><i/><i/><span/><b/></div>
-        <div className="authSceneCopy"><div className="authSceneKicker">{mode==="executive"?"PRIVATE EXECUTIVE OFFICE":mode==="register"?"RESERVE YOUR STOREFRONT":"THE ELITE SHOP EXPERIENCE"}</div>
-          <h1>{mode==="executive"?"Lead with vision.":mode==="register"?"Your next chapter starts here.":"Open the doors to your business."}</h1>
-          <p>{mode==="executive"?"Your command center for a growing commerce platform.":mode==="register"?"Create a distinctive online store and make it your own.":"A refined workspace for managing your store, products and customers."}</p>
+        <div className="authSceneCopy"><div className="authSceneKicker">{mode==="executive"?"STRATEGY & GROWTH":mode==="register"?"START YOUR BUSINESS ONLINE":"YOUR BUSINESS, YOUR VISION"}</div>
+          <h1>{mode==="executive"?"Lead with vision.":mode==="register"?"Bring your vision to life.":"Your vision. Your store."}</h1>
+          <p>{mode==="executive"?"Manage your platform, support your merchants, and build for the future.":mode==="register"?"Every business starts with an idea. Create your online store and grow at your own pace.":"Manage your products, connect with customers, and grow your business in one place."}</p>
         </div>
-        <div className="authSceneFoot"><span>01 / STORE ENGINE</span><span>{mode==="executive"?"Executive access":mode==="register"?"New merchant registration":"Merchant access"}</span></div>
+        <div className="authSceneFoot"><span>BUILD · MANAGE · GROW</span><span>{mode==="executive"?"Executive access":mode==="register"?"New merchant registration":"Merchant access"}</span></div>
       </section>
       <section className="authWorkspace">
         <div className="authFormFrame">
           <div className="authMiniBrand"><Store size={21}/> E-Com Store Engine</div>
           <Message text={a.message || reason} />
           {(!admin || !register) && <section className="panel authFormCard">
-            <div className="authFormKicker">{admin?"MERCHANT ACCESS":"PRIVATE OFFICE"}</div>
+            <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>
             <h2>{admin ? "Welcome back" : "Executive sign in"}</h2>
-            <p className="muted">{admin?"Sign in to unlock your store dashboard.":"Sign in to your secure executive workspace."}</p>
+            <p className="muted">{admin?"Sign in to manage your online store.":"Sign in to manage your platform."}</p>
             {demo && (
               <p className="muted">
                 Offline Executive login is filled in. Choose Sign in to open the
@@ -95,14 +95,14 @@ export function LoginPage({ role, onLogin, reason }) {
               </button>}
             </form>
             <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
-            {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New merchant? Reserve your store →</button>}
+            {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New here? Create your store →</button>}
           </section>}
           {admin && register && (
             <section className="panel authFormCard">
-              <div className="authFormKicker">NEW MERCHANT RESERVATION</div>
-              <h2>Reserve your elite store</h2>
+              <div className="authFormKicker">STORE REGISTRATION</div>
+              <h2>Create your store</h2>
               <p className="muted">
-                {firebase ? "Start a free 14-day Trial after verifying your email. No Executive approval required." : "The owner reviews registrations before opening a store."}
+                {firebase ? "Verify your email to start your free 14-day trial." : "The owner reviews registrations before opening a store."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 <Field
@@ -117,7 +117,7 @@ export function LoginPage({ role, onLogin, reason }) {
                   required
                   maxLength="100"
                 />
-                {firebase && <Field label="Custom store link (optional, e.g. my-boutique)" name="slug" minLength="3" maxLength="60" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Auto-generated from store name"/>}
+                {firebase && <Field label="Custom store link (optional, e.g. my-store)" name="slug" minLength="3" maxLength="60" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Auto-generated from store name"/>}
                 <Field label="Admin email" name="email" type="email" required />
                 <Field
                   label="New password (12 characters minimum)"
@@ -129,10 +129,10 @@ export function LoginPage({ role, onLogin, reason }) {
                   required
                 />
                 <button disabled={a.busy} className="cta">
-                  {firebase ? "Create free Trial" : "Request approval"}
+                  {firebase ? "Start free trial" : "Request approval"}
                 </button>
               </form>
-              <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(false);}}>Already registered? Back to sign in →</button>
+              <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(false);}}>Already have an account? Sign in →</button>
             </section>
           )}
         </div>
