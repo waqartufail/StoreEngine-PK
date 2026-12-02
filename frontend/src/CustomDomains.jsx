@@ -12,12 +12,13 @@ function useDomainData(path){
 }
 export function MerchantDomains({configure=false,onUnlock}){
  const {data,update,a}=useDomainData(merchantPath);
- const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState("");
+ const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false);
  const license=data?.license, unlocked=license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
  const canPay=Number.isFinite(data?.fee)&&data.fee>0&&Boolean(selected)&&data.routingReady;
  useEffect(()=>{if(data)onUnlock?.(unlocked);},[unlocked,!!data]);
+ useEffect(()=>{setEditing(false);setHostname(domain?.hostname||"");},[domain?.requestId]);
  return <section className="panel domainPanel">
  <div className="domainHeading"><Globe size={27}/><div><h2>Custom Domain</h2><p>Connect your own domain to your storefront. Your Admin stays on Store Engine.</p></div></div>
  {!data?<p>Loading domain settings…</p>:!unlocked?<div className="domainPay">
@@ -44,7 +45,13 @@ export function MerchantDomains({configure=false,onUnlock}){
  <div className="domainRecord"><b>CNAME</b><code>{domain.hostname}</code><code>{data.dnsTarget||"Target not configured — contact Executive"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+domain.hostname}</code><code>{domain.verificationToken}</code></div>
  <p>Executive will register your hostname in Cloudflare and verify its DNS and SSL before activation.</p></>}
- <small>Contact Executive to disconnect or change the hostname. Your paid unlock is retained.</small>
+ <small>Your one-time paid unlock is retained when you change the hostname.</small>
+ <button type="button" className="secondary" disabled={a.busy} onClick={()=>{setHostname(domain.hostname);setEditing(!editing);}}>{editing?"Cancel edit":"Update domain name"}</button>
+ {editing&&<form className="form" onSubmit={e=>{e.preventDefault();if(window.confirm("Change the hostname? The old domain will stop serving this store immediately. The new domain requires fresh DNS and SSL verification. Your paid license remains unlocked."))update({action:"UpdateHostname",hostname,requestId:domain.requestId});}}>
+ <Field label="New custom hostname" required maxLength={253} value={hostname} onChange={e=>setHostname(e.target.value)}/>
+ <small>The new hostname must be configured in Cloudflare. The existing Store Engine link remains available.</small>
+ <button className="cta" disabled={a.busy||hostname.trim().toLowerCase().replace(/\.$/,"")===domain.hostname}>Save updated hostname</button>
+ </form>}
  </div>:<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Configure",hostname});}}>
  <Field label="Custom subdomain" placeholder="www.yourshop.com" required maxLength={253} value={hostname} onChange={e=>setHostname(e.target.value)}/>
  <small>Use www or shop subdomain. Root/apex domains are not supported in this first version.</small>
@@ -82,15 +89,16 @@ export function ExecutiveDomains(){
  <li>Cloudflare dashboard → your environment SaaS zone → SSL/TLS → Custom Hostnames → Add Custom Hostname: <strong>{s.domain.hostname}</strong>.</li>
  <li>Ask this merchant to add the exact DNS records below at their authoritative DNS provider (customer CNAME must be DNS-only).</li>
  <li>Complete any additional ownership or certificate validation records shown by Cloudflare. Wait until both hostname and SSL status are Active.</li>
- <li>Refresh this page. Once routing configuration is present, click Verify DNS &amp; SSL, activate. The server checks ownership TXT, CNAME and Cloudflare status; it will report the specific failed check if verification is incomplete.</li>
+ <li>Click Check DNS &amp; SSL readiness after completing Cloudflare setup. Once the check succeeds, Verify DNS &amp; SSL, activate is enabled for this hostname only. Activation repeats the checks before publishing.</li>
  </ul>
  <div className="domainRecord"><b>CNAME</b><code>{s.domain.hostname}</code><code>{data.dnsTarget||"Not configured — complete platform setup first"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+s.domain.hostname}</code><code>{s.domain.verificationToken}</code></div>
- <p><strong>{data.routingReady?"Verification available — complete the DNS and SSL steps before clicking.":"Verify disabled — complete the missing Worker bindings first."}</strong></p>
+ <p><strong>{!data.routingReady?"Verify disabled — complete the missing Worker bindings first.":s.domain.checkedAt?"Readiness check passed — activation will recheck DNS and SSL.":"Verify disabled — complete setup and run the DNS & SSL readiness check."}</strong></p>
  <a href="https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/worker-as-origin/" target="_blank" rel="noopener noreferrer">Cloudflare Worker fallback setup</a>
  </section>}
- <div className="domainButtons">{s.domain.status==="Pending"&&<button className="cta" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button>}
+ <div className="domainButtons">{s.domain.status==="Pending"&&<><button className="secondary" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Check",shopId:s.id,requestId:s.domain.requestId})}>Check DNS & SSL readiness</button><button className="cta" disabled={a.busy||!data.routingReady||!s.domain.checkedAt} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button></>}
  <button className="secondary" disabled={a.busy} onClick={()=>window.confirm("Disconnect this domain? Remove its Cloudflare custom hostname separately. The paid license remains unlocked.")&&update({action:"Disconnect",shopId:s.id,requestId:s.domain.requestId})}>Disconnect domain</button></div></>}
+ {!!s.retiredDomains?.length&&<section className="domainNotice"><h4>Previous hostnames — Cloudflare cleanup required</h4>{s.retiredDomains.map(old=><div key={old.requestId}><p><strong>{old.hostname}</strong> — no longer routes to this store.</p><p>Remove the old Custom Hostname from the correct Cloudflare SaaS zone and ask the merchant to remove its obsolete CNAME/TXT records. Do not delete the platform zone or active hostname.</p><button type="button" className="secondary" disabled={a.busy} onClick={()=>window.confirm("Confirm that the old custom hostname has been removed from Cloudflare and its obsolete DNS records have been addressed.")&&update({action:"ConfirmCleanup",shopId:s.id,requestId:old.requestId,confirmCleanup:true})}>Confirm old hostname cleanup</button></div>)}</section>}
  </article>)}
  {data&&!data.stores.length&&<p>No requests yet.</p>}<Message text={a.message}/></section>;
 }

@@ -278,12 +278,13 @@ async function dispatch(request, env, data) {
       method === "PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
       method === "DELETE" ? /^\/owner\/stores\/\d+$/ : null;
     if (!permitted?.test(api)) fail("Unavailable.", 404);
-    if(api==="/owner/custom-domains"&&method==="PUT"&&b.action==="Activate"){
+    if(api==="/owner/custom-domains"&&method==="PUT"&&["Check","Activate"].includes(b.action)){
       const shop=state.stores.find(s=>s.id===b.shopId);
       const domain=shop?.domainAddon?.domain;
       if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
       const verified=await verifyDomain(env,domain);
-      return txn(true,d=>executiveDomain(d,method,b,verified));
+      const result=await txn(true,d=>executiveDomain(d,method,b,verified));
+      return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
     }
     const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
     if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};

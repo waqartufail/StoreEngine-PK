@@ -18,3 +18,6 @@ This release supports one customer subdomain per active store. The entitlement i
 Customer-host requests are bound to an approved active store and a small public API allowlist. The storefront bundle is public browser code only, no Admin/Executive entry points, credentials, or DB access. Repository source is currently public; making it private and reviewing export/supply-chain protections is separate work.
 
 Cloudflare docs: https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/
+
+## Changing a merchant hostname
+Admin selects Update domain name and confirms the replacement. The old hostname stops routing immediately; the paid license and canonical platform store URL remain unchanged. A new request ID and ownership TXT token are created. Executive must complete the DNS/SSL checklist and run Check DNS & SSL readiness before the activation button is enabled. Activation checks external DNS and Cloudflare again. Remove retired custom hostnames from the correct Cloudflare zone, address obsolete merchant DNS records and confirm cleanup in Executive. Retired hostnames cannot be reserved until cleanup is acknowledged. Cleanup acknowledgement is manual, not an API deletion. Never remove the active platform zone merely to clean up one merchant hostname.
