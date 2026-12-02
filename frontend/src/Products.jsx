@@ -1,3 +1,4 @@
+import InventoryTools, {Barcode,printBarcode} from "./InventoryTools";
 import NetSize from "./NetSize";
 import { CoverPhoto } from "./ProductMedia";
 import { PromotionFields } from "./Promotions";
@@ -10,6 +11,8 @@ const blank = {
   price: "",
   stock: 0,
   sku: "",
+  barcode: "",
+  published: true,
   variants: [],
   costPrice: 0,
   lowStockThreshold: 5,
@@ -34,6 +37,8 @@ export default function Products({ products, reload }) {
     set({
       ...row,
       sku: row.sku ?? "",
+      barcode: row.barcode ?? "",
+      published: row.published !== false,
       variants: row.variants || [],
       costPrice: row.costPrice ?? 0,
       lowStockThreshold: row.lowStockThreshold ?? 5,
@@ -105,10 +110,12 @@ export default function Products({ products, reload }) {
   return (
     <>
       <Message text={a.message} />
-      <div className="adminGrid">
+      <style>{`.productAdditionLayout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;width:100%}.productAdditionLayout>section{min-width:0}.productAdditionForm{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}.productAdditionForm>*,.productAdditionColumn>*{min-width:0;max-width:100%}.productAdditionColumn{display:grid;gap:12px;align-content:start;min-width:0}.productAdditionWide{grid-column:1/-1;min-width:0}.productAdditionLayout .productRow{width:100%}.productAdditionLayout .adminFilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:12px}@media(max-width:1050px){.productAdditionForm{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.productAdditionForm,.productAdditionLayout .adminFilters{grid-template-columns:minmax(0,1fr)}}`}</style>
+      <div className="productAdditionLayout">
         <section id="product-editor" className="panel">
           <h3>{p.id ? "Edit product" : "Add a product"}</h3>
-          <form className="form" onSubmit={save}>
+          <form className="form productAdditionForm" onSubmit={save}>
+            <div className="productAdditionColumn">
             {field("name", "Product name", { required: true, maxLength: 160 })}
             {field("description", "Description")}
             {field("category", "Category", {
@@ -123,6 +130,8 @@ export default function Products({ products, reload }) {
               min: ".01",
               required: true,
             })}
+            {field("costPrice", "Cost price (PKR, private)", { type: "number", min: 0, step: ".01", required: true })}
+            </div><div className="productAdditionColumn">
             {!p.variants?.length ? field("stock", "Stock quantity", {
               type: "number",
               min: 0,
@@ -130,18 +139,12 @@ export default function Products({ products, reload }) {
             })
             : <p>Total variant stock: {p.variants.reduce((sum,v)=>sum+Number(v.stock),0)}</p>}
             {field("sku", "SKU", { maxLength: 80 })}
-            <fieldset><legend>Product variants (size / color / style)</legend>
-              <small>Each combination has its own SKU and stock. All variants use the product price.</small>
-              {(p.variants || []).map((v,i)=><div key={v.id} className="panel form">
-                {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?"Variant (e.g. Black / M)":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
-                <button type="button" className="secondary" onClick={()=>set(old=>({...old,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
-              </div>)}
-              <button type="button" className="secondary" disabled={(p.variants || []).length>=100} onClick={()=>set(old=>({...old,variants:[...(old.variants || []),{id:crypto.randomUUID(),label:"",sku:"",stock:0}]}))}>Add variant</button>
-            </fieldset>
-            {field("costPrice", "Cost price (PKR, private)", { type: "number", min: 0, step: ".01", required: true })}
+            {field("barcode","Barcode (Code 39)",{maxLength:40,pattern:"[A-Z0-9-]+"})}
+            <button type="button" className="secondary" onClick={()=>set(old=>({...old,barcode:"BZ-"+crypto.randomUUID().replaceAll("-","").slice(0,16).toUpperCase()}))}>Generate barcode</button>
+            {p.barcode && <div id="product-barcode"><Barcode value={p.barcode}/><button type="button" onClick={()=>printBarcode(p.barcode)}>Print barcode</button></div>}
+            <label><input type="checkbox" checked={p.published!==false} onChange={e=>set(old=>({...old,published:e.target.checked}))}/> Published on storefront</label>
             {field("lowStockThreshold", "Low stock threshold", { type: "number", min: 0, step: 1, required: true })}
-            <small>Estimated gross profit per unit (before other expenses): {money(Number(p.price || 0) - (p.promoKind === "Percent" ? Number(p.price || 0) * Number(p.promoValue || 0) / 100 : p.promoKind === "Fixed" ? Number(p.promoValue || 0) : 0) - Number(p.costPrice || 0))}</small>
-            <fieldset>
+            </div>            <div className="productAdditionColumn"><fieldset>
               <legend>Product size shown to customers</legend>
               <div className="pair">
                 {field("netQuantity", "Net quantity", {
@@ -175,7 +178,17 @@ export default function Products({ products, reload }) {
               min: 0,
               required: true,
             })}
-            <CoverPhoto
+            </div>
+<fieldset className="productAdditionWide"><legend>Product variants (size / color / style)</legend>
+              <small>Each combination has its own SKU and stock. All variants use the product price.</small>
+              {(p.variants || []).map((v,i)=><div key={v.id} className="panel form">
+                {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?"Variant (e.g. Black / M)":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
+                <button type="button" className="secondary" onClick={()=>set(old=>({...old,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
+              </div>)}
+              <button type="button" className="secondary" disabled={(p.variants || []).length>=100} onClick={()=>set(old=>({...old,variants:[...(old.variants || []),{id:crypto.randomUUID(),label:"",sku:"",stock:0}]}))}>Add variant</button>
+            </fieldset>
+            <small className="productAdditionWide">Estimated gross profit per unit (before other expenses): {money(Number(p.price || 0) - (p.promoKind === "Percent" ? Number(p.price || 0) * Number(p.promoValue || 0) / 100 : p.promoKind === "Fixed" ? Number(p.promoValue || 0) : 0) - Number(p.costPrice || 0))}</small>
+            <div className="productAdditionColumn"><CoverPhoto
               key={p.id || "new"}
               value={p.imageUrl}
               onBusy={setMediaBusy}
@@ -183,7 +196,8 @@ export default function Products({ products, reload }) {
                 set((current) => ({ ...current, imageUrl }))
               }
             />
-            <PromotionFields key={p.id || "new"} product={p} onChange={set} />
+            </div><div className="productAdditionColumn"><PromotionFields key={p.id || "new"} product={p} onChange={set} /></div>
+            <div className="productAdditionWide pair">
             <button className="cta" disabled={a.busy || mediaBusy}>
               Save product
             </button>
@@ -196,6 +210,7 @@ export default function Products({ products, reload }) {
                 Cancel editing
               </button>
             )}
+            </div>
           </form>
           {p.id && <section><h4>Inventory movement history</h4>{!(p.inventoryHistory || []).length && <p className="muted">No recorded movements yet.</p>}{[...(p.inventoryHistory || [])].reverse().map((m,i) => <div className="row" key={i}><small>{new Date(m.at).toLocaleString()} · {m.reason} · {m.before} → {m.after} ({m.delta > 0 ? "+" : ""}{m.delta})</small></div>)}</section>}
         </section>
@@ -238,6 +253,7 @@ export default function Products({ products, reload }) {
                 <b>{x.name}</b>
                 <NetSize product={x} />
                 {x.sku && <small>SKU: {x.sku}</small>}
+                {x.published===false && <small>Hidden from storefront</small>}
                 <small>Gross profit/unit: {money(Number(x.salePrice ?? x.price) - Number(x.costPrice ?? 0))}</small>
                 {x.promoLabel && (
                   <small>
@@ -268,6 +284,7 @@ export default function Products({ products, reload }) {
             <p className="muted">No products match these filters.</p>
           )}
         </section>
+        <InventoryTools products={products} reload={reload} onEdit={edit}/>
       </div>
     </>
   );

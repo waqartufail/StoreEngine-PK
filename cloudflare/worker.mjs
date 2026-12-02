@@ -18,7 +18,7 @@ const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
   GET: /^\/admin\/(?:custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
   PUT: /^\/admin\/(?:custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
-  POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
+  POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
   PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
 };
