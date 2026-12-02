@@ -99,7 +99,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in index.html admin.html executive.html store.html central-config.js _routes.json; do
+          for file in index.html admin.html executive.html store.html domain-storefront.html central-config.js _routes.json; do
             test -s "github-pages/$file"
           done
           test -s 'functions/api/[[path]].js'

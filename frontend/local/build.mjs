@@ -48,6 +48,8 @@ const blank = await page(
 const landing = await page("local/shared-entry.js", "store");
 await mkdir(new URL("github-pages/", root), { recursive: true });
 await writeFile(new URL("github-pages/index.html", root), landing);
+// Customer-only bundle, without merchant or executive entry points.
+await writeFile(new URL("github-pages/domain-storefront.html", root), blank);
 await writeFile(new URL("frontend/public/store-template.html", root), blank);
 for (const role of ["store", "admin", "owner"]) {
   const html = await page(

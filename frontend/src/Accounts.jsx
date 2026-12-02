@@ -2,7 +2,10 @@ import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from 
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import ExecutivePlans from "./ExecutivePlans";
 import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
+import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
+import { themes } from "./themes";
+import { executiveThemeStyle, defaultExecutiveTheme } from "./executiveTheme.js";
 import { Store, LayoutDashboard, CreditCard, Paintbrush, Users, Settings2, LogOut, ExternalLink, ShieldAlert, Trash2, PanelLeft } from "lucide-react";
 import "./dashboard.css";
 import OwnerGoogle from "./OwnerGoogle";
@@ -140,7 +143,7 @@ export function LoginPage({ role, onLogin, reason }) {
     </main>
   );
 }
-export function Owner({ logout }) {
+export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
   const [menuOpen,setMenuOpen]=useState(false);
   const generation=useRef(0);
@@ -193,12 +196,14 @@ export function Owner({ logout }) {
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment methods",label:"Payment methods",Icon:CreditCard},
+    {key:"Custom domains",label:"Custom domains",Icon:Settings2},
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
+    {key:"Themes & Appearance",label:"Themes & appearance",Icon:Paintbrush},
   ];
   return (
-    <div className="executiveShell executiveWorkspace">
+    <div className="executiveShell executiveWorkspace" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
       <aside className="executiveRail">
         <div className="executiveBrand"><span className="engineMark"><Store size={26}/></span><span><strong>Store Engine</strong><small>EXECUTIVE STUDIO</small></span>
           <button className="menuToggle" aria-label="Toggle Executive menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}><PanelLeft size={21}/></button>
@@ -221,9 +226,18 @@ export function Owner({ logout }) {
         <Message text={a.message} />
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         {page==="Payment methods" && <ExecutivePaymentMethods/>}
+        {page==="Custom domains" && <ExecutiveDomains/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
+        {page==="Themes & Appearance" && <section className="panel executiveThemeGallery">
+          <div className="businessTemplateStudioHeading"><div><h2>Executive theme gallery</h2><p className="muted">Choose any of the 25 gradient and frosted-glass themes. This changes only your Executive workspace and is remembered in this browser.</p></div>
+          <button type="button" className="secondary" onClick={()=>chooseExecutiveTheme(defaultExecutiveTheme)}>Reset to default</button></div>
+          <p role="status">Active theme: <strong>{themes.find(t=>t.id===executiveTheme)?.name}</strong></p>
+          <div className="themeGrid">{themes.map(t=><button type="button" key={t.id} className={"themeChoice "+(t.id===executiveTheme?"selected":"")} aria-pressed={t.id===executiveTheme} style={{"--gallery-a":t.colors[0],"--gallery-b":t.colors[1],"--gallery-c":t.colors[2]}} onClick={()=>chooseExecutiveTheme(t.id)}>
+            <span className="swatches">{t.colors.map((c,i)=><i key={i} style={{background:c}}/>)}</span><span><b>{t.name}</b><small>{t.desc}</small></span>
+          </button>)}</div>
+        </section>}
         {page==="Approvals" && <section className="panel">
           <h2>Registered stores ({stores?.length ?? "…"})</h2>
           {stores?.slice().sort((x,y)=>Number(y.status==="Pending")-Number(x.status==="Pending") || y.id-x.id).map((s) => (

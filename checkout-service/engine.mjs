@@ -1,3 +1,4 @@
+import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
 
@@ -1806,6 +1807,7 @@ function product(s, state, id, b, method, query) {
   return p;
 }
 function executiveRoute(state, [, section, arg], method, b) {
+  if(section==="custom-domains")return executiveDomain(state,method,b);
   if (section === "templates") return executiveTemplates(state, method, b);
   if (section === "payment-methods") {
     if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods);
@@ -1887,6 +1889,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
+  if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
   if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "slug" && method === "PUT") {
     if (s.version !== b.version) stale();

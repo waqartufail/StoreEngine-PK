@@ -5,6 +5,8 @@ import {
   publicRequest, route, store,
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
+import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
+import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
@@ -14,8 +16,8 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  GET: /^\/admin\/(?:custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
   PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
@@ -272,11 +274,20 @@ async function dispatch(request, env, data) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
-    const permitted = method === "GET" ? /^\/owner\/(stores|plans|fees|templates|payment-methods|google)$/ :
-      method === "PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
+    const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
+      method === "PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
       method === "DELETE" ? /^\/owner\/stores\/\d+$/ : null;
     if (!permitted?.test(api)) fail("Unavailable.", 404);
+    if(api==="/owner/custom-domains"&&method==="PUT"&&["Check","Activate"].includes(b.action)){
+      const shop=state.stores.find(s=>s.id===b.shopId);
+      const domain=shop?.domainAddon?.domain;
+      if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
+      const verified=await verifyDomain(env,domain);
+      const result=await txn(true,d=>executiveDomain(d,method,b,verified));
+      return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+    }
     const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
     if (method === "DELETE" && result?.deletedStoreId != null) {
       // Store contents are gone from the active D1 workspace. Revoke sessions
       // in their separate table too; a stale token cannot access another shop.
@@ -337,8 +348,12 @@ async function dispatch(request, env, data) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
-    return txn(method !== "GET", (d) =>
+    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
+      fail("Custom domain purchases are not available until infrastructure is configured.",503);
+    const result=await txn(method !== "GET", (d) =>
       route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
+    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
+    return result;
   }
   const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
@@ -375,6 +390,13 @@ export default {
     let allowed = env.PAGES_ORIGIN || "";
     try {
       if (!env.DB) fail("D1 binding DB is missing.", 503);
+      // Once configured, all non-platform hostnames are customer-only surfaces.
+      if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
+        const snapshot=await readWorkspace(env.DB);
+        const shop=domainStore(snapshot?.data,url.hostname);
+        if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
+        return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data));
+      }
       if (url.pathname === "/internal/bootstrap") {
         if (request.method !== "POST") fail("Unavailable.", 404);
         const secret = env.BOOTSTRAP_TOKEN;

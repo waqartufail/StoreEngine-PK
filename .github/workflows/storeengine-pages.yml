@@ -45,6 +45,7 @@ jobs:
         run: |
           mkdir -p _site/staging
           cp index.html admin.html executive.html store.html central-config.js _site/
+          cp github-pages/domain-storefront.html _site/
           cp index.html admin.html executive.html store.html _site/staging/
           cp staging/central-config.js _site/staging/central-config.js
 
