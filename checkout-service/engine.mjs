@@ -206,7 +206,7 @@ function checkout(s, state, b) {
   const seen = /* @__PURE__ */ new Set();
   const items = b.items.map(({ productId, variantId, quantity }) => {
     const p = s.products.find((x) => x.id === productId);
-    if (!p) fail("Stock changed. Review your bag.", 409);
+    if (!p || p.published === false) fail("Stock changed. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
     if (!Number.isSafeInteger(quantity) || quantity < 1 || (v || p).stock < quantity || seen.has(key))
@@ -336,7 +336,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
-      if (!p) fail("Stock changed. Review your bag.", 409);
+      if (!p || p.published === false) fail("Stock changed. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
       if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > (v || p).stock)
@@ -359,7 +359,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.map(({ costPrice, inventoryHistory, lowStockThreshold, ...publicProduct }) => publicProduct)
+    products: s.products.filter(p=>p.published !== false).map(({ costPrice, inventoryHistory, lowStockThreshold, ...publicProduct }) => publicProduct)
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -1810,6 +1810,10 @@ function product(s, state, id, b, method, query) {
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");
   const previous = s.products[index];
+  const barcode = b.barcode ?? previous?.barcode ?? "";
+  const published = b.published ?? previous?.published ?? true;
+  if (typeof published !== "boolean" || typeof barcode !== "string" || (barcode && !/^[A-Z0-9-]{1,40}$/.test(barcode))) fail("Use a valid Code 39 barcode and publication status.");
+  if (barcode && s.products.some(row=>row.id!==id && row.barcode===barcode)) fail("Barcode already exists in this store.",409);
   const sku = b.sku ?? previous?.sku ?? "";
   const costPrice = b.costPrice ?? previous?.costPrice ?? 0;
   const lowStockThreshold = b.lowStockThreshold ?? previous?.lowStockThreshold ?? 5;
@@ -1845,6 +1849,7 @@ function product(s, state, id, b, method, query) {
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
     sku: normalizedSku,
+    barcode, published,
     variants: cleanVariants,
     stock: cleanVariants.length ? cleanVariants.reduce((sum,v)=>sum+v.stock,0) : b.stock,
     costPrice,
@@ -2068,6 +2073,29 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.config = { ...c, newsletter: s.config.newsletter, coupons: s.config.coupons };
     }
     return { version: ++s.version };
+  }
+  if (section === "products" && arg === "bulk" && method === "POST") {
+    if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 100 || !["create","update"].includes(b.mode)) fail("Choose 1–100 products.");
+    const seen = new Set();
+    return b.rows.map((row,i)=>{
+      try {
+        if (!row || typeof row !== "object") fail("Invalid product.");
+        if (b.mode === "create") {
+          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","barcode","published"];
+          const data = Object.fromEntries(allowed.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
+          return product(s,state,0,{...data,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:""},"POST",query);
+        }
+        if (!Number.isSafeInteger(row.id) || seen.has(row.id)) fail("Invalid or repeated product ID.");
+        seen.add(row.id);
+        const current=s.products.find(p=>p.id===row.id);
+        if (!current) fail("Product unavailable.",404);
+        if (!row.changes || typeof row.changes !== "object") fail("Missing changes.");
+        const allowed=["price","costPrice","stock","category","lowStockThreshold","published","barcode"];
+        if (!Object.keys(row.changes).length || Object.keys(row.changes).some(k=>!allowed.includes(k))) fail("Unsupported bulk field.");
+        if (current.variants?.length && Object.hasOwn(row.changes,"stock")) fail("Edit variant stock individually.");
+        return product(s,state,row.id,{...current,...row.changes,version:row.version},"PUT",query);
+      } catch(e) { fail("Row "+(i+1)+": "+e.message,e.status||400); }
+    });
   }
   if (section === "products")
     return product(s, state, Number(arg), b, method, query);
