@@ -89,6 +89,9 @@ export default function ProductPage({
           <h1>{p.name}</h1>
           <NetSize product={p} />
           <Description text={p.description || ""} />
+          {p.productType==="digital"&&<p className="statusPill">Digital delivery · Online payment</p>}
+          {p.productType==="bundle"&&<section><h3>Bundle contents</h3>{(p.bundleItems||[]).map(i=><p key={i.productId}>{products.find(x=>x.id===i.productId)?.name||"Bundle component"} × {i.quantity}</p>)}</section>}
+          {!!p.customFields?.length&&<section><h3>Specifications</h3><dl>{p.customFields.map((f,i)=><div className="row" key={i}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl></section>}
           {p.promoLabel && (
             <p>
               <span className="statusPill">{p.promoLabel}</span>{" "}

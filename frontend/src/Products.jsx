@@ -13,6 +13,7 @@ const blank = {
   sku: "",
   barcode: "",
   published: true,
+  productType:"physical",publishAt:"",bundleItems:[],customFields:[],
   variants: [],
   costPrice: 0,
   lowStockThreshold: 5,
@@ -39,6 +40,7 @@ export default function Products({ products, reload }) {
       sku: row.sku ?? "",
       barcode: row.barcode ?? "",
       published: row.published !== false,
+      productType:row.productType||"physical",publishAt:row.publishAt||"",bundleItems:row.bundleItems||[],customFields:row.customFields||[],
       variants: row.variants || [],
       costPrice: row.costPrice ?? 0,
       lowStockThreshold: row.lowStockThreshold ?? 5,
@@ -78,6 +80,7 @@ export default function Products({ products, reload }) {
         "promoValue",
       ])
         payload[k] = Number(payload[k]);
+      payload.bundleItems=(p.bundleItems||[]).map(i=>({productId:Number(i.productId),quantity:Number(i.quantity)}));
       payload.variants = (p.variants || []).map(v=>({...v,stock:Number(v.stock)}));
       if(payload.variants.length) payload.stock = payload.variants.reduce((sum,v)=>sum+v.stock,0);
       await api(
@@ -132,7 +135,7 @@ export default function Products({ products, reload }) {
             })}
             {field("costPrice", "Cost price (PKR, private)", { type: "number", min: 0, step: ".01", required: true })}
             </div><div className="productAdditionColumn">
-            {!p.variants?.length ? field("stock", "Stock quantity", {
+            {p.productType==="bundle" ? <p>Stock calculated from bundle components</p> : !p.variants?.length ? field("stock", "Stock quantity", {
               type: "number",
               min: 0,
               required: true,
@@ -179,7 +182,15 @@ export default function Products({ products, reload }) {
               required: true,
             })}
             </div>
-<fieldset className="productAdditionWide"><legend>Product variants (size / color / style)</legend>
+<fieldset className="productAdditionWide"><legend>Advanced product settings</legend>
+  <div className="pair"><label>Product type<select value={p.productType} onChange={e=>set(old=>({...old,productType:e.target.value,bundleItems:[],variants:e.target.value==="bundle"?[]:old.variants}))}><option value="physical">Physical product</option><option value="bundle">Product bundle</option><option value="digital">Digital product</option></select></label>
+  <Field label="Publish at (local time; optional)" type="datetime-local" value={p.publishAt?new Date(Date.parse(p.publishAt)-new Date(p.publishAt).getTimezoneOffset()*60000).toISOString().slice(0,16):""} onChange={e=>set(old=>({...old,publishAt:e.target.value?new Date(e.target.value).toISOString():""}))}/></div>
+  <small>Published products appear automatically at the scheduled time. Hidden products stay hidden.</small>
+  {p.productType==="digital"&&<p>Digital products require online payment. Admin sends the file or access manually after payment verification. No shipping charge for digital items.</p>}
+  {p.productType==="bundle"&&<div className="form"><small>Bundle stock is calculated from physical non-variant component stock.</small>{p.bundleItems.map((item,i)=><div className="pair" key={i}><label>Component<select required value={item.productId} onChange={e=>set(old=>({...old,bundleItems:old.bundleItems.map((row,j)=>j===i?{...row,productId:Number(e.target.value)}:row)}))}><option value="">Select product</option>{products.filter(x=>x.id!==p.id&&(!x.productType||x.productType==="physical")&&!x.variants?.length).map(x=><option key={x.id} value={x.id}>{x.name} ({x.stock} available)</option>)}</select></label><Field label="Units per bundle" type="number" min="1" max="100" required value={item.quantity} onChange={e=>set(old=>({...old,bundleItems:old.bundleItems.map((row,j)=>j===i?{...row,quantity:e.target.value}:row)}))}/><button type="button" className="remove" onClick={()=>set(old=>({...old,bundleItems:old.bundleItems.filter((_,j)=>j!==i)}))}>Remove component</button></div>)}<button type="button" className="secondary" disabled={p.bundleItems.length>=20} onClick={()=>set(old=>({...old,bundleItems:[...old.bundleItems,{productId:"",quantity:1}]}))}>Add bundle component</button></div>}
+  <h4>Custom fields / specifications</h4>{p.customFields.map((f,i)=><div className="pair" key={i}>{["label","value"].map(k=><Field key={k} label={k==="label"?"Field name":"Value"} required maxLength={k==="label"?80:1000} value={f[k]} onChange={e=>set(old=>({...old,customFields:old.customFields.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}<button type="button" className="remove" onClick={()=>set(old=>({...old,customFields:old.customFields.filter((_,j)=>j!==i)}))}>Remove field</button></div>)}<button type="button" className="secondary" disabled={p.customFields.length>=20} onClick={()=>set(old=>({...old,customFields:[...old.customFields,{label:"",value:""}]}))}>Add custom field</button>
+</fieldset>
+<fieldset className="productAdditionWide" disabled={p.productType==="bundle"}><legend>Product variants (size / color / style)</legend>
               <small>Each combination has its own SKU and stock. All variants use the product price.</small>
               {(p.variants || []).map((v,i)=><div key={v.id} className="panel form">
                 {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?"Variant (e.g. Black / M)":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
@@ -254,6 +265,8 @@ export default function Products({ products, reload }) {
                 <NetSize product={x} />
                 {x.sku && <small>SKU: {x.sku}</small>}
                 {x.published===false && <small>Hidden from storefront</small>}
+                {x.publishAt && Date.parse(x.publishAt)>Date.now() && <small>Scheduled: {new Date(x.publishAt).toLocaleString()}</small>}
+                {x.productType && x.productType!=="physical" && <small>Type: {x.productType}</small>}
                 <small>Gross profit/unit: {money(Number(x.salePrice ?? x.price) - Number(x.costPrice ?? 0))}</small>
                 {x.promoLabel && (
                   <small>

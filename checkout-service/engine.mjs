@@ -185,6 +185,22 @@ var isHttps = (s) => {
   }
 };
 var stale = () => fail("Data changed. Refresh and review before saving.", 409);
+function visibleProduct(p) {
+  return p.published !== false && (!p.publishAt || Date.parse(p.publishAt) <= Date.now());
+}
+function availableStock(s,p) {
+  if (p.productType !== "bundle") return p.stock;
+  return Math.min(...(p.bundleItems || []).map(i=>{
+    const child=s.products.find(x=>x.id===i.productId);
+    return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(child.stock/i.quantity) : 0;
+  }),10000000);
+}
+function refreshBundles(s) {
+  for(const p of s.products.filter(p=>p.productType==="bundle")){
+    const stock=availableStock(s,p);
+    if(p.stock!==stock){inventoryMovement(p,p.stock,stock,"Bundle availability");p.stock=stock;p.version++;}
+  }
+}
 function variantFor(p, id) {
   const rows = p?.variants || [];
   if (!rows.length && !id) return null;
@@ -202,28 +218,42 @@ function checkout(s, state, b) {
   );
   if (!payment || payment.kind !== "cod" && !text(b.paymentReference))
     fail("Select an enabled method and enter the payment reference.");
-  let subtotal = 0, grams = 0, highest = 0;
+  let subtotal = 0, grams = 0, highest = 0, physical = false;
+  const hasDigital = b.items.some(i=>s.products.find(p=>p.id===i.productId)?.productType==="digital");
+  if(hasDigital && payment.kind==="cod") fail("Digital products require online payment.");
+  refreshBundles(s);
   const seen = /* @__PURE__ */ new Set();
   const items = b.items.map(({ productId, variantId, quantity }) => {
     const p = s.products.find((x) => x.id === productId);
-    if (!p || p.published === false) fail("Stock changed. Review your bag.", 409);
+    if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || (v || p).stock < quantity || seen.has(key))
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || (v ? v.stock : availableStock(s,p)) < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
-    inventoryMovement(p, p.stock, p.stock - quantity, "Sale", b.requestId + (v ? " / " + v.label : ""));
-    if (v) v.stock -= quantity;
-    p.stock -= quantity;
-    p.version++;
-    grams += Math.round(p.weightKg * 1e3) * quantity;
-    highest = Math.max(highest, cents(p.shippingCharge));
+    const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
+    if(bundleComponents){
+      for(const i of bundleComponents){
+        const child=s.products.find(x=>x.id===i.productId);
+        if(!child||child.stock<i.quantity) fail("Bundle stock changed.",409);
+        inventoryMovement(child,child.stock,child.stock-i.quantity,"Bundle sale",b.requestId);
+        child.stock-=i.quantity;child.version++;
+      }
+    }else{
+      inventoryMovement(p,p.stock,p.stock-quantity,"Sale",b.requestId+(v?" / "+v.label:""));
+      if(v)v.stock-=quantity;
+      p.stock-=quantity;p.version++;
+    }
+    refreshBundles(s);
+    if(p.productType!=="digital"){physical=true;grams+=Math.round(p.weightKg*1e3)*quantity;highest=Math.max(highest,cents(p.shippingCharge));}
     subtotal += cents(p.salePrice) * quantity;
     return {
       id: p.id,
       productId: p.id,
       productName: p.name + (v ? ' / ' + v.label : ''),
       ...(v ? {variantId: v.id, variantLabel: v.label, sku: v.sku} : {}),
+      productType: p.productType || "physical",
+      ...(bundleComponents ? {bundleComponents} : {}),
       unitPrice: p.salePrice,
       listPrice: p.price,
       promoLabel: p.promoLabel,
@@ -234,7 +264,7 @@ function checkout(s, state, b) {
     };
   });
   const rate = s.config.shipping;
-  const shipping = shippingCents(rate, grams, highest, b.city);
+  const shipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
   let couponCents = 0;
   if (b.couponCode) {
@@ -270,8 +300,9 @@ function checkout(s, state, b) {
     status: "Pending",
     isCod: payment.kind === "cod",
     paymentVerified: false,
-    courier: s.config.defaultShipper,
-    booking: "Unbooked",
+    courier: physical ? s.config.defaultShipper : "",
+    booking: physical ? "Unbooked" : "Not required",
+    digitalFulfilled: false,
     tracking: ""
   };
   s.orders.unshift(o);
@@ -308,7 +339,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   }
   if (action === "products" && parts[4] === "rating") {
     const productId = Number(parts[3]);
-    if (!s.products.some((p) => p.id === productId))
+    if (!s.products.some((p) => p.id === productId && visibleProduct(p)))
       fail("Product unavailable.", 404);
     const rows = s.ratings || [];
     if (method === "POST") {
@@ -336,10 +367,10 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
-      if (!p || p.published === false) fail("Stock changed. Review your bag.", 409);
+      if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
-      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > (v || p).stock)
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > (v ? v.stock : availableStock(s,p)))
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
@@ -349,7 +380,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
   }
   if (action === "orders" && method === "POST") return checkout(s, state, body);
-  const revision = String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version).join(",");
+  const revision = String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
   if (action === "revision" && method === "GET") return revision;
   if (action || method !== "GET") fail("Page unavailable.", 404);
   return {
@@ -359,7 +390,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(p=>p.published !== false).map(({ costPrice, inventoryHistory, lowStockThreshold, ...publicProduct }) => publicProduct)
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, ...publicProduct }) => ({...publicProduct,stock:availableStock(s,publicProduct)}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -1795,6 +1826,7 @@ function product(s, state, id, b, method, query) {
   if (id && s.products[index].version !== Number(method === "DELETE" ? query.get("version") : b.version))
     stale();
   if (method === "DELETE") {
+    if(s.products.some(p=>p.bundleItems?.some(i=>i.productId===id))) fail("Remove this product from its bundles first.",409);
     s.products.splice(index, 1);
     return;
   }
@@ -1810,6 +1842,24 @@ function product(s, state, id, b, method, query) {
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");
   const previous = s.products[index];
+  const productType=b.productType??previous?.productType??"physical";
+  const publishAt=b.publishAt??previous?.publishAt??"";
+  const customFields=b.customFields??previous?.customFields??[];
+  const bundleItems=b.bundleItems??previous?.bundleItems??[];
+  if(!["physical","bundle","digital"].includes(productType)||typeof publishAt!=="string"||(publishAt && (!Number.isFinite(Date.parse(publishAt))||new Date(publishAt).toISOString()!==publishAt))) fail("Check product type and publication date.");
+  if(!Array.isArray(customFields)||customFields.length>20||customFields.some(f=>!f||!text(f.label,80)||!text(f.value,1000))) fail("Check custom fields (max 20).");
+  if(!Array.isArray(bundleItems)||bundleItems.length>20) fail("Check bundle components.");
+  const refs=new Set();
+  if(productType==="bundle"){
+    if(!bundleItems.length || b.variants?.length) fail("Bundles need components and cannot have variants.");
+    for(const i of bundleItems){
+      const child=s.products.find(p=>p.id===i?.productId);
+      if(!child||child.id===id||refs.has(child.id)||child.productType==="bundle"||child.productType==="digital"||child.variants?.length||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>100) fail("Bundles support unique physical non-variant products only.");
+      refs.add(child.id);
+    }
+  }else if(bundleItems.length) fail("Only bundles may have components.");
+  if(previous && (previous.productType||"physical")!==productType && s.orders.some(o=>o.status!=="Cancelled"&&o.items?.some(i=>i.productId===id))) fail("Cannot change product type with existing orders.",409);
+  if(s.products.some(p=>p.bundleItems?.some(i=>i.productId===id))&&(productType!=="physical"||(b.variants??previous?.variants??[]).length)) fail("Remove this product from bundles before changing its type or variants.",409);
   const barcode = b.barcode ?? previous?.barcode ?? "";
   const published = b.published ?? previous?.published ?? true;
   if (typeof published !== "boolean" || typeof barcode !== "string" || (barcode && !/^[A-Z0-9-]{1,40}$/.test(barcode))) fail("Use a valid Code 39 barcode and publication status.");
@@ -1849,7 +1899,7 @@ function product(s, state, id, b, method, query) {
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
     sku: normalizedSku,
-    barcode, published,
+    barcode, published, productType, publishAt, customFields:customFields.map(f=>({label:f.label.trim(),value:f.value.trim()})), bundleItems:bundleItems.map(i=>({productId:i.productId,quantity:i.quantity})),
     variants: cleanVariants,
     stock: cleanVariants.length ? cleanVariants.reduce((sum,v)=>sum+v.stock,0) : b.stock,
     costPrice,
@@ -1860,6 +1910,7 @@ function product(s, state, id, b, method, query) {
   inventoryMovement(p, previous?.stock ?? 0, p.stock, id ? "Adjustment" : "Opening stock");
   if (id) s.products[index] = p;
   else s.products.push(p);
+  refreshBundles(s);
   return p;
 }
 function executiveRoute(state, [, section, arg], method, b) {
@@ -2122,6 +2173,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       if (b.status === "Cancelled") {
         const quantities = new Map();
         for (const item of o.items || []) {
+          if(item.bundleComponents){for(const i of item.bundleComponents){const key=JSON.stringify([i.productId,null]);quantities.set(key,(quantities.get(key)||0)+i.quantity);}continue;}
           const id = item.productId ?? item.id;
           if (!Number.isSafeInteger(id) || !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
             fail("Order inventory needs manual review before cancellation.", 409);
@@ -2142,12 +2194,14 @@ function route(state, parts, query, method, b, authorizedShop) {
           p.version = (p.version || 0) + 1;
           restored.push({productId:id,quantity,...(variantId ? {variantId} : {})});
         }
+        refreshBundles(s);
         o.inventoryRestoredAt = new Date().toISOString();
         o.inventoryRestored = restored;
         o.inventoryRestoreMissing = missing;
       }
       o.status = b.status;
     }
+    else if(action==="digital-fulfilled" && o.status!=="Cancelled" && o.paymentVerified && o.items.some(i=>i.productType==="digital")) {o.digitalFulfilled=true;o.digitalFulfilledAt=new Date().toISOString();}
     else if (action === "tracking" && text(b.tracking, 120)) {
       o.booking = "Booked";
       o.tracking = b.tracking.trim();
