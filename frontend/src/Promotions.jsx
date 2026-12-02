@@ -1,4 +1,5 @@
 import NewsletterSettings from "./NewsletterSettings";
+import MarketingSettings from "./MarketingSettings";
 import React, { useEffect, useState } from "react";
 import { api, Field, Select, Message, money, useAction } from "./ui";
 const offers = {
@@ -116,6 +117,7 @@ export default function Promotions({ products, reload, settings, refresh }) {
   const selected = products.find((p) => String(p.id) === id) || products[0];
   return (
     <>
+      <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} />
       <NewsletterSettings settings={settings} refresh={refresh} />
       <section className="panel">
         <h2>Product promotions</h2>
