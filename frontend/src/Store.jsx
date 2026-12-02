@@ -297,11 +297,13 @@ export default function Store({ slug, productId }) {
       history.replaceState(history.state, "", categoryUrl(c));
   }
 
-  const items = Object.entries(bag.items).map(([id, qty]) => ({
-    id: Number(id),
-    qty,
-    p: products.find((p) => p.id === Number(id)),
-  }));
+  const items = Object.entries(bag.items).map(([id, qty]) => {
+    const [productId, variantId] = id.split(":");
+    const product = products.find(p => p.id === Number(productId));
+    const variant = product?.variants?.find(v=>v.id===variantId);
+    const p = variant ? {...product, name: product.name + " / " + variant.label, stock: variant.stock} : (variantId || product?.variants?.length ? undefined : product);
+    return {id, productId:Number(productId), variantId, qty, p};
+  });
   const count = items.reduce((s, x) => s + x.qty, 0),
     invalid = items.some((x) => !x.p || x.qty > x.p.stock);
   const subCents = items.reduce(
@@ -340,7 +342,7 @@ export default function Store({ slug, productId }) {
   function applyCoupon(code = couponInput) {
     setCouponQuote(null);
     couponAction.run(async()=>{
-      const result = await api(path+"/coupon","POST",{code,items:items.map(x=>({productId:x.id,quantity:x.qty}))});
+      const result = await api(path+"/coupon","POST",{code,items:items.map(x=>({productId:x.productId,variantId:x.variantId,quantity:x.qty}))});
       setCouponInput(result.code);
       setCouponQuote({...result,bagKey:JSON.stringify(bag.items)});
       couponAction.setMessage(t("Coupon applied."));
@@ -358,7 +360,7 @@ export default function Store({ slug, productId }) {
         expectedTotal: total,
         newsletterCode: discount ? offer : null,
         couponCode: couponActive ? couponQuote.code : null,
-        items: items.map((x) => ({ productId: x.id, quantity: x.qty })),
+        items: items.map((x) => ({ productId: x.productId, variantId: x.variantId, quantity: x.qty })),
       }).catch(async (e) => {
         if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
         throw e;
@@ -436,7 +438,7 @@ export default function Store({ slug, productId }) {
           historyKey={key + ".views"}
           bag={bag.items}
           quantity={bag.items[productId] || 0}
-          add={() => change(Number(productId), (bag.items[productId] || 0) + 1)}
+          add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
         />
       ) : (
         design.order.map((id) => {
@@ -668,10 +670,10 @@ export default function Store({ slug, productId }) {
                             aria-label={"Add " + p.name + " to bag"}
                             disabled={p.stock <= (bag.items[p.id] || 0)}
                             onClick={() =>
-                              change(p.id, (bag.items[p.id] || 0) + 1)
+                              p.variants?.length ? location.assign(link("/store/" + slug + "/products/" + p.id)) : change(p.id, (bag.items[p.id] || 0) + 1)
                             }
                           >
-                            +
+                            {p.variants?.length ? "Choose options" : "+"}
                            </button></div>
                            <ProductShare home={home} slug={slug} product={p} t={t} />
                          </div>

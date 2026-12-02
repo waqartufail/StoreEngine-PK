@@ -36,6 +36,7 @@ export default function ProductPage({
 }) {
   const [selected, choose] = useState(0);
   const [recent, setRecent] = useState([]);
+  const [variantId, setVariantId] = useState("");
   useEffect(() => {
     if (p) setRecent(rememberProduct(historyKey, p.id));
   }, [historyKey, p?.id]);
@@ -47,6 +48,9 @@ export default function ProductPage({
         <a href={back}>{t("Back to store")}</a>
       </main>
     );
+  const variant = p.variants?.find(v=>v.id===variantId);
+  const available = p.variants?.length ? (variant?.stock ?? 0) : p.stock;
+  const selectedQuantity = variant ? (bag[p.id + ':' + variant.id] || 0) : quantity;
   const suggested = suggest(products, p, recent, bag);
   const photos = [
     ...new Set([p.imageUrl, ...(p.gallery || [])].filter(Boolean)),
@@ -92,8 +96,9 @@ export default function ProductPage({
             </p>
           )}
           <h2>{fmt(p.salePrice)}</h2>
-          <p>{p.stock ? p.stock + " " + t("available") : t("Out of stock")}</p>
-          <button className="cta" disabled={p.stock <= quantity} onClick={add}>
+          {p.variants?.length > 0 && <label>Choose variant<select value={variantId} onChange={e=>setVariantId(e.target.value)}><option value="">Select size / color / style</option>{p.variants.map(v=><option key={v.id} value={v.id} disabled={!v.stock}>{v.label} — {v.stock ? v.stock + " available" : "Out of stock"}</option>)}</select></label>}
+          <p>{p.variants?.length && !variant ? "Choose an option" : available ? available + " " + t("available") : t("Out of stock")}</p>
+          <button className="cta" disabled={available <= selectedQuantity || (p.variants?.length > 0 && !variant)} onClick={()=>add(variant?.id)}>
             {t("Add to bag")}
           </button>
           <ProductShare home={brand.homepage} slug={slug} product={p} t={t} />

@@ -185,6 +185,13 @@ var isHttps = (s) => {
   }
 };
 var stale = () => fail("Data changed. Refresh and review before saving.", 409);
+function variantFor(p, id) {
+  const rows = p?.variants || [];
+  if (!rows.length && !id) return null;
+  const v = rows.find(v => v.id === id);
+  if (!v) fail("Select an available product variant.", 409);
+  return v;
+}
 function checkout(s, state, b) {
   const receipt = s.orders.find((o2) => o2.requestId === b.requestId);
   if (receipt) return receipt;
@@ -197,12 +204,16 @@ function checkout(s, state, b) {
     fail("Select an enabled method and enter the payment reference.");
   let subtotal = 0, grams = 0, highest = 0;
   const seen = /* @__PURE__ */ new Set();
-  const items = b.items.map(({ productId, quantity }) => {
+  const items = b.items.map(({ productId, variantId, quantity }) => {
     const p = s.products.find((x) => x.id === productId);
-    if (!p || !Number.isInteger(quantity) || quantity < 1 || p.stock < quantity || seen.has(productId))
+    if (!p) fail("Stock changed. Review your bag.", 409);
+    const v = variantFor(p, variantId);
+    const key = productId + ":" + (variantId || "");
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || (v || p).stock < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
-    seen.add(productId);
-    inventoryMovement(p, p.stock, p.stock - quantity, "Sale", b.requestId);
+    seen.add(key);
+    inventoryMovement(p, p.stock, p.stock - quantity, "Sale", b.requestId + (v ? " / " + v.label : ""));
+    if (v) v.stock -= quantity;
     p.stock -= quantity;
     p.version++;
     grams += Math.round(p.weightKg * 1e3) * quantity;
@@ -211,7 +222,8 @@ function checkout(s, state, b) {
     return {
       id: p.id,
       productId: p.id,
-      productName: p.name,
+      productName: p.name + (v ? ' / ' + v.label : ''),
+      ...(v ? {variantId: v.id, variantLabel: v.label, sku: v.sku} : {}),
       unitPrice: p.salePrice,
       listPrice: p.price,
       promoLabel: p.promoLabel,
@@ -324,9 +336,12 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
-      if (!p || seen.has(p.id) || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > p.stock)
+      if (!p) fail("Stock changed. Review your bag.", 409);
+      const v = variantFor(p, item.variantId);
+      const key = p.id + ":" + (item.variantId || "");
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > (v || p).stock)
         fail("Stock changed. Review your bag.", 409);
-      seen.add(p.id);
+      seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
     }
     const discount = couponDiscount(s.config.coupons, body.code, subtotal);
@@ -1803,6 +1818,21 @@ function product(s, state, id, b, method, query) {
   const normalizedSku = sku.trim().toUpperCase();
   if (normalizedSku && s.products.some(row => row.id !== id && String(row.sku || "").trim().toUpperCase() === normalizedSku))
     fail("SKU already exists in this store.", 409);
+  const variants = b.variants ?? previous?.variants ?? [];
+  if (!Array.isArray(variants) || variants.length > 100) fail("Maximum 100 variants.");
+  const ids = new Set(), labels = new Set(), skus = new Set();
+  const otherSkus = new Set(s.products.filter(row => row.id !== id).flatMap(row => [row.sku, ...(row.variants || []).map(v=>v.sku)]).filter(Boolean).map(x=>x.trim().toUpperCase()));
+  if (normalizedSku && otherSkus.has(normalizedSku)) fail("SKU already exists.",409);
+  if (normalizedSku) skus.add(normalizedSku);
+  const cleanVariants = variants.map(v => {
+    if (!v || typeof v.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.id) || ids.has(v.id) || !text(v.label,120) || labels.has(v.label.trim().toLowerCase()) || typeof v.sku !== "string" || v.sku.length > 80 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 10000000) fail("Check variant label, SKU and stock.");
+    const sku = v.sku.trim().toUpperCase();
+    if (!sku || skus.has(sku) || otherSkus.has(sku)) fail("Each variant needs a unique SKU.",409);
+    ids.add(v.id); labels.add(v.label.trim().toLowerCase()); skus.add(sku);
+    return {id:v.id,label:v.label.trim(),sku,stock:v.stock};
+  });
+  if ((previous?.variants || []).some(v => !ids.has(v.id) && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=> (i.productId ?? i.id) === id && i.variantId === v.id)))) fail("Cannot remove a variant referenced by an existing order.",409);
+  if (!previous?.variants?.length && cleanVariants.length && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=>(i.productId ?? i.id)===id && !i.variantId))) fail("Cannot convert a product with existing non-cancelled orders to variants.",409);
   const list = cents(b.price);
   const sale = b.promoKind === "Percent" ? Math.round(list * (1e4 - cents(b.promoValue)) / 1e4) : b.promoKind === "Fixed" ? list - cents(b.promoValue) : list;
   const p = {
@@ -1815,6 +1845,8 @@ function product(s, state, id, b, method, query) {
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
     sku: normalizedSku,
+    variants: cleanVariants,
+    stock: cleanVariants.length ? cleanVariants.reduce((sum,v)=>sum+v.stock,0) : b.stock,
     costPrice,
     lowStockThreshold,
     inventoryHistory: previous?.inventoryHistory || [],
@@ -2065,18 +2097,22 @@ function route(state, parts, query, method, b, authorizedShop) {
           const id = item.productId ?? item.id;
           if (!Number.isSafeInteger(id) || !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
             fail("Order inventory needs manual review before cancellation.", 409);
-          quantities.set(id, (quantities.get(id) || 0) + item.quantity);
+          const key = JSON.stringify([id,item.variantId || null]);
+          quantities.set(key, (quantities.get(key) || 0) + item.quantity);
         }
         const restored = [], missing = [];
-        for (const [id, quantity] of quantities) {
+        for (const [key, quantity] of quantities) {
+          const [id, variantId] = JSON.parse(key);
           const p = s.products.find(row => row.id === id);
           if (!p) { missing.push({productId:id,quantity}); continue; }
           if (!Number.isSafeInteger(p.stock) || p.stock < 0 || !Number.isSafeInteger(p.stock + quantity))
             fail("Product inventory needs manual review before cancellation.",409);
-          inventoryMovement(p, p.stock, p.stock + quantity, "Cancellation", String(o.id));
+          const v = variantFor(p, variantId);
+          if (v) v.stock += quantity;
+          inventoryMovement(p, p.stock, p.stock + quantity, "Cancellation", String(o.id) + (v ? " / " + v.label : ""));
           p.stock += quantity;
           p.version = (p.version || 0) + 1;
-          restored.push({productId:id,quantity});
+          restored.push({productId:id,quantity,...(variantId ? {variantId} : {})});
         }
         o.inventoryRestoredAt = new Date().toISOString();
         o.inventoryRestored = restored;
