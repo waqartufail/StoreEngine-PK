@@ -15,6 +15,7 @@ import React, { useEffect, useState } from "react";
 
 import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
 import { LoginPage } from "./Accounts";
+import StoreStatus from "./StoreStatus";
 import PublishStore from "./PublishStore";
 import Promotions from "./Promotions";
 import { exportStorefront } from "./exportStorefront";
@@ -292,7 +293,7 @@ export function AccountPortal({ role, Dashboard }) {
       explain(e.message);
     }
   }
-  if (!ready) return <main className="wrap">Loading portal…</main>;
+  if (!ready) return <StoreStatus name={role==="owner"?"Executive Studio":"E-Com Store Engine"}/>;
   if (!session) return <LoginPage role={role} reason={reason} onLogin={async () => {
     if (role === "admin") {
       if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }

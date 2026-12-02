@@ -3,6 +3,7 @@ import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
 import { Description } from "./Description";
 import MarketingPopup from "./MarketingPopup";
+import StoreStatus, { rememberStoreName } from "./StoreStatus";
 import ProductShare from "./ProductShare";
 import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
@@ -62,30 +63,8 @@ function readBag(key) {
   }
 }
 export function Directory() {
-  const [stores, set] = useState(null);
-  const a = useAction();
   useTheme(null);
-  useEffect(() => {
-    a.run(async () => set(await api("/directory")));
-  }, []);
-  return (
-    <>
-      <Header brand={{name:"E-Com Store Engine", logo:engineFavicon}} />
-      <main className="wrap">
-        <h1>Our stores</h1>
-        <Message text={a.message} />
-        <section className="panel">
-          {stores?.map((s) => (
-            <div className="row" key={s.slug}>
-              <b>{s.name}</b>
-              <a href={link("/store/" + s.slug)}>Visit store →</a>
-            </div>
-          ))}
-          {stores?.length === 0 && !a.busy && !a.message && <p>No stores are open yet.</p>}
-        </section>
-      </main>
-    </>
-  );
+  return <StoreStatus mode="welcome"/>;
 }
 export default function Store({ slug, productId }) {
   const path = "/stores/" + encodeURIComponent(slug),
@@ -179,6 +158,7 @@ export default function Store({ slug, productId }) {
       if (id !== seq.current) return;
       if (fresh?.brand?.slug !== slug) throw Error("This link does not match the requested store.");
       version.current = fresh.revision ?? null;
+      rememberStoreName(slug,fresh.brand.name);
       set(fresh);
       fail("");
     } catch (e) {
@@ -287,15 +267,7 @@ export default function Store({ slug, productId }) {
       </>
     );
   if (!data)
-    return (
-      <>
-        <Header />
-        <main className="wrap">
-          <h1>{failure || t("Loading store…")}</h1>
-          <a href={link("/store")}>{t("Store directory")}</a>
-        </main>
-      </>
-    );
+    return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
   const { brand, shipping, payments } = data;
   const products = data.products.map((p) => ({
     ...p,

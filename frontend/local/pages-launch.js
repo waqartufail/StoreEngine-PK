@@ -33,7 +33,7 @@ if (window.NATUR_WALA_PLATFORM) {
   } catch {
     document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("root").textContent =
-        "Store setup incomplete. Check the hosted HTTPS address in central-config.js.";
+        "This store is currently unavailable. Please check your store link and try again.";
     });
   }
 }
