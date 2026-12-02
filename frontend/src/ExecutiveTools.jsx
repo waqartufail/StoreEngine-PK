@@ -47,8 +47,8 @@ export function FeeEditor({custom}) {
   const a=useAction();
   const read=async()=>{const list=await api("/owner/fees");setRows(list);return list;};
   useEffect(()=>{a.run(async()=>{const list=await read();setFee(list.find(p=>p.name===name)?.fee??"");});},[custom.map(p=>p.name).join("|")]);
-  return <section className="panel"><h2>Plan fees</h2><ul>{rows.map(p=><li key={p.name}>{p.name} · {feeText(p.fee)}</li>)}</ul>
-    <form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/owner/fees","PUT",{name,fee:Number(fee)});await read();a.setMessage("Fee published to merchant plans.");});}}>
+  return <section className="panel"><h2>Plan fees</h2><div className="executivePlanSummary">{rows.map(p=><div key={p.name}><strong>{p.name}</strong><span>{feeText(p.fee)}</span></div>)}</div>
+    <form className="form executivePlanEdit" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/owner/fees","PUT",{name,fee:Number(fee)});await read();a.setMessage("Fee published to merchant plans.");});}}>
     <label>Plan to price<select value={name} onChange={e=>{setName(e.target.value);setFee(rows.find(p=>p.name===e.target.value)?.fee??"");}}>{rows.filter(p=>p.name!=="Trial").map(p=><option key={p.name}>{p.name}</option>)}</select></label>
     <Field label="Plan fee (PKR)" type="number" min="0" step=".01" max="10000000" required value={fee} onChange={e=>setFee(e.target.value)}/>
     <button className="cta" disabled={a.busy}>Publish fee</button></form><Message text={a.message}/></section>;
