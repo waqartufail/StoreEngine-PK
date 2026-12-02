@@ -1924,3 +1924,23 @@ code {
 .productAdditionLayout .productVariantRow{margin-block:12px;}
 .productAdditionLayout .productVariantRow>.secondary{justify-self:start;}
 @media(max-width:680px){.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow){grid-template-columns:minmax(0,1fr);}.productAdditionLayout .productCustomFieldRow>.remove{justify-self:start;}}
+
+/* Promotions page: compact, theme-aware field rows without altering other forms. */
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3){display:grid;gap:14px;align-items:end;min-width:0;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) .promotionGrid2{grid-template-columns:repeat(2,minmax(0,1fr));}
+.marketingAdmin .promotionGrid3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.marketingAdmin .promotionImageOnly{grid-template-columns:repeat(2,minmax(0,1fr));}
+.marketingAdmin .promotionDesignAssets:empty{display:none;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3)>*{min-width:0;max-width:100%;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3) label:not(.check){display:grid;gap:6px;min-width:0;margin:0;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%;}
+.marketingAdmin .promotionGrid2 textarea{resize:vertical;}
+.marketingAdmin .promotionGrid3>button{min-height:40px;white-space:normal;}
+.marketingAdmin .promotionGrid3 .imageField{min-width:0;}
+.marketingAdmin .promotionGrid3 .imageField img{max-width:100%;height:auto;}
+.newsletterPromotionLayout .promotionCheckRow{align-items:start;}
+.newsletterPromotionLayout .promotionCheckRow .check{margin:0;}
+.promotionCustomDefault{display:grid;gap:12px;min-width:0;}
+@media(max-width:680px){
+  :is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3){grid-template-columns:minmax(0,1fr);}
+}
