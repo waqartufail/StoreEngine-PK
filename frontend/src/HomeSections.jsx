@@ -3,6 +3,8 @@ import { Field } from "./ui";
 import { link, logo } from "./navigation";
 import { matchesCategory } from "./categories";
 import { ProductPhoto } from "./ProductPage";
+import { DescriptionEditor } from "./Description";
+import { sharePlatforms, readSharePlatforms } from "./shareConfig.js";
 
 export const sections = {
   hero: [
@@ -59,7 +61,9 @@ export function HomeFields({ tab, home, update, products }) {
           Show this section
         </label>
       )}
-      {sections[tab][1].map(([key, label, fallback]) => (
+      {sections[tab][1].map(([key, label, fallback]) => key === "storyText" ? (
+        <DescriptionEditor key={key} value={String(home[key] ?? "").replace(/\r\n?/g, "\n")} onChange={v => update(key, v)} maxLength={2400} label="Our story" allowTable={false} />
+      ) : (
         <Field
           key={key}
           label={label}
@@ -69,6 +73,31 @@ export function HomeFields({ tab, home, update, products }) {
           onChange={(e) => update(key, e.target.value)}
         />
       ))}
+      {tab === "footer" && (
+        <fieldset>
+          <legend>Footer sections</legend>
+          {[["footerNameVisible","Store name"],["footerMessageVisible","Footer message"],["footerCategoriesVisible","Categories"],["footerSocialVisible","Social profile links"]].map(([key,label]) => (
+            <label className="check" key={key}><input type="checkbox" checked={home[key] !== "off"}
+              onChange={e => update(key, e.target.checked ? "on" : "off")} />{label}</label>
+          ))}
+        </fieldset>
+      )}
+      {tab === "catalog" && (
+        <fieldset>
+          <legend>Product sharing</legend>
+          <label className="check"><input type="checkbox" checked={home.productShareEnabled === "on"}
+            onChange={e => update("productShareEnabled", e.target.checked ? "on" : "off")} />Enable product sharing</label>
+          <p className="muted">Choose which buttons appear below product cards and on product detail pages. Instagram uses the device share sheet or copy-link fallback.</p>
+          {sharePlatforms.map(({id,label}) => (
+            <label className="check" key={id}><input type="checkbox" disabled={home.productShareEnabled !== "on"}
+              checked={readSharePlatforms(home.productSharePlatforms).includes(id)}
+              onChange={e => {
+                const selected = readSharePlatforms(home.productSharePlatforms);
+                update("productSharePlatforms", (e.target.checked ? [...selected,id] : selected.filter(x=>x!==id)).join(","));
+              }} />{label}</label>
+          ))}
+        </fieldset>
+      )}
       {tab === "hero" && (
         <Field
           label="Seconds per slide"

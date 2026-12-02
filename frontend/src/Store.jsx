@@ -1,6 +1,9 @@
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
+import { Description } from "./Description";
+import ProductShare from "./ProductShare";
+import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
 import NetSize from "./NetSize";
 import {
@@ -91,7 +94,8 @@ export default function Store({ slug, productId }) {
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
     [drawer, open] = useState(false),
-    [checkout, check] = useState(false);
+    [checkout, check] = useState(false),
+    [deliveryCity, setDeliveryCity] = useState("");
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -332,15 +336,14 @@ export default function Store({ slug, productId }) {
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,
   );
-  const highest = Math.max(0, ...items.map((x) => x.p?.shippingCharge || 0));
-  const shipCents = items.length
-    ? Math.round((highest || shipping.baseCharge) * 100) +
-      Math.max(
-        0,
-        Math.ceil((grams - Math.round(shipping.includedWeight * 1000)) / 1000),
-      ) *
-        Math.round(shipping.extraPerKg * 100)
-    : 0;
+  const highest = Math.max(0, ...items.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
+  const shipCents = items.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
+  const cityMode = Boolean(normalizeCity(shipping.homeCity));
+  const cityLabel = cityMode
+    ? !normalizeCity(deliveryCity) ? t("Out-of-city estimate; enter delivery city")
+      : normalizeCity(deliveryCity) === normalizeCity(shipping.homeCity)
+        ? t("Home city delivery") : t("Out-of-city delivery")
+    : "";
   const rule = data.newsletter;
   const discount =
     offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
@@ -388,6 +391,7 @@ export default function Store({ slug, productId }) {
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
+      setDeliveryCity("");
       open(false);
       check(false);
       await load();
@@ -471,7 +475,7 @@ export default function Store({ slug, productId }) {
                       <h2>{t("home:" + id + ":title", block.title)}</h2>
                     )}
                     {block.text && (
-                      <p>{t("home:" + id + ":text", block.text)}</p>
+                      <Description text={t("home:" + id + ":text", block.text)} />
                     )}
                   </div>
                 </section>
@@ -484,6 +488,7 @@ export default function Store({ slug, productId }) {
                   className="hero coverHero"
                   data-section="hero"
                   data-hero={design.heroStyle}
+                   data-banner-fit={design.bannerFit}
                   data-align={design.heroAlign}
                 >
                   <div className="heroImg">
@@ -649,25 +654,26 @@ export default function Store({ slug, productId }) {
                                 : t("Out of stock")}
                             </span>
                           </div>
-                          <h3>
-                            <a
-                              href={link(
-                                "/store/" + slug + "/products/" + p.id,
+                          <h3 className="cardName" title={p.name}>
+                             <a href={link("/store/" + slug + "/products/" + p.id,
                               )}
                             >
                               {p.name}
                             </a>
                           </h3>
-                          <NetSize product={p} />
-                          <p>{p.description}</p>
-                          {p.promoLabel && (
-                            <p>
-                              <span className="statusPill">{p.promoLabel}</span>{" "}
-                              <del>{fmt(p.price)}</del>
-                            </p>
-                          )}
-                          <strong>{fmt(p.salePrice)}</strong>
-                          <button
+                          <div className="cardUnit"><NetSize product={p} /></div>
+                           <div className="cardDescriptionWrap">
+                             <a className="cardDescription" href={link("/store/" + slug + "/products/" + p.id)}
+                               aria-label={p.description || t("Product details")}>
+                               {p.description}
+                             </a>
+                             {p.description && <span className="cardDescriptionFull" aria-hidden="true">{p.description}</span>}
+                           </div>
+                           <div className="cardPromo" title={p.promoLabel || ""}>
+                             {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
+                           </div>
+                           <div className="cardBuy"><strong>{fmt(p.salePrice)}</strong>
+                           <button
                             className="add"
                             aria-label={"Add " + p.name + " to bag"}
                             disabled={p.stock <= (bag.items[p.id] || 0)}
@@ -676,9 +682,10 @@ export default function Store({ slug, productId }) {
                             }
                           >
                             +
-                          </button>
-                        </div>
-                      </article>
+                           </button></div>
+                           <ProductShare home={home} slug={slug} product={p} t={t} />
+                         </div>
+                       </article>
                     ))}
                   </div>
                   {!filtered.length && (
@@ -698,7 +705,7 @@ export default function Store({ slug, productId }) {
                     data-align={design.storyAlign}
                   >
                     <h2>{copy("storyTitle", "Our story")}</h2>
-                    <p>{copy("storyText", "")}</p>
+                    <Description text={copy("storyText", "")} />
                   </section>
                 )
               );
@@ -712,15 +719,17 @@ export default function Store({ slug, productId }) {
         claim={claim}
         t={t}
       />
-      <footer className="foot" data-section="footer">
-        <b className="footName" data-align={design.nameAlign}>
-          {brand.name}
-        </b>
-        {home.footerText && (
+      {((home.footerNameVisible !== "off") ||
+         (home.footerMessageVisible !== "off" && home.footerText) ||
+         (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
+         (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
+       <footer className="foot" data-section="footer">
+         {home.footerNameVisible !== "off" && <b className="footName" data-align={design.nameAlign}>{brand.name}</b>}
+         {home.footerMessageVisible !== "off" && home.footerText && (
           <p data-align={design.messageAlign}>{copy("footerText", "")}</p>
         )}
-        {choices.length > 0 && (
-          <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
+        {home.footerCategoriesVisible !== "off" && choices.length > 0 && (
+           <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
             {choices.map((c) => (
               <a
                 key={c}
@@ -745,7 +754,7 @@ export default function Store({ slug, productId }) {
             ))}
           </nav>
         )}
-        {!!brand.socialLinks?.length && (
+        {home.footerSocialVisible !== "off" && !!brand.socialLinks?.length && (
           <nav data-align={design.socialAlign} aria-label={t("Social media")}>
             {brand.socialLinks
               .filter((x) => /^https:\/\//i.test(x.url))
@@ -754,7 +763,7 @@ export default function Store({ slug, productId }) {
               ))}
           </nav>
         )}
-      </footer>
+      </footer>)}
         </div>
       </div>
       {drawer && (
@@ -825,7 +834,8 @@ export default function Store({ slug, productId }) {
               )}
               <p>
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
-              </p>
+               </p>
+               {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
               <p>
                 {t("Total")}
                 <b>{fmt(total)}</b>
@@ -858,12 +868,14 @@ export default function Store({ slug, productId }) {
                 {[
                   ["customerName", "Full name"],
                   ["phone", "Phone number"],
-                  ["city", "Delivery city"],
                   ["address", "Delivery address"],
                 ].map(([k, l]) => (
                   <Field key={k} label={t(l)} name={k} required />
-                ))}
-                <Select
+                 ))}
+                 <Field label={t("Delivery city")} name="city" required maxLength={100}
+                   value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
+                 {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
+                 <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
                   value={method?.name || ""}
@@ -890,7 +902,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={a.busy || !count || invalid || !method}
+                  disabled={a.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>

@@ -39,6 +39,8 @@ function App() {
   if (mismatch && !strict)
     return <main className="wrap">Store unavailable at this address.</main>;
   if (!slug || (path === "/store" && !window.NW_LOCAL.published)) return <Directory />;
-  return <Store key={slug} slug={slug} productId={mismatch ? undefined : match?.[2]} />;
+  const sharedProduct = new URLSearchParams(location.search).get("product");
+  const productId = !mismatch && (match?.[2] || (!path && explicit === slug && /^\d+$/.test(sharedProduct || "") ? sharedProduct : undefined));
+  return <Store key={slug} slug={slug} productId={productId || undefined} />;
 }
 createRoot(document.getElementById("root")).render(<App />);

@@ -1,7 +1,10 @@
 import React, { useRef, useState, useLayoutEffect } from "react";
-import { descriptionBlocks, listMarker, writeTable } from "./descriptionBlocks";
+import { descriptionBlocks, listMarker, writeTable, inlineParts } from "./descriptionBlocks";
 import DescriptionTable from "./DescriptionTable";
 
+function formatted(value) {
+  return inlineParts(value).map(({type,text}, i) => type === "strong" ? <strong key={i}>{text}</strong> : type === "em" ? <em key={i}>{text}</em> : text);
+}
 export function Description({ text }) {
   return (
     <div className="formattedDetails">
@@ -16,7 +19,7 @@ export function Description({ text }) {
                   <tr>
                     {block.rows[0].map((v, i) => (
                       <th key={i} scope="col">
-                        {v}
+                        {formatted(v)}
                       </th>
                     ))}
                   </tr>
@@ -37,7 +40,7 @@ export function Description({ text }) {
           return (
             <Tag key={key} start={Tag === "ol" ? block.first : undefined}>
               {block.items.map((v, i) => (
-                <li key={i}>{v}</li>
+                <li key={i}>{formatted(v)}</li>
               ))}
             </Tag>
           );
@@ -46,7 +49,7 @@ export function Description({ text }) {
             key={key}
             className={Tag === "p" ? "longDescription" : undefined}
           >
-            {block.content}
+            {formatted(block.content)}
           </Tag>
         );
       })}
@@ -54,7 +57,7 @@ export function Description({ text }) {
   );
 }
 
-export function DescriptionEditor({ value, onChange, onTableOpen }) {
+export function DescriptionEditor({ value = "", onChange, onTableOpen = () => {}, maxLength = 16000, label = "Full product description", allowTable = true }) {
   const input = useRef(null),
     selection = useRef(null);
   const [edit, setEdit] = useState(null),
@@ -68,9 +71,9 @@ export function DescriptionEditor({ value, onChange, onTableOpen }) {
   useLayoutEffect(restore, [value, edit]);
   function replace(start, end, content, focusFrom, focusTo = focusFrom) {
     const next = value.slice(0, start) + content + value.slice(end);
-    if (next.length > 16000) {
+    if (next.length > maxLength) {
       say(
-        "Product details can contain up to 16,000 characters. Shorten the description or table.",
+        "Text can contain up to " + maxLength.toLocaleString() + " characters.",
       );
       return false;
     }
@@ -87,6 +90,19 @@ export function DescriptionEditor({ value, onChange, onTableOpen }) {
     const last = multiple ? Math.max(caret, box.selectionEnd - 1) : caret;
     const end = value.indexOf("\n", last);
     return [start, end < 0 ? value.length : end];
+  }
+  function emphasis(marker, placeholder) {
+    const box = input.current;
+    const start = box.selectionStart, end = box.selectionEnd;
+    const picked = value.slice(start, end);
+    if (picked.startsWith(marker) && picked.endsWith(marker) && picked.length > marker.length * 2) {
+      const inner = picked.slice(marker.length, -marker.length);
+      replace(start, end, inner, start, start + inner.length);
+      return;
+    }
+    const content = picked || placeholder;
+    const wrapped = content.split("\n").map(line => line ? marker + line + marker : line).join("\n");
+    replace(start, end, wrapped, start + marker.length, start + wrapped.length - marker.length);
   }
   function heading(prefix) {
     const [start, end] = range();
@@ -139,7 +155,7 @@ export function DescriptionEditor({ value, onChange, onTableOpen }) {
     const prefix = "\n" + (m[1] ? m[1] + " " : Number(m[2]) + 1 + ". ");
     replace(end, end, prefix, end + prefix.length);
   }
-  const tables = descriptionBlocks(value).filter((b) => b.type === "table");
+  const tables = allowTable ? descriptionBlocks(value).filter((b) => b.type === "table") : [];
   function open(table) {
     const [, end] = range();
     const containing = tables.find((t) => t.start <= end && t.end >= end);
@@ -176,7 +192,9 @@ export function DescriptionEditor({ value, onChange, onTableOpen }) {
           ["Subheading", () => heading("### ")],
           ["Bullet list", () => list(false)],
           ["Numbered list", () => list(true)],
-          ["Insert table", () => open(null)],
+          ["Bold", () => emphasis("**", "Bold text")],
+          ["Italic", () => emphasis("*", "Italic text")],
+          ...(allowTable ? [["Insert table", () => open(null)]] : []),
         ].map(([label, fn]) => (
           <button
             key={label}
@@ -201,11 +219,11 @@ export function DescriptionEditor({ value, onChange, onTableOpen }) {
         ))}
       </div>
       <label>
-        Full product description
+        {label}
         <textarea
           ref={input}
           rows={7}
-          maxLength={16000}
+          maxLength={maxLength}
           readOnly={!!edit}
           value={value}
           onKeyDown={continueList}

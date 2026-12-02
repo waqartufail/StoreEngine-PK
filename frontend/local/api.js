@@ -2,6 +2,7 @@ import {newExecutive,addExecutive,executiveEmails} from "./executives";
 import {builtInPlans, planExpiry, planPrices} from "../src/planTerms";
 import {folderGoogleClient} from "./platformGoogle";
 import { validOffer } from "../src/newsletterRule";
+import { validCityRates } from "../src/shippingRates.js";
 import {
   fail,
   active,
@@ -287,6 +288,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
       const unique = (xs) =>
         new Set(xs.map((x) => x.name.trim().toLowerCase())).size === xs.length;
       if (
+        !validCityRates(rate) ||
         !amount(rate.baseCharge) ||
         !amount(rate.extraPerKg) ||
         !(rate.includedWeight > 0) ||
