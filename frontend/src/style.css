@@ -1997,7 +1997,7 @@ code {
 @media(max-width:680px){.adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields,.adminDesignerActions,.adminCourierLayout>section>.actions,.adminPaymentGrid>.actions,.menuEditor .menuEditorFields,.adminHeroGrid .galleryEdit{grid-template-columns:minmax(0,1fr)}.menuEditor .menuEditorRowActions{justify-content:flex-start}}
 
 /* Executive approval cards, plan forms, and payment configuration. */
-.executiveStoreCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin-top:16px}
+.executiveStoreCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
 .executiveStoreCard{display:flex;flex-direction:column;gap:14px;text-align:left;align-items:stretch;min-width:0;padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--surface),var(--soft));color:var(--ink);box-shadow:none}
 .executiveStoreCard:hover{border-color:var(--accent);background:var(--soft)}
 .executiveStoreSummary{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
@@ -2028,3 +2028,13 @@ code {
 .execPaymentPanel form>button{width:100%}
 @media(max-width:1000px){.executivePlanSummary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.executivePlanSummary,.executivePlanEdit,.execPaymentPanel .execPaymentCard{grid-template-columns:minmax(0,1fr)}}
+
+/* Executive desktop cards and shared theme-aware payment controls. */
+.execPaymentPanel .execPaymentCard label:not(.execPaymentEnabled){display:grid;gap:6px;color:var(--muted);font-size:12px;min-width:0}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea){border:1px solid var(--line);border-radius:9px;padding:11px;background:var(--surface);color:var(--ink);min-height:42px;box-sizing:border-box}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.execPaymentPanel .execPaymentCard textarea{resize:vertical}
+.execPaymentPanel .execPaymentEnabled{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.execPaymentPanel .execPaymentEnabled input{accent-color:var(--accent);width:18px;height:18px;margin:0;flex:none}
+@media(max-width:1050px){.executiveStoreCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.executiveStoreCards{grid-template-columns:minmax(0,1fr)}}
