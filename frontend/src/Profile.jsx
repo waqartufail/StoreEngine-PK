@@ -10,7 +10,19 @@ export function useProfile(role){
 }
 export function PortalActions({theme,onTheme,profile,onProfile,logout}){
  const a=useAction();
- return <div className="portalAccountActions"><label>Theme<select aria-label="Theme" value={theme} disabled={a.busy} onChange={e=>{const value=e.target.value;a.run(()=>onTheme(value));}}>{themes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><button className="secondary" onClick={onProfile}><UserRound size={17}/>{profile?.name||"My profile"}</button><button className="secondary" onClick={logout}><LogOut size={17}/>Sign out</button><Message text={a.message}/></div>;
+ const [open,setOpen]=useState(false);
+ const selected=themes.find(t=>t.id===theme)||themes[0];
+ const swatches=t=><span className="portalThemeSwatches" aria-hidden="true">{t.colors.map((color,i)=><i key={i} style={{background:color}}/>)}</span>;
+ return <div className="portalAccountActions">
+   <div className="portalThemePicker" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}} onKeyDown={e=>{if(e.key==="Escape"){setOpen(false);e.currentTarget.querySelector(".portalThemeTrigger")?.focus();}}}>
+     <button type="button" className="secondary portalThemeTrigger" aria-label={"Theme: "+selected.name} aria-expanded={open} aria-controls="portal-theme-options" disabled={a.busy} onClick={()=>setOpen(v=>!v)}><span>{selected.name}</span>{swatches(selected)}<span aria-hidden="true">▾</span></button>
+     {open&&<div className="portalThemeOptions" id="portal-theme-options" role="group" aria-label="Choose theme">{themes.map(t=><button type="button" key={t.id} aria-pressed={t.id===theme} onClick={()=>{setOpen(false);a.run(()=>onTheme(t.id));}}><span>{t.name}</span>{swatches(t)}</button>)}</div>}
+   </div>
+   <a className="portalAccountLink" href="#profile" onClick={e=>{e.preventDefault();onProfile();}}>{profile?.name||profile?.email||"Account"}</a>
+   <span className="portalAccountDivider" aria-hidden="true">|</span>
+   <a className="portalAccountLink" href="#sign-out" onClick={e=>{e.preventDefault();logout();}}>Sign out</a>
+   <Message text={a.message}/>
+ </div>;
 }
 export default function Profile({account}){
  const a=useAction(),[name,setName]=useState("");
