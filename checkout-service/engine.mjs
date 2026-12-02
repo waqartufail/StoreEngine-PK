@@ -202,6 +202,7 @@ function checkout(s, state, b) {
     if (!p || !Number.isInteger(quantity) || quantity < 1 || p.stock < quantity || seen.has(productId))
       fail("Stock changed. Review your bag.", 409);
     seen.add(productId);
+    inventoryMovement(p, p.stock, p.stock - quantity, "Sale", b.requestId);
     p.stock -= quantity;
     p.version++;
     grams += Math.round(p.weightKg * 1e3) * quantity;
@@ -343,7 +344,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products
+    products: s.products.map(({ costPrice, inventoryHistory, lowStockThreshold, ...publicProduct }) => publicProduct)
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -1768,6 +1769,10 @@ function admin(s, renewal) {
     fail("Your plan changed. Please sign in again.", 401);
   return shop;
 }
+function inventoryMovement(p, before, after, reason, reference = "") {
+  if (before === after) return;
+  p.inventoryHistory = [...(p.inventoryHistory || []), { at: new Date().toISOString(), before, after, delta: after-before, reason, reference }].slice(-500);
+}
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;
   const index = s.products.findIndex((p2) => p2.id === id);
@@ -1789,6 +1794,15 @@ function product(s, state, id, b, method, query) {
       );
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");
+  const previous = s.products[index];
+  const sku = b.sku ?? previous?.sku ?? "";
+  const costPrice = b.costPrice ?? previous?.costPrice ?? 0;
+  const lowStockThreshold = b.lowStockThreshold ?? previous?.lowStockThreshold ?? 5;
+  if (typeof sku !== "string" || sku.length > 80 || !amount(costPrice) || !Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0 || lowStockThreshold > 10000000)
+    fail("Check SKU, cost price and low stock threshold.");
+  const normalizedSku = sku.trim().toUpperCase();
+  if (normalizedSku && s.products.some(row => row.id !== id && String(row.sku || "").trim().toUpperCase() === normalizedSku))
+    fail("SKU already exists in this store.", 409);
   const list = cents(b.price);
   const sale = b.promoKind === "Percent" ? Math.round(list * (1e4 - cents(b.promoValue)) / 1e4) : b.promoKind === "Fixed" ? list - cents(b.promoValue) : list;
   const p = {
@@ -1800,8 +1814,13 @@ function product(s, state, id, b, method, query) {
     name: b.name.trim(),
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
+    sku: normalizedSku,
+    costPrice,
+    lowStockThreshold,
+    inventoryHistory: previous?.inventoryHistory || [],
     version: id ? s.products[index].version + 1 : 1
   };
+  inventoryMovement(p, previous?.stock ?? 0, p.stock, id ? "Adjustment" : "Opening stock");
   if (id) s.products[index] = p;
   else s.products.push(p);
   return p;
@@ -2054,6 +2073,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           if (!p) { missing.push({productId:id,quantity}); continue; }
           if (!Number.isSafeInteger(p.stock) || p.stock < 0 || !Number.isSafeInteger(p.stock + quantity))
             fail("Product inventory needs manual review before cancellation.",409);
+          inventoryMovement(p, p.stock, p.stock + quantity, "Cancellation", String(o.id));
           p.stock += quantity;
           p.version = (p.version || 0) + 1;
           restored.push({productId:id,quantity});
