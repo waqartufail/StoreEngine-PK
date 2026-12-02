@@ -277,6 +277,7 @@ const marketingSettings = (await api("/admin/settings","GET",undefined,newMercha
 const couponRows=[{code:"SAVE10",enabled:true,kind:"Percent",value:10,minimum:100,expires:""},{code:"FLAT50",enabled:true,kind:"Fixed",value:50,minimum:0,expires:""}];
 const popup={enabled:true,title:"Sale",message:"Limited offer",image:"",button:"Shop now",coupon:"SAVE10",pages:["home","product"],frequency:"session",designId:17,designMood:"Luxury",designMode:"auto"};
 assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup:{...popup,designId:24}},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup:{...popup,designMode:"image"}},newMerchant.data.token)).code,400);
 assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup},newMerchant.data.token)).code,200);
 const marketView=(await api("/stores/new-shop")).data;
 assert.equal(marketView.couponsAvailable,true);

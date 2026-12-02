@@ -62,7 +62,7 @@ export async function downloadPoster(campaign){
     img=new Image();img.crossOrigin="anonymous";img.src=campaign.image;
     try{await img.decode();}catch{throw Error("The linked image does not permit export. Upload it directly or switch to Auto design.");}
   }
-  const h=Math.max(1080,310+heading.length*80+message.length*49+button.length*45+(campaign.coupon?100:0)+(img?360:0));
+  const h=Math.max(1080,440+heading.length*80+message.length*49+button.length*45+(campaign.coupon?100:0)+(img?360:0));
   canvas.width=w;canvas.height=h;
   const gradient=ctx.createLinearGradient(0,0,w,h);gradient.addColorStop(0,d.a);gradient.addColorStop(.52,d.b);gradient.addColorStop(1,d.c);ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h);
   for(const [x,y,r] of [[w*.86,h*.15,320],[w*.12,h*.8,290]]){

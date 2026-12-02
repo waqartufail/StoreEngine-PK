@@ -40,5 +40,5 @@ export function validMarketingPopup(row) {
   const image = row.image;
   if (image && !(image.length <= 8192 && /^https:\/\/[^\s]+$/i.test(image)) &&
       !(image.length <= 1400000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(image))) return false;
-  return !row.enabled || Boolean(row.pages.length && (row.title.trim() || row.message.trim() || image));
+  return !row.enabled || Boolean(row.pages.length && (row.title.trim() || row.message.trim() || (row.designMode !== "auto" && image)));
 }
