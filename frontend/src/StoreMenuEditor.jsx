@@ -55,12 +55,11 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save }
               <option value="">Choose {item.kind}</option>
               {choices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select></label> : <span className="menuEditorHint">{item.kind === "group" ? "Dropdown with nested links" : "No extra destination needed"}</span>}
-      </div>
       <div className="menuEditorRowActions">
         <button type="button" className="secondary" disabled={index === 0} onClick={() => move(parent, index, -1)} aria-label="Move menu item up">↑ Up</button>
         <button type="button" className="secondary" disabled={index === (parent === null ? menu.items.length : menu.items[parent].children.length) - 1} onClick={() => move(parent, index, 1)} aria-label="Move menu item down">↓ Down</button>
         <button type="button" className="remove" onClick={() => remove(parent, index)}>Remove</button>
-      </div>
+      </div></div>
       {item.kind === "group" && !nested && <div className="menuEditorChildren">
         <h4>{item.label || "Dropdown"} — submenu links</h4>
         {(item.children || []).map((child, subIndex) => itemEditor(child, subIndex, index))}
@@ -81,7 +80,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save }
     <h2>Store menu setup</h2>
     <p className="muted">Top menus appear inside the same header row as your logo, language and Bag. The default Shop link is hidden when your custom menu is enabled. Left sidebar layout remains optional.</p>
     <form onSubmit={submit} className="form">
-      <label className="check menuEditorEnabled"><input type="checkbox" checked={menu.enabled} onChange={e => update("enabled", e.target.checked)}/> Show menu on storefront</label>
+      <label className="check menuEditorEnabled">Show menu on storefront<input type="checkbox" checked={menu.enabled} onChange={e => update("enabled", e.target.checked)}/></label>
       <div className="menuEditorOptions">
         {select("Menu design", menuStyles, menu.style, value => update("style", value))}
         {select("Placement", menuPlacements, menu.placement, value => update("placement", value))}

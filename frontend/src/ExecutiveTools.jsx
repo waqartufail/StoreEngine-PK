@@ -65,9 +65,9 @@ export function MerchantPlans({settings}) {
   return <section className="panel"><h2>{settings.plan || "Your plan"}</h2>
     <p>{settings.brand.name}{settings.expiresAt && " · "+(settings.renewalOnly?"Expired ":"Expires ")+new Date(settings.expiresAt).toLocaleDateString()}</p>
     <h3>Available plans</h3>{data?.requestedPlan && <p role="status">Awaiting payment verification and Executive activation · {data.requestedPlan} · {feeText(data.requestedFee)}{data.requestedPayment && " · "+data.requestedPayment.label+" · Ref: "+data.requestedPayment.reference}</p>}
-    <div className="subscriptionList">{data?.plans.map(p=><div key={p.name}><span><b>{p.name}</b><small>{feeText(p.fee)}</small></span>
+    <div className="merchantPlanCards">{data?.plans.map(p=><article key={p.name} className={"merchantPlanCard "+(p.name===settings.plan&&!settings.renewalOnly&&(!settings.expiresAt||Date.parse(settings.expiresAt)>Date.now())?"merchantPlanActive":"")}><div className="merchantPlanCardHeading"><h3>{p.name}</h3>{p.name===settings.plan&&!settings.renewalOnly&&(!settings.expiresAt||Date.parse(settings.expiresAt)>Date.now())&&<span className="merchantActiveStatus"><i aria-hidden="true"/>Active</span>}</div><strong className="merchantPlanPrice">{feeText(p.fee)}</strong>
     {p.name!=="Trial" && p.fee!=null && <button type="button" className="secondary" disabled={a.busy || !data.paymentMethods?.length}
-    onClick={()=>{setSelected(p);setMethod(data.paymentMethods[0]?.kind||"");setReference("");}}>Select & pay</button>}</div>)}</div>
+    onClick={()=>{setSelected(p);setMethod(data.paymentMethods[0]?.kind||"");setReference("");}}>Select & pay</button>}</article>)}</div>
     {!data?.paymentMethods?.length && <p className="muted">Executive has not enabled a platform payment method yet. Plan payments will become available when configured.</p>}
     {selected && <form className="planPaymentForm" onSubmit={e=>{e.preventDefault();a.run(async()=>{
       await api("/admin/plans","PUT",{...selected,paymentMethod:method,paymentReference:reference.trim()});

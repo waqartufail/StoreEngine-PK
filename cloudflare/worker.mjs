@@ -16,11 +16,11 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
-  POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
+  GET: /^\/admin\/(?:warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
-  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
+  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled)$/,
 };
 
 function fail(message, status = 400) {
@@ -250,7 +250,7 @@ async function dispatch(request, env, data) {
     catch { fail("Google sign-in could not be verified.", 401); }
     if (!state.executive || !executiveEmails(state, state.executive.email).includes(email))
       fail("This Google account has no Executive access.", 403);
-    return createSession(db, "executive");
+    return createSession(db, "executive", null, email);
   }
   if (api === "/auth/owner/login" && method === "POST") {
     await throttle(db, "executive-login", 20);
@@ -259,7 +259,7 @@ async function dispatch(request, env, data) {
     if (!account)
       fail("Check the executive email and password.", 401);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
-    return createSession(db, "executive");
+    return createSession(db, "executive", null, user.email);
   }
   if (api === "/auth/owner/logout" && method === "POST") {
     await deleteSession(db, token);
@@ -268,6 +268,21 @@ async function dispatch(request, env, data) {
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    // Executive sessions use the otherwise unused session_version slot for the verified email.
+    // Old executive sessions must sign in again before accessing their personal profile.
+    if(api==="/owner/profile" && ["GET","PUT"].includes(method)){
+      const email=session.session_version;
+      if(typeof email!=="string"||!executiveEmails(state,state.executive.email).includes(email)) fail("Sign out and sign in again to access your profile.",409);
+      return txn(method==="PUT",d=>{
+        if(!executiveEmails(d,d.executive.email).includes(email))fail("Profile unavailable.",403);
+        d.executiveProfiles??={};
+        if(method==="PUT"){
+          if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");
+          d.executiveProfiles[email]={name:b.name.trim()};
+        }
+        return {name:d.executiveProfiles[email]?.name||email.split("@")[0],email};
+      });
+    }
     if (api === "/owner/executives" && ["POST", "GET"].includes(method)) {
       if (method === "POST") {
         const email = String(b.email || "").trim().toLowerCase();
@@ -354,6 +369,7 @@ async function dispatch(request, env, data) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);

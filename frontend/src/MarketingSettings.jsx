@@ -38,40 +38,41 @@ export default function MarketingSettings({settings,refresh}) {
       <p className="muted">Coupons apply to the discounted product subtotal, not shipping. One checkout coupon or newsletter offer per order. Expiry is inclusive, Pakistan time.</p>
       {coupons.map((c,i)=><fieldset key={i} className="marketingCoupon"><legend>Coupon {i+1}</legend>
         <label className="check"><input type="checkbox" checked={c.enabled} onChange={e=>change(i,"enabled",e.target.checked)}/>Enabled</label>
-        <Field label="Coupon code" value={c.code} required maxLength={32} pattern="[A-Z0-9_\\-]{3,32}" onChange={e=>change(i,"code",normalizeCoupon(e.target.value))}/>
+        <div className="promotionGrid3"><Field label="Coupon code" value={c.code} required maxLength={32} pattern="[A-Z0-9_\\-]{3,32}" onChange={e=>change(i,"code",normalizeCoupon(e.target.value))}/>
         <label>Discount type<select value={c.kind} onChange={e=>change(i,"kind",e.target.value)}><option value="Percent">Percentage</option><option value="Fixed">Fixed PKR</option></select></label>
         <Field label={c.kind==="Percent"?"Discount (%)":"Discount (PKR)"} type="number" min=".01" max={c.kind==="Percent"?100:10000000} step=".01" required value={Number.isNaN(c.value)?"":c.value} onChange={e=>change(i,"value",e.target.valueAsNumber)}/>
         <Field label="Minimum order subtotal (PKR)" type="number" min="0" max="10000000" step=".01" required value={Number.isNaN(c.minimum)?"":c.minimum} onChange={e=>change(i,"minimum",e.target.valueAsNumber)}/>
         <Field label="Last valid date (optional)" type="date" value={c.expires} onChange={e=>change(i,"expires",e.target.value)}/>
-        <button className="remove" type="button" onClick={()=>{if(popup.coupon===c.code)patch("coupon","");setCoupons(rows=>rows.filter((_,j)=>i!==j));}}>Remove coupon</button>
+        <button className="remove" type="button" onClick={()=>{if(popup.coupon===c.code)patch("coupon","");setCoupons(rows=>rows.filter((_,j)=>i!==j));}}>Remove coupon</button></div>
       </fieldset>)}
       <button type="button" className="secondary" disabled={coupons.length>=30} onClick={()=>setCoupons(rows=>[...rows,{code:"",kind:"Percent",value:10,minimum:0,expires:"",enabled:true}])}>Add coupon</button>
       </fieldset>
       <fieldset><legend>Promotional popup</legend>
         <label className="check"><input type="checkbox" checked={popup.enabled} onChange={e=>patch("enabled",e.target.checked)}/>Enable promotional popup</label>
-        <Field label="Campaign heading" maxLength={100} value={popup.title} onChange={e=>patch("title",e.target.value)}/>
-        <label>Campaign message<textarea rows={3} maxLength={1000} value={popup.message} onChange={e=>patch("message",e.target.value)}/></label>
+        <div className="promotionGrid2"><Field label="Campaign heading" maxLength={100} value={popup.title} onChange={e=>patch("title",e.target.value)}/>
+        <label>Campaign message<textarea rows={3} maxLength={1000} value={popup.message} onChange={e=>patch("message",e.target.value)}/></label></div>
         <fieldset className="smartPromotionControls"><legend>Design studio</legend>
           <p className="muted">Enter your wording. The system creates the gradient and frosted-glass artwork automatically. No design experience or paid AI service needed.</p>
-          <label>Design mode<select value={popup.designMode} onChange={e=>patch("designMode",e.target.value)}>
+          <div className="promotionGrid3"><label>Design mode<select value={popup.designMode} onChange={e=>patch("designMode",e.target.value)}>
             <option value="auto">Auto design (text only)</option>
             <option value="image">Uploaded image + glass overlay</option>
             <option value="manual">Manual preset selection (image optional)</option>
           </select></label>
           <label>Theme mood<select value={popup.designMood} onChange={e=>{const mood=e.target.value;setPopup(p=>({...p,designMood:mood,designId:randomDesign(mood,p.designId)}));}}>{moods.map(m=><option key={m}>{m}</option>)}</select></label>
-          <button type="button" className="secondary" onClick={()=>setPopup(p=>({...p,designId:randomDesign(p.designMood,p.designId)}))}>✦ Regenerate design</button>
-          {popup.designMode==="manual" && <label>Choose design<select value={popup.designId} onChange={e=>patch("designId",Number(e.target.value))}>{designs.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
-          <small>Current design: {getDesign(popup.designId).name} · 24 available designs</small>
+          <button type="button" className="secondary" onClick={()=>setPopup(p=>({...p,designId:randomDesign(p.designMood,p.designId)}))}>✦ Regenerate design</button></div>
+          <div className={"promotionGrid3 promotionDesignAssets "+(popup.designMode==="image"?"promotionImageOnly":"")}>{popup.designMode==="manual" && <label>Choose design<select value={popup.designId} onChange={e=>patch("designId",Number(e.target.value))}>{designs.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
           {popup.designMode!=="auto" && <>
             <Field label="Banner image HTTPS URL" value={popup.image.startsWith("data:")?"":popup.image} onChange={e=>patch("image",e.target.value.trim())}/>
             <ImageField label="Upload promotion image" value={popup.image} onChange={v=>patch("image",v)} error={a.setMessage}/>
-          </>}
+          </>}</div>
+          <small>Current design: {getDesign(popup.designId).name} · 24 available designs</small>
         </fieldset>
-        <Field label="Action button label" maxLength={60} value={popup.button} onChange={e=>patch("button",e.target.value)}/>
+        <div className="promotionGrid3"><Field label="Action button label" maxLength={60} value={popup.button} onChange={e=>patch("button",e.target.value)}/>
         <label>Advertised coupon<select value={popup.coupon} onChange={e=>patch("coupon",e.target.value)}><option value="">None</option>{coupons.filter(c=>c.enabled && c.code).map((c,i)=><option key={i} value={c.code}>{c.code}</option>)}</select></label>
+        <label>Display frequency<select value={popup.frequency} onChange={e=>patch("frequency",e.target.value)}><option value="session">Once per browser session</option><option value="visit">Each selected page visit</option></select></label></div>
         <p>Show popup on:</p>
         {[["home","Home / catalog"],["product","Product details"],["checkout","Checkout"]].map(([id,label])=><label className="check" key={id}><input type="checkbox" checked={popup.pages.includes(id)} onChange={e=>patch("pages",e.target.checked?[...popup.pages,id]:popup.pages.filter(p=>p!==id))}/>{label}</label>)}
-        <label>Display frequency<select value={popup.frequency} onChange={e=>patch("frequency",e.target.value)}><option value="session">Once per browser session</option><option value="visit">Each selected page visit</option></select></label>
+
         <div className="smartPromotionPreview"><PromotionArtwork campaign={popup} preview/></div>
         <div className="smartPromotionActions"><button type="button" className="secondary" onClick={()=>preview.current.showModal()}>Open full popup preview</button>
         <button type="button" className="secondary" disabled={exporting} onClick={exportImage}>{exporting?"Generating image…":"Save generated PNG image"}</button></div>

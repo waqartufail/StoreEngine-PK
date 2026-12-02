@@ -1,3 +1,5 @@
+import Warehouses from "./Warehouses";
+import Profile,{PortalActions,useProfile} from "./Profile";
 import {MerchantPlans} from "./ExecutiveTools";
 import { MerchantBusinessTemplates } from "./BusinessTemplates";
 import { useGitHubSync } from "./GitHubSync";
@@ -38,7 +40,8 @@ const tabs = {
   businessTemplates: "Business Templates",
   shipping: "Courier Configuration",
   payments: "Payment Configurations",
-  themes: "Themes & Appearance",
+  profile: "My profile",
+  warehouses: "Warehouses",
   store: "Store",
   designer: "Store designer",
   menu: "Store menu setup",
@@ -54,8 +57,8 @@ const tabs = {
 };
 const menuGroups = [
   {id:"home",name:"Overview",Icon:LayoutDashboard,items:["dashboard","traffic","plan"]},
-  {id:"products",name:"Products",Icon:Package,items:["products","details","promotions"]},
-  {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","menu","store","themes","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
+  {id:"products",name:"Products",Icon:Package,items:["products","details","promotions","warehouses"]},
+  {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","menu","store","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
   {id:"sales",name:"Sales & orders",Icon:ShoppingBag,items:["orders","shipping","payments"]},
   {id:"settings",name:"Store settings",Icon:Settings2,items:["publish"]},
   {id:"domains",name:"Custom Domain",Icon:Globe,items:["domainPayment","domainConfig"]},
@@ -70,6 +73,7 @@ export function Admin({ settings, refresh, logout }) {
   const [products, setProducts] = useState([]),
     [orders, setOrders] = useState([]);
   const a = useAction();
+  const account=useProfile("admin");
   const publisher = useGitHubSync(settings.brand.slug);
   useTheme(settings.brand,"admin");
   const reloadProducts = async () => setProducts(await api("/admin/products"));
@@ -196,16 +200,16 @@ export function Admin({ settings, refresh, logout }) {
             </div>;
           })}
           <div className="merchantNavDivider"/>
-          <button onClick={logout}><LogOut size={15}/> Sign out</button>
+
         </nav>
       </aside>
       <main className="merchantMain">
-        <WorkspaceRibbon role="admin" section={id?"Order details":tabs[tab]}/>
+        <div className="portalHeaderRow"><WorkspaceRibbon role="admin" section={id?"Order details":tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
         <h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</h1>
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
+            {tab === "profile" ? <Profile account={account}/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

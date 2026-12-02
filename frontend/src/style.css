@@ -22,6 +22,42 @@ textarea,
 select {
   font: inherit;
 }
+/* Low-specificity theme defaults: component-specific button rules win. */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+  min-height: 40px;
+  padding: 9px 15px;
+  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 35%, var(--line));
+  border-radius: 10px;
+  background: linear-gradient(145deg, var(--surface, #fff), var(--soft, #edf2f7));
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 #ffffff35, 0 3px 10px color-mix(in srgb, var(--accent, #2563eb) 10%, transparent);
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]):where(:hover:not(:disabled)) {
+  background: var(--soft, #edf2f7);
+  border-color: var(--accent, #2563eb);
+}
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]):where(:disabled) {
+  opacity: .58;
+  cursor: not-allowed;
+}
+:where(input[type="file"])::file-selector-button {
+  font: inherit;
+  font-weight: 650;
+  padding: 9px 14px;
+  margin-inline-end: 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 35%, var(--line));
+  background: linear-gradient(120deg, color-mix(in srgb,var(--accent,#2563eb) 72%,#152238),color-mix(in srgb,var(--accent2,#7c3aed) 67%,#152238));
+  color: white;
+  cursor: pointer;
+}
+:where(input[type="file"]:disabled)::file-selector-button { opacity:.58;cursor:not-allowed; }
+@media(prefers-reduced-motion:reduce){:where(button,input[type="button"],input[type="submit"],input[type="reset"]){transition:none;}}
 button {
   cursor: pointer;
 }
@@ -1868,3 +1904,94 @@ code {
  .bzDecor{opacity:.12}.bzDecorTwo,.bzDecorThree{display:none}
 }
 @media(prefers-reduced-motion:reduce){.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:none}}
+
+/* Shared account toolbar */
+.portalHeaderRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px}.portalAccountActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-inline-start:auto}.portalAccountActions label{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:650}.portalAccountActions select{max-width:210px;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface);color:var(--ink)}.portalAccountActions button{display:inline-flex;align-items:center;gap:8px;max-width:100%;overflow-wrap:anywhere}.portalAccountActions .feedback{flex-basis:100%}@media(max-width:680px){.portalAccountActions{width:100%;justify-content:flex-end}.portalAccountActions label{flex:1 1 160px}.portalAccountActions select{min-width:0;max-width:100%;flex:1}}
+
+/* Warehouse table and compact account links */
+.portalThemePicker{position:relative;min-width:0}.portalThemePicker .portalThemeTrigger{display:flex;align-items:center;gap:9px;min-width:190px;max-width:100%;text-align:start}.portalThemeSwatches{display:inline-flex;align-items:center;gap:3px;flex:none;margin-inline-start:auto}.portalThemeSwatches i{display:block;width:14px;height:14px;border-radius:50%;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}.portalThemeOptions{position:absolute;inset-inline-end:0;top:calc(100% + 6px);z-index:30;width:min(280px,85vw);max-height:340px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 12px 32px #11182738}.portalThemeOptions button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;text-align:start;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--ink);box-shadow:none}.portalThemeOptions button:hover,.portalThemeOptions button[aria-pressed=true]{background:var(--soft);border-color:var(--accent)}.portalAccountActions .portalAccountLink{color:var(--ink);font-weight:650;text-decoration:none;overflow-wrap:anywhere;padding:8px 2px}.portalAccountActions .portalAccountLink:hover{text-decoration:underline;color:var(--accent)}.portalAccountDivider{color:var(--muted);opacity:.7}.warehouseStockHeading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.warehouseStockHeading h3{margin:0}.warehouseStockHeading span{font-size:.85rem;color:var(--muted)}.warehouseTableScroll{width:100%;min-width:0;max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.warehouseStockTable{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;font-size:.9rem}.warehouseStockTable :is(th,td){padding:12px 15px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);border-inline-end:1px solid var(--line)}.warehouseStockTable :is(th,td):last-child{border-inline-end:0}.warehouseStockTable thead th{background:var(--soft);color:var(--ink);font-weight:750}.warehouseStockTable thead th:nth-child(-n+2),.warehouseStockTable tbody th,.warehouseStockTable tbody td:nth-child(2),.warehouseStockTable tfoot th{text-align:left}.warehouseStockTable tbody th{font-weight:650;min-width:150px;white-space:normal}.warehouseStockTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 45%,var(--surface))}.warehouseStockTable tbody tr:hover{background:var(--soft)}.warehouseStockTable .warehouseTotal{font-weight:750;color:var(--ink);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}.warehouseStockTable .warehouseZero{color:var(--muted)}.warehouseStockTable tfoot :is(th,td){background:var(--soft);font-weight:750;border-bottom:0;border-top:2px solid var(--accent)}.warehouseStockTable .warehouseEmpty{text-align:center;padding:24px;color:var(--muted)}@media(max-width:680px){.portalThemePicker .portalThemeTrigger{min-width:0}.warehouseStockTable :is(th,td){padding:10px 12px}}
+
+/* Compact Product Addition and Inventory Tools rows, scoped to their own screens. */
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow){display:grid;align-items:end;gap:12px;min-width:0;margin-block:8px;}
+.productAdditionLayout .productTwoColumns{grid-template-columns:repeat(2,minmax(0,1fr));}
+.productAdditionLayout .productCustomFieldRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(110px,.55fr);}
+.productAdditionLayout .inventoryCsvRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr);}
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow)>*{min-width:0;max-width:100%;}
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow) label{display:grid;gap:6px;min-width:0;margin:0;}
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow) :is(input,select){width:100%;min-width:0;max-width:100%;}
+.productAdditionLayout .inventoryCsvRow>button{min-height:44px;white-space:normal;}
+.productAdditionLayout .productCustomFieldRow>.remove{justify-self:start;min-height:40px;}
+.productAdditionLayout .productVariantRow{margin-block:12px;}
+.productAdditionLayout .productVariantRow>.secondary{justify-self:start;}
+@media(max-width:680px){.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow){grid-template-columns:minmax(0,1fr);}.productAdditionLayout .productCustomFieldRow>.remove{justify-self:start;}}
+
+/* Promotions page: compact, theme-aware field rows without altering other forms. */
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3){display:grid;gap:14px;align-items:end;min-width:0;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) .promotionGrid2{grid-template-columns:repeat(2,minmax(0,1fr));}
+.marketingAdmin .promotionGrid3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.marketingAdmin .promotionImageOnly{grid-template-columns:repeat(2,minmax(0,1fr));}
+.marketingAdmin .promotionDesignAssets:empty{display:none;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3)>*{min-width:0;max-width:100%;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3) label:not(.check){display:grid;gap:6px;min-width:0;margin:0;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%;}
+.marketingAdmin .promotionGrid2 textarea{resize:vertical;}
+.marketingAdmin .promotionGrid3>button{min-height:40px;white-space:normal;}
+.marketingAdmin .promotionGrid3 .imageField{min-width:0;}
+.marketingAdmin .promotionGrid3 .imageField img{max-width:100%;height:auto;}
+.newsletterPromotionLayout .promotionCheckRow{align-items:start;}
+.newsletterPromotionLayout .promotionCheckRow .check{margin:0;}
+.promotionCustomDefault{display:grid;gap:12px;min-width:0;}
+@media(max-width:680px){
+  :is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3){grid-template-columns:minmax(0,1fr);}
+}
+
+/* Warehouse transfer rows and borderless, filterable stock table. */
+.warehouseTransferPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:end;min-width:0}
+.warehouseTransferPair>*{min-width:0;max-width:100%}
+.warehouseTransferPair label{display:grid;gap:6px;margin:0;min-width:0}
+.warehouseTransferPair :is(input,select){width:100%;min-width:0;max-width:100%}
+.warehouseTableScroll{border:0}
+.warehouseStockTable :is(th,td),.warehouseStockTable tfoot :is(th,td){border:0}
+.warehouseStockTable thead th{vertical-align:top;min-width:130px}
+.warehouseStockTable thead th :is(input,select){display:block;width:100%;min-width:110px;max-width:220px;margin:8px 0 0 auto;padding:7px 9px;font:inherit;font-weight:400;font-size:.8rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;text-align:start}
+.warehouseStockTable thead th:nth-child(-n+2) input{margin-inline:0 auto}
+.warehouseStockTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 40%,var(--surface))}
+.warehouseStockTable tbody tr:hover{background:var(--soft)}
+.warehouseStockTable .warehouseTotal{background:transparent}
+@media(max-width:680px){.warehouseTransferPair{grid-template-columns:minmax(0,1fr)}}
+
+/* Scoped responsive admin configuration layouts. */
+.adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0}
+.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.adminCourierLayout>section>:is(h3,p,fieldset,.check),.adminCourierLayout fieldset>.check,.adminPostExGrid>:is(p,.feedback),.adminPaymentGrid>fieldset>.check,.adminHeroGrid>fieldset>:is(p,.galleryEdit,.promoPreview,.feedback,button),.adminHeroGrid>fieldset,.adminHeroGrid>button,.adminBrandGrid>:is(a,button),.adminDesignerFields>:is(.adminGridFull,.sectionOrder,.adminDesignerActions){grid-column:1/-1}
+.adminCourierLayout>section>.actions,.adminPaymentGrid>.actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.adminPaymentGrid>button{grid-column:1/-1}
+.adminPaymentGrid>fieldset{grid-column:1/-1;align-content:start;width:100%;box-sizing:border-box}
+.adminPostExGrid>button{grid-column:1/-1;width:100%;justify-self:stretch}
+.adminCourierLayout>section>.check,.adminCourierLayout fieldset>.check,.adminPaymentGrid fieldset>.check{justify-content:flex-start}
+:is(.adminCourierLayout,.adminPostExGrid,.adminPaymentGrid,.adminHeroGrid,.adminBrandGrid,.adminDesignerFields) :is(label,.imageField,fieldset){min-width:0;max-width:100%}
+:is(.adminCourierLayout,.adminPostExGrid,.adminPaymentGrid,.adminHeroGrid,.adminBrandGrid,.adminDesignerFields) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%}
+.adminHeroGrid .galleryEdit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.adminHeroGrid .galleryEdit img,.adminHeroGrid .promoPreview{max-width:100%}
+.adminDesignerLayout .designWorkspace{grid-template-columns:minmax(0,1fr)}
+.adminDesignerLayout .designPreview,.adminDesignerDialog .designPreview{position:static}
+.adminDesignerActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.adminDesignerPreviewHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.adminDesignerPreviewHeading h3{margin:0}
+.adminDesignerDialog{width:min(1200px,95vw);max-height:92dvh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px}
+.adminDesignerDialog::backdrop{background:#11182799;backdrop-filter:blur(3px)}
+.menuEditor .menuEditorEnabled{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px;text-align:left}
+.menuEditor .menuEditorEnabled input{margin:0;width:20px;height:20px}
+.menuEditor .menuEditorFields{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(150px,auto);align-items:end}
+.menuEditor .menuEditorRowActions{margin:0;justify-content:flex-end;align-items:center}
+.merchantPlanCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin:16px 0}
+.merchantPlanCard{display:grid;align-content:start;gap:14px;padding:18px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--surface),var(--soft));min-width:0}
+.merchantPlanCardHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.merchantPlanCardHeading h3{margin:0}
+.merchantPlanCard.merchantPlanActive{border-color:#16a34a;box-shadow:0 0 0 1px #16a34a}
+.merchantActiveStatus{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;font-weight:750;color:var(--ink)}
+.merchantActiveStatus i{width:10px;height:10px;background:#22c55e;border-radius:50%;box-shadow:0 0 0 3px #22c55e25}
+.merchantPlanPrice{font-size:1.35rem;overflow-wrap:anywhere}
+.trafficStyleChart{display:block;width:100%;height:auto;max-height:360px;background:var(--surface);border-radius:10px}
+@media(max-width:1050px){.menuEditor .menuEditorFields{grid-template-columns:repeat(2,minmax(0,1fr))}.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields,.adminDesignerActions,.adminCourierLayout>section>.actions,.adminPaymentGrid>.actions,.menuEditor .menuEditorFields,.adminHeroGrid .galleryEdit{grid-template-columns:minmax(0,1fr)}.menuEditor .menuEditorRowActions{justify-content:flex-start}}
