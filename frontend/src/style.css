@@ -2038,3 +2038,5 @@ code {
 .execPaymentPanel .execPaymentEnabled input{accent-color:var(--accent);width:18px;height:18px;margin:0;flex:none}
 @media(max-width:1050px){.executiveStoreCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.executiveStoreCards{grid-template-columns:minmax(0,1fr)}}
+
+.customerCrmFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(100px,auto);gap:12px;align-items:end}.customerCrm .customerNameLink{background:none;border:0;box-shadow:none;color:var(--accent);padding:0;min-height:0;text-align:left;text-decoration:underline;white-space:normal}.customerCrm .warehouseStockTable tbody td:last-child{white-space:normal}.customerCrmFilters label{min-width:0}.customerCrmFilters :is(input,select){width:100%;min-width:0}@media(max-width:680px){.customerCrmFilters{grid-template-columns:minmax(0,1fr)}}
