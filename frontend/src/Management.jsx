@@ -295,6 +295,7 @@ export function AccountPortal({ role, Dashboard }) {
     if (!session || role === "owner") return;
     // Refresh access separately so an in-progress form keeps its original revision.
     const verify = () => api("/admin/access").then(status => {if(status?.renewalOnly && !session.renewalOnly) return load();}).catch(() => {});
+    verify();
     const t = setInterval(verify, 30000);
     window.addEventListener("focus", verify);
     return () => {
