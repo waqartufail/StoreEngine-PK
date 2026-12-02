@@ -2183,6 +2183,30 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if (section === "products")
     return product(s, state, Number(arg), b, method, query);
+  if (section === "customers" && method === "GET" && !arg) {
+    // Guest checkout contacts are not verified account identities. Aggregate by
+    // normalized contact number for the merchant's CRM, never for authorization.
+    const customers = new Map();
+    for (const o of s.orders) {
+      const raw = String(o.phone || "").replace(/[^0-9]/g, "");
+      const phoneKey = raw.replace(/^0092/, "92").replace(/^03(?=\\d{9}$)/, "923");
+      const key = phoneKey ? "phone:" + phoneKey : "order:" + o.id;
+      let c = customers.get(key);
+      if (!c) {
+        c = { id:key, name:o.customerName || "", phone:o.phone || "", city:o.city || "", lastOrderAt:o.createdAt,
+          orderCount:0, cancelledCount:0, nonCancelledOrderValue:0, orders:[] };
+        customers.set(key,c);
+      }
+      if (Date.parse(o.createdAt)>Date.parse(c.lastOrderAt)) {
+        c.name=o.customerName || ""; c.phone=o.phone || ""; c.city=o.city || ""; c.lastOrderAt=o.createdAt;
+      }
+      c.orderCount++;
+      if(o.status==="Cancelled")c.cancelledCount++;
+      else c.nonCancelledOrderValue+=Math.round(Number(o.total||0)*100);
+      c.orders.push({id:o.id,createdAt:o.createdAt,status:o.status,total:o.total});
+    }
+    return [...customers.values()].map(c=>({...c,nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
+  }
   if (section === "orders") {
     if (!arg) return s.orders;
     const o = s.orders.find((x) => x.id === Number(arg));
