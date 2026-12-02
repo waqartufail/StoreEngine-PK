@@ -449,7 +449,9 @@ const variantOrder=(requestId,items,expectedTotal)=>({...order(requestId),city:"
 assert.equal((await api("/stores/new-shop/orders","POST",variantOrder("0134b060-6a4c-413f-906b-22412ce0d111",[{productId:vid,quantity:1}],600))).code,409);
 const mixed=await api("/stores/new-shop/orders","POST",variantOrder("0134b060-6a4c-413f-906b-22412ce0d222",[{productId:vid,variantId:"black",quantity:1},{productId:vid,variantId:"white",quantity:2}],1600));
 assert.equal(mixed.code,200);
-assert.equal(mixed.data.items[0].variantId,"black");
+const mixedDetails = await api("/admin/orders/"+mixed.data.id,"GET",undefined,newMerchant.data.token);
+assert.equal(mixedDetails.code,200);
+assert.equal(mixedDetails.data.items[0].variantId,"black");
 assert.deepEqual((await stockOf(vid)).variants.map(v=>v.stock),[1,1]);
 assert.equal((await stockOf(vid)).stock,2);
 assert.equal((await cancel(mixed.data.id)).code,204);
