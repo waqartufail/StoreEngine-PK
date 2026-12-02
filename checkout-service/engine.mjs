@@ -312,7 +312,8 @@ function checkout(s, state, b) {
     courier: physical ? s.config.defaultShipper : "",
     booking: physical ? "Unbooked" : "Not required",
     digitalFulfilled: false,
-    tracking: ""
+    tracking: "",
+    trackingCode: freshId()
   };
   s.orders.unshift(o);
   return o;
@@ -2274,6 +2275,7 @@ function route(state, parts, query, method, b, authorizedShop) {
 }
 export {
   active,
+  checkout,
   addExecutive,
   executiveEmails,
   executiveRoute,
