@@ -458,6 +458,17 @@ assert.equal((await cancel(mixed.data.id)).code,204);
 assert.deepEqual((await stockOf(vid)).variants.map(v=>v.stock),[2,3]);
 assert.equal((await cancel(mixed.data.id)).code,204);
 assert.equal((await stockOf(vid)).stock,5);
+const bulkCreate=await api("/admin/products/bulk","POST",{mode:"create",rows:[{name:"Bulk A",category:"General",price:100,stock:2,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-A"},{name:"Bulk B",category:"General",price:200,stock:3,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-B"}]},newMerchant.data.token);
+assert.equal(bulkCreate.code,200);
+const bulkA=bulkCreate.data[0],bulkB=bulkCreate.data[1];
+assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkA.id,version:bulkA.version,changes:{price:300,published:false}},{id:bulkB.id,version:bulkB.version,changes:{price:400}}]},newMerchant.data.token)).code,200);
+assert.equal((await stockOf(bulkA.id)).price,300);
+assert.equal((await api("/stores/new-shop")).data.products.some(p=>p.id===bulkA.id),false);
+const priorBulk=await stockOf(bulkB.id);
+assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:priorBulk.version,changes:{price:700}},{id:bulkA.id,version:-1,changes:{price:800}}]},newMerchant.data.token)).code,409);
+assert.equal((await stockOf(bulkB.id)).price,400);
+assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:vid,version:(await stockOf(vid)).version,changes:{stock:5}}]},newMerchant.data.token)).code,400);
+
 
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
