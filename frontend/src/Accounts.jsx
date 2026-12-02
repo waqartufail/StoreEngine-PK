@@ -6,6 +6,7 @@ import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
 import { themes } from "./themes";
 import BuildzyLogo from "./BuildzyLogo";
+import {PortalBrand,PortalAtmosphere,WorkspaceRibbon} from "./PortalBrand";
 import { executiveThemeStyle, defaultExecutiveTheme } from "./executiveTheme.js";
 import { Store, LayoutDashboard, CreditCard, Paintbrush, Users, Settings2, LogOut, ExternalLink, ShieldAlert, Trash2, PanelLeft } from "lucide-react";
 import "./dashboard.css";
@@ -204,12 +205,11 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Themes & Appearance",label:"Themes & appearance",Icon:Paintbrush},
   ];
   return (
-    <div className="executiveShell executiveWorkspace" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
+    <div className="executiveShell executiveWorkspace bzWorkspace" data-bz-role="owner" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
+      <PortalAtmosphere/>
       <aside className="executiveRail">
-        <div className="executiveBrand"><BuildzyLogo theme={executiveTheme} subtitle="EXECUTIVE STUDIO"/>
-          <button className="menuToggle" aria-label="Toggle Executive menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}><PanelLeft size={21}/></button>
-        </div>
-        <nav className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
+        <PortalBrand role="owner" theme={executiveTheme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="executive-navigation"/>
+        <nav id="executive-navigation" className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
           {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
           <div className="executiveNavDivider"/>
           <a href={link("/admin")}><ExternalLink size={17}/>Admin portal</a>
@@ -217,7 +217,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         </nav>
       </aside>
       <main className="executiveContent wrap">
-        <div className="eyebrow">EXECUTIVE WORKSPACE</div>
+        <WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/>
         <div className="head">
           <h1>{page==="Approvals"?"Store approvals":page}</h1>
           <button className="secondary" onClick={() => a.run(load)}>

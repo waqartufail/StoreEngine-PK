@@ -1816,3 +1816,55 @@ code {
 .buildzyLoadingCard .buildzyLogo{gap:.35em}
 .buildzyLoadingCard .buildzyMark{width:2em;height:2em;filter:drop-shadow(0 7px 12px color-mix(in srgb,var(--bz-a) 35%,transparent))}
 @media(prefers-reduced-motion:reduce){.buildzyLoadingCard .buildzyGlint,.buildzyLoadingCard .buildzySpark{animation:none!important}}
+
+/* Buildzy's shared private workspace identity — all plan levels, no add-on.
+   Keep all overrides scoped to these shells, not merchant storefronts. */
+.bzWorkspace{position:relative;isolation:isolate;min-height:100dvh;--bz-line:color-mix(in srgb,var(--accent) 25%,var(--line));--bz-glass:linear-gradient(148deg,color-mix(in srgb,var(--surface) 94%,transparent),color-mix(in srgb,var(--soft) 44%,var(--surface)));--bz-active:linear-gradient(120deg,color-mix(in srgb,var(--accent) 68%,#111827),color-mix(in srgb,var(--accent2) 60%,#111827))}
+.bzWorkspace.merchantShell,:root[data-glass=true][data-store-theme] .bzWorkspace.executiveWorkspace[data-executive-theme],.bzRenewalWorkspace{background:radial-gradient(ellipse at 13% 0%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 48%),radial-gradient(ellipse at 97% 65%,color-mix(in srgb,var(--accent2) 19%,transparent),transparent 53%),linear-gradient(138deg,var(--paper),color-mix(in srgb,var(--soft) 65%,var(--paper)),var(--paper))}
+.bzAtmosphere{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;contain:paint}
+.bzOrbit{position:absolute;border:1px solid color-mix(in srgb,var(--accent2) 21%,transparent);border-radius:42%;transform:rotate(-24deg);box-shadow:inset 0 1px 0 #ffffff36,0 0 65px color-mix(in srgb,var(--accent) 8%,transparent)}
+.bzOrbitOne{width:850px;height:390px;top:-170px;right:-225px}.bzOrbitTwo{width:1050px;height:530px;top:110px;right:-640px}
+.bzDecor{position:absolute;display:grid;place-items:center;width:95px;height:95px;border-radius:26px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);background:linear-gradient(145deg,#ffffff13,color-mix(in srgb,var(--accent2) 10%,transparent));color:var(--accent);opacity:.25;transform:rotate(-12deg)}
+.bzDecor svg{width:44%;height:44%;stroke-width:1.2}
+.bzDecorOne{right:3%;top:46px}.bzDecorTwo{right:18%;top:12px;width:68px;height:68px}.bzDecorThree{right:2%;top:430px;width:130px;height:130px}.bzDecorFour{right:11%;top:265px;width:56px;height:56px}
+.bzWorkspace .merchantRail,.bzWorkspace .executiveRail{padding:13px 10px;gap:10px}
+.bzPortalBrand{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:7px;flex:none;padding:14px 10px;border-radius:19px;border:1px solid var(--bz-line);background:var(--bz-glass);box-shadow:inset 0 1px 0 #ffffff55,0 7px 22px color-mix(in srgb,var(--accent) 12%,transparent)}
+.bzBrandAura{position:absolute;z-index:-1;inset:-60% -20% 0 20%;background:radial-gradient(ellipse,color-mix(in srgb,var(--accent2) 20%,transparent),transparent 65%);pointer-events:none}
+.bzBrandSignature{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--ink)}
+.bzPortalBrand .buildzyLogo{font-size:1.35rem;gap:6px;max-width:100%}
+.bzPortalBrand .buildzyMark{width:43px;height:43px}
+.bzPortalBrand .buildzyType strong{font-size:1.45rem;line-height:1.12;color:var(--ink)}
+.bzPortalBrand .buildzyType small{font-size:.47rem;letter-spacing:.045em;white-space:normal;line-height:1.35;color:var(--muted)}
+.bzWorkspaceLabel{font-size:.7rem;font-weight:720;letter-spacing:.045em;color:var(--muted);margin-inline-start:2px}
+.bzWorkspace .bzMerchantIdentity{padding:9px;gap:9px;border-radius:13px;border:1px solid var(--bz-line);background:color-mix(in srgb,var(--surface) 80%,transparent);min-width:0}
+.bzMerchantIdentity img,.bzMerchantIdentity .merchantInitial{width:35px;height:35px;border-radius:9px}
+.bzMerchantIdentity>div{min-width:0}.bzMerchantIdentity strong{font-size:.88rem}.bzMerchantIdentity small{font-size:.72rem}
+.bzWorkspace .merchantNav,.bzWorkspace .executiveNavigation{min-height:0;overflow-y:auto;flex:1;align-content:start;padding:3px;scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:background .18s,border-color .18s,box-shadow .18s}
+.bzWorkspace .merchantNav .merchantGroupToggle,.bzWorkspace .executiveNavigation :is(button,a){border-radius:13px;min-height:44px;background:var(--bz-glass);border:1px solid var(--bz-line);color:var(--ink);box-shadow:inset 0 1px #ffffff35}
+.bzWorkspace .merchantNav .merchantGroupToggle[aria-current=true],.bzWorkspace .executiveNavigation button[aria-pressed=true],.bzWorkspace .merchantNav .merchantSubmenu button[aria-pressed=true]{background:var(--bz-active);color:white;border-color:transparent;box-shadow:inset 0 1px #ffffff44,0 5px 14px color-mix(in srgb,var(--accent) 22%,transparent)}
+.bzWorkspace .merchantNav .merchantGroupToggle[aria-current=true]:hover,.bzWorkspace .executiveNavigation button[aria-pressed=true]:hover,.bzWorkspace .merchantNav .merchantSubmenu button[aria-pressed=true]:hover{background:var(--bz-active);color:white}
+.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bzWorkspaceRibbon{display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:.77rem;color:var(--muted);min-width:0;margin-bottom:12px;line-height:1.4}
+.bzRibbonIcon{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--bz-glass);border:1px solid var(--bz-line);color:var(--ink)}
+.bzRibbonSlash{opacity:.6}.bzWorkspaceRibbon strong{color:var(--ink);overflow-wrap:anywhere}
+.bzWorkspace .merchantMain>h1,.bzWorkspace .executiveContent>.head h1{letter-spacing:-.045em}
+.bzWorkspace .merchantMain .metricTile{background:var(--bz-glass);border-color:var(--bz-line);box-shadow:inset 0 1px #ffffff55,0 9px 25px color-mix(in srgb,var(--accent) 9%,transparent)}
+.bzRenewalBrand{max-width:300px;padding:12px}
+@media(min-width:851px){.bzWorkspace.merchantShell,.bzWorkspace.executiveWorkspace{grid-template-columns:clamp(230px,19vw,280px) minmax(0,1fr)}}
+@media(max-width:850px){
+ .bzWorkspace.merchantShell,.bzWorkspace.executiveWorkspace{display:block}
+ .bzWorkspace.merchantShell .merchantRail,.bzWorkspace.executiveWorkspace .executiveRail{position:sticky;top:0;height:auto;padding:7px 10px;gap:5px;border-inline-end:0;border-bottom:1px solid var(--bz-line)}
+ .bzWorkspace .bzPortalBrand{padding:6px 9px;min-height:50px}
+ .bzWorkspace .bzPortalBrand .buildzyMark{width:32px;height:32px}
+ .bzWorkspace .bzPortalBrand .buildzyType strong{font-size:1.2rem}
+ .bzWorkspace .bzBrandSignature{gap:2px}
+ .bzWorkspace .bzWorkspaceLabel{font-size:.61rem}
+ .bzWorkspace .bzMenuToggle{display:grid;place-items:center;flex:none;min-width:42px;min-height:42px;color:var(--ink);margin:0}
+ .bzWorkspace .bzMerchantIdentity{padding:4px 9px}
+ .bzWorkspace .bzMerchantIdentity img,.bzWorkspace .bzMerchantIdentity .merchantInitial{width:26px;height:26px}
+ .bzWorkspace .merchantNav,.bzWorkspace .executiveNavigation{display:none}
+ .bzWorkspace .merchantNav[data-open=true],.bzWorkspace .executiveNavigation[data-open=true]{display:grid;position:absolute;inset-inline-start:0;top:100%;width:min(330px,88vw);max-height:calc(100dvh - 130px);padding:12px;overflow-y:auto;background:var(--paper);border:1px solid var(--bz-line);border-radius:0 0 18px 0;box-shadow:0 15px 35px #11182730}
+ .bzDecor{opacity:.12}.bzDecorTwo,.bzDecorThree{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:none}}
