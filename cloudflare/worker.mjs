@@ -161,11 +161,33 @@ async function verifiedFirebaseUser(env, idToken) {
     fail("Firebase session is invalid.", 401);
   return { email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true };
 }
+// Separate presence metadata avoids rewriting the inventory workspace on every heartbeat.
+// Idempotent creation also supports existing QA/Dev databases without a destructive migration.
+async function presenceTable(db){
+  await db.prepare("CREATE TABLE IF NOT EXISTS admin_presence (token_hash TEXT PRIMARY KEY, store_id INTEGER NOT NULL, session_version INTEGER NOT NULL, last_seen INTEGER NOT NULL, last_logout INTEGER)").run();
+}
+async function markPresence(db,token,session){
+  await presenceTable(db);
+  await db.prepare("INSERT INTO admin_presence(token_hash,store_id,session_version,last_seen,last_logout) VALUES(?,?,?,?,NULL) ON CONFLICT(token_hash) DO UPDATE SET last_seen=excluded.last_seen WHERE admin_presence.last_logout IS NULL")
+    .bind(await tokenHash(token),session.store_id,session.session_version,Date.now()).run();
+}
+async function storePresence(db,stores,state){
+  await presenceTable(db);
+  const now=Date.now();
+  const rows=(await db.prepare("SELECT p.store_id,p.session_version,MAX(p.last_seen) AS last_seen,MAX(p.last_logout) AS last_logout,MAX(CASE WHEN p.last_logout IS NULL AND p.last_seen>=? AND a.expires_at>? THEN 1 ELSE 0 END) AS online FROM admin_presence p LEFT JOIN auth_sessions a ON a.token_hash=p.token_hash AND a.role='admin' GROUP BY p.store_id,p.session_version").bind(now-90000,now).all()).results;
+  return stores.map(s=>{
+    const shop=state.stores.find(x=>x.id===s.id),history=rows.filter(r=>r.store_id===s.id);
+    const online=Boolean(shop&&active(shop)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
+    const lastSeen=Math.max(0,...history.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...history.map(r=>r.last_logout||0));
+    return {...s,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
+  });
+}
 async function createSession(db, role, storeId = null, sessionVersion = null) {
   const token = byteToken(), digest = await tokenHash(token);
   await db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(Date.now()).run();
   await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)")
     .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
+  if(role==="admin")await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
   return { token };
 }
 async function readSession(db, token) {
@@ -309,11 +331,14 @@ async function dispatch(request, env, data) {
       return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
     }
     const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    if(api==="/owner/stores"&&method==="GET")return storePresence(db,result,state);
     if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
     if (method === "DELETE" && result?.deletedStoreId != null) {
       // Store contents are gone from the active D1 workspace. Revoke sessions
       // in their separate table too; a stale token cannot access another shop.
       await db.prepare("DELETE FROM auth_sessions WHERE store_id=?").bind(result.deletedStoreId).run();
+      await presenceTable(db);
+      await db.prepare("DELETE FROM admin_presence WHERE store_id=?").bind(result.deletedStoreId).run();
     }
     return result;
   }
@@ -340,6 +365,10 @@ async function dispatch(request, env, data) {
     return createSession(db, "admin", shop.id, shop.sessionVersion);
   }
   if (api === "/auth/admin/logout" && method === "POST") {
+    if(session?.role==="admin"&&session.expires_at>Date.now()){
+      await presenceTable(db);
+      await db.prepare("INSERT INTO admin_presence(token_hash,store_id,session_version,last_seen,last_logout) VALUES(?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET last_logout=excluded.last_logout WHERE admin_presence.last_logout IS NULL").bind(await tokenHash(token),session.store_id,session.session_version,Date.now(),Date.now()).run();
+    }
     await deleteSession(db, token);
     return;
   }
@@ -369,6 +398,7 @@ async function dispatch(request, env, data) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
