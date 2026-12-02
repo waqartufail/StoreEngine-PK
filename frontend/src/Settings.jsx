@@ -86,7 +86,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : tab === "store" ? (
         <section className="panel">
           <h3>Store branding</h3>
-          <form className="form" onSubmit={(e) => save(e, "brand", brand)}>
+          <form className="form adminBrandGrid" onSubmit={(e) => save(e, "brand", brand)}>
             <Field
               label="Store name"
               value={brand.name}
@@ -123,7 +123,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : Object.hasOwn(sections, tab) ? (
         <section className="panel">
           <h2>{sections[tab][0]}</h2>
-          <form className="form" onSubmit={(e) => save(e, "brand", brand)}>
+          <form className={"form "+(tab==="hero"?"adminHeroGrid":"")} onSubmit={(e) => save(e, "brand", brand)}>
             <HomeFields
               tab={tab}
               home={brand.homepage || {}}
@@ -202,7 +202,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : tab === "shipping" ? (
         <>
           <PostExToken settings={settings} />
-          <form onSubmit={(e) => save(e, "config", cfg)} className="form">
+          <form onSubmit={(e) => save(e, "config", cfg)} className="form adminCourierLayout">
             <section className="panel form">
               <h3>Shipping rate rules</h3>
               <p className="muted">
@@ -362,7 +362,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : (
         <section className="panel">
           <h3>Payment methods</h3>
-          <form className="form" onSubmit={(e) => save(e, "config", cfg)}>
+          <form className="form adminPaymentGrid" onSubmit={(e) => save(e, "config", cfg)}>
             {cfg.payments.map((p, i) => (
               <fieldset key={i}>
                 <legend>{p.name}</legend>
