@@ -337,7 +337,37 @@ export function route(state, parts, query, method, b, authorizedShop) {
         "Cancelled",
       ].includes(b.status)
     )
+      {
+      // Cancellation is terminal. Legacy cancelled orders are deliberately not
+      // replayed: their stock may already have been corrected manually.
+      if (o.status === "Cancelled") {
+        if (b.status !== "Cancelled") fail("Cancelled orders cannot be reopened. Create a new order instead.", 409);
+        return;
+      }
+      if (b.status === "Cancelled") {
+        const quantities = new Map();
+        for (const item of o.items || []) {
+          const id = item.productId ?? item.id;
+          if (!Number.isSafeInteger(id) || !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
+            fail("Order inventory needs manual review before cancellation.", 409);
+          quantities.set(id, (quantities.get(id) || 0) + item.quantity);
+        }
+        const restored = [], missing = [];
+        for (const [id, quantity] of quantities) {
+          const p = s.products.find(row => row.id === id);
+          if (!p) { missing.push({productId:id,quantity}); continue; }
+          if (!Number.isSafeInteger(p.stock) || p.stock < 0 || !Number.isSafeInteger(p.stock + quantity))
+            fail("Product inventory needs manual review before cancellation.",409);
+          p.stock += quantity;
+          p.version = (p.version || 0) + 1;
+          restored.push({productId:id,quantity});
+        }
+        o.inventoryRestoredAt = new Date().toISOString();
+        o.inventoryRestored = restored;
+        o.inventoryRestoreMissing = missing;
+      }
       o.status = b.status;
+    }
     else if (action === "tracking" && text(b.tracking, 120)) {
       o.booking = "Booked";
       o.tracking = b.tracking.trim();

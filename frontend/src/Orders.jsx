@@ -12,6 +12,20 @@ import {
   useAction,
 } from "./ui";
 const empty = { number: "", product: "", from: "", to: "", status: "All" };
+function confirmStatus(order,status) {
+  if(status !== "Cancelled" || order.status === "Cancelled") return true;
+  const shipped = ["Shipped","Delivered"].includes(order.status) || ["Booked","Sending","Queued","Review"].includes(order.booking);
+  return window.confirm(shipped
+    ? "Cancel this order and restore its product quantities? Confirm that any dispatched goods have been physically returned or are available for resale. Courier cancellation and payment refunds must be handled separately."
+    : "Cancel this order and return its product quantities to stock? Cancellation cannot be undone. Any payment refund must be handled separately.");
+}
+function InventoryRestoration({order}) {
+  if(order.status !== "Cancelled") return null;
+  if(!order.inventoryRestoredAt) return <small>Previously cancelled — inventory restoration not recorded; review stock manually.</small>;
+  const restored=(order.inventoryRestored || []).reduce((n,x)=>n+x.quantity,0);
+  const missing=(order.inventoryRestoreMissing || []).reduce((n,x)=>n+x.quantity,0);
+  return <small role="status">Restored to stock: {restored} unit{restored===1?"":"s"}.{missing>0 && " "+missing+" unit(s) belong to deleted products; review inventory manually."}</small>;
+}
 export function Orders({ orders, reload }) {
   const [f, set] = useState(empty);
   const a = useAction();
@@ -72,19 +86,20 @@ export function Orders({ orders, reload }) {
                 .map((x) => x.productName + " × " + x.quantity)
                 .join(", ")}
             </small>
+            <InventoryRestoration order={o}/>
           </div>
           <select
             aria-label={"Status for order " + o.id}
             value={o.status}
-            disabled={a.busy}
-            onChange={(e) =>
+            disabled={a.busy || o.status==="Cancelled"}
+            onChange={(e) => {
+              const status=e.target.value;
+              if(!confirmStatus(o,status))return;
               a.run(async () => {
-                await api("/admin/orders/" + o.id + "/status", "PATCH", {
-                  status: e.target.value,
-                });
+                await api("/admin/orders/" + o.id + "/status", "PATCH", {status});
                 await reload();
-              })
-            }
+              });
+            }}
           >
             {statuses.map((s) => (
               <option key={s}>{s}</option>
@@ -148,11 +163,14 @@ export function Detail({ id, settings }) {
               <Select
                 label="Order status"
                 value={o.status}
-                values={statuses}
-                onChange={(e) =>
-                  action("status", { status: e.target.value }, "PATCH")
-                }
+                values={o.status==="Cancelled"?["Cancelled"]:statuses}
+                disabled={a.busy || o.status==="Cancelled"}
+                onChange={(e) => {
+                  const status=e.target.value;
+                  if(confirmStatus(o,status))action("status",{status},"PATCH");
+                }}
               />
+              <InventoryRestoration order={o}/>
             </section>
             <section className="panel">
               <h3>Payment</h3>
