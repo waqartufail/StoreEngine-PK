@@ -145,6 +145,22 @@ assert.equal(readStoreMenu(publicMenu).style,"glass");
 assert.equal(readStoreMenu(publicMenu).bagDisplay,"both");
 assert.equal(readStoreMenu(publicMenu).items[2].children.length,2);
 // Subscription payments only publish Executive-approved destinations; no card data is handled here.
+// A domain test payment is available even before platform payment accounts exist.
+const domainNoMethods = await api("/admin/custom-domains","GET",undefined,merchant.data.token);
+assert.equal(domainNoMethods.data.fee,null);
+assert.deepEqual(domainNoMethods.data.paymentMethods,[{kind:"domain-test",label:"Simulated payment (no money)"}]);
+const domainTestPay={action:"Purchase",fee:2500,paymentMethod:"domain-test",paymentReference:"SIM-TEST-001"};
+assert.equal((await api("/admin/custom-domains","PUT",domainTestPay,merchant.data.token)).code,409);
+assert.equal((await api("/owner/custom-domains","PUT",{action:"Price",fee:2500},owner.data.token)).code,200);
+delete env.CUSTOM_DOMAIN_TEST_MODE;
+assert.equal((await api("/admin/custom-domains","GET",undefined,merchant.data.token)).data.paymentMethods.length,0);
+assert.equal((await api("/admin/custom-domains","PUT",{...domainTestPay,domainTest:true},merchant.data.token)).code,503);
+env.CUSTOM_DOMAIN_TEST_MODE="true";
+const simulatedDomain=await api("/admin/custom-domains","PUT",domainTestPay,merchant.data.token);
+assert.equal(simulatedDomain.code,200);
+assert.equal(simulatedDomain.data.license.status,"Pending");
+assert.equal(simulatedDomain.data.license.method,"domain-test");
+assert.equal((await api("/owner/custom-domains","PUT",{action:"Reject",shopId:1,requestId:simulatedDomain.data.license.requestId},owner.data.token)).code,200);
 const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
 assert.equal(methods.length, 4);
 assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(row=>row.kind === "easypaisa" ? {
@@ -155,7 +171,7 @@ assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.dat
 const domainPath="/admin/custom-domains", ownerDomain="/owner/custom-domains";
 const adminDomain=(b)=>api(domainPath,"PUT",b,merchant.data.token);
 const execDomain=(b)=>api(ownerDomain,"PUT",b,owner.data.token);
-assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license,null);
+assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Rejected");
 assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"})).code,403);
 assert.equal((await api(ownerDomain,"PUT",{action:"Price",fee:2500},merchant.data.token)).code,401);
 assert.equal((await execDomain({action:"Price",fee:2500})).code,200);

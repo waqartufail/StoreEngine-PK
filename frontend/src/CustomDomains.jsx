@@ -16,6 +16,7 @@ export function MerchantDomains({configure=false,onUnlock}){
  const license=data?.license, unlocked=license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
+ const canPay=Number.isFinite(data?.fee)&&data.fee>0&&Boolean(selected)&&(data.routingReady||data.testMode);
  useEffect(()=>{if(data)onUnlock?.(unlocked);},[unlocked,!!data]);
  return <section className="panel domainPanel">
  <div className="domainHeading"><Globe size={27}/><div><h2>Custom Domain</h2><p>Connect your own domain to your storefront. Your Admin stays on Store Engine.</p></div></div>
@@ -24,13 +25,15 @@ export function MerchantDomains({configure=false,onUnlock}){
  {pending?<p role="status">Payment verification pending · {feeText(license.fee)} · {license.label} · Reference: {license.reference}</p>:<>
  {license?.status==="Rejected"&&<p>Previous payment request was rejected. Please verify the transaction and submit again.</p>}
  {data.testMode?<p className="domainNotice">TEST MODE — Do not transfer real money. Enter a simulated transaction reference for Executive approval.</p>:!data.routingReady&&<p className="domainNotice">Domain infrastructure is not configured yet. Purchases are currently unavailable.</p>}
- {data.fee!=null&&selected&&(data.routingReady||data.testMode)?<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Purchase",fee:data.fee,paymentMethod:selected.kind,paymentReference:reference.trim()});}}>
+ {canPay?<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Purchase",fee:data.fee,paymentMethod:selected.kind,paymentReference:reference.trim()});}}>
+ <h3>{data.testMode?"Test one-time payment":"Pay one-time domain fee"}</h3>
+ <p>Amount payable: <strong>{feeText(data.fee)}</strong> · No monthly add-on fee.</p>
  <label>Payment method<select value={selected.kind} onChange={e=>setMethod(e.target.value)}>{data.paymentMethods.map(p=><option key={p.kind} value={p.kind}>{p.label}</option>)}</select></label>
  {!data.testMode&&<div className="planPaymentInstructions">{selected.kind==="card"?<a className="secondary" href={selected.checkoutUrl} target="_blank" rel="noopener noreferrer">Open secure payment page</a>:<p><strong>{selected.accountName}</strong><span>{selected.accountNumber}</span></p>}{selected.instructions&&<p>{selected.instructions}</p>}</div>}
  <Field label="Transaction reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)}/>
- <button className="cta" disabled={a.busy}>Submit payment for Executive verification</button>
+ <button className="cta" disabled={a.busy}>{data.testMode?"Submit test payment for approval":"Submit payment for Executive verification"}</button>
  <small>Never enter card details or CVV. Only Executive can approve the payment.</small>
- </form>:<p>{!data.routingReady&&!data.testMode?"Purchasing is not open yet.":"Executive must publish the fee and enable a platform payment method."}</p>}
+ </form>:<div className="domainNotice" role="status"><strong>Payment not available yet</strong><p>{!data.routingReady&&!data.testMode?"Custom domain infrastructure is not ready. Do not transfer money.":!(Number.isFinite(data.fee)&&data.fee>0)?"Executive must publish a positive one-time domain fee in Custom domains.":!selected?"Executive must enable a platform payment method in Payment methods.":"Refresh to retrieve the current payment options."}</p></div>}
  </>}
  </div>:<>
  <p className="domainUnlocked"><ShieldCheck size={19}/> Unlocked · One-time payment {feeText(license.fee)} · No renewal fee</p>
@@ -60,12 +63,13 @@ export function ExecutiveDomains(){
  <button className="cta" disabled={a.busy}>Publish one-time fee</button>
  </form>
  <p>Uses your existing platform Payment Methods. Pricing changes affect new requests only.</p>
+ {data?.testMode&&<p className="domainNotice">TEST MODE — Admin can submit a simulated payment even without configured bank or wallet accounts. Do not transfer real money.</p>}
  <p className="domainNotice">Cloudflare routing: {data?.routingReady?"Configured (verify each hostname)":"Not configured"}. CNAME target: {data?.dnsTarget||"Not set"}.</p>
  <h3>Merchant payment & domain requests</h3>
  {data?.stores?.map(s=><article className="domainRequest" key={s.id}>
  <h3>{s.name}</h3><p>{s.license.status} · {feeText(s.license.fee)} · {s.license.label}</p><p>Transaction reference: <code>{s.license.reference}</code></p>
  {s.license.status==="Pending"&&<div className="domainButtons">
- <button className="cta" disabled={a.busy} onClick={()=>window.confirm("Confirm you received this exact one-time payment?")&&update({action:"Approve",shopId:s.id,requestId:s.license.requestId,confirmPayment:true})}>Verify payment & unlock</button>
+ <button className="cta" disabled={a.busy} onClick={()=>window.confirm(data.testMode?"Approve this simulated test payment? No real money should have been transferred.":"Confirm you received this exact one-time payment?")&&update({action:"Approve",shopId:s.id,requestId:s.license.requestId,confirmPayment:true})}>Verify payment & unlock</button>
  <button className="secondary" disabled={a.busy} onClick={()=>update({action:"Reject",shopId:s.id,requestId:s.license.requestId})}>Reject</button></div>}
  {s.domain&&<><p>{s.domain.hostname} · {s.domain.status}</p><small>Register this hostname in the configured Cloudflare SaaS zone. Ensure its SSL is active and the merchant has added both DNS records.</small>
  <div className="domainButtons">{s.domain.status==="Pending"&&<button className="cta" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button>}

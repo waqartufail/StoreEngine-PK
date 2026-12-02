@@ -1880,7 +1880,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   s.sessionVersion++;
   return;
 }
-function route(state, parts, query, method, b, authorizedShop) {
+function route(state, parts, query, method, b, authorizedShop, domainTest = false) {
   const [area, section, arg, action] = parts;
   if (area === "owner") {
     if (!session("owner")) fail("Please sign in to the owner portal.", 401);
@@ -1889,7 +1889,13 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
-  if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
+  if(section==="custom-domains"){
+    const methods=planPaymentMethods(state);
+    // Test payment exists only when the trusted Worker environment enables it.
+    // Never accept a test-mode flag or a payment-method definition from the client.
+    if(domainTest===true)methods.unshift({kind:"domain-test",label:"Simulated payment (no money)",enabled:true});
+    return merchantDomain(state,s,method,b,methods);
+  }
   if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "slug" && method === "PUT") {
     if (s.version !== b.version) stale();
