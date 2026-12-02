@@ -15,7 +15,7 @@ import React, { useEffect, useState } from "react";
 
 import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
 import { LoginPage } from "./Accounts";
-import StoreStatus from "./StoreStatus";
+import StoreStatus, {cachedAdminName,rememberAdminName} from "./StoreStatus";
 import PublishStore from "./PublishStore";
 import Promotions from "./Promotions";
 import { exportStorefront } from "./exportStorefront";
@@ -45,10 +45,7 @@ const tabs = {
   story: "Store story",
   footer: "Footer",
   languages: "Languages",
-  publish:
-    window.NW_LOCAL && !window.NW_LOCAL.checkoutOrigin
-      ? "Publish & sync"
-      : "Store link",
+  publish: "Store Settings",
 };
 const menuGroups = [
   {id:"home",name:"Overview",Icon:LayoutDashboard,items:["dashboard","traffic","plan"]},
@@ -189,26 +186,7 @@ export function Admin({ settings, refresh, logout }) {
             </div>;
           })}
           <div className="merchantNavDivider"/>
-          <a href={publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Open store ↗</a>
-              <button onClick={() => a.run(download)}>Export data</button>
-              <button
-                onClick={() =>
-                  a.run(async () =>
-                    exportStorefront(
-                      await api("/stores/" + settings.brand.slug),
-                      window.NW_LOCAL?.checkoutOrigin ? { apiOrigin: window.NW_LOCAL.checkoutOrigin, slug: settings.brand.slug } : !local && location.protocol === "https:"
-                        ? {
-                            apiOrigin: location.origin,
-                            slug: settings.brand.slug,
-                          }
-                        : null,
-                    ),
-                  )
-                }
-              >
-                Download GitHub storefront
-              </button>
-            <button onClick={logout}><LogOut size={15}/> Sign out</button>
+          <button onClick={logout}><LogOut size={15}/> Sign out</button>
         </nav>
       </aside>
       <main className="merchantMain">
@@ -218,7 +196,22 @@ export function Admin({ settings, refresh, logout }) {
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
             {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : tab === "publish" ? (
-              <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} />
+              <>
+                <section className="panel storeSettingsActions">
+                  <h2>Store actions</h2>
+                  <div className="storeActionGrid">
+                    <a className="secondary" href={publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18}/> Open Store</a>
+                    <button className="secondary" disabled={a.busy} onClick={()=>{if(window.confirm("Export private store data, including customer orders and configuration? Keep the JSON file secure."))a.run(download);}}>Export Data</button>
+                    <button className="cta" disabled={a.busy} onClick={()=>a.run(async()=>{
+                      await exportStorefront(await api("/stores/"+settings.brand.slug),
+                        window.NW_LOCAL?.checkoutOrigin ? {apiOrigin:window.NW_LOCAL.checkoutOrigin,slug:settings.brand.slug} : !local && location.protocol==="https:" ? {apiOrigin:location.origin,slug:settings.brand.slug}:null);
+                      a.setMessage("Storefront downloaded.");
+                    })}>Download Storefront</button>
+                  </div>
+                  <p className="muted">Export Data is a private backup, not a customer-facing website. Download Storefront uses the existing export feature; custom domain publishing is not enabled here.</p>
+                </section>
+                <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} />
+              </>
             ) : tab === "products" ? (
               <Products products={products} reload={reloadProducts} />
             ) : tab === "details" ? (
@@ -259,17 +252,19 @@ export function AccountPortal({ role, Dashboard }) {
     const data = await api(
       role === "owner" ? "/owner/stores" : "/admin/settings",
     );
+    if(role==="admin")rememberAdminName(data?.brand?.name);
     set(role === "owner" ? true : data);
     explain("");
   };
   useEffect(() => {
     const lost = (e) => {
+      if(role==="admin")rememberAdminName("");
       set(null);
       explain(e.detail);
     };
     window.addEventListener("access-lost", lost);
     load()
-      .catch((e) => explain(e.status === 401 ? "" : e.message))
+      .catch((e) => {if(role==="admin"&&[401,403].includes(e.status))rememberAdminName("");explain(e.status === 401 ? "" : e.message);})
       .finally(() => mark(true));
     return () => window.removeEventListener("access-lost", lost);
   }, [role]);
@@ -287,13 +282,14 @@ export function AccountPortal({ role, Dashboard }) {
   async function logout() {
     try {
       await api("/auth/" + role + "/logout", "POST");
+      if(role==="admin")rememberAdminName("");
       set(null);
       explain("Signed out.");
     } catch (e) {
       explain(e.message);
     }
   }
-  if (!ready) return <StoreStatus name={role==="owner"?"Executive Studio":"E-Com Store Engine"}/>;
+  if (!ready) return <StoreStatus name={role==="owner"?"Executive Studio":cachedAdminName()||"E-Com Store Engine"} detail={role==="owner"?"Preparing your executive workspace":"Preparing your store workspace"}/>;
   if (!session) return <LoginPage role={role} reason={reason} onLogin={async () => {
     if (role === "admin") {
       if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }

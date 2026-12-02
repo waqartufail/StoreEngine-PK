@@ -90,7 +90,8 @@ export function useTheme(brand) {
     const t =
       themes.find((t) => t.id === brand?.theme) ||
       themes.find((t) => t.id === "royal");
-    document.documentElement.dataset.glass = String(Boolean(t.glass));
+    document.documentElement.dataset.glass = "true";
+    document.documentElement.dataset.storeTheme = t.id;
     for (const [key, value] of Object.entries(t.vars))
       document.documentElement.style.setProperty("--" + key, value);
     document.title = brand?.browserTitle || brand?.name || (/executive|owner/i.test(location.pathname)?"Store Engine":"E-Com Store Engine");
