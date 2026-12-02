@@ -1,3 +1,4 @@
+import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
@@ -78,6 +79,8 @@ export default function Store({ slug, productId }) {
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
   const couponAction = useAction();
+  const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  const customerEnabled=customerAccountsEnabled();
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -225,6 +228,7 @@ export default function Store({ slug, productId }) {
               {t("Order number")}
               <strong>#{receipt.id}</strong>
             </p>
+            {receipt.trackingCode&&<div className="panel form"><label>Private tracking code<input readOnly value={receipt.trackingCode}/></label><small>Save this code with your order number to track your order later.</small><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></div>}
             <div className="totals">
               <p>
                 {t("Subtotal")}
@@ -264,6 +268,7 @@ export default function Store({ slug, productId }) {
             </button>
           </section>
         </main>
+        {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       </>
     );
   if (!data)
@@ -360,6 +365,7 @@ export default function Store({ slug, productId }) {
         paymentMethod: method.name,
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
+        ...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),
         expectedTotal: total,
         newsletterCode: discount ? offer : null,
         couponCode: couponActive ? couponQuote.code : null,
@@ -370,6 +376,7 @@ export default function Store({ slug, productId }) {
       });
       const summary = {
         id: r.id,
+        trackingCode:r.trackingCode,
         total: r.total,
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
@@ -395,6 +402,7 @@ export default function Store({ slug, productId }) {
   return (
     <>
       <Header brand={brand} design={design}>
+        {customerEnabled&&<><button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>{customerAccount?"My orders":"My account"}</button><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></>}
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
@@ -423,6 +431,7 @@ export default function Store({ slug, productId }) {
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
       </Header>
+      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount}/>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
