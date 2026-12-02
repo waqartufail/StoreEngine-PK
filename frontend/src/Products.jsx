@@ -9,6 +9,9 @@ const blank = {
   category: "General",
   price: "",
   stock: 0,
+  sku: "",
+  costPrice: 0,
+  lowStockThreshold: 5,
   netQuantity: "",
   netUnit: "g",
   weightKg: 0.5,
@@ -29,6 +32,9 @@ export default function Products({ products, reload }) {
     setMediaBusy(false);
     set({
       ...row,
+      sku: row.sku ?? "",
+      costPrice: row.costPrice ?? 0,
+      lowStockThreshold: row.lowStockThreshold ?? 5,
       netQuantity: row.netQuantity ?? "",
       netUnit: row.netUnit || "g",
     });
@@ -58,6 +64,8 @@ export default function Products({ products, reload }) {
       for (const k of [
         "price",
         "stock",
+        "costPrice",
+        "lowStockThreshold",
         "weightKg",
         "shippingCharge",
         "promoValue",
@@ -88,7 +96,7 @@ export default function Products({ products, reload }) {
   const filtered = products.filter(
     (x) =>
       x.name.toLowerCase().includes(name.toLowerCase()) &&
-      (stock === "All" || (stock === "In Stock") === x.stock > 0),
+      (stock === "All" || (stock === "Low Stock" ? x.stock > 0 && x.stock <= (x.lowStockThreshold ?? 5) : (stock === "In Stock") === (x.stock > 0))),
   );
   return (
     <>
@@ -116,6 +124,10 @@ export default function Products({ products, reload }) {
               min: 0,
               required: true,
             })}
+            {field("sku", "SKU", { maxLength: 80 })}
+            {field("costPrice", "Cost price (PKR, private)", { type: "number", min: 0, step: ".01", required: true })}
+            {field("lowStockThreshold", "Low stock threshold", { type: "number", min: 0, step: 1, required: true })}
+            <small>Estimated gross profit per unit (before other expenses): {money(Number(p.price || 0) - (p.promoKind === "Percent" ? Number(p.price || 0) * Number(p.promoValue || 0) / 100 : p.promoKind === "Fixed" ? Number(p.promoValue || 0) : 0) - Number(p.costPrice || 0))}</small>
             <fieldset>
               <legend>Product size shown to customers</legend>
               <div className="pair">
@@ -172,6 +184,7 @@ export default function Products({ products, reload }) {
               </button>
             )}
           </form>
+          {p.id && <section><h4>Inventory movement history</h4>{!(p.inventoryHistory || []).length && <p className="muted">No recorded movements yet.</p>}{[...(p.inventoryHistory || [])].reverse().map((m,i) => <div className="row" key={i}><small>{new Date(m.at).toLocaleString()} · {m.reason} · {m.before} → {m.after} ({m.delta > 0 ? "+" : ""}{m.delta})</small></div>)}</section>}
         </section>
         <section className="panel">
           <h3>
@@ -186,7 +199,7 @@ export default function Products({ products, reload }) {
             />
             <Select
               label="Stock status"
-              values={["All", "In Stock", "Out of Stock"]}
+              values={["All", "In Stock", "Out of Stock", "Low Stock"]}
               value={stock}
               onChange={(e) => filter(e.target.value)}
             />
@@ -211,6 +224,8 @@ export default function Products({ products, reload }) {
               >
                 <b>{x.name}</b>
                 <NetSize product={x} />
+                {x.sku && <small>SKU: {x.sku}</small>}
+                <small>Gross profit/unit: {money(Number(x.salePrice ?? x.price) - Number(x.costPrice ?? 0))}</small>
                 {x.promoLabel && (
                   <small>
                     {x.promoLabel} · <del>{money(x.price)}</del>
@@ -221,7 +236,7 @@ export default function Products({ products, reload }) {
                   kg · Shipping {money(x.shippingCharge)}
                 </small>
                 <span className="statusPill">
-                  {x.stock ? "In Stock" : "Out of Stock"}
+                  {x.stock ? (x.stock <= (x.lowStockThreshold ?? 5) ? "Low Stock" : "In Stock") : "Out of Stock"}
                 </span>
               </button>
               <button
