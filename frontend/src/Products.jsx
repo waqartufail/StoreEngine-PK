@@ -1,3 +1,4 @@
+import InventoryTools, {Barcode,printBarcode} from "./InventoryTools";
 import NetSize from "./NetSize";
 import { CoverPhoto } from "./ProductMedia";
 import { PromotionFields } from "./Promotions";
@@ -10,6 +11,8 @@ const blank = {
   price: "",
   stock: 0,
   sku: "",
+  barcode: "",
+  published: true,
   variants: [],
   costPrice: 0,
   lowStockThreshold: 5,
@@ -34,6 +37,8 @@ export default function Products({ products, reload }) {
     set({
       ...row,
       sku: row.sku ?? "",
+      barcode: row.barcode ?? "",
+      published: row.published !== false,
       variants: row.variants || [],
       costPrice: row.costPrice ?? 0,
       lowStockThreshold: row.lowStockThreshold ?? 5,
@@ -105,6 +110,7 @@ export default function Products({ products, reload }) {
   return (
     <>
       <Message text={a.message} />
+      <InventoryTools products={products} reload={reload} onEdit={edit}/>
       <div className="adminGrid">
         <section id="product-editor" className="panel">
           <h3>{p.id ? "Edit product" : "Add a product"}</h3>
@@ -130,6 +136,10 @@ export default function Products({ products, reload }) {
             })
             : <p>Total variant stock: {p.variants.reduce((sum,v)=>sum+Number(v.stock),0)}</p>}
             {field("sku", "SKU", { maxLength: 80 })}
+            {field("barcode","Barcode (Code 39)",{maxLength:40,pattern:"[A-Z0-9-]+"})}
+            <button type="button" className="secondary" onClick={()=>set(old=>({...old,barcode:"BZ-"+crypto.randomUUID().replaceAll("-","").slice(0,16).toUpperCase()}))}>Generate barcode</button>
+            {p.barcode && <div id="product-barcode"><Barcode value={p.barcode}/><button type="button" onClick={()=>printBarcode(p.barcode)}>Print barcode</button></div>}
+            <label><input type="checkbox" checked={p.published!==false} onChange={e=>set(old=>({...old,published:e.target.checked}))}/> Published on storefront</label>
             <fieldset><legend>Product variants (size / color / style)</legend>
               <small>Each combination has its own SKU and stock. All variants use the product price.</small>
               {(p.variants || []).map((v,i)=><div key={v.id} className="panel form">
@@ -238,6 +248,7 @@ export default function Products({ products, reload }) {
                 <b>{x.name}</b>
                 <NetSize product={x} />
                 {x.sku && <small>SKU: {x.sku}</small>}
+                {x.published===false && <small>Hidden from storefront</small>}
                 <small>Gross profit/unit: {money(Number(x.salePrice ?? x.price) - Number(x.costPrice ?? 0))}</small>
                 {x.promoLabel && (
                   <small>
