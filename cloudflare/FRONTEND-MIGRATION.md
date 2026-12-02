@@ -22,3 +22,6 @@ The intended project name is `storeenginepk` (subject to availability). GitHub r
 - Rollback: restore the old PAGES_ORIGIN and leave the old GitHub Pages site available.
 
 The Pages project and external dashboard settings are not provisioned by this commit. No platform domain or Cloudflare for SaaS is required for this Pages migration. Merchant custom domains remain separate.
+
+## Production cutover configuration
+The production Wrangler configuration now persists the exact `https://storeenginepk.pages.dev` primary origin and temporarily permits the old GitHub Pages origin. Promote through DEV → QA → MAIN. Preview database settings, DEV and QA are unchanged. Dashboard variables must match the production Wrangler configuration; no database reset or custom-domain setup is needed.

@@ -66,7 +66,7 @@ jobs:
           const expected = [
             ["dev", "storeengine-api-dev", "storeengine-dev-db", "2807c03b-b136-444c-b0a7-649a0a46fb78", "https://storeengine-dev-web.pages.dev"],
             ["qa", "storeengine-api-qa", "storeengine-qa-db", "3bd764a1-5b1e-4acb-a09b-0e3870120ae6", "https://storeengine-qa-web.pages.dev"],
-            ["production", "storeengine-api", "storeengine-db", "0263ce42-a573-4d20-ac65-6f7a7b96abfe", "https://waqartufail.github.io"],
+            ["production", "storeengine-api", "storeengine-db", "0263ce42-a573-4d20-ac65-6f7a7b96abfe", "https://storeenginepk.pages.dev"],
           ];
           const ids = new Set();
           for (const [file, worker, db, id, origin] of expected) {
@@ -74,6 +74,8 @@ jobs:
             assert.equal(config.name, worker);
             assert.equal(config.main, "./worker.mjs");
             assert.equal(config.vars.PAGES_ORIGIN, origin);
+            if (file === "production") assert.equal(config.vars.PAGES_LEGACY_ORIGIN, "https://waqartufail.github.io");
+            else assert.equal(config.vars.PAGES_LEGACY_ORIGIN, undefined);
             const binding = config.d1_databases.filter(x => x.binding === "DB");
             assert.equal(binding.length, 1);
             assert.equal(binding[0].database_name, db);
