@@ -43,6 +43,7 @@ const env = {
   DB: database,
   PAGES_ORIGIN: "https://waqartufail.github.io",
   BOOTSTRAP_TOKEN: "test-secret",
+  CUSTOM_DOMAIN_TEST_MODE: "true",
   FIREBASE_PROJECT_ID: "storeengine-test",
   FIREBASE_API_KEY: "public-test-key",
 };
@@ -174,6 +175,43 @@ assert.equal(configured.data.domain.status,"Pending");
 assert.equal(configured.data.license.fee,2500);
 assert.equal((await execDomain({action:"Activate",shopId:1,requestId:configured.data.domain.requestId,verified:true})).code,503);
 assert.equal((await api("/stores/test-store")).data.domainAddon,undefined);
+// Exercise DNS, SSL, and hostname-scoped routing against fake external services.
+Object.assign(env,{CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",CUSTOM_DOMAIN_TARGET:"connect.platform.test",CUSTOM_DOMAIN_ZONE_ID:"test-zone",CUSTOM_DOMAIN_TOKEN:"test-only",CUSTOM_DOMAIN_TEMPLATE_URL:"https://platform.test/domain-storefront.html"});
+const previousFetch=globalThis.fetch;
+let validDNS=false,validSSL=false;
+globalThis.fetch=async(input,options)=>{
+ const u=new URL(input);
+ if(u.hostname==="cloudflare-dns.com"){
+   const type=u.searchParams.get("type");
+   return Response.json({Answer:type==="TXT"?[{type:16,data:validDNS?JSON.stringify(configured.data.domain.verificationToken):'"wrong"'}]:[{type:5,data:"connect.platform.test."}]});
+ }
+ if(u.hostname==="api.cloudflare.com")return Response.json({success:true,result:[{hostname:"www.myshop.com",id:"fake-id",status:"active",ssl:{status:validSSL?"active":"pending_validation"}}]});
+ if(u.hostname==="platform.test")return new Response('<script type="application/json" id="connection-data">{"apiOrigin":"","slug":""}</script>');
+ return previousFetch(input,options);
+};
+try{
+ const activation={action:"Activate",shopId:1,requestId:configured.data.domain.requestId};
+ assert.equal((await execDomain(activation)).code,409);
+ validDNS=true;
+ assert.equal((await execDomain(activation)).code,409);
+ validSSL=true;
+ assert.equal((await execDomain(activation)).code,200);
+ const requestHost=(path,host="www.myshop.com")=>worker.fetch(new Request("https://"+host+path),env);
+ const html=await requestHost("/?store=other");
+ assert.equal(html.status,200);
+ assert.match(await html.text(),/"slug":"test-store","customDomain":true/);
+ assert.equal((await requestHost("/api/stores/test-store")).status,200);
+ assert.equal((await requestHost("/api/stores/other")).status,404);
+ assert.equal((await requestHost("/api/admin/settings")).status,404);
+ assert.equal((await requestHost("/admin.html")).status,404);
+ assert.equal((await requestHost("/","unregistered.example.com")).status,404);
+ assert.equal((await execDomain({action:"Disconnect",shopId:1,requestId:configured.data.domain.requestId})).code,200);
+ assert.equal((await requestHost("/")).status,404);
+ assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Approved");
+}finally{
+ globalThis.fetch=previousFetch;
+ for(const key of ["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TOKEN","CUSTOM_DOMAIN_TEMPLATE_URL"])delete env[key];
+}
 const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
 assert.equal(availablePlans.paymentMethods.length,1);
 assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);

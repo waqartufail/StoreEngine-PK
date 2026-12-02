@@ -347,9 +347,12 @@ async function dispatch(request, env, data) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
+    const domainTest=env.CUSTOM_DOMAIN_TEST_MODE==="true";
+    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainTest&&!domainRoutingReady(env))
+      fail("Custom domain purchases are not available until infrastructure is configured.",503);
     const result=await txn(method !== "GET", (d) =>
       route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
-    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),testMode:domainTest,dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainTest?result.paymentMethods.map(({kind,label})=>({kind,label})):result.paymentMethods};
     return result;
   }
   const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|products\/\d+\/rating))?$/);
@@ -388,7 +391,7 @@ export default {
     try {
       if (!env.DB) fail("D1 binding DB is missing.", 503);
       // Once configured, all non-platform hostnames are customer-only surfaces.
-      if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST){
+      if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
         const snapshot=await readWorkspace(env.DB);
         const shop=domainStore(snapshot?.data,url.hostname);
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});

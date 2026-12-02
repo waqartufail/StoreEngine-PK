@@ -23,14 +23,14 @@ export function MerchantDomains({configure=false,onUnlock}){
  <div className="domainPrice"><Lock size={22}/><div><small>ONE-TIME ADD-ON · LOCKED</small><h3>{feeText(data.fee)}</h3><p>No monthly add-on fee. Your normal store plan still applies.</p></div></div>
  {pending?<p role="status">Payment verification pending · {feeText(license.fee)} · {license.label} · Reference: {license.reference}</p>:<>
  {license?.status==="Rejected"&&<p>Previous payment request was rejected. Please verify the transaction and submit again.</p>}
- {!data.routingReady&&<p className="domainNotice">Domain connection infrastructure is not configured yet. Test purchases on DEV only; do not send real payments until the platform announces availability.</p>}
- {data.fee!=null&&selected?<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Purchase",fee:data.fee,paymentMethod:selected.kind,paymentReference:reference.trim()});}}>
+ {data.testMode?<p className="domainNotice">TEST MODE — Do not transfer real money. Enter a simulated transaction reference for Executive approval.</p>:!data.routingReady&&<p className="domainNotice">Domain infrastructure is not configured yet. Purchases are currently unavailable.</p>}
+ {data.fee!=null&&selected&&(data.routingReady||data.testMode)?<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Purchase",fee:data.fee,paymentMethod:selected.kind,paymentReference:reference.trim()});}}>
  <label>Payment method<select value={selected.kind} onChange={e=>setMethod(e.target.value)}>{data.paymentMethods.map(p=><option key={p.kind} value={p.kind}>{p.label}</option>)}</select></label>
- <div className="planPaymentInstructions">{selected.kind==="card"?<a className="secondary" href={selected.checkoutUrl} target="_blank" rel="noopener noreferrer">Open secure payment page</a>:<p><strong>{selected.accountName}</strong><span>{selected.accountNumber}</span></p>}{selected.instructions&&<p>{selected.instructions}</p>}</div>
+ {!data.testMode&&<div className="planPaymentInstructions">{selected.kind==="card"?<a className="secondary" href={selected.checkoutUrl} target="_blank" rel="noopener noreferrer">Open secure payment page</a>:<p><strong>{selected.accountName}</strong><span>{selected.accountNumber}</span></p>}{selected.instructions&&<p>{selected.instructions}</p>}</div>}
  <Field label="Transaction reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)}/>
  <button className="cta" disabled={a.busy}>Submit payment for Executive verification</button>
  <small>Never enter card details or CVV. Only Executive can approve the payment.</small>
- </form>:<p>Executive must publish the fee and enable a platform payment method.</p>}
+ </form>:<p>{!data.routingReady&&!data.testMode?"Purchasing is not open yet.":"Executive must publish the fee and enable a platform payment method."}</p>}
  </>}
  </div>:<>
  <p className="domainUnlocked"><ShieldCheck size={19}/> Unlocked · One-time payment {feeText(license.fee)} · No renewal fee</p>
