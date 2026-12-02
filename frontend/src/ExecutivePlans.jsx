@@ -12,9 +12,9 @@ export default function ExecutivePlans({plans,reload}) {
     });
   }
   return <section className="panel"><h2>Subscription plans</h2>
-    <p>Trial · 14 days, Monthly · 1 month, Yearly · 1 year, Lifetime · no expiry.</p>
-    {plans.map(p=><button type="button" key={p.name} className="secondary" onClick={()=>{setName(p.name);setDays(p.days);}}>{p.name} · {p.days} days</button>)}
-    <form onSubmit={save} className="form"><Field label="Custom plan name" required maxLength={60} value={name} onChange={e=>setName(e.target.value)}/>
+    <div className="executivePlanSummary">{[["Trial","14 days"],["Monthly","1 month"],["Yearly","1 year"],["Lifetime","No expiry"]].map(([n,d])=><div key={n}><strong>{n}</strong><span>{d}</span></div>)}</div>
+    <div className="executivePlanSummary">{plans.map(p=><button type="button" key={p.name} className="secondary" onClick={()=>{setName(p.name);setDays(p.days);}}>{p.name} · {p.days} days</button>)}</div>
+    <form onSubmit={save} className="form executivePlanEdit"><Field label="Custom plan name" required maxLength={60} value={name} onChange={e=>setName(e.target.value)}/>
     <Field label="Duration in days" type="number" min="1" max="3650" required value={days} onChange={e=>setDays(e.target.value)}/>
     <button className="cta" disabled={a.busy}>Save plan</button></form><Message text={a.message}/></section>;
 }
