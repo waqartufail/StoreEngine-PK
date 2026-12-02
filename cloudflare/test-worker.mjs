@@ -139,7 +139,7 @@ assert.equal((await presence()).lastLogoutAt,null);
 database.db.exec("UPDATE admin_presence SET last_seen=last_seen-120000 WHERE store_id=1");
 assert.equal((await presence()).adminOnline,false);
 assert.equal((await presence()).lastLogoutAt,null);
-assert.equal((await api("/admin/access","GET",undefined,merchant.data.token)).code,200);
+assert.equal((await api("/admin/access","GET",undefined,merchant.data.token)).code,204);
 assert.equal((await presence()).adminOnline,true);
 const secondSession=await withUser("merchant-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));
 assert.equal(secondSession.code,200);
