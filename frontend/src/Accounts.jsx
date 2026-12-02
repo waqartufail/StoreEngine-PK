@@ -13,7 +13,7 @@ import OwnerGoogle from "./OwnerGoogle";
 import { link, local } from "./navigation";
 import React, { useEffect, useRef, useState } from "react";
 import { api, Header, Field, Select, Message, useAction } from "./ui";
-export function LoginPage({ role, onLogin, reason }) {
+export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
   const [register,setRegister]=useState(false);
@@ -50,7 +50,7 @@ export function LoginPage({ role, onLogin, reason }) {
   return (
     <main className="premiumAuth" data-auth={mode}>
       <section className="authScene" aria-label={admin?"Merchant workspace":"Executive office"}>
-        <div className="authSceneBrand"><BuildzyLogo subtitle={admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}/></div>
+        <div className="authSceneBrand"><BuildzyLogo theme={theme} subtitle={admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}/></div>
         <div className="authArchitecture" aria-hidden="true"><i/><i/><i/><i/><i/><span/><b/></div>
         <div className="authSceneCopy"><div className="authSceneKicker">{mode==="executive"?"STRATEGY & GROWTH":mode==="register"?"START YOUR BUSINESS ONLINE":"YOUR BUSINESS, YOUR VISION"}</div>
           <h1>{mode==="executive"?"Lead with vision.":mode==="register"?"Bring your vision to life.":"Your vision. Your store."}</h1>
@@ -60,7 +60,7 @@ export function LoginPage({ role, onLogin, reason }) {
       </section>
       <section className="authWorkspace">
         <div className="authFormFrame">
-          <div className="authMiniBrand"><BuildzyLogo/></div>
+          <div className="authMiniBrand"><BuildzyLogo theme={theme}/></div>
           <Message text={a.message || reason} />
           {(!admin || !register) && <section className="panel authFormCard">
             <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>

@@ -1802,3 +1802,17 @@ code {
 .buildzyLoadingCard p{font-size:.85rem;color:inherit;opacity:.78;margin:0}
 @keyframes bzOrbit{to{transform:rotate(360deg)}}@keyframes bzFloat{50%{transform:translateY(-4px)}}@keyframes bzPulse{50%{opacity:.45;transform:scale(.8)}}
 @media(prefers-reduced-motion:reduce){.buildzyHalo,.buildzyLoadingCard .buildzyMark,.buildzyConnector:after,.buildzyProgress:after{animation:none!important}}
+
+/* Spark B: layered enamel/glass, subtle rim lighting and launch glint. */
+.buildzyMark{overflow:visible;filter:drop-shadow(0 3px 5px color-mix(in srgb,var(--bz-logo-a,#168bd6) 35%,transparent)) drop-shadow(0 1px 1px #11182724)}
+.buildzyType strong{font-weight:900;font-style:italic;letter-spacing:-.065em}
+.buildzyWordTail{color:color-mix(in srgb,var(--bz-word-b,var(--accent2,#8544ed)) 64%,currentColor)}
+.authSceneBrand .buildzyWordTail{color:inherit}
+.buildzyGlint{opacity:0;transform:translateX(-30px)}
+.buildzyLoadingCard .buildzyGlint{animation:bzGlassGlint 2.7s ease-in-out infinite}
+.buildzyLoadingCard .buildzySpark{transform-box:fill-box;transform-origin:center;animation:bzSparkGlow 2.7s ease-in-out infinite}
+@keyframes bzGlassGlint{0%,18%{transform:translateX(-30px);opacity:0}28%{opacity:.7}65%{transform:translateX(125px);opacity:0}100%{transform:translateX(125px);opacity:0}}
+@keyframes bzSparkGlow{0%,100%{opacity:.85;transform:scale(.96)}45%{opacity:1;transform:scale(1.09)}}
+.buildzyLoadingCard .buildzyLogo{gap:.35em}
+.buildzyLoadingCard .buildzyMark{width:2em;height:2em;filter:drop-shadow(0 7px 12px color-mix(in srgb,var(--bz-a) 35%,transparent))}
+@media(prefers-reduced-motion:reduce){.buildzyLoadingCard .buildzyGlint,.buildzyLoadingCard .buildzySpark{animation:none!important}}

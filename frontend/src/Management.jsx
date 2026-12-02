@@ -306,7 +306,7 @@ export function AccountPortal({ role, Dashboard }) {
     }
   }
   if (!ready) return <PortalLoading role={role} theme={executiveTheme} merchant={role==="admin"?cachedAdminBrand():null}/>;
-  if (!session) return <LoginPage role={role} reason={reason} onLogin={async () => {
+  if (!session) return <LoginPage role={role} theme={role==="owner"?executiveTheme:cachedAdminBrand()?.theme} reason={reason} onLogin={async () => {
     if (role === "admin") {
       if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
       setTabLocation("dashboard");

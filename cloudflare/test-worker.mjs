@@ -473,11 +473,13 @@ assert.equal(readExecutiveTheme(storage,executiveThemeKey("/executive.html")),de
 assert.equal(executiveTheme("invalid").id,defaultExecutiveTheme);
 assert.equal(executiveThemeStyle("royal")["--ink"],"#f5f7ff");
 assert.equal(executiveThemeStyle("glacier")["--ink"],"#142a3c");
-const {buildzyPalette,buildzyFavicon,adminBrandKey,cleanAdminBrand,writeAdminBrand,readAdminBrand}=await import("../frontend/src/buildzyBrand.js");
+const {buildzyPalette,buildzyGlass,buildzyFavicon,adminBrandKey,cleanAdminBrand,writeAdminBrand,readAdminBrand}=await import("../frontend/src/buildzyBrand.js");
 for(const palette of executivePalettes){
  assert.equal(buildzyPalette(palette.id).a,palette.vars.accent);
  assert.equal(buildzyPalette(palette.id).b,palette.vars.accent2);
  assert.ok(decodeURIComponent(buildzyFavicon(palette.id)).includes(palette.vars.accent));
+ for(const key of ['light','top','deep','bottom','shade','ribbon'])assert.match(buildzyGlass(palette.id)[key],/^#[0-9a-f]{6}$/);
+ assert.notEqual(buildzyGlass(palette.id).light,buildzyGlass(palette.id).deep);
 }
 const brandMap=new Map(),brandStorage={getItem:k=>brandMap.get(k),setItem:(k,v)=>brandMap.set(k,v),removeItem:k=>brandMap.delete(k)};
 const brandKey=adminBrandKey("https://dev.example.com","/","https://api.example.com");
