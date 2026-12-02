@@ -10,6 +10,7 @@ const blank = {
   price: "",
   stock: 0,
   sku: "",
+  variants: [],
   costPrice: 0,
   lowStockThreshold: 5,
   netQuantity: "",
@@ -33,6 +34,7 @@ export default function Products({ products, reload }) {
     set({
       ...row,
       sku: row.sku ?? "",
+      variants: row.variants || [],
       costPrice: row.costPrice ?? 0,
       lowStockThreshold: row.lowStockThreshold ?? 5,
       netQuantity: row.netQuantity ?? "",
@@ -71,6 +73,8 @@ export default function Products({ products, reload }) {
         "promoValue",
       ])
         payload[k] = Number(payload[k]);
+      payload.variants = (p.variants || []).map(v=>({...v,stock:Number(v.stock)}));
+      if(payload.variants.length) payload.stock = payload.variants.reduce((sum,v)=>sum+v.stock,0);
       await api(
         "/admin/products" + (p.id ? "/" + p.id : ""),
         p.id ? "PUT" : "POST",
@@ -119,12 +123,21 @@ export default function Products({ products, reload }) {
               min: ".01",
               required: true,
             })}
-            {field("stock", "Stock quantity", {
+            {!p.variants?.length ? field("stock", "Stock quantity", {
               type: "number",
               min: 0,
               required: true,
-            })}
+            })
+            : <p>Total variant stock: {p.variants.reduce((sum,v)=>sum+Number(v.stock),0)}</p>}
             {field("sku", "SKU", { maxLength: 80 })}
+            <fieldset><legend>Product variants (size / color / style)</legend>
+              <small>Each combination has its own SKU and stock. All variants use the product price.</small>
+              {(p.variants || []).map((v,i)=><div key={v.id} className="panel form">
+                {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?"Variant (e.g. Black / M)":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
+                <button type="button" className="secondary" onClick={()=>set(old=>({...old,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
+              </div>)}
+              <button type="button" className="secondary" disabled={(p.variants || []).length>=100} onClick={()=>set(old=>({...old,variants:[...(old.variants || []),{id:crypto.randomUUID(),label:"",sku:"",stock:0}]}))}>Add variant</button>
+            </fieldset>
             {field("costPrice", "Cost price (PKR, private)", { type: "number", min: 0, step: ".01", required: true })}
             {field("lowStockThreshold", "Low stock threshold", { type: "number", min: 0, step: 1, required: true })}
             <small>Estimated gross profit per unit (before other expenses): {money(Number(p.price || 0) - (p.promoKind === "Percent" ? Number(p.price || 0) * Number(p.promoValue || 0) / 100 : p.promoKind === "Fixed" ? Number(p.promoValue || 0) : 0) - Number(p.costPrice || 0))}</small>
