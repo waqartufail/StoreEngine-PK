@@ -1,3 +1,4 @@
+import Profile,{PortalActions,useProfile} from "./Profile";
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import ExecutivePlans from "./ExecutivePlans";
@@ -147,6 +148,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
 }
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
+  const account=useProfile("owner");
   const [menuOpen,setMenuOpen]=useState(false);
   const generation=useRef(0);
   const [stores, setStores] = useState(null),
@@ -202,7 +204,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
-    {key:"Themes & Appearance",label:"Themes & appearance",Icon:Paintbrush},
+
   ];
   return (
     <div className="executiveShell executiveWorkspace bzWorkspace" data-bz-role="owner" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
@@ -213,11 +215,11 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
           {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
           <div className="executiveNavDivider"/>
           <a href={link("/admin")}><ExternalLink size={17}/>Admin portal</a>
-          <button onClick={logout}><LogOut size={18}/>Sign out</button>
+
         </nav>
       </aside>
       <main className="executiveContent wrap">
-        <WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/>
+        <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>setPage("My profile")} logout={logout}/></div>
         <div className="head">
           <h1>{page==="Approvals"?"Store approvals":page}</h1>
           <button className="secondary" onClick={() => a.run(load)}>
@@ -225,6 +227,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
           </button>
         </div>
         <Message text={a.message} />
+        {page==="My profile" && <Profile account={account}/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         {page==="Payment methods" && <ExecutivePaymentMethods/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
