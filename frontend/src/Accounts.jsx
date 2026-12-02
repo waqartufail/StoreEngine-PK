@@ -12,6 +12,8 @@ import { api, Header, Field, Select, Message, useAction } from "./ui";
 export function LoginPage({ role, onLogin, reason }) {
   const a = useAction();
   const admin = role === "admin";
+  const [register,setRegister]=useState(false);
+  const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
   const firebase = local && Boolean(window.NW_LOCAL.checkoutOrigin) && window.NATUR_WALA_AUTH_MODE === "firebase";
   async function resetPassword(e) {
@@ -30,6 +32,7 @@ export function LoginPage({ role, onLogin, reason }) {
       if (signup) {
         await api("/auth/signup", "POST", body);
         form.reset();
+        setRegister(false);
         a.setMessage(
           firebase ? "Store created! Verify your Firebase email, then sign in to activate your free 14-day Trial automatically. No Executive approval needed." :
             "Registration received. Your store is pending owner approval.",
@@ -41,14 +44,24 @@ export function LoginPage({ role, onLogin, reason }) {
     });
   }
   return (
-    <div className={admin?"":"executiveShell"}>
-      <header className="engineIdentity"><span className="engineMark" aria-hidden="true"><Store size={28}/></span><strong>{admin?"E-Com Store Engine":"Store Engine"}</strong></header>
-      <main className="wrap">
-        <h1>{admin ? "Store administration" : "Platform executive"}</h1>
-        <Message text={a.message || reason} />
-        <div className="authGrid">
-          <section className="panel">
-            <h2>{admin ? "Admin login" : "Executive login"}</h2>
+    <main className="premiumAuth" data-auth={mode}>
+      <section className="authScene" aria-label={admin?"Merchant workspace":"Executive office"}>
+        <div className="authSceneBrand"><span className="authSceneMark"><Store size={26}/></span><span>STORE ENGINE<small>{admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}</small></span></div>
+        <div className="authArchitecture" aria-hidden="true"><i/><i/><i/><i/><i/><span/><b/></div>
+        <div className="authSceneCopy"><div className="authSceneKicker">{mode==="executive"?"STRATEGY & GROWTH":mode==="register"?"START YOUR BUSINESS ONLINE":"YOUR BUSINESS, YOUR VISION"}</div>
+          <h1>{mode==="executive"?"Lead with vision.":mode==="register"?"Bring your vision to life.":"Your vision. Your store."}</h1>
+          <p>{mode==="executive"?"Manage your platform, support your merchants, and build for the future.":mode==="register"?"Every business starts with an idea. Create your online store and grow at your own pace.":"Manage your products, connect with customers, and grow your business in one place."}</p>
+        </div>
+        <div className="authSceneFoot"><span>BUILD · MANAGE · GROW</span><span>{mode==="executive"?"Executive access":mode==="register"?"New merchant registration":"Merchant access"}</span></div>
+      </section>
+      <section className="authWorkspace">
+        <div className="authFormFrame">
+          <div className="authMiniBrand"><Store size={21}/> E-Com Store Engine</div>
+          <Message text={a.message || reason} />
+          {(!admin || !register) && <section className="panel authFormCard">
+            <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>
+            <h2>{admin ? "Welcome back" : "Executive sign in"}</h2>
+            <p className="muted">{admin?"Sign in to manage your online store.":"Sign in to manage your platform."}</p>
             {demo && (
               <p className="muted">
                 Offline Executive login is filled in. Choose Sign in to open the
@@ -82,12 +95,14 @@ export function LoginPage({ role, onLogin, reason }) {
               </button>}
             </form>
             <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
-          </section>
-          {admin && (
-            <section className="panel">
-              <h2>Create a store</h2>
+            {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New here? Create your store →</button>}
+          </section>}
+          {admin && register && (
+            <section className="panel authFormCard">
+              <div className="authFormKicker">STORE REGISTRATION</div>
+              <h2>Create your store</h2>
               <p className="muted">
-                {firebase ? "Start a free 14-day Trial after verifying your email. No Executive approval required." : "The owner reviews registrations before opening a store."}
+                {firebase ? "Verify your email to start your free 14-day trial." : "The owner reviews registrations before opening a store."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 <Field
@@ -102,7 +117,7 @@ export function LoginPage({ role, onLogin, reason }) {
                   required
                   maxLength="100"
                 />
-                {firebase && <Field label="Custom store link (optional, e.g. my-boutique)" name="slug" minLength="3" maxLength="60" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Auto-generated from store name"/>}
+                {firebase && <Field label="Custom store link (optional, e.g. my-store)" name="slug" minLength="3" maxLength="60" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="Auto-generated from store name"/>}
                 <Field label="Admin email" name="email" type="email" required />
                 <Field
                   label="New password (12 characters minimum)"
@@ -114,14 +129,15 @@ export function LoginPage({ role, onLogin, reason }) {
                   required
                 />
                 <button disabled={a.busy} className="cta">
-                  {firebase ? "Create free Trial" : "Request approval"}
+                  {firebase ? "Start free trial" : "Request approval"}
                 </button>
               </form>
+              <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(false);}}>Already have an account? Sign in →</button>
             </section>
           )}
         </div>
-      </main>
-    </div>
+      </section>
+    </main>
   );
 }
 export function Owner({ logout }) {

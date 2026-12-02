@@ -20,6 +20,7 @@ export function snapshot(view, revision) {
       "baseCharge",
       "includedWeight",
       "extraPerKg",
+      "homeCity", "homeCityCharge", "outCityCharge",
     ]),
     payments: view.payments
       .filter((p) => p.enabled)

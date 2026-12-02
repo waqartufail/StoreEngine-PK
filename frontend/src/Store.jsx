@@ -2,6 +2,8 @@ import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
 import { Description } from "./Description";
+import MarketingPopup from "./MarketingPopup";
+import StoreStatus, { rememberStoreName } from "./StoreStatus";
 import ProductShare from "./ProductShare";
 import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
@@ -61,30 +63,8 @@ function readBag(key) {
   }
 }
 export function Directory() {
-  const [stores, set] = useState(null);
-  const a = useAction();
   useTheme(null);
-  useEffect(() => {
-    a.run(async () => set(await api("/directory")));
-  }, []);
-  return (
-    <>
-      <Header brand={{name:"E-Com Store Engine", logo:engineFavicon}} />
-      <main className="wrap">
-        <h1>Our stores</h1>
-        <Message text={a.message} />
-        <section className="panel">
-          {stores?.map((s) => (
-            <div className="row" key={s.slug}>
-              <b>{s.name}</b>
-              <a href={link("/store/" + s.slug)}>Visit store →</a>
-            </div>
-          ))}
-          {stores?.length === 0 && !a.busy && !a.message && <p>No stores are open yet.</p>}
-        </section>
-      </main>
-    </>
-  );
+  return <StoreStatus mode="welcome"/>;
 }
 export default function Store({ slug, productId }) {
   const path = "/stores/" + encodeURIComponent(slug),
@@ -95,7 +75,9 @@ export default function Store({ slug, productId }) {
     [bag, setBag] = useState(() => readBag(key)),
     [drawer, open] = useState(false),
     [checkout, check] = useState(false),
-    [deliveryCity, setDeliveryCity] = useState("");
+    [deliveryCity, setDeliveryCity] = useState(""),
+    [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const couponAction = useAction();
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -176,6 +158,7 @@ export default function Store({ slug, productId }) {
       if (id !== seq.current) return;
       if (fresh?.brand?.slug !== slug) throw Error("This link does not match the requested store.");
       version.current = fresh.revision ?? null;
+      rememberStoreName(slug,fresh.brand.name);
       set(fresh);
       fail("");
     } catch (e) {
@@ -247,6 +230,7 @@ export default function Store({ slug, productId }) {
                 {t("Subtotal")}
                 <b>{fmt(receipt.subtotal)}</b>
               </p>
+              {receipt.couponDiscount > 0 && <p>{t("Coupon discount")} <b>−{fmt(receipt.couponDiscount)}</b></p>}
               {receipt.newsletterDiscount > 0 && (
                 <p>
                   {t("Newsletter discount")}
@@ -283,15 +267,7 @@ export default function Store({ slug, productId }) {
       </>
     );
   if (!data)
-    return (
-      <>
-        <Header />
-        <main className="wrap">
-          <h1>{failure || t("Loading store…")}</h1>
-          <a href={link("/store")}>{t("Store directory")}</a>
-        </main>
-      </>
-    );
+    return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
   const { brand, shipping, payments } = data;
   const products = data.products.map((p) => ({
     ...p,
@@ -345,11 +321,13 @@ export default function Store({ slug, productId }) {
         ? t("Home city delivery") : t("Out-of-city delivery")
     : "";
   const rule = data.newsletter;
+  const couponActive = data.couponsAvailable && couponQuote && couponQuote.bagKey === JSON.stringify(bag.items) && Math.round(couponQuote.subtotal*100) === subCents;
+  const couponCents = couponActive ? Math.round(couponQuote.discount*100) : 0;
   const discount =
-    offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
+    !couponActive && offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
       ? Math.round((subCents * rule.percent) / 100)
       : 0;
-  const total = (subCents - discount + shipCents) / 100,
+  const total = (subCents - discount - couponCents + shipCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const filtered = sortProducts(
     products.filter(
@@ -359,6 +337,15 @@ export default function Store({ slug, productId }) {
     ),
     sort,
   );
+  function applyCoupon(code = couponInput) {
+    setCouponQuote(null);
+    couponAction.run(async()=>{
+      const result = await api(path+"/coupon","POST",{code,items:items.map(x=>({productId:x.id,quantity:x.qty}))});
+      setCouponInput(result.code);
+      setCouponQuote({...result,bagKey:JSON.stringify(bag.items)});
+      couponAction.setMessage(t("Coupon applied."));
+    });
+  }
   async function place(e) {
     e.preventDefault();
     const form = Object.fromEntries(new FormData(e.currentTarget));
@@ -370,9 +357,10 @@ export default function Store({ slug, productId }) {
         requestId: bag.requestId,
         expectedTotal: total,
         newsletterCode: discount ? offer : null,
+        couponCode: couponActive ? couponQuote.code : null,
         items: items.map((x) => ({ productId: x.id, quantity: x.qty })),
       }).catch(async (e) => {
-        if ([404, 409].includes(e.status)) await load();
+        if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
         throw e;
       });
       const summary = {
@@ -380,6 +368,7 @@ export default function Store({ slug, productId }) {
         total: r.total,
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
+        couponDiscount: r.couponDiscount, couponCode: r.couponCode,
         shipping: r.shipping,
         paymentMethod: r.paymentMethod,
       };
@@ -392,6 +381,7 @@ export default function Store({ slug, productId }) {
       window.scrollTo(0, 0);
       setBag(newBag());
       setDeliveryCity("");
+      setCouponQuote(null); setCouponInput("");
       open(false);
       check(false);
       await load();
@@ -712,6 +702,7 @@ export default function Store({ slug, productId }) {
           }
         })
       )}
+      <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <NewsletterSignup
         slug={slug}
         rule={rule}
@@ -818,12 +809,20 @@ export default function Store({ slug, productId }) {
               </div>
             ))}
             {!count && <p>{t("Your bag is empty.")}</p>}
+            {data.couponsAvailable && count>0 && <section className="couponBox">
+              <label>{t("Coupon code")}<input value={couponInput} maxLength={32} disabled={couponAction.busy} onChange={e=>{setCouponInput(e.target.value.toUpperCase());setCouponQuote(null);}} /></label>
+              <button type="button" className="secondary" disabled={couponAction.busy || invalid || !couponInput.trim()} onClick={()=>applyCoupon()}>{t("Apply coupon")}</button>
+              {couponActive && <button type="button" className="remove" onClick={()=>{setCouponInput("");setCouponQuote(null);couponAction.setMessage("");}}>{t("Remove coupon")}</button>}
+              {couponQuote && !couponActive && <small>{t("Bag changed. Apply the coupon again.")}</small>}
+              <Message text={couponAction.message}/>
+            </section>}
             <div className="totals">
               <p>
                 {t("Subtotal")}
                 <b>{fmt(subCents / 100)}</b>
               </p>
-              {offer && (
+              {couponActive && <p>{t("Coupon discount")} ({couponQuote.code}) <b>−{fmt(couponCents/100)}</b></p>}
+              {offer && !couponActive && (
                 <p>
                   {t("Newsletter discount")}
                   <b>−{fmt(discount / 100)}</b>
@@ -902,7 +901,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={a.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>

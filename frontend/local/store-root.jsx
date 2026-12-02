@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Store, { Directory } from "../src/Store";
+import StoreStatus from "../src/StoreStatus";
 import { currentPath } from "../src/navigation";
 import "../src/style.css";
 const subscribe = (fn) => {
@@ -37,7 +38,7 @@ function App() {
     }
   }, [path, slug]);
   if (mismatch && !strict)
-    return <main className="wrap">Store unavailable at this address.</main>;
+    return <StoreStatus mode="unavailable" slug={slug}/>;
   if (!slug || (path === "/store" && !window.NW_LOCAL.published)) return <Directory />;
   const sharedProduct = new URLSearchParams(location.search).get("product");
   const productId = !mismatch && (match?.[2] || (!path && explicit === slug && /^\d+$/.test(sharedProduct || "") ? sharedProduct : undefined));
