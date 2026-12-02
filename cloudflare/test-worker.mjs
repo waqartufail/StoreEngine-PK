@@ -133,6 +133,20 @@ assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).da
 let merchant = await withUser("merchant-1", () =>
   api("/auth/admin/login", "POST", { firebaseIdToken: firebaseToken("merchant-1") }));
 assert.equal(merchant.code, 200);
+const presence=async()=> (await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.id===1);
+assert.equal((await presence()).adminOnline,true);
+assert.equal((await presence()).lastLogoutAt,null);
+database.db.exec("UPDATE admin_presence SET last_seen=last_seen-120000 WHERE store_id=1");
+assert.equal((await presence()).adminOnline,false);
+assert.equal((await presence()).lastLogoutAt,null);
+assert.equal((await api("/admin/access","GET",undefined,merchant.data.token)).code,200);
+assert.equal((await presence()).adminOnline,true);
+const secondSession=await withUser("merchant-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));
+assert.equal(secondSession.code,200);
+assert.equal((await api("/auth/admin/logout","POST",undefined,secondSession.data.token)).code,204);
+assert.equal((await presence()).adminOnline,true);
+assert.ok((await presence()).lastLogoutAt);
+
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 1);
 // The Admin menu editor persists to the same public brand used by connected
 // storefronts and exports. No new database schema or store migration is needed.
