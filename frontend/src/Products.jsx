@@ -15,6 +15,8 @@ const blank = {
   published: true,
   productType:"physical",publishAt:"",bundleItems:[],customFields:[],
   variants: [],
+  variantOptionName: "",
+  variantPlaceholder: "",
   costPrice: 0,
   lowStockThreshold: 5,
   netQuantity: "",
@@ -42,6 +44,8 @@ export default function Products({ products, reload }) {
       published: row.published !== false,
       productType:row.productType||"physical",publishAt:row.publishAt||"",bundleItems:row.bundleItems||[],customFields:row.customFields||[],
       variants: row.variants || [],
+      variantOptionName: row.variantOptionName || "",
+      variantPlaceholder: row.variantPlaceholder || "",
       costPrice: row.costPrice ?? 0,
       lowStockThreshold: row.lowStockThreshold ?? 5,
       netQuantity: row.netQuantity ?? "",
@@ -190,10 +194,12 @@ export default function Products({ products, reload }) {
   {p.productType==="bundle"&&<div className="form"><small>Bundle stock is calculated from physical non-variant component stock.</small>{p.bundleItems.map((item,i)=><div className="pair" key={i}><label>Component<select required value={item.productId} onChange={e=>set(old=>({...old,bundleItems:old.bundleItems.map((row,j)=>j===i?{...row,productId:Number(e.target.value)}:row)}))}><option value="">Select product</option>{products.filter(x=>x.id!==p.id&&(!x.productType||x.productType==="physical")&&!x.variants?.length).map(x=><option key={x.id} value={x.id}>{x.name} ({x.stock} available)</option>)}</select></label><Field label="Units per bundle" type="number" min="1" max="100" required value={item.quantity} onChange={e=>set(old=>({...old,bundleItems:old.bundleItems.map((row,j)=>j===i?{...row,quantity:e.target.value}:row)}))}/><button type="button" className="remove" onClick={()=>set(old=>({...old,bundleItems:old.bundleItems.filter((_,j)=>j!==i)}))}>Remove component</button></div>)}<button type="button" className="secondary" disabled={p.bundleItems.length>=20} onClick={()=>set(old=>({...old,bundleItems:[...old.bundleItems,{productId:"",quantity:1}]}))}>Add bundle component</button></div>}
   <h4>Custom fields / specifications</h4>{p.customFields.map((f,i)=><div className="pair" key={i}>{["label","value"].map(k=><Field key={k} label={k==="label"?"Field name":"Value"} required maxLength={k==="label"?80:1000} value={f[k]} onChange={e=>set(old=>({...old,customFields:old.customFields.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}<button type="button" className="remove" onClick={()=>set(old=>({...old,customFields:old.customFields.filter((_,j)=>j!==i)}))}>Remove field</button></div>)}<button type="button" className="secondary" disabled={p.customFields.length>=20} onClick={()=>set(old=>({...old,customFields:[...old.customFields,{label:"",value:""}]}))}>Add custom field</button>
 </fieldset>
-<fieldset className="productAdditionWide" disabled={p.productType==="bundle"}><legend>Product variants (size / color / style)</legend>
+<fieldset className="productAdditionWide" disabled={p.productType==="bundle"}><legend>Product variants</legend>
+              <div className="pair">{field("variantOptionName","Variant dropdown label",{maxLength:80,placeholder:"e.g. Flavor, Size, Packaging"})}{field("variantPlaceholder","Default dropdown text",{maxLength:120,placeholder:"e.g. Select your flavor"})}</div>
+              <small>Customize the dropdown label and initial prompt for this product. Leave blank for a generic option selector. Customers must select an available variant.</small>
               <small>Each combination has its own SKU and stock. All variants use the product price.</small>
               {(p.variants || []).map((v,i)=><div key={v.id} className="panel form">
-                {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?"Variant (e.g. Black / M)":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
+                {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?(p.variantOptionName.trim()||"Variant")+" value":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
                 <button type="button" className="secondary" onClick={()=>set(old=>({...old,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
               </div>)}
               <button type="button" className="secondary" disabled={(p.variants || []).length>=100} onClick={()=>set(old=>({...old,variants:[...(old.variants || []),{id:crypto.randomUUID(),label:"",sku:"",stock:0}]}))}>Add variant</button>
