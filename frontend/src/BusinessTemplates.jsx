@@ -4,6 +4,7 @@ import { api, Message, useAction } from "./ui";
 import { readDesign } from "./storeDesign";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 import { themes } from "./themes";
+function templatePalette(id){const t=themes.find(x=>x.id===id)||themes.find(x=>x.id==="minimal");return {"--template-a":t.colors[0],"--template-b":t.colors[1],"--template-c":t.colors[2]};}
 
 const price = fee => fee == null ? "Price not published yet" :
   "PKR " + Number(fee).toLocaleString("en-PK", { maximumFractionDigits: 2 });
@@ -174,7 +175,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
       {rows.map(item => {
         const unlocked = item.free || item.status === "Approved";
         return <article className="businessTemplateCard" key={item.id}>
-          <div className="businessTemplateArt" data-theme={item.theme || "minimal"}>
+          <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={templatePalette(item.theme)}>
             <span className="businessTemplateWindow"><i/><i/><i/></span>
             <b>{item.name || item.id}</b>
             <small>{item.industry || "Online store"}</small>
@@ -277,7 +278,7 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
           </select></label>
         </div>
         <div className="businessTemplateStudioPreview">
-          <div className="businessTemplateArt" data-theme={item.theme} data-style={style}>
+          <div className="businessTemplateArt" data-theme={item.theme} data-style={style} style={templatePalette(item.theme)}>
             <span className="businessTemplateWindow"><i/><i/><i/></span>
             <b>{item.name || "New design"}</b><small>{item.industry || "Business category"}</small>
           </div>
@@ -342,7 +343,7 @@ export function ExecutiveBusinessTemplates() {
     </div>
     <div className="businessTemplateStudioGrid">
       {visible.map(item => <article className="businessTemplateCard" key={item.id}>
-        <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"}>
+        <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={templatePalette(item.theme)}>
           <span className="businessTemplateWindow"><i/><i/><i/></span>
           <b>{item.name}</b><small>{item.experience?.style || "Classic"} · {item.industry}</small>
         </div>

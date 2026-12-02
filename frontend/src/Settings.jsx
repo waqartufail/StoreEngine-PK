@@ -177,6 +177,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
             {themes.map((t) => (
               <button
                 key={t.id}
+                style={{"--gallery-a":t.colors[0],"--gallery-b":t.colors[1],"--gallery-c":t.colors[2]}}
                 disabled={a.busy}
                 className={
                   "themeChoice " +
@@ -192,7 +193,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                 </span>
                 <span>
                   <b>{t.name}</b>
-                  <small>{t.desc}</small>
+                  <small>{t.desc} · Gradient glass</small>
                 </span>
               </button>
             ))}
