@@ -14,7 +14,7 @@ export default function NewsletterSettings({ settings, refresh }) {
   const a = useAction(),
     patch = (key, value) => set((r) => ({ ...r, [key]: value }));
   return (
-    <section className="panel">
+    <section className="panel newsletterPromotionLayout">
       <h2>Newsletter welcome discount</h2>
       <form
         className="form"
@@ -44,7 +44,7 @@ export default function NewsletterSettings({ settings, refresh }) {
           />
           Enable newsletter promotion
         </label>
-        <Field
+        <div className="promotionGrid2"><Field
           label="Welcome discount (%)"
           type="number"
           min="1"
@@ -61,12 +61,12 @@ export default function NewsletterSettings({ settings, refresh }) {
           required
           value={rule.minimum}
           onChange={(e) => patch("minimum", Number(e.target.value))}
-        />
+        /></div>
         <p>
           One redemption per subscribed email in this store. The percentage
           applies after product promotions and before shipping.
         </p>
-        <label className="check">
+        <div className="promotionGrid2 promotionCheckRow"><label className="check">
           <input
             type="checkbox"
             checked={!!rule.googleEnabled}
@@ -77,13 +77,6 @@ export default function NewsletterSettings({ settings, refresh }) {
           />
           Enable Google sign-in for newsletter signup
         </label>
-        {rule.googleEnabled && !settings.googleConfigured && (
-          <p role="status">
-            You can save this choice now. Google sign-in will appear after the Executive saves
-            the shared Google web client ID in Platform Google sign-in.
-            {rule.googleOnly && " Until then, customers cannot claim this Google-only offer."}
-          </p>
-        )}
         <label className="check">
           <input
             type="checkbox"
@@ -92,18 +85,27 @@ export default function NewsletterSettings({ settings, refresh }) {
             onChange={(e) => patch("googleOnly", e.target.checked)}
           />
           Require Google sign-in to claim the offer
-        </label>
-        <button className="cta" disabled={a.busy}>
+        </label></div>
+        {rule.googleEnabled && !settings.googleConfigured && (
+          <p role="status">
+            You can save this choice now. Google sign-in will appear after the Executive saves
+            the shared Google web client ID in Platform Google sign-in.
+            {rule.googleOnly && " Until then, customers cannot claim this Google-only offer."}
+          </p>
+        )}
+
+        <div className="promotionGrid2"><button className="cta" disabled={a.busy}>
           Save newsletter rule
         </button>
-      </form>
       <button
+        type="button"
         className="secondary"
         disabled={a.busy}
         onClick={() => a.run(async () => show(await api("/admin/subscribers")))}
       >
         View subscribers
-      </button>
+      </button></div>
+      </form>
       {rows && (
         <div>
           {rows.length ? (
