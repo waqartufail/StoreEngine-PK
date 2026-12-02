@@ -15,7 +15,7 @@ import React, { useEffect, useState } from "react";
 
 import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
 import { LoginPage } from "./Accounts";
-import StoreStatus, {cachedAdminName,rememberAdminName} from "./StoreStatus";
+import {PortalLoading,cachedAdminBrand,rememberAdminBrand} from "./StoreStatus";
 import {defaultExecutiveTheme,executiveThemeKey,readExecutiveTheme,saveExecutiveTheme} from "./executiveTheme.js";
 import PublishStore from "./PublishStore";
 import {MerchantDomains} from "./CustomDomains";
@@ -70,7 +70,7 @@ export function Admin({ settings, refresh, logout }) {
     [orders, setOrders] = useState([]);
   const a = useAction();
   const publisher = useGitHubSync(settings.brand.slug);
-  useTheme(settings.brand);
+  useTheme(settings.brand,"admin");
   const reloadProducts = async () => setProducts(await api("/admin/products"));
   const reloadOrders = async () => setOrders(await api("/admin/orders"));
   const id = currentPath().match(/^\/admin\/orders\/(\d+)\/?$/)?.[1];
@@ -263,24 +263,24 @@ export function AccountPortal({ role, Dashboard }) {
     try{setExecutiveTheme(saveExecutiveTheme(localStorage,executiveThemeKey(location.pathname),id));}
     catch{setExecutiveTheme(id);}
   }
-  useTheme(role==="owner"?{theme:executiveTheme}:session?.brand);
+  useTheme(role==="owner"?{theme:executiveTheme}:session?.brand,role);
   const load = async () => {
     const data = await api(
       role === "owner" ? "/owner/stores" : "/admin/settings",
     );
-    if(role==="admin")rememberAdminName(data?.brand?.name);
+    if(role==="admin")rememberAdminBrand(data?.brand);
     set(role === "owner" ? true : data);
     explain("");
   };
   useEffect(() => {
     const lost = (e) => {
-      if(role==="admin")rememberAdminName("");
+      if(role==="admin")rememberAdminBrand(null);
       set(null);
       explain(e.detail);
     };
     window.addEventListener("access-lost", lost);
     load()
-      .catch((e) => {if(role==="admin"&&[401,403].includes(e.status))rememberAdminName("");explain(e.status === 401 ? "" : e.message);})
+      .catch((e) => {if(role==="admin"&&[401,403].includes(e.status))rememberAdminBrand(null);explain(e.status === 401 ? "" : e.message);})
       .finally(() => mark(true));
     return () => window.removeEventListener("access-lost", lost);
   }, [role]);
@@ -298,14 +298,14 @@ export function AccountPortal({ role, Dashboard }) {
   async function logout() {
     try {
       await api("/auth/" + role + "/logout", "POST");
-      if(role==="admin")rememberAdminName("");
+      if(role==="admin")rememberAdminBrand(null);
       set(null);
       explain("Signed out.");
     } catch (e) {
       explain(e.message);
     }
   }
-  if (!ready) return <StoreStatus name={role==="owner"?"Executive Studio":cachedAdminName()||"E-Com Store Engine"} detail={role==="owner"?"Preparing your executive workspace":"Preparing your store workspace"}/>;
+  if (!ready) return <PortalLoading role={role} theme={executiveTheme} merchant={role==="admin"?cachedAdminBrand():null}/>;
   if (!session) return <LoginPage role={role} reason={reason} onLogin={async () => {
     if (role === "admin") {
       if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }

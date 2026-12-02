@@ -473,4 +473,21 @@ assert.equal(readExecutiveTheme(storage,executiveThemeKey("/executive.html")),de
 assert.equal(executiveTheme("invalid").id,defaultExecutiveTheme);
 assert.equal(executiveThemeStyle("royal")["--ink"],"#f5f7ff");
 assert.equal(executiveThemeStyle("glacier")["--ink"],"#142a3c");
+const {buildzyPalette,buildzyFavicon,adminBrandKey,cleanAdminBrand,writeAdminBrand,readAdminBrand}=await import("../frontend/src/buildzyBrand.js");
+for(const palette of executivePalettes){
+ assert.equal(buildzyPalette(palette.id).a,palette.vars.accent);
+ assert.equal(buildzyPalette(palette.id).b,palette.vars.accent2);
+ assert.ok(decodeURIComponent(buildzyFavicon(palette.id)).includes(palette.vars.accent));
+}
+const brandMap=new Map(),brandStorage={getItem:k=>brandMap.get(k),setItem:(k,v)=>brandMap.set(k,v),removeItem:k=>brandMap.delete(k)};
+const brandKey=adminBrandKey("https://dev.example.com","/","https://api.example.com");
+const merchantBrand={name:"Merchant A",logo:"data:image/png;base64,AAAA",theme:"ocean"};
+writeAdminBrand(brandStorage,brandKey,merchantBrand,"session-a");
+assert.deepEqual(readAdminBrand(brandStorage,brandKey,"session-a"),merchantBrand);
+assert.equal(readAdminBrand(brandStorage,brandKey,"session-b"),null);
+assert.equal(readAdminBrand(brandStorage,brandKey,""),null);
+assert.equal(readAdminBrand(brandStorage,adminBrandKey("https://qa.example.com","/","https://api.example.com"),"session-a"),null);
+assert.equal(cleanAdminBrand({...merchantBrand,logo:"javascript:alert(1)"}).logo,"");
+writeAdminBrand(brandStorage,brandKey,null,"session-a");
+assert.equal(readAdminBrand(brandStorage,brandKey,"session-a"),null);
 console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");

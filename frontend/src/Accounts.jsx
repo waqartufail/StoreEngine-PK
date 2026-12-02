@@ -5,6 +5,7 @@ import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
 import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
 import { themes } from "./themes";
+import BuildzyLogo from "./BuildzyLogo";
 import { executiveThemeStyle, defaultExecutiveTheme } from "./executiveTheme.js";
 import { Store, LayoutDashboard, CreditCard, Paintbrush, Users, Settings2, LogOut, ExternalLink, ShieldAlert, Trash2, PanelLeft } from "lucide-react";
 import "./dashboard.css";
@@ -49,7 +50,7 @@ export function LoginPage({ role, onLogin, reason }) {
   return (
     <main className="premiumAuth" data-auth={mode}>
       <section className="authScene" aria-label={admin?"Merchant workspace":"Executive office"}>
-        <div className="authSceneBrand"><span className="authSceneMark"><Store size={26}/></span><span>STORE ENGINE<small>{admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}</small></span></div>
+        <div className="authSceneBrand"><BuildzyLogo subtitle={admin?"BUSINESS WORKSPACE":"EXECUTIVE WORKSPACE"}/></div>
         <div className="authArchitecture" aria-hidden="true"><i/><i/><i/><i/><i/><span/><b/></div>
         <div className="authSceneCopy"><div className="authSceneKicker">{mode==="executive"?"STRATEGY & GROWTH":mode==="register"?"START YOUR BUSINESS ONLINE":"YOUR BUSINESS, YOUR VISION"}</div>
           <h1>{mode==="executive"?"Lead with vision.":mode==="register"?"Bring your vision to life.":"Your vision. Your store."}</h1>
@@ -59,7 +60,7 @@ export function LoginPage({ role, onLogin, reason }) {
       </section>
       <section className="authWorkspace">
         <div className="authFormFrame">
-          <div className="authMiniBrand"><Store size={21}/> E-Com Store Engine</div>
+          <div className="authMiniBrand"><BuildzyLogo/></div>
           <Message text={a.message || reason} />
           {(!admin || !register) && <section className="panel authFormCard">
             <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>
@@ -205,7 +206,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   return (
     <div className="executiveShell executiveWorkspace" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
       <aside className="executiveRail">
-        <div className="executiveBrand"><span className="engineMark"><Store size={26}/></span><span><strong>Store Engine</strong><small>EXECUTIVE STUDIO</small></span>
+        <div className="executiveBrand"><BuildzyLogo theme={executiveTheme} subtitle="EXECUTIVE STUDIO"/>
           <button className="menuToggle" aria-label="Toggle Executive menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}><PanelLeft size={21}/></button>
         </div>
         <nav className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
