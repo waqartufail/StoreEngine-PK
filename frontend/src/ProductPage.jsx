@@ -99,8 +99,8 @@ export default function ProductPage({
             </p>
           )}
           <h2>{fmt(p.salePrice)}</h2>
-          {p.variants?.length > 0 && <label>Choose variant<select value={variantId} onChange={e=>setVariantId(e.target.value)}><option value="">Select size / color / style</option>{p.variants.map(v=><option key={v.id} value={v.id} disabled={!v.stock}>{v.label} — {v.stock ? v.stock + " available" : "Out of stock"}</option>)}</select></label>}
-          <p>{p.variants?.length && !variant ? "Choose an option" : available ? available + " " + t("available") : t("Out of stock")}</p>
+          {p.variants?.length > 0 && <label>{p.variantOptionName?.trim() || "Choose variant"}<select value={variantId} onChange={e=>setVariantId(e.target.value)}><option value="" disabled>{p.variantPlaceholder?.trim() || (p.variantOptionName?.trim() ? "Select "+p.variantOptionName.trim() : "Select an option")}</option>{p.variants.map(v=><option key={v.id} value={v.id} disabled={!v.stock}>{v.label} — {v.stock ? v.stock + " available" : "Out of stock"}</option>)}</select></label>}
+          <p>{p.variants?.length && !variant ? (p.variantPlaceholder?.trim() || (p.variantOptionName?.trim() ? "Select "+p.variantOptionName.trim() : "Choose an option")) : available ? available + " " + t("available") : t("Out of stock")}</p>
           <button className="cta" disabled={available <= selectedQuantity || (p.variants?.length > 0 && !variant)} onClick={()=>add(variant?.id)}>
             {t("Add to bag")}
           </button>
