@@ -268,7 +268,7 @@ export default function Store({ slug, productId }) {
     );
   if (!data)
     return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
-  const { brand, shipping, payments } = data;
+  const { brand, shipping } = data;
   const products = data.products.map((p) => ({
     ...p,
     ...Object.fromEntries(
@@ -310,13 +310,16 @@ export default function Store({ slug, productId }) {
     (s, x) => s + Math.round((x.p?.salePrice || 0) * 100) * x.qty,
     0,
   );
-  const grams = items.reduce(
+  const hasDigital=items.some(x=>x.p?.productType==="digital");
+  const physicalItems=items.filter(x=>x.p&&x.p.productType!=="digital");
+  const payments=data.payments.filter(p=>!hasDigital||p.kind!=="cod");
+  const grams = physicalItems.reduce(
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,
   );
-  const highest = Math.max(0, ...items.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
-  const shipCents = items.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
-  const cityMode = Boolean(normalizeCity(shipping.homeCity));
+  const highest = Math.max(0, ...physicalItems.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
+  const shipCents = physicalItems.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
+  const cityMode = physicalItems.length>0 && Boolean(normalizeCity(shipping.homeCity));
   const cityLabel = cityMode
     ? !normalizeCity(deliveryCity) ? t("Out-of-city estimate; enter delivery city")
       : normalizeCity(deliveryCity) === normalizeCity(shipping.homeCity)
@@ -859,6 +862,7 @@ export default function Store({ slug, productId }) {
             {checkout && (
               <form className="form" onSubmit={place}>
                 <h3>{t("Delivery details")}</h3>
+                {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
                   <p className="muted">
                     {t(
