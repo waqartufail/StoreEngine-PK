@@ -1872,6 +1872,9 @@ function product(s, state, id, b, method, query) {
   const normalizedSku = sku.trim().toUpperCase();
   if (normalizedSku && s.products.some(row => row.id !== id && String(row.sku || "").trim().toUpperCase() === normalizedSku))
     fail("SKU already exists in this store.", 409);
+  const variantOptionName = b.variantOptionName ?? previous?.variantOptionName ?? "";
+  const variantPlaceholder = b.variantPlaceholder ?? previous?.variantPlaceholder ?? "";
+  if(typeof variantOptionName!=="string" || variantOptionName.length>80 || typeof variantPlaceholder!=="string" || variantPlaceholder.length>120) fail("Check variant dropdown label and default text.");
   const variants = b.variants ?? previous?.variants ?? [];
   if (!Array.isArray(variants) || variants.length > 100) fail("Maximum 100 variants.");
   const ids = new Set(), labels = new Set(), skus = new Set();
@@ -1901,6 +1904,7 @@ function product(s, state, id, b, method, query) {
     sku: normalizedSku,
     barcode, published, productType, publishAt, customFields:customFields.map(f=>({label:f.label.trim(),value:f.value.trim()})), bundleItems:bundleItems.map(i=>({productId:i.productId,quantity:i.quantity})),
     variants: cleanVariants,
+    variantOptionName:variantOptionName.trim(), variantPlaceholder:variantPlaceholder.trim(),
     stock: cleanVariants.length ? cleanVariants.reduce((sum,v)=>sum+v.stock,0) : b.stock,
     costPrice,
     lowStockThreshold,
@@ -2132,7 +2136,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       try {
         if (!row || typeof row !== "object") fail("Invalid product.");
         if (b.mode === "create") {
-          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","barcode","published"];
+          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published"];
           const data = Object.fromEntries(allowed.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
           return product(s,state,0,{...data,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:""},"POST",query);
         }
