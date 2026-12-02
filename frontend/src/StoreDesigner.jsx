@@ -95,6 +95,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
     readDesign(brand.homepage?.layout),
   );
   const [group, setGroup] = useState("header");
+  const [modalOpen,setModalOpen]=useState(false);
+  const modal=useRef(null);
+  useEffect(()=>{if(modalOpen&&!modal.current?.open)modal.current?.showModal();},[modalOpen]);
   const dirty =
     JSON.stringify(design) !== JSON.stringify(readDesign(savedLayout));
   const block = design.blocks[group];
@@ -165,10 +168,10 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
     });
   }
   return (
-    <section className="panel">
+    <section className="panel adminDesignerLayout">
       <h2>Store designer</h2>
       <div className="designWorkspace">
-        <div className="form">
+        <div className="form adminDesignerFields">
           <label>
             Design area
             <select
@@ -298,11 +301,11 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
               ),
             )
           )}
-          <button type="button" className="secondary" onClick={addBlock}>
+          {dirty && <small className="adminGridFull">Unsaved design</small>}
+          <div className="adminGridFull"><Message text={notice} /></div>
+          <div className="adminDesignerActions"><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
           </button>
-          {dirty && <small>Unsaved design</small>}
-          <Message text={notice} />
           <button
             className="cta"
             type="button"
@@ -327,8 +330,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
             }
           >
             Preview default layout
-          </button>
+          </button></div>
         </div>
+        <div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>setModalOpen(true)}>Open preview</button></div>
         <Preview
           slug={brand.slug}
           brand={brand}
@@ -336,6 +340,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
           group={group}
         />
       </div>
+      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group="order"/></dialog>}
     </section>
   );
 }
