@@ -272,6 +272,28 @@ assert.deepEqual(inlineParts("Hello **bold** and *italic*"),[{type:"text",text:"
 assert.equal(descriptionBlocks("Line one\nLine two")[0].content,"Line one\nLine two");
 assert.deepEqual(readSharePlatforms(" Instagram, FACEBOOK, invalid, instagram "),["instagram","facebook"]);
 assert.equal(shareProductUrl("https://example.test/index.html?store=new-shop#/store/new-shop/products/9","new-shop",9,true),"https://example.test/index.html?store=new-shop&product=9");
+// Marketing: rules remain private and orders use authoritative product prices.
+const marketingSettings = (await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const couponRows=[{code:"SAVE10",enabled:true,kind:"Percent",value:10,minimum:100,expires:""},{code:"FLAT50",enabled:true,kind:"Fixed",value:50,minimum:0,expires:""}];
+const popup={enabled:true,title:"Sale",message:"Limited offer",image:"",button:"Shop now",coupon:"SAVE10",pages:["home","product"],frequency:"session"};
+assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup},newMerchant.data.token)).code,200);
+const marketView=(await api("/stores/new-shop")).data;
+assert.equal(marketView.couponsAvailable,true);
+assert.equal(marketView.coupons,undefined);
+assert.equal(marketView.brand.homepage.marketingPopup.title,"Sale");
+const offerProduct=await api("/admin/products","POST",{name:"Coupon product",description:"Test",category:"General",price:500,stock:3,weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",netQuantity:null,netUnit:"",imageUrl:""},newMerchant.data.token);
+assert.equal(offerProduct.code,200);
+const offerItems=[{productId:offerProduct.data.id,quantity:1}];
+const quote=await api("/stores/new-shop/coupon","POST",{code:"save10",items:offerItems});
+assert.deepEqual(quote,{code:200,data:{code:"SAVE10",discount:50,subtotal:500}});
+assert.equal((await api("/stores/new-shop/coupon","POST",{code:"UNKNOWN",items:offerItems})).code,400);
+assert.equal((await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0c111"),city:"Lahore",items:offerItems,couponCode:"SAVE10",expectedTotal:1})).code,409);
+const couponOrder=await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0c222"),city:"Lahore",items:offerItems,couponCode:"SAVE10",expectedTotal:550});
+assert.equal(couponOrder.code,200);
+assert.equal(couponOrder.data.couponDiscount,50);
+assert.equal(couponOrder.data.total,550);
+assert.equal((await api("/stores/new-shop/coupon","POST",{code:"FLAT50",items:offerItems})).data.discount,50);
+assert.equal((await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0c333"),city:"Lahore",items:offerItems,couponCode:"FLAT50",newsletterCode:"fake",expectedTotal:550})).code,400);
 const freshSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
 assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSettings.version},newMerchant.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,200);

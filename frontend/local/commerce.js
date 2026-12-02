@@ -3,6 +3,7 @@ import { freshId } from "../src/freshId";
 import { googleEmail } from "./googleEmail";
 import { defaultOffer } from "../src/newsletterRule";
 import { shippingCents } from "../src/shippingRates.js";
+import { couponDiscount, normalizeCoupon } from "../src/marketingRules.js";
 export function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });
 }
@@ -80,6 +81,13 @@ export function checkout(s, state, b) {
   const rate = s.config.shipping;
   const shipping = shippingCents(rate, grams, highest, b.city);
   let discount = 0;
+  let couponCents = 0;
+  if (b.couponCode) {
+    if (b.newsletterCode) fail("Use one checkout discount at a time.");
+    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal);
+    if (result === null) fail("Coupon is invalid, expired or minimum order not met.",409);
+    couponCents = result;
+  }
   if (b.newsletterCode) {
     const rule = s.config.newsletter;
     const sub = s.subscribers?.find(
@@ -90,15 +98,17 @@ export function checkout(s, state, b) {
     discount = Math.round((subtotal * rule.percent) / 100);
     sub.used = true;
   }
-  if (cents(b.expectedTotal) !== subtotal - discount + shipping) stale();
-  const { newsletterCode, ...delivery } = b;
+  if (cents(b.expectedTotal) !== subtotal - discount - couponCents + shipping) stale();
+  const { newsletterCode, couponCode, ...delivery } = b;
   const o = {
     ...delivery,
     newsletterDiscount: discount / 100,
+    couponDiscount: couponCents / 100,
+    couponCode: couponCode ? normalizeCoupon(couponCode) : "",
     id: state.nextOrder++,
     subtotal: subtotal / 100,
     shipping: shipping / 100,
-    total: (subtotal - discount + shipping) / 100,
+    total: (subtotal - discount - couponCents + shipping) / 100,
     weightKg: grams / 1000,
     items,
     createdAt: new Date().toISOString(),
@@ -186,6 +196,22 @@ export function publicRoute(state, parts, method, body, verifiedClient = null) {
         : 0,
     };
   }
+  if (action === "coupon" && method === "POST") {
+    if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
+        typeof body.code !== "string" || body.code.length > 64) fail("Check your coupon and bag.");
+    let subtotal = 0;
+    const seen = new Set();
+    for (const item of body.items) {
+      const p = s.products.find(p=>p.id === item?.productId);
+      if (!p || seen.has(p.id) || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > p.stock)
+        fail("Stock changed. Review your bag.", 409);
+      seen.add(p.id);
+      subtotal += Math.round(p.salePrice*100)*item.quantity;
+    }
+    const discount = couponDiscount(s.config.coupons, body.code, subtotal);
+    if (discount === null) fail("Coupon is invalid, expired or minimum order not met.");
+    return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
+  }
   if (action === "orders" && method === "POST") return checkout(s, state, body);
   const revision =
     String(s.version ?? 0) +
@@ -197,6 +223,7 @@ export function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: s.brand,
     newsletter: effectiveNewsletter(state,s,defaultOffer),
+    couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
     products: s.products,
@@ -216,7 +243,7 @@ export const publicRequest =
       const email = await googleEmail(body.credential, verified);
       body = { ...body, email, credential: null };
     }
-    return transaction(method !== "GET", (s) =>
+    return transaction(method !== "GET" && parts[2] !== "coupon", (s) =>
       publicRoute(s, parts, method, body, verified),
     );
   };

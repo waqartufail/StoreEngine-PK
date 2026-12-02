@@ -111,6 +111,47 @@ function active(s) {
 }
 var amount = (n) => Number.isFinite(n) && n >= 0 && n <= 1e7;
 var cents = (n) => Math.round(n * 100);
+// Coupon rules remain private. Only quotes for submitted codes are public.
+function normalizeCoupon(value) {
+  return typeof value === "string" ? value.trim().toUpperCase() : "";
+}
+function validCoupons(rows) {
+  if (!Array.isArray(rows) || rows.length > 30) return false;
+  const codes = new Set();
+  const amount = n => Number.isFinite(n) && n >= 0 && n <= 10000000 && Math.round(n*100)/100 === n;
+  for (const row of rows) {
+    if (!row || !/^[A-Z0-9_-]{3,32}$/.test(row.code) || codes.has(row.code) ||
+        typeof row.enabled !== "boolean" || !["Percent","Fixed"].includes(row.kind) ||
+        !amount(row.value) || row.value <= 0 || (row.kind === "Percent" && row.value > 100) ||
+        !amount(row.minimum) || typeof row.expires !== "string" ||
+        (row.expires && (!/^\d{4}-\d{2}-\d{2}$/.test(row.expires) ||
+          !Number.isFinite(Date.parse(row.expires)) ||
+          new Date(row.expires).toISOString().slice(0,10) !== row.expires))) return false;
+    codes.add(row.code);
+  }
+  return true;
+}
+function couponDiscount(rows, code, subtotal, now = Date.now()) {
+  const row = (Array.isArray(rows) ? rows : []).find(r=>r.code === normalizeCoupon(code) && r.enabled);
+  if (!row || !validCoupons([row]) || !Number.isSafeInteger(subtotal) || subtotal <= 0 ||
+      subtotal < Math.round(row.minimum*100) ||
+      (row.expires && now >= Date.parse(row.expires + "T19:00:00Z"))) return null;
+  return Math.min(subtotal, row.kind === "Percent" ? Math.round(subtotal * row.value / 100) : Math.round(row.value*100));
+}
+function validMarketingPopup(row) {
+  if (!row || typeof row.enabled !== "boolean" || typeof row.title !== "string" || row.title.length > 100 ||
+      typeof row.message !== "string" || row.message.length > 1000 || typeof row.image !== "string" ||
+      typeof row.button !== "string" || row.button.length > 60 || typeof row.coupon !== "string" ||
+      (row.coupon && !/^[A-Z0-9_-]{3,32}$/.test(row.coupon)) ||
+      !Array.isArray(row.pages) || row.pages.length > 3 || new Set(row.pages).size !== row.pages.length ||
+      row.pages.some(p=>!["home","product","checkout"].includes(p)) ||
+      !["session","visit"].includes(row.frequency)) return false;
+  const image = row.image;
+  if (image && !(image.length <= 8192 && /^https:\/\/[^\s]+$/i.test(image)) &&
+      !(image.length <= 1400000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/]+=*$/i.test(image))) return false;
+  return !row.enabled || Boolean(row.pages.length && (row.title.trim() || row.message.trim() || image));
+}
+
 // City rates are opt-in; legacy stores retain their original shipment rule.
 function normalizeCity(value) {
   return typeof value === "string" ? value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase() : "";
@@ -177,6 +218,13 @@ function checkout(s, state, b) {
   const rate = s.config.shipping;
   const shipping = shippingCents(rate, grams, highest, b.city);
   let discount = 0;
+  let couponCents = 0;
+  if (b.couponCode) {
+    if (b.newsletterCode) fail("Use one checkout discount at a time.");
+    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal);
+    if (result === null) fail("Coupon is invalid, expired or minimum order not met.",409);
+    couponCents = result;
+  }
   if (b.newsletterCode) {
     const rule = s.config.newsletter;
     const sub = s.subscribers?.find(
@@ -187,15 +235,17 @@ function checkout(s, state, b) {
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
   }
-  if (cents(b.expectedTotal) !== subtotal - discount + shipping) stale();
-  const { newsletterCode, ...delivery } = b;
+  if (cents(b.expectedTotal) !== subtotal - discount - couponCents + shipping) stale();
+  const { newsletterCode, couponCode, ...delivery } = b;
   const o = {
     ...delivery,
     newsletterDiscount: discount / 100,
+    couponDiscount: couponCents / 100,
+    couponCode: couponCode ? normalizeCoupon(couponCode) : "",
     id: state.nextOrder++,
     subtotal: subtotal / 100,
     shipping: shipping / 100,
-    total: (subtotal - discount + shipping) / 100,
+    total: (subtotal - discount - couponCents + shipping) / 100,
     weightKg: grams / 1e3,
     items,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -261,6 +311,22 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
       ) / 10 : 0
     };
   }
+  if (action === "coupon" && method === "POST") {
+    if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
+        typeof body.code !== "string" || body.code.length > 64) fail("Check your coupon and bag.");
+    let subtotal = 0;
+    const seen = new Set();
+    for (const item of body.items) {
+      const p = s.products.find(p=>p.id === item?.productId);
+      if (!p || seen.has(p.id) || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > p.stock)
+        fail("Stock changed. Review your bag.", 409);
+      seen.add(p.id);
+      subtotal += Math.round(p.salePrice*100)*item.quantity;
+    }
+    const discount = couponDiscount(s.config.coupons, body.code, subtotal);
+    if (discount === null) fail("Coupon is invalid, expired or minimum order not met.");
+    return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
+  }
   if (action === "orders" && method === "POST") return checkout(s, state, body);
   const revision = String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version).join(",");
   if (action === "revision" && method === "GET") return revision;
@@ -269,6 +335,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: { ...s.brand, slug },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
+    couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     payments: s.config.payments.filter((x) => x.enabled),
     products: s.products
@@ -286,7 +353,7 @@ var publicRequest = (transaction2) => async (path, method = "GET", body = {}) =>
     body = { ...body, email, credential: null };
   }
   return transaction2(
-    method !== "GET",
+    method !== "GET" && parts[2] !== "coupon",
     (s) => publicRoute(s, parts, method, body, verified)
   );
 };
@@ -1877,6 +1944,15 @@ function route(state, parts, query, method, b, authorizedShop) {
       used,
       joined
     }));
+  if (section === "marketing" && method === "PUT") {
+    if (b.version !== s.version) stale();
+    if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
+    if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires})=>({code,enabled,kind,value,minimum,expires}));
+    const {enabled,title,message,image,button,coupon,pages,frequency} = b.popup;
+    s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,version:s.version+1}};
+    return {version:++s.version};
+  }
   if (section === "newsletter-rule" && method === "PUT") {
     if (b.version !== s.version) stale();
     if (!validOffer(b.rule) || b.rule.googleClientId || b.rule.googleOnly && !b.rule.googleEnabled) fail("Check newsletter rule.");
@@ -1931,7 +2007,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         fail(
           "Check rates, the default courier, payment names and hosted card link."
         );
-      s.config = { ...c, newsletter: s.config.newsletter };
+      s.config = { ...c, newsletter: s.config.newsletter, coupons: s.config.coupons };
     }
     return { version: ++s.version };
   }

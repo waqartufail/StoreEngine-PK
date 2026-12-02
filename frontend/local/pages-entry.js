@@ -47,6 +47,7 @@ async function connected(path, method = "GET", body) {
       "/stores/" + slug + "/orders",
       "/stores/" + slug + "/revision",
       "/stores/" + slug + "/newsletter",
+      "/stores/" + slug + "/coupon",
       "/stores/" + slug + "/traffic",
     ].includes(path) &&
     !(

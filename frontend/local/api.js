@@ -3,6 +3,7 @@ import {builtInPlans, planExpiry, planPrices} from "../src/planTerms";
 import {folderGoogleClient} from "./platformGoogle";
 import { validOffer } from "../src/newsletterRule";
 import { validCityRates } from "../src/shippingRates.js";
+import { validCoupons, validMarketingPopup } from "../src/marketingRules.js";
 import {
   fail,
   active,
@@ -222,6 +223,15 @@ export function route(state, parts, query, method, b, authorizedShop) {
       used,
       joined,
     }));
+  if (section === "marketing" && method === "PUT") {
+    if (b.version !== s.version) stale();
+    if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
+    if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires})=>({code,enabled,kind,value,minimum,expires}));
+    const {enabled,title,message,image,button,coupon,pages,frequency} = b.popup;
+    s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,version:s.version+1}};
+    return {version:++s.version};
+  }
   if (section === "newsletter-rule" && method === "PUT") {
     if (b.version !== s.version) stale();
     if (!validOffer(b.rule) || b.rule.googleClientId || (b.rule.googleOnly && !b.rule.googleEnabled)) fail("Check newsletter rule.");
@@ -305,7 +315,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
         fail(
           "Check rates, the default courier, payment names and hosted card link.",
         );
-      s.config = { ...c, newsletter: s.config.newsletter };
+      s.config = { ...c, newsletter: s.config.newsletter, coupons: s.config.coupons };
     }
     return { version: ++s.version };
   }
