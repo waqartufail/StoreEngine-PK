@@ -2,6 +2,7 @@ import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from 
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import ExecutivePlans from "./ExecutivePlans";
 import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
+import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
 import { Store, LayoutDashboard, CreditCard, Paintbrush, Users, Settings2, LogOut, ExternalLink, ShieldAlert, Trash2, PanelLeft } from "lucide-react";
 import "./dashboard.css";
@@ -193,6 +194,7 @@ export function Owner({ logout }) {
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment methods",label:"Payment methods",Icon:CreditCard},
+    {key:"Custom domains",label:"Custom domains",Icon:Settings2},
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
@@ -221,6 +223,7 @@ export function Owner({ logout }) {
         <Message text={a.message} />
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         {page==="Payment methods" && <ExecutivePaymentMethods/>}
+        {page==="Custom domains" && <ExecutiveDomains/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}

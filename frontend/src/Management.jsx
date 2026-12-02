@@ -17,6 +17,8 @@ import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
 import { LoginPage } from "./Accounts";
 import StoreStatus, {cachedAdminName,rememberAdminName} from "./StoreStatus";
 import PublishStore from "./PublishStore";
+import {MerchantDomains} from "./CustomDomains";
+import {Globe,Lock} from "lucide-react";
 import Promotions from "./Promotions";
 import { exportStorefront } from "./exportStorefront";
 import Products from "./Products";
@@ -46,6 +48,7 @@ const tabs = {
   footer: "Footer",
   languages: "Languages",
   publish: "Store Settings",
+  domainPayment:"Unlock Custom Domain",domainConfig:"Domain Configuration",
 };
 const menuGroups = [
   {id:"home",name:"Overview",Icon:LayoutDashboard,items:["dashboard","traffic","plan"]},
@@ -53,12 +56,15 @@ const menuGroups = [
   {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","menu","store","themes","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
   {id:"sales",name:"Sales & orders",Icon:ShoppingBag,items:["orders","shipping","payments"]},
   {id:"settings",name:"Store settings",Icon:Settings2,items:["publish"]},
+  {id:"domains",name:"Custom Domain",Icon:Globe,items:["domainPayment","domainConfig"]},
 ];
 export function Admin({ settings, refresh, logout }) {
   const [tab, setTab] = useState(tabs[currentTab()] ? currentTab() : "dashboard");
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(currentTab()))?.id||"home"]);
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [domainUnlocked,setDomainUnlocked]=useState(false);
+  useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainUnlocked(d.license?.status==="Approved");}).catch(()=>{});read();const timer=setInterval(read,15000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
   const [products, setProducts] = useState([]),
     [orders, setOrders] = useState([]);
   const a = useAction();
@@ -180,9 +186,9 @@ export function Admin({ settings, refresh, logout }) {
             const selected=items.includes(id?"orders":tab);
             return <div className="merchantNavGroup" key={groupId}>
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
-                <Icon size={17}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
+                <Icon size={17}/><span>{name}</span>{groupId==="domains"&&!domainUnlocked&&<Lock size={14} aria-label="Locked"/>}<ChevronDown className="groupChevron" size={16}/>
               </button>
-              {isOpen && <div className="merchantSubmenu">{items.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}>{tabs[key]}</button>)}</div>}
+              {isOpen && <div className="merchantSubmenu">{items.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key==="domainConfig"&&!domainUnlocked?"domainPayment":key)}>{tabs[key]}{key==="domainConfig"&&!domainUnlocked&&<Lock size={13} aria-label="Locked"/>}</button>)}</div>}
             </div>;
           })}
           <div className="merchantNavDivider"/>
@@ -195,7 +201,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : tab === "publish" ? (
+            {tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

@@ -23,7 +23,7 @@ const target = !service && !preview && !connection.apiOrigin && pagesLocation();
 const url = new URL(location.href);
 const hashShop = () =>
   location.hash.match(/^#\/store\/([a-z0-9-]+)(?:\/|$)/)?.[1];
-const selected = url.searchParams.get("store") ?? hashShop();
+const selected = connection.customDomain ? connection.slug : url.searchParams.get("store") ?? hashShop();
 const slug =
   !preview && selected !== undefined
     ? selected
@@ -96,6 +96,7 @@ window.NW_LOCAL = {
   multiStore: Boolean(target || connection.apiOrigin || service),
   checkoutOrigin: service,
   published: true,
+  fixedDomain: Boolean(connection.customDomain),
   simulated: !connection.apiOrigin && !service,
 };
 if (preview) {
