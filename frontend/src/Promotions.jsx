@@ -25,7 +25,7 @@ function selection(p) {
     return p.promoLabel;
   return p.promoKind === "Percent" ? "Custom percentage" : "Custom amount";
 }
-export function PromotionFields({ product: p, onChange }) {
+export function PromotionFields({ product: p, onChange, productSelector }) {
   const [choice, setChoice] = useState(() => selection(p));
   useEffect(() => setChoice(selection(p)), [p.id, p.version, p.promoKind]);
   const custom = choice.startsWith("Custom");
@@ -37,8 +37,7 @@ export function PromotionFields({ product: p, onChange }) {
         : p.promoKind === "Fixed"
           ? price - Math.round(amount * 100)
           : price;
-  return (
-    <>
+  const promotionSelect = (
       <Select
         label="Promotion"
         values={Object.keys(offers)}
@@ -48,8 +47,12 @@ export function PromotionFields({ product: p, onChange }) {
           onChange({ ...p, ...offers[e.target.value] });
         }}
       />
+  );
+  return (
+    <>
+      {productSelector ? <div className="promotionGrid2">{productSelector}{promotionSelect}</div> : promotionSelect}
       {custom && (
-        <>
+        <div className={productSelector ? "promotionGrid2" : "promotionCustomDefault"}>
           <Field
             label="Promotion label"
             required
@@ -69,7 +72,7 @@ export function PromotionFields({ product: p, onChange }) {
             value={p.promoValue}
             onChange={(e) => onChange({ ...p, promoValue: e.target.value })}
           />
-        </>
+        </div>
       )}
       {Number(p.price) > 0 && (
         <div className="pricePreview">
@@ -84,7 +87,7 @@ export function PromotionFields({ product: p, onChange }) {
     </>
   );
 }
-function Editor({ product, reload }) {
+function Editor({ product, reload, productSelector }) {
   const [p, set] = useState(product);
   const a = useAction();
   async function save(e) {
@@ -103,7 +106,7 @@ function Editor({ product, reload }) {
   }
   return (
     <form className="form" onSubmit={save}>
-      <PromotionFields product={p} onChange={set} />
+      <PromotionFields product={p} onChange={set} productSelector={productSelector} />
       <Message text={a.message} />
       <button className="cta" disabled={a.busy}>
         Save promotion
@@ -119,12 +122,15 @@ export default function Promotions({ products, reload, settings, refresh }) {
     <>
       <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} />
       <NewsletterSettings settings={settings} refresh={refresh} />
-      <section className="panel">
+      <section className="panel productPromotionLayout">
         <h2>Product promotions</h2>
         <Message text={message} />
         {selected ? (
           <>
-            <label>
+            <Editor
+              key={selected.id + ":" + selected.version}
+              product={selected}
+              productSelector={<label>
               Product to promote
               <select
                 aria-label="Product to promote"
@@ -140,10 +146,7 @@ export default function Promotions({ products, reload, settings, refresh }) {
                   </option>
                 ))}
               </select>
-            </label>
-            <Editor
-              key={selected.id + ":" + selected.version}
-              product={selected}
+            </label>}
               reload={async (msg) => {
                 await reload();
                 say(msg);
