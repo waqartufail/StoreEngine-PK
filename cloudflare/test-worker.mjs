@@ -110,6 +110,21 @@ const bootstrap = await worker.fetch(new Request("https://storeengine-api.test/i
 assert.equal(bootstrap.status, 200);
 assert.equal((await api("/health")).data.initialized, true);
 assert.equal((await api("/directory")).data[0].slug, "test-store");
+// Hosting cutover: an already-initialized workspace follows the new exact
+// deployment origin without bootstrap, data import or database changes.
+const oldPagesOrigin=env.PAGES_ORIGIN;
+env.PAGES_ORIGIN="https://storeenginepk.pages.dev";
+env.PAGES_LEGACY_ORIGIN=oldPagesOrigin;
+assert.equal((await api("/directory","GET",undefined,undefined,env.PAGES_ORIGIN)).data[0].slug,"test-store");
+assert.equal((await api("/directory")).code,200);
+assert.equal((await api("/directory","GET",undefined,undefined,"https://storeenginepk.pages.dev.evil.example")).code,403);
+const preflight=await worker.fetch(new Request("https://storeengine-api.test/api/admin/settings",{method:"OPTIONS",headers:{Origin:env.PAGES_ORIGIN}}),env);
+assert.equal(preflight.status,204);
+assert.equal(preflight.headers.get("Access-Control-Allow-Origin"),env.PAGES_ORIGIN);
+delete env.PAGES_LEGACY_ORIGIN;
+assert.equal((await api("/directory")).code,403);
+assert.equal((await api("/directory","GET",undefined,undefined,env.PAGES_ORIGIN)).code,200);
+env.PAGES_ORIGIN=oldPagesOrigin;
 assert.equal((await api("/auth/owner/login", "POST", { email: "executive@example.com", password: "bad" })).code, 401);
 const owner = await withUser("exec-1", () =>
   api("/auth/owner/login", "POST", { firebaseIdToken: firebaseToken("exec-1") }));

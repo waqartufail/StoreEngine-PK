@@ -213,12 +213,19 @@ async function readBody(request, limit = maxBodyBytes) {
     fail("Invalid JSON.");
   }
 }
-function cors(requestOrigin, allowedOrigin) {
+// Deployment configuration is authoritative; the original workspace origin is
+// a fallback for old installations only. Migration permits one explicitly
+// configured legacy frontend without widening CORS to arbitrary origins.
+function frontendOrigins(env,workspaceOrigin=""){
+ const exact=value=>{try{const u=new URL(value);return u.protocol==="https:"&&u.origin===value?u.origin:"";}catch{return "";}};
+ return [...new Set([exact(env.PAGES_ORIGIN)||exact(workspaceOrigin),exact(env.PAGES_LEGACY_ORIGIN)].filter(Boolean))];
+}
+function cors(requestOrigin, allowedOrigins) {
   const headers = new Headers({
     "Cache-Control": "no-store",
     "Vary": "Origin",
   });
-  if (requestOrigin && requestOrigin === allowedOrigin) headers.set("Access-Control-Allow-Origin", requestOrigin);
+  if (requestOrigin && allowedOrigins.includes(requestOrigin)) headers.set("Access-Control-Allow-Origin", requestOrigin);
   return headers;
 }
 async function dispatch(request, env, data) {
@@ -387,7 +394,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    let allowed = env.PAGES_ORIGIN || "";
+    let allowed = frontendOrigins(env);
     try {
       if (!env.DB) fail("D1 binding DB is missing.", 503);
       // Once configured, all non-platform hostnames are customer-only surfaces.
@@ -404,14 +411,14 @@ export default {
         if (!secret || !provided || secret !== provided) fail("Unauthorized.", 401);
         if (await readWorkspace(env.DB)) fail("Backend is already initialized.", 409);
         const data = await readBody(request);
-        if (new URL(data.origin).origin !== allowed) fail("The workspace Pages origin does not match.", 400);
+        if (new URL(data.origin).origin !== allowed[0]) fail("The workspace Pages origin does not match.", 400);
         await bootstrapWorkspace(env.DB, data);
         return Response.json({ status: "ok", importedStores: data.stores.length });
       }
       const snapshot = await readWorkspace(env.DB);
-      if (snapshot) allowed = snapshot.data.origin;
+      if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
       const headers = cors(origin, allowed);
-      if (origin && origin !== allowed) fail("Unknown Pages origin.", 403);
+      if (origin && !allowed.includes(origin)) fail("Unknown Pages origin.", 403);
       if (url.pathname === "/health" && request.method === "GET") {
         const check = await env.DB.prepare("SELECT 1 AS connected").first();
         return Response.json({
