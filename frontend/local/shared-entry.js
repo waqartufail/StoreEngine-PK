@@ -2,6 +2,10 @@ import { serviceClient, serviceOrigin } from "./checkoutClient";
 import { transaction } from "./storage";
 import { publicRequest } from "./commerce";
 import { validSlug } from "../src/pagesLocation";
+import React from "react";
+import {createRoot} from "react-dom/client";
+import StoreStatus from "../src/StoreStatus";
+import "../src/style.css";
 
 function start() {
   const offline = location.protocol === "file:";
@@ -23,4 +27,4 @@ function start() {
   };
   require("./store-root.jsx");
 }
-try { start(); } catch (e) { document.getElementById("root").textContent=e.message; }
+try { start(); } catch (e) { createRoot(document.getElementById("root")).render(React.createElement(StoreStatus,{mode:"unavailable"})); }

@@ -6,6 +6,9 @@ import { DatabaseSync } from "node:sqlite";
 import worker from "./worker.mjs";
 import { hash, seed, store } from "../checkout-service/engine.mjs";
 import { menuValidationError, readStoreMenu } from "../frontend/src/menuConfig.js";
+import { shippingCents, validCityRates } from "../frontend/src/shippingRates.js";
+import { inlineParts, descriptionBlocks } from "../frontend/src/descriptionBlocks.js";
+import { readSharePlatforms, shareProductUrl } from "../frontend/src/shareConfig.js";
 
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
@@ -107,6 +110,21 @@ const bootstrap = await worker.fetch(new Request("https://storeengine-api.test/i
 assert.equal(bootstrap.status, 200);
 assert.equal((await api("/health")).data.initialized, true);
 assert.equal((await api("/directory")).data[0].slug, "test-store");
+// Hosting cutover: an already-initialized workspace follows the new exact
+// deployment origin without bootstrap, data import or database changes.
+const oldPagesOrigin=env.PAGES_ORIGIN;
+env.PAGES_ORIGIN="https://storeenginepk.pages.dev";
+env.PAGES_LEGACY_ORIGIN=oldPagesOrigin;
+assert.equal((await api("/directory","GET",undefined,undefined,env.PAGES_ORIGIN)).data[0].slug,"test-store");
+assert.equal((await api("/directory")).code,200);
+assert.equal((await api("/directory","GET",undefined,undefined,"https://storeenginepk.pages.dev.evil.example")).code,403);
+const preflight=await worker.fetch(new Request("https://storeengine-api.test/api/admin/settings",{method:"OPTIONS",headers:{Origin:env.PAGES_ORIGIN}}),env);
+assert.equal(preflight.status,204);
+assert.equal(preflight.headers.get("Access-Control-Allow-Origin"),env.PAGES_ORIGIN);
+delete env.PAGES_LEGACY_ORIGIN;
+assert.equal((await api("/directory")).code,403);
+assert.equal((await api("/directory","GET",undefined,undefined,env.PAGES_ORIGIN)).code,200);
+env.PAGES_ORIGIN=oldPagesOrigin;
 assert.equal((await api("/auth/owner/login", "POST", { email: "executive@example.com", password: "bad" })).code, 401);
 const owner = await withUser("exec-1", () =>
   api("/auth/owner/login", "POST", { firebaseIdToken: firebaseToken("exec-1") }));
@@ -141,12 +159,116 @@ assert.equal(readStoreMenu(publicMenu).style,"glass");
 assert.equal(readStoreMenu(publicMenu).bagDisplay,"both");
 assert.equal(readStoreMenu(publicMenu).items[2].children.length,2);
 // Subscription payments only publish Executive-approved destinations; no card data is handled here.
+// Missing platform infrastructure must block real purchases and hide payment destinations.
+const domainNoMethods = await api("/admin/custom-domains","GET",undefined,merchant.data.token);
+assert.equal(domainNoMethods.data.fee,null);
+assert.deepEqual(domainNoMethods.data.paymentMethods,[]);
+const setupMissing=await api("/owner/custom-domains","GET",undefined,owner.data.token);
+assert.equal(setupMissing.data.routingReady,false);
+assert.equal(setupMissing.data.setup.missing.length,5);
+const domainTestPay={action:"Purchase",fee:2500,paymentMethod:"domain-test",paymentReference:"SIM-TEST-001"};
+assert.equal((await api("/admin/custom-domains","PUT",{...domainTestPay,domainTest:true},merchant.data.token)).code,503);
 const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
 assert.equal(methods.length, 4);
 assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(row=>row.kind === "easypaisa" ? {
   ...row, enabled:true, accountName:"Store Engine", accountNumber:"03001234567", instructions:"Transfer then submit reference",
 }:row)},owner.data.token)).code,200);
 assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.data.token)).code,200);
+// One-time domain entitlement cannot be granted or bypassed by merchant.
+const domainPath="/admin/custom-domains", ownerDomain="/owner/custom-domains";
+const adminDomain=(b)=>api(domainPath,"PUT",b,merchant.data.token);
+const execDomain=(b)=>api(ownerDomain,"PUT",b,owner.data.token);
+assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license,null);
+assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"})).code,403);
+assert.equal((await api(ownerDomain,"PUT",{action:"Price",fee:2500},merchant.data.token)).code,401);
+assert.equal((await execDomain({action:"Price",fee:2500})).code,200);
+assert.equal((await adminDomain({action:"Purchase",fee:2500,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"})).code,503);
+const fakeDomainEnv={CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",CUSTOM_DOMAIN_TARGET:"connect.platform.test",CUSTOM_DOMAIN_ZONE_ID:"test-zone",CUSTOM_DOMAIN_TOKEN:"test-only",CUSTOM_DOMAIN_TEMPLATE_URL:"https://platform.test/domain-storefront.html"};
+Object.assign(env,fakeDomainEnv);
+assert.equal((await api(ownerDomain,"GET",undefined,owner.data.token)).data.setup.ready,true);
+assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.paymentMethods.length,1);
+assert.equal((await adminDomain(domainTestPay)).code,400);
+assert.equal((await adminDomain({action:"Purchase",fee:1,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"})).code,409);
+const purchase=await adminDomain({action:"Purchase",fee:2500,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"});
+assert.equal(purchase.code,200);
+assert.equal(purchase.data.license.status,"Pending");
+assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"})).code,403);
+assert.equal((await execDomain({action:"Approve",shopId:1,requestId:purchase.data.license.requestId})).code,400);
+assert.equal((await execDomain({action:"Approve",shopId:1,requestId:purchase.data.license.requestId,confirmPayment:true})).code,200);
+assert.equal((await execDomain({action:"Price",fee:3500})).code,200);
+assert.equal((await adminDomain({action:"Purchase",fee:3500,paymentMethod:"easypaisa",paymentReference:"DOMAIN456"})).code,409);
+assert.equal((await adminDomain({action:"Configure",hostname:"other.pages.dev"})).code,400);
+let configured=await adminDomain({action:"Configure",hostname:"www.myshop.com"});
+assert.equal(configured.code,200);
+assert.equal(configured.data.domain.status,"Pending");
+assert.equal(configured.data.license.fee,2500);
+delete env.CUSTOM_DOMAIN_TOKEN;
+assert.equal((await execDomain({action:"Activate",shopId:1,requestId:configured.data.domain.requestId,verified:true})).code,503);
+assert.equal((await api("/stores/test-store")).data.domainAddon,undefined);
+// Exercise DNS, SSL, and hostname-scoped routing against fake external services.
+Object.assign(env,{CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",CUSTOM_DOMAIN_TARGET:"connect.platform.test",CUSTOM_DOMAIN_ZONE_ID:"test-zone",CUSTOM_DOMAIN_TOKEN:"test-only",CUSTOM_DOMAIN_TEMPLATE_URL:"https://platform.test/domain-storefront.html"});
+const previousFetch=globalThis.fetch;
+let validDNS=false,validSSL=false;
+globalThis.fetch=async(input,options)=>{
+ const u=new URL(input);
+ if(u.hostname==="cloudflare-dns.com"){
+   const type=u.searchParams.get("type");
+   return Response.json({Answer:type==="TXT"?[{type:16,data:validDNS?JSON.stringify(configured.data.domain.verificationToken):'"wrong"'}]:[{type:5,data:"connect.platform.test."}]});
+ }
+ if(u.hostname==="api.cloudflare.com")return Response.json({success:true,result:[{hostname:configured.data.domain.hostname,id:"fake-id",status:"active",ssl:{status:validSSL?"active":"pending_validation"}}]});
+ if(u.hostname==="platform.test")return new Response('<script type="application/json" id="connection-data">{"apiOrigin":"","slug":""}</script>');
+ return previousFetch(input,options);
+};
+try{
+ const activation={action:"Activate",shopId:1,requestId:configured.data.domain.requestId};
+ const check={...activation,action:"Check"};
+ assert.equal((await execDomain(check)).code,409);
+ validDNS=true;
+ assert.equal((await execDomain(check)).code,409);
+ validSSL=true;
+ assert.equal((await execDomain(activation)).code,409);
+ const checked=await execDomain(check);
+ assert.equal(checked.code,200);
+ assert.ok(checked.data.stores[0].domain.checkedAt);
+ assert.equal(checked.data.routingReady,true);
+ assert.equal((await execDomain(activation)).code,200);
+ const requestHost=(path,host="www.myshop.com")=>worker.fetch(new Request("https://"+host+path),env);
+ const html=await requestHost("/?store=other");
+ assert.equal(html.status,200);
+ assert.match(await html.text(),/"slug":"test-store","customDomain":true/);
+ assert.equal((await requestHost("/api/stores/test-store")).status,200);
+ assert.equal((await requestHost("/api/stores/other")).status,404);
+ assert.equal((await requestHost("/api/admin/settings")).status,404);
+ assert.equal((await requestHost("/admin.html")).status,404);
+ assert.equal((await requestHost("/","unregistered.example.com")).status,404);
+ const old=configured.data.domain;
+ assert.equal((await adminDomain({action:"UpdateHostname",hostname:"www.myshop.com",requestId:old.requestId})).code,409);
+ assert.equal((await adminDomain({action:"UpdateHostname",hostname:"shop.myshop.com",requestId:"stale"})).code,409);
+ configured=await adminDomain({action:"UpdateHostname",hostname:"shop.myshop.com",requestId:old.requestId});
+ assert.equal(configured.code,200);
+ assert.equal(configured.data.domain.status,"Pending");
+ assert.notEqual(configured.data.domain.requestId,old.requestId);
+ assert.notEqual(configured.data.domain.verificationToken,old.verificationToken);
+ assert.equal(configured.data.domain.checkedAt,undefined);
+ assert.equal(configured.data.license.fee,2500);
+ assert.equal((await requestHost("/")).status,404);
+ assert.equal((await requestHost("/","shop.myshop.com")).status,404);
+ assert.equal((await execDomain(activation)).code,409);
+ const newActivation={action:"Activate",shopId:1,requestId:configured.data.domain.requestId};
+ assert.equal((await execDomain(newActivation)).code,409);
+ const retired=(await api(ownerDomain,"GET",undefined,owner.data.token)).data.stores[0].retiredDomains;
+ assert.equal(retired[0].hostname,"www.myshop.com");
+ assert.equal((await execDomain({...newActivation,action:"Check"})).code,200);
+ assert.equal((await execDomain(newActivation)).code,200);
+ assert.equal((await requestHost("/","shop.myshop.com")).status,200);
+ assert.equal((await execDomain({action:"ConfirmCleanup",shopId:1,requestId:old.requestId,confirmCleanup:true})).code,200);
+ assert.equal((await execDomain({...newActivation,action:"Disconnect"})).code,200);
+ assert.equal((await requestHost("/","shop.myshop.com")).status,404);
+ assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Approved");
+}finally{
+ globalThis.fetch=previousFetch;
+ for(const key of ["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TOKEN","CUSTOM_DOMAIN_TEMPLATE_URL"])delete env[key];
+}
 const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
 assert.equal(availablePlans.paymentMethods.length,1);
 assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
@@ -245,6 +367,85 @@ const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).da
 assert.equal(autoTrial.plan,"Trial");
 assert.equal(autoTrial.status,"Active");
 assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
+// City delivery: authoritative totals, backward compatibility, one shipment.
+const citySettings = (await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const cityRate = { ...citySettings.config.shipping, homeCity:"Lahore", homeCityCharge:100, outCityCharge:200, includedWeight:5, extraPerKg:50 };
+assert.equal(validCityRates(cityRate),true);
+assert.equal(validCityRates({...cityRate,outCityCharge:50}),false);
+assert.equal(shippingCents(cityRate,6000,99900," lahore "),15000);
+assert.equal(shippingCents(cityRate,3000,99900,"Karachi"),20000);
+assert.equal(shippingCents({...cityRate,homeCity:""},6000,99900,"Lahore"),104900);
+assert.equal((await api("/admin/settings","PUT",{version:citySettings.version,config:{...citySettings.config,shipping:{...cityRate,outCityCharge:50}}},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/settings","PUT",{version:citySettings.version,config:{...citySettings.config,shipping:cityRate}},newMerchant.data.token)).code,200);
+const cityProduct = await api("/admin/products","POST",{name:"City test product",description:"Test",category:"General",price:100,stock:3,weightKg:3,shippingCharge:999,promoKind:"None",promoValue:0,promoLabel:"",netQuantity:null,netUnit:"",imageUrl:""},newMerchant.data.token);
+assert.equal(cityProduct.code,200);
+const cityOrder = (requestId,city,quantity,expectedTotal) => ({...order(requestId),city,expectedTotal,items:[{productId:cityProduct.data.id,quantity}]});
+const cityOrderA = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b111"," LAHORE ",2,350));
+assert.equal(cityOrderA.code,200);assert.equal(cityOrderA.data.shipping,150);
+const badCityOrder = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b222","Karachi",1,200));
+assert.equal(badCityOrder.code,409);
+const cityOrderB = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b333","Karachi",1,300));
+assert.equal(cityOrderB.code,200);assert.equal(cityOrderB.data.shipping,200);
+assert.equal((await api("/admin/products","GET",undefined,newMerchant.data.token)).data.find(p=>p.id===cityProduct.data.id).stock,0);
+assert.deepEqual(inlineParts("Hello **bold** and *italic*"),[{type:"text",text:"Hello "},{type:"strong",text:"bold"},{type:"text",text:" and "},{type:"em",text:"italic"}]);
+assert.equal(descriptionBlocks("Line one\nLine two")[0].content,"Line one\nLine two");
+assert.deepEqual(readSharePlatforms(" Instagram, FACEBOOK, invalid, instagram "),["instagram","facebook"]);
+assert.equal(shareProductUrl("https://example.test/index.html?store=new-shop#/store/new-shop/products/9","new-shop",9,true),"https://example.test/index.html?store=new-shop&product=9");
+// Marketing: rules remain private and orders use authoritative product prices.
+const marketingSettings = (await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const couponRows=[{code:"SAVE10",enabled:true,kind:"Percent",value:10,minimum:100,expires:""},{code:"FLAT50",enabled:true,kind:"Fixed",value:50,minimum:0,expires:""}];
+const popup={enabled:true,title:"Sale",message:"Limited offer",image:"",button:"Shop now",coupon:"SAVE10",pages:["home","product"],frequency:"session",designId:17,designMood:"Luxury",designMode:"auto"};
+assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup:{...popup,designId:24}},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup:{...popup,designMode:"image"}},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup},newMerchant.data.token)).code,200);
+const marketView=(await api("/stores/new-shop")).data;
+assert.equal(marketView.couponsAvailable,true);
+assert.equal(marketView.coupons,undefined);
+assert.equal(marketView.brand.homepage.marketingPopup.title,"Sale");
+assert.equal(marketView.brand.homepage.marketingPopup.designId,17);
+assert.equal(marketView.brand.homepage.marketingPopup.designMood,"Luxury");
+assert.equal(marketView.brand.homepage.marketingPopup.designMode,"auto");
+const offerProduct=await api("/admin/products","POST",{name:"Coupon product",description:"Test",category:"General",price:500,stock:3,weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",netQuantity:null,netUnit:"",imageUrl:""},newMerchant.data.token);
+assert.equal(offerProduct.code,200);
+const offerItems=[{productId:offerProduct.data.id,quantity:1}];
+const quote=await api("/stores/new-shop/coupon","POST",{code:"save10",items:offerItems});
+assert.deepEqual(quote,{code:200,data:{code:"SAVE10",discount:50,subtotal:500}});
+assert.equal((await api("/stores/new-shop/coupon","POST",{code:"UNKNOWN",items:offerItems})).code,400);
+assert.equal((await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0c111"),city:"Lahore",items:offerItems,couponCode:"SAVE10",expectedTotal:1})).code,409);
+const couponOrder=await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0c222"),city:"Lahore",items:offerItems,couponCode:"SAVE10",expectedTotal:550});
+assert.equal(couponOrder.code,200);
+assert.equal(couponOrder.data.couponDiscount,50);
+assert.equal(couponOrder.data.total,550);
+assert.equal((await api("/stores/new-shop/coupon","POST",{code:"FLAT50",items:offerItems})).data.discount,50);
+assert.equal((await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0c333"),city:"Lahore",items:offerItems,couponCode:"FLAT50",newsletterCode:"fake",expectedTotal:550})).code,400);
+// Cancellation restores each order's quantities exactly once, with version changes.
+const stockOf = async id => (await api("/admin/products","GET",undefined,newMerchant.data.token)).data.find(p=>p.id===id);
+const cancel = id => api("/admin/orders/"+id+"/status","PATCH",{status:"Cancelled"},newMerchant.data.token);
+const stockBeforeCancel=await stockOf(cityProduct.data.id);
+assert.equal(stockBeforeCancel.stock,0);
+const revBeforeCancel=(await api("/stores/new-shop/revision")).data;
+const duplicateCancels=await Promise.all([cancel(cityOrderA.data.id),cancel(cityOrderA.data.id)]);
+assert.ok(duplicateCancels.every(x=>x.code===204));
+const restoredCity=await stockOf(cityProduct.data.id);
+assert.equal(restoredCity.stock,2);
+assert.equal(restoredCity.version,stockBeforeCancel.version+1);
+assert.notEqual((await api("/stores/new-shop/revision")).data,revBeforeCancel);
+assert.equal((await api("/stores/new-shop")).data.products.find(p=>p.id===cityProduct.data.id).stock,2);
+const cancelledCity=(await api("/admin/orders/"+cityOrderA.data.id,"GET",undefined,newMerchant.data.token)).data;
+assert.ok(cancelledCity.inventoryRestoredAt);
+assert.deepEqual(cancelledCity.inventoryRestored,[{productId:cityProduct.data.id,quantity:2}]);
+assert.equal((await api("/admin/orders/"+cityOrderA.data.id+"/status","PATCH",{status:"Processing"},newMerchant.data.token)).code,409);
+assert.equal((await cancel(cityOrderB.data.id)).code,204);
+assert.equal((await stockOf(cityProduct.data.id)).stock,3);
+assert.equal((await cancel(couponOrder.data.id)).code,204);
+assert.equal((await stockOf(offerProduct.data.id)).stock,3);
+assert.equal((await cancel(couponOrder.data.id)).code,204);
+assert.equal((await stockOf(offerProduct.data.id)).stock,3);
+const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
+assert.equal(designs.length,24);
+assert.equal(new Set(designs.map(d=>d.id)).size,24);
+assert.equal(getDesign(randomDesign("Luxury",17,()=>0)).mood,"Luxury");
+assert.notEqual(randomDesign("Luxury",17,()=>0),17);
 const freshSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
 assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSettings.version},newMerchant.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,200);
@@ -256,4 +457,20 @@ assert.equal((await api("/stores/new-shop","GET")).code,404);
 assert.equal((await api("/admin/settings","GET",undefined,newMerchant.data.token)).code,401);
 assert.equal((await api("/internal/bootstrap", "POST", initial)).code, 401);
 assert.equal(database.db.prepare("SELECT content FROM workspace_chunks WHERE chunk_no=0").get().content.includes("executive-password-123"), false);
+const {executiveTheme,executiveThemeStyle,executiveThemeKey,readExecutiveTheme,saveExecutiveTheme,defaultExecutiveTheme}=await import("../frontend/src/executiveTheme.js");
+const {themes:executivePalettes}=await import("../frontend/src/themes.js");
+const prefs=new Map(),storage={getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)};
+const key=executiveThemeKey("/staging/executive.html");
+assert.equal(readExecutiveTheme(storage,key),defaultExecutiveTheme);
+for(const palette of executivePalettes){
+  assert.equal(saveExecutiveTheme(storage,key,palette.id),palette.id);
+  assert.equal(readExecutiveTheme(storage,key),palette.id);
+  const style=executiveThemeStyle(palette.id);
+  assert.equal(style["--surface"],palette.vars.surface);
+  assert.equal(style["--accent"],palette.vars.accent);
+}
+assert.equal(readExecutiveTheme(storage,executiveThemeKey("/executive.html")),defaultExecutiveTheme);
+assert.equal(executiveTheme("invalid").id,defaultExecutiveTheme);
+assert.equal(executiveThemeStyle("royal")["--ink"],"#f5f7ff");
+assert.equal(executiveThemeStyle("glacier")["--ink"],"#142a3c");
 console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");

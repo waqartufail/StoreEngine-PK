@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Store, { Directory } from "../src/Store";
+import StoreStatus from "../src/StoreStatus";
 import { currentPath } from "../src/navigation";
 import "../src/style.css";
 const subscribe = (fn) => {
@@ -20,12 +21,14 @@ function App() {
 
   const match = path.match(/^\/store\/([a-z0-9-]+)(?:\/products\/(\d+))?$/);
   const strict = window.NW_LOCAL.strictStore;
+  const fixed = window.NW_LOCAL.fixedDomain;
   const explicit = new URLSearchParams(location.search).get("store");
-  const slug = strict ? (explicit ?? match?.[1]) : window.NW_LOCAL.published
+  const slug = fixed ? window.NW_LOCAL.slug : strict ? (explicit ?? match?.[1]) : window.NW_LOCAL.published
     ? window.NW_LOCAL.slug : match?.[1] || window.NW_LOCAL.slug;
   const mismatch = match && match[1] !== slug;
   React.useEffect(() => {
-    if (strict && match && (!explicit || mismatch)) {
+    if (fixed && mismatch) { const url=new URL(location.href);url.searchParams.set("store",slug);url.hash="";location.replace(url.href); }
+    else if (strict && match && (!explicit || mismatch)) {
       const url=new URL(location.href);
       url.searchParams.set("store",slug);
       if (mismatch) url.hash="";
@@ -35,10 +38,12 @@ function App() {
       url.searchParams.set("store", match[1]);
       location.replace(url.href);
     }
-  }, [path, slug]);
+  }, [path, slug, fixed]);
   if (mismatch && !strict)
-    return <main className="wrap">Store unavailable at this address.</main>;
+    return <StoreStatus mode="unavailable" slug={slug}/>;
   if (!slug || (path === "/store" && !window.NW_LOCAL.published)) return <Directory />;
-  return <Store key={slug} slug={slug} productId={mismatch ? undefined : match?.[2]} />;
+  const sharedProduct = new URLSearchParams(location.search).get("product");
+  const productId = !mismatch && (match?.[2] || (!path && explicit === slug && /^\d+$/.test(sharedProduct || "") ? sharedProduct : undefined));
+  return <Store key={slug} slug={slug} productId={productId || undefined} />;
 }
 createRoot(document.getElementById("root")).render(<App />);

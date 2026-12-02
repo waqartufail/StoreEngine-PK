@@ -5,6 +5,8 @@ import {
   publicRequest, route, store,
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
+import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
+import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
@@ -14,8 +16,8 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:templates|plans|slug|brand|settings|newsletter-rule|products\/\d+)$/,
+  GET: /^\/admin\/(?:custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
   PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
@@ -211,12 +213,19 @@ async function readBody(request, limit = maxBodyBytes) {
     fail("Invalid JSON.");
   }
 }
-function cors(requestOrigin, allowedOrigin) {
+// Deployment configuration is authoritative; the original workspace origin is
+// a fallback for old installations only. Migration permits one explicitly
+// configured legacy frontend without widening CORS to arbitrary origins.
+function frontendOrigins(env,workspaceOrigin=""){
+ const exact=value=>{try{const u=new URL(value);return u.protocol==="https:"&&u.origin===value?u.origin:"";}catch{return "";}};
+ return [...new Set([exact(env.PAGES_ORIGIN)||exact(workspaceOrigin),exact(env.PAGES_LEGACY_ORIGIN)].filter(Boolean))];
+}
+function cors(requestOrigin, allowedOrigins) {
   const headers = new Headers({
     "Cache-Control": "no-store",
     "Vary": "Origin",
   });
-  if (requestOrigin && requestOrigin === allowedOrigin) headers.set("Access-Control-Allow-Origin", requestOrigin);
+  if (requestOrigin && allowedOrigins.includes(requestOrigin)) headers.set("Access-Control-Allow-Origin", requestOrigin);
   return headers;
 }
 async function dispatch(request, env, data) {
@@ -272,11 +281,20 @@ async function dispatch(request, env, data) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
-    const permitted = method === "GET" ? /^\/owner\/(stores|plans|fees|templates|payment-methods|google)$/ :
-      method === "PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
+    const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
+      method === "PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
       method === "DELETE" ? /^\/owner\/stores\/\d+$/ : null;
     if (!permitted?.test(api)) fail("Unavailable.", 404);
+    if(api==="/owner/custom-domains"&&method==="PUT"&&["Check","Activate"].includes(b.action)){
+      const shop=state.stores.find(s=>s.id===b.shopId);
+      const domain=shop?.domainAddon?.domain;
+      if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
+      const verified=await verifyDomain(env,domain);
+      const result=await txn(true,d=>executiveDomain(d,method,b,verified));
+      return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+    }
     const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
     if (method === "DELETE" && result?.deletedStoreId != null) {
       // Store contents are gone from the active D1 workspace. Revoke sessions
       // in their separate table too; a stale token cannot access another shop.
@@ -337,10 +355,14 @@ async function dispatch(request, env, data) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
-    return txn(method !== "GET", (d) =>
+    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
+      fail("Custom domain purchases are not available until infrastructure is configured.",503);
+    const result=await txn(method !== "GET", (d) =>
       route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
+    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
+    return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -352,17 +374,17 @@ async function dispatch(request, env, data) {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
-       "expectedTotal", "newsletterCode", "requestId", "items"].map((key) => [key, b[key]]));
+       "expectedTotal", "newsletterCode", "couponCode", "requestId", "items"].map((key) => [key, b[key]]));
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");
     const placed = await publicApi(api, method, order);
     return Object.fromEntries(
-      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "paymentMethod"]
+      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||
-      (method === "POST" && (action === "newsletter" || action?.endsWith("/rating")))) {
+      (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     return publicApi(api, method, b);
   }
@@ -372,9 +394,16 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    let allowed = env.PAGES_ORIGIN || "";
+    let allowed = frontendOrigins(env);
     try {
       if (!env.DB) fail("D1 binding DB is missing.", 503);
+      // Once configured, all non-platform hostnames are customer-only surfaces.
+      if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
+        const snapshot=await readWorkspace(env.DB);
+        const shop=domainStore(snapshot?.data,url.hostname);
+        if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
+        return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data));
+      }
       if (url.pathname === "/internal/bootstrap") {
         if (request.method !== "POST") fail("Unavailable.", 404);
         const secret = env.BOOTSTRAP_TOKEN;
@@ -382,14 +411,14 @@ export default {
         if (!secret || !provided || secret !== provided) fail("Unauthorized.", 401);
         if (await readWorkspace(env.DB)) fail("Backend is already initialized.", 409);
         const data = await readBody(request);
-        if (new URL(data.origin).origin !== allowed) fail("The workspace Pages origin does not match.", 400);
+        if (new URL(data.origin).origin !== allowed[0]) fail("The workspace Pages origin does not match.", 400);
         await bootstrapWorkspace(env.DB, data);
         return Response.json({ status: "ok", importedStores: data.stores.length });
       }
       const snapshot = await readWorkspace(env.DB);
-      if (snapshot) allowed = snapshot.data.origin;
+      if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
       const headers = cors(origin, allowed);
-      if (origin && origin !== allowed) fail("Unknown Pages origin.", 403);
+      if (origin && !allowed.includes(origin)) fail("Unknown Pages origin.", 403);
       if (url.pathname === "/health" && request.method === "GET") {
         const check = await env.DB.prepare("SELECT 1 AS connected").first();
         return Response.json({

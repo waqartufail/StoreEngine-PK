@@ -1,7 +1,10 @@
+import {merchantDomain,executiveDomain} from "../../checkout-service/domainAddon.mjs";
 import {newExecutive,addExecutive,executiveEmails} from "./executives";
 import {builtInPlans, planExpiry, planPrices} from "../src/planTerms";
 import {folderGoogleClient} from "./platformGoogle";
 import { validOffer } from "../src/newsletterRule";
+import { validCityRates } from "../src/shippingRates.js";
+import { validCoupons, validMarketingPopup } from "../src/marketingRules.js";
 import {
   fail,
   active,
@@ -106,6 +109,7 @@ function product(s, state, id, b, method, query) {
 import { trafficReport } from "./traffic.js";
 
 export function executiveRoute(state, [,section,arg], method, b) {
+  if(section==="custom-domains")return executiveDomain(state,method,b);
   if (section === "fees") {
     if (method === "PUT") {
       if (!planPrices(state).some(p=>p.name===b.name && p.name!=="Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee*100)) || Number(b.fee.toFixed(2))!==b.fee) fail("Choose a plan and a valid PKR fee.");
@@ -173,6 +177,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings","access","plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state,renewal);
+  if(section==="custom-domains")return merchantDomain(state,s,method,b,[]);
   if (section==="plans") {
     const plans=planPrices(state);
     if(method==="PUT") {
@@ -221,6 +226,15 @@ export function route(state, parts, query, method, b, authorizedShop) {
       used,
       joined,
     }));
+  if (section === "marketing" && method === "PUT") {
+    if (b.version !== s.version) stale();
+    if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
+    if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires})=>({code,enabled,kind,value,minimum,expires}));
+    const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
+    s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
+    return {version:++s.version};
+  }
   if (section === "newsletter-rule" && method === "PUT") {
     if (b.version !== s.version) stale();
     if (!validOffer(b.rule) || b.rule.googleClientId || (b.rule.googleOnly && !b.rule.googleEnabled)) fail("Check newsletter rule.");
@@ -287,6 +301,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
       const unique = (xs) =>
         new Set(xs.map((x) => x.name.trim().toLowerCase())).size === xs.length;
       if (
+        !validCityRates(rate) ||
         !amount(rate.baseCharge) ||
         !amount(rate.extraPerKg) ||
         !(rate.includedWeight > 0) ||
@@ -303,7 +318,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
         fail(
           "Check rates, the default courier, payment names and hosted card link.",
         );
-      s.config = { ...c, newsletter: s.config.newsletter };
+      s.config = { ...c, newsletter: s.config.newsletter, coupons: s.config.coupons };
     }
     return { version: ++s.version };
   }
@@ -325,7 +340,37 @@ export function route(state, parts, query, method, b, authorizedShop) {
         "Cancelled",
       ].includes(b.status)
     )
+      {
+      // Cancellation is terminal. Legacy cancelled orders are deliberately not
+      // replayed: their stock may already have been corrected manually.
+      if (o.status === "Cancelled") {
+        if (b.status !== "Cancelled") fail("Cancelled orders cannot be reopened. Create a new order instead.", 409);
+        return;
+      }
+      if (b.status === "Cancelled") {
+        const quantities = new Map();
+        for (const item of o.items || []) {
+          const id = item.productId ?? item.id;
+          if (!Number.isSafeInteger(id) || !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
+            fail("Order inventory needs manual review before cancellation.", 409);
+          quantities.set(id, (quantities.get(id) || 0) + item.quantity);
+        }
+        const restored = [], missing = [];
+        for (const [id, quantity] of quantities) {
+          const p = s.products.find(row => row.id === id);
+          if (!p) { missing.push({productId:id,quantity}); continue; }
+          if (!Number.isSafeInteger(p.stock) || p.stock < 0 || !Number.isSafeInteger(p.stock + quantity))
+            fail("Product inventory needs manual review before cancellation.",409);
+          p.stock += quantity;
+          p.version = (p.version || 0) + 1;
+          restored.push({productId:id,quantity});
+        }
+        o.inventoryRestoredAt = new Date().toISOString();
+        o.inventoryRestored = restored;
+        o.inventoryRestoreMissing = missing;
+      }
       o.status = b.status;
+    }
     else if (action === "tracking" && text(b.tracking, 120)) {
       o.booking = "Booked";
       o.tracking = b.tracking.trim();

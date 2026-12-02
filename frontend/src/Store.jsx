@@ -1,6 +1,11 @@
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
+import { Description } from "./Description";
+import MarketingPopup from "./MarketingPopup";
+import StoreStatus, { rememberStoreName } from "./StoreStatus";
+import ProductShare from "./ProductShare";
+import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
 import NetSize from "./NetSize";
 import {
@@ -58,30 +63,8 @@ function readBag(key) {
   }
 }
 export function Directory() {
-  const [stores, set] = useState(null);
-  const a = useAction();
   useTheme(null);
-  useEffect(() => {
-    a.run(async () => set(await api("/directory")));
-  }, []);
-  return (
-    <>
-      <Header brand={{name:"E-Com Store Engine", logo:engineFavicon}} />
-      <main className="wrap">
-        <h1>Our stores</h1>
-        <Message text={a.message} />
-        <section className="panel">
-          {stores?.map((s) => (
-            <div className="row" key={s.slug}>
-              <b>{s.name}</b>
-              <a href={link("/store/" + s.slug)}>Visit store →</a>
-            </div>
-          ))}
-          {stores?.length === 0 && !a.busy && !a.message && <p>No stores are open yet.</p>}
-        </section>
-      </main>
-    </>
-  );
+  return <StoreStatus mode="welcome"/>;
 }
 export default function Store({ slug, productId }) {
   const path = "/stores/" + encodeURIComponent(slug),
@@ -91,7 +74,10 @@ export default function Store({ slug, productId }) {
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
     [drawer, open] = useState(false),
-    [checkout, check] = useState(false);
+    [checkout, check] = useState(false),
+    [deliveryCity, setDeliveryCity] = useState(""),
+    [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const couponAction = useAction();
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -172,6 +158,7 @@ export default function Store({ slug, productId }) {
       if (id !== seq.current) return;
       if (fresh?.brand?.slug !== slug) throw Error("This link does not match the requested store.");
       version.current = fresh.revision ?? null;
+      rememberStoreName(slug,fresh.brand.name);
       set(fresh);
       fail("");
     } catch (e) {
@@ -243,6 +230,7 @@ export default function Store({ slug, productId }) {
                 {t("Subtotal")}
                 <b>{fmt(receipt.subtotal)}</b>
               </p>
+              {receipt.couponDiscount > 0 && <p>{t("Coupon discount")} <b>−{fmt(receipt.couponDiscount)}</b></p>}
               {receipt.newsletterDiscount > 0 && (
                 <p>
                   {t("Newsletter discount")}
@@ -279,15 +267,7 @@ export default function Store({ slug, productId }) {
       </>
     );
   if (!data)
-    return (
-      <>
-        <Header />
-        <main className="wrap">
-          <h1>{failure || t("Loading store…")}</h1>
-          <a href={link("/store")}>{t("Store directory")}</a>
-        </main>
-      </>
-    );
+    return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
   const { brand, shipping, payments } = data;
   const products = data.products.map((p) => ({
     ...p,
@@ -332,21 +312,22 @@ export default function Store({ slug, productId }) {
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,
   );
-  const highest = Math.max(0, ...items.map((x) => x.p?.shippingCharge || 0));
-  const shipCents = items.length
-    ? Math.round((highest || shipping.baseCharge) * 100) +
-      Math.max(
-        0,
-        Math.ceil((grams - Math.round(shipping.includedWeight * 1000)) / 1000),
-      ) *
-        Math.round(shipping.extraPerKg * 100)
-    : 0;
+  const highest = Math.max(0, ...items.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
+  const shipCents = items.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
+  const cityMode = Boolean(normalizeCity(shipping.homeCity));
+  const cityLabel = cityMode
+    ? !normalizeCity(deliveryCity) ? t("Out-of-city estimate; enter delivery city")
+      : normalizeCity(deliveryCity) === normalizeCity(shipping.homeCity)
+        ? t("Home city delivery") : t("Out-of-city delivery")
+    : "";
   const rule = data.newsletter;
+  const couponActive = data.couponsAvailable && couponQuote && couponQuote.bagKey === JSON.stringify(bag.items) && Math.round(couponQuote.subtotal*100) === subCents;
+  const couponCents = couponActive ? Math.round(couponQuote.discount*100) : 0;
   const discount =
-    offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
+    !couponActive && offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
       ? Math.round((subCents * rule.percent) / 100)
       : 0;
-  const total = (subCents - discount + shipCents) / 100,
+  const total = (subCents - discount - couponCents + shipCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const filtered = sortProducts(
     products.filter(
@@ -356,6 +337,15 @@ export default function Store({ slug, productId }) {
     ),
     sort,
   );
+  function applyCoupon(code = couponInput) {
+    setCouponQuote(null);
+    couponAction.run(async()=>{
+      const result = await api(path+"/coupon","POST",{code,items:items.map(x=>({productId:x.id,quantity:x.qty}))});
+      setCouponInput(result.code);
+      setCouponQuote({...result,bagKey:JSON.stringify(bag.items)});
+      couponAction.setMessage(t("Coupon applied."));
+    });
+  }
   async function place(e) {
     e.preventDefault();
     const form = Object.fromEntries(new FormData(e.currentTarget));
@@ -367,9 +357,10 @@ export default function Store({ slug, productId }) {
         requestId: bag.requestId,
         expectedTotal: total,
         newsletterCode: discount ? offer : null,
+        couponCode: couponActive ? couponQuote.code : null,
         items: items.map((x) => ({ productId: x.id, quantity: x.qty })),
       }).catch(async (e) => {
-        if ([404, 409].includes(e.status)) await load();
+        if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
         throw e;
       });
       const summary = {
@@ -377,6 +368,7 @@ export default function Store({ slug, productId }) {
         total: r.total,
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
+        couponDiscount: r.couponDiscount, couponCode: r.couponCode,
         shipping: r.shipping,
         paymentMethod: r.paymentMethod,
       };
@@ -388,6 +380,8 @@ export default function Store({ slug, productId }) {
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
+      setDeliveryCity("");
+      setCouponQuote(null); setCouponInput("");
       open(false);
       check(false);
       await load();
@@ -471,7 +465,7 @@ export default function Store({ slug, productId }) {
                       <h2>{t("home:" + id + ":title", block.title)}</h2>
                     )}
                     {block.text && (
-                      <p>{t("home:" + id + ":text", block.text)}</p>
+                      <Description text={t("home:" + id + ":text", block.text)} />
                     )}
                   </div>
                 </section>
@@ -484,6 +478,7 @@ export default function Store({ slug, productId }) {
                   className="hero coverHero"
                   data-section="hero"
                   data-hero={design.heroStyle}
+                   data-banner-fit={design.bannerFit}
                   data-align={design.heroAlign}
                 >
                   <div className="heroImg">
@@ -649,25 +644,26 @@ export default function Store({ slug, productId }) {
                                 : t("Out of stock")}
                             </span>
                           </div>
-                          <h3>
-                            <a
-                              href={link(
-                                "/store/" + slug + "/products/" + p.id,
+                          <h3 className="cardName" title={p.name}>
+                             <a href={link("/store/" + slug + "/products/" + p.id,
                               )}
                             >
                               {p.name}
                             </a>
                           </h3>
-                          <NetSize product={p} />
-                          <p>{p.description}</p>
-                          {p.promoLabel && (
-                            <p>
-                              <span className="statusPill">{p.promoLabel}</span>{" "}
-                              <del>{fmt(p.price)}</del>
-                            </p>
-                          )}
-                          <strong>{fmt(p.salePrice)}</strong>
-                          <button
+                          <div className="cardUnit"><NetSize product={p} /></div>
+                           <div className="cardDescriptionWrap">
+                             <a className="cardDescription" href={link("/store/" + slug + "/products/" + p.id)}
+                               aria-label={p.description || t("Product details")}>
+                               {p.description}
+                             </a>
+                             {p.description && <span className="cardDescriptionFull" aria-hidden="true">{p.description}</span>}
+                           </div>
+                           <div className="cardPromo" title={p.promoLabel || ""}>
+                             {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
+                           </div>
+                           <div className="cardBuy"><strong>{fmt(p.salePrice)}</strong>
+                           <button
                             className="add"
                             aria-label={"Add " + p.name + " to bag"}
                             disabled={p.stock <= (bag.items[p.id] || 0)}
@@ -676,9 +672,10 @@ export default function Store({ slug, productId }) {
                             }
                           >
                             +
-                          </button>
-                        </div>
-                      </article>
+                           </button></div>
+                           <ProductShare home={home} slug={slug} product={p} t={t} />
+                         </div>
+                       </article>
                     ))}
                   </div>
                   {!filtered.length && (
@@ -698,13 +695,14 @@ export default function Store({ slug, productId }) {
                     data-align={design.storyAlign}
                   >
                     <h2>{copy("storyTitle", "Our story")}</h2>
-                    <p>{copy("storyText", "")}</p>
+                    <Description text={copy("storyText", "")} />
                   </section>
                 )
               );
           }
         })
       )}
+      <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <NewsletterSignup
         slug={slug}
         rule={rule}
@@ -712,15 +710,17 @@ export default function Store({ slug, productId }) {
         claim={claim}
         t={t}
       />
-      <footer className="foot" data-section="footer">
-        <b className="footName" data-align={design.nameAlign}>
-          {brand.name}
-        </b>
-        {home.footerText && (
+      {((home.footerNameVisible !== "off") ||
+         (home.footerMessageVisible !== "off" && home.footerText) ||
+         (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
+         (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
+       <footer className="foot" data-section="footer">
+         {home.footerNameVisible !== "off" && <b className="footName" data-align={design.nameAlign}>{brand.name}</b>}
+         {home.footerMessageVisible !== "off" && home.footerText && (
           <p data-align={design.messageAlign}>{copy("footerText", "")}</p>
         )}
-        {choices.length > 0 && (
-          <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
+        {home.footerCategoriesVisible !== "off" && choices.length > 0 && (
+           <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
             {choices.map((c) => (
               <a
                 key={c}
@@ -745,7 +745,7 @@ export default function Store({ slug, productId }) {
             ))}
           </nav>
         )}
-        {!!brand.socialLinks?.length && (
+        {home.footerSocialVisible !== "off" && !!brand.socialLinks?.length && (
           <nav data-align={design.socialAlign} aria-label={t("Social media")}>
             {brand.socialLinks
               .filter((x) => /^https:\/\//i.test(x.url))
@@ -754,7 +754,7 @@ export default function Store({ slug, productId }) {
               ))}
           </nav>
         )}
-      </footer>
+      </footer>)}
         </div>
       </div>
       {drawer && (
@@ -809,12 +809,20 @@ export default function Store({ slug, productId }) {
               </div>
             ))}
             {!count && <p>{t("Your bag is empty.")}</p>}
+            {data.couponsAvailable && count>0 && <section className="couponBox">
+              <label>{t("Coupon code")}<input value={couponInput} maxLength={32} disabled={couponAction.busy} onChange={e=>{setCouponInput(e.target.value.toUpperCase());setCouponQuote(null);}} /></label>
+              <button type="button" className="secondary" disabled={couponAction.busy || invalid || !couponInput.trim()} onClick={()=>applyCoupon()}>{t("Apply coupon")}</button>
+              {couponActive && <button type="button" className="remove" onClick={()=>{setCouponInput("");setCouponQuote(null);couponAction.setMessage("");}}>{t("Remove coupon")}</button>}
+              {couponQuote && !couponActive && <small>{t("Bag changed. Apply the coupon again.")}</small>}
+              <Message text={couponAction.message}/>
+            </section>}
             <div className="totals">
               <p>
                 {t("Subtotal")}
                 <b>{fmt(subCents / 100)}</b>
               </p>
-              {offer && (
+              {couponActive && <p>{t("Coupon discount")} ({couponQuote.code}) <b>−{fmt(couponCents/100)}</b></p>}
+              {offer && !couponActive && (
                 <p>
                   {t("Newsletter discount")}
                   <b>−{fmt(discount / 100)}</b>
@@ -825,7 +833,8 @@ export default function Store({ slug, productId }) {
               )}
               <p>
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
-              </p>
+               </p>
+               {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
               <p>
                 {t("Total")}
                 <b>{fmt(total)}</b>
@@ -858,12 +867,14 @@ export default function Store({ slug, productId }) {
                 {[
                   ["customerName", "Full name"],
                   ["phone", "Phone number"],
-                  ["city", "Delivery city"],
                   ["address", "Delivery address"],
                 ].map(([k, l]) => (
                   <Field key={k} label={t(l)} name={k} required />
-                ))}
-                <Select
+                 ))}
+                 <Field label={t("Delivery city")} name="city" required maxLength={100}
+                   value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
+                 {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
+                 <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
                   value={method?.name || ""}
@@ -890,7 +901,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={a.busy || !count || invalid || !method}
+                  disabled={a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>

@@ -34,7 +34,7 @@ export function writeTable(rows) {
   ].join("\n");
 }
 export function descriptionBlocks(value) {
-  const lines = value.split("\n");
+  const lines = String(value ?? "").replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
   let offset = 0;
   for (let i = 0; i < lines.length;) {
@@ -86,4 +86,13 @@ export function descriptionBlocks(value) {
     if (block) blocks.push({ ...block, start, end: offset - 1 });
   }
   return blocks;
+}
+
+// Safe inline formatting; the renderer uses React text nodes, never raw HTML.
+export function inlineParts(value) {
+  return String(value ?? "").split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g).filter(Boolean).map(part => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return { type: "strong", text: part.slice(2, -2) };
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return { type: "em", text: part.slice(1, -1) };
+    return { type: "text", text: part };
+  });
 }

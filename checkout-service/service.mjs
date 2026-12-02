@@ -264,8 +264,8 @@ async function jsonBody(req, limit) {
   }
 }
 const adminRoutes = {
-  GET: /^\/admin\/(?:templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:templates|plans|brand|settings|newsletter-rule|products\/\d+)$/,
+  GET: /^\/admin\/(?:custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:custom-domains|templates|plans|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:products|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
   PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
@@ -343,7 +343,7 @@ async function dispatch(req, res) {
       }
       return executiveEmails(state,state.executive.email);
     }
-    const permitted = method==="GET" ? /^\/owner\/(stores|plans|fees|templates|google)$/ : method==="PUT" ? /^\/owner\/(stores\/\d+|plans|fees|templates|google)$/ : null;
+    const permitted = method==="GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|google)$/ : method==="PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|google)$/ : null;
     if (!permitted?.test(api)) fail("Unavailable.",404);
     return transaction(method==="PUT",d=>executiveRoute(d,api.slice(1).split("/"),method,b));
   }
@@ -429,7 +429,7 @@ async function dispatch(req, res) {
     return result;
   }
   const m = api.match(
-    /^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|products\/\d+\/rating))?$/,
+    /^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|products\/\d+\/rating))?$/,
   );
   if (!m) fail("Unavailable.", 404);
   const [, slug, action] = m;
@@ -462,7 +462,7 @@ async function dispatch(req, res) {
         "paymentMethod",
         "paymentReference",
         "expectedTotal",
-        "newsletterCode",
+        "newsletterCode", "couponCode",
         "requestId",
         "items",
       ].map((k) => [k, b[k]]),
@@ -484,7 +484,7 @@ async function dispatch(req, res) {
         "total",
         "shipping",
         "subtotal",
-        "newsletterDiscount",
+        "newsletterDiscount", "couponDiscount", "couponCode",
         "paymentMethod",
       ].map((k) => [k, o[k]]),
     );
@@ -493,7 +493,7 @@ async function dispatch(req, res) {
     (method === "GET" &&
       (!action || action === "revision" || action.endsWith("/rating"))) ||
     (method === "POST" &&
-      (action === "newsletter" || action?.endsWith("/rating")))
+      (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))
   ) {
     if (method === "POST") throttle("feedback:" + slug, 120);
     return publicApi(api, method, b);
