@@ -236,7 +236,8 @@ export function Detail({ id, settings }) {
               </p>
             </div>
           </section>
-          <section className="panel form">
+          {o.items.some(i=>i.productType==="digital")&&<section className="panel form"><h3>Digital fulfillment</h3><p>{o.digitalFulfilled?"Delivered manually":o.paymentVerified?"Payment verified — send the digital file or access to the customer.":"Verify payment before delivering digital items."}</p><button className="cta" disabled={a.busy||!o.paymentVerified||o.digitalFulfilled||o.status==="Cancelled"} onClick={()=>confirm("Confirm digital items have been sent to the customer?")&&action("digital-fulfilled",{},"PATCH")}>Mark digital items delivered</button></section>}
+          {o.items.some(i=>i.productType!=="digital")&&<section className="panel form">
             <h3>Shipment</h3>
             <p>
               {o.courier || "Unassigned"} · {o.booking}
@@ -321,7 +322,7 @@ export function Detail({ id, settings }) {
                 Open WhatsApp confirmation
               </a>
             )}
-          </section>
+          </section>}
         </>
       )}
     </>
