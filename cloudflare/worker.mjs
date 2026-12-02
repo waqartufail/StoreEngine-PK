@@ -20,7 +20,7 @@ const adminRoutes = {
   PUT: /^\/admin\/(?:custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment))$/,
   DELETE: /^\/admin\/products\/\d+$/,
-  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment)$/,
+  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled)$/,
 };
 
 function fail(message, status = 400) {
