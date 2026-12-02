@@ -43,7 +43,7 @@ export default function PostExToken({ settings }) {
   return (
     <section className="panel">
       <h3>PostEx API token</h3>
-      <form className="form" onSubmit={save}>
+      <form className="form adminPostExGrid" onSubmit={save}>
         {local ? (
           <>
             <p>

@@ -84,17 +84,20 @@ export function TrafficReport() {
   const {data,error} = useReport("/admin/traffic");
   const today = new Date().toISOString();
   const [group,setGroup] = useState("Date"), [month,setMonth] = useState(today.slice(0,7)), [year,setYear] = useState(today.slice(0,4));
+  const [style,setStyle]=useState("Bar");
   const rows = chartRows(data?.days || [],group,month,year);
   const max = Math.max(1,...rows.map(r=>r.visits));
+  const points=rows.map((r,i)=>({x:24+(rows.length===1?276:i*552/Math.max(1,rows.length-1)),y:186-r.visits/max*166,r}));
+  const path=points.map((p,i)=>(i?"L":"M")+p.x+","+p.y).join(" ");
   const years = [...new Set([today.slice(0,4),...(data?.days||[]).map(d=>d.date.slice(0,4))])].sort().reverse();
   return <section className="panel trafficReport"><h2>Storefront traffic</h2>
     <p>Current sessions <b>{number(data?.current)}</b> · All-time peak <b>{number(data?.maximum)}</b></p>
     <div className="chartFilters"><label>Group by<select value={group} onChange={e=>setGroup(e.target.value)}>{["Date","Month","Year"].map(v=><option key={v}>{v}</option>)}</select></label>
     {group==="Date" && <label>Month<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>}
-    {group==="Month" && <label>Year<select value={year} onChange={e=>setYear(e.target.value)}>{years.map(y=><option key={y}>{y}</option>)}</select></label>}</div>
+    {group==="Month" && <label>Year<select value={year} onChange={e=>setYear(e.target.value)}>{years.map(y=><option key={y}>{y}</option>)}</select></label>}<label>Graph style<select value={style} onChange={e=>setStyle(e.target.value)}>{["Bar","Line","Area","Scatter"].map(v=><option key={v}>{v}</option>)}</select></label></div>
     {error && <p role="alert">{error}</p>}
     {!data ? <p>Waiting for traffic data…</p> : !rows.some(r=>r.visits) ? <p>No visits recorded for this period.</p> :
-      <><div className="visitChart" role="img" aria-label={"Store visits by "+group.toLowerCase()+". Exact counts in the table below."}>{rows.map(r=><div key={r.key} title={r.key+" · "+r.visits+" visits"} style={{height:(r.visits/max*100)+"%"}}/>)}</div>
+      <>{style==="Bar"?<div className="visitChart" role="img" aria-label={"Store visits by "+group.toLowerCase()+". Exact counts in the table below."}>{rows.map(r=><div key={r.key} title={r.key+" · "+r.visits+" visits"} style={{height:(r.visits/max*100)+"%"}}/>)}</div>:<svg className="trafficStyleChart" viewBox="0 0 600 200" role="img" aria-label={style+" chart of store visits by "+group.toLowerCase()}>{[20,61.5,103,144.5,186].map(y=><line key={y} x1="24" x2="576" y1={y} y2={y} stroke="var(--line)"/>)}{style==="Area"&&<path d={path+" L"+points.at(-1).x+",186 L"+points[0].x+",186 Z"} fill="var(--accent)" opacity=".2"/>}{style!=="Scatter"&&<path d={path} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round"/>}{points.map(({x,y,r})=><circle key={r.key} cx={x} cy={y} r={style==="Scatter"?4:3} fill="var(--accent)"><title>{r.key+" · "+r.visits+" visits"}</title></circle>)}</svg>}
       <div className="chartAxis"><span>{rows[0].key}</span><span>{rows.at(-1).key}</span></div>
       <details><summary>View traffic counts</summary><table><thead><tr><th>{group}</th><th>Visits</th><th>Peak active</th></tr></thead><tbody>{rows.map(r=><tr key={r.key}><td>{r.key}</td><td>{r.visits}</td><td>{r.peak}</td></tr>)}</tbody></table></details></>}
     <p className="muted">Active sessions viewed this store within 90 seconds. After 30 minutes of inactivity or at midnight UTC, a returning session counts as a new visit.</p>
