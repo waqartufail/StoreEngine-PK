@@ -1962,11 +1962,12 @@ code {
 
 /* Scoped responsive admin configuration layouts. */
 .adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0}
-.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(3,minmax(0,1fr))}
 .adminCourierLayout>section>:is(h3,p,fieldset,.check),.adminCourierLayout fieldset>.check,.adminPostExGrid>:is(p,.feedback),.adminPaymentGrid>fieldset>.check,.adminHeroGrid>fieldset>:is(p,.galleryEdit,.promoPreview,.feedback,button),.adminHeroGrid>fieldset,.adminHeroGrid>button,.adminBrandGrid>:is(a,button),.adminDesignerFields>:is(.adminGridFull,.sectionOrder,.adminDesignerActions){grid-column:1/-1}
 .adminCourierLayout>section>.actions,.adminPaymentGrid>.actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
 .adminPaymentGrid>button{grid-column:1/-1}
-.adminPaymentGrid>fieldset{align-content:start}
+.adminPaymentGrid>fieldset{grid-column:1/-1;align-content:start;width:100%;box-sizing:border-box}
+.adminPostExGrid>button{grid-column:1/-1;width:100%;justify-self:stretch}
 .adminCourierLayout>section>.check,.adminCourierLayout fieldset>.check,.adminPaymentGrid fieldset>.check{justify-content:flex-start}
 :is(.adminCourierLayout,.adminPostExGrid,.adminPaymentGrid,.adminHeroGrid,.adminBrandGrid,.adminDesignerFields) :is(label,.imageField,fieldset){min-width:0;max-width:100%}
 :is(.adminCourierLayout,.adminPostExGrid,.adminPaymentGrid,.adminHeroGrid,.adminBrandGrid,.adminDesignerFields) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%}
