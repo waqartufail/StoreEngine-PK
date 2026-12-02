@@ -447,6 +447,14 @@ assert.notEqual((await api("/stores/new-shop/revision")).data,revBeforeCancel);
 assert.equal((await api("/stores/new-shop")).data.products.find(p=>p.id===cityProduct.data.id).stock,2);
 const cancelledCity=(await api("/admin/orders/"+cityOrderA.data.id,"GET",undefined,newMerchant.data.token)).data;
 assert.ok(cancelledCity.inventoryRestoredAt);
+const crm = await api("/admin/customers","GET",undefined,newMerchant.data.token);
+assert.equal(crm.code,200);
+const crmContact=crm.data.find(c=>c.orders.some(o=>o.id===cityOrderA.data.id));
+assert.ok(crmContact);
+assert.ok(crmContact.cancelledCount>=1);
+assert.equal(crmContact.nonCancelledOrderValue,crmContact.orders.filter(o=>o.status!=="Cancelled").reduce((sum,o)=>sum+Math.round(o.total*100),0)/100);
+assert.equal((await api("/admin/customers")).code,401);
+
 assert.deepEqual(cancelledCity.inventoryRestored,[{productId:cityProduct.data.id,quantity:2}]);
 assert.equal((await api("/admin/orders/"+cityOrderA.data.id+"/status","PATCH",{status:"Processing"},newMerchant.data.token)).code,409);
 assert.equal((await cancel(cityOrderB.data.id)).code,204);
