@@ -1,3 +1,4 @@
+import {merchantDomain,executiveDomain} from "../../checkout-service/domainAddon.mjs";
 import {newExecutive,addExecutive,executiveEmails} from "./executives";
 import {builtInPlans, planExpiry, planPrices} from "../src/planTerms";
 import {folderGoogleClient} from "./platformGoogle";
@@ -108,6 +109,7 @@ function product(s, state, id, b, method, query) {
 import { trafficReport } from "./traffic.js";
 
 export function executiveRoute(state, [,section,arg], method, b) {
+  if(section==="custom-domains")return executiveDomain(state,method,b);
   if (section === "fees") {
     if (method === "PUT") {
       if (!planPrices(state).some(p=>p.name===b.name && p.name!=="Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee*100)) || Number(b.fee.toFixed(2))!==b.fee) fail("Choose a plan and a valid PKR fee.");
@@ -175,6 +177,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings","access","plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state,renewal);
+  if(section==="custom-domains")return merchantDomain(state,s,method,b,[]);
   if (section==="plans") {
     const plans=planPrices(state);
     if(method==="PUT") {

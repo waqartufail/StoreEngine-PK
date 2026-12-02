@@ -1,0 +1,54 @@
+// All settings are deployment-specific. Never put a Cloudflare token in frontend code.
+const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
+export function domainRoutingReady(env){
+ try{
+  const u=new URL(env.CUSTOM_DOMAIN_TEMPLATE_URL);
+  return Boolean(env.CUSTOM_DOMAIN_API_HOST&&env.CUSTOM_DOMAIN_TARGET&&env.CUSTOM_DOMAIN_ZONE_ID&&env.CUSTOM_DOMAIN_TOKEN&&u.protocol==="https:"&&!u.username&&!u.password&&u.pathname.endsWith("/domain-storefront.html"));
+ }catch{return false;}
+}
+async function dns(name,type){
+ const u=new URL("https://cloudflare-dns.com/dns-query");u.searchParams.set("name",name);u.searchParams.set("type",type);
+ const r=await fetch(u,{headers:{Accept:"application/dns-json"}});
+ if(!r.ok)fail("DNS verification could not be completed.");
+ return (await r.json()).Answer||[];
+}
+export async function verifyDomain(env,domain){
+ if(!domainRoutingReady(env))fail("Executive must finish Cloudflare domain infrastructure setup first.",503);
+ const txt=await dns("_storeengine."+domain.hostname,"TXT");
+ if(!txt.some(x=>x.type===16&&String(x.data).replace(/"/g,"").trim()===domain.verificationToken))fail("StoreEngine ownership TXT record is not verified.");
+ const cname=await dns(domain.hostname,"CNAME");
+ if(!cname.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===env.CUSTOM_DOMAIN_TARGET.toLowerCase().replace(/\.$/,"")))fail("DNS CNAME does not yet point to the platform.");
+ const url=new URL("https://api.cloudflare.com/client/v4/zones/"+encodeURIComponent(env.CUSTOM_DOMAIN_ZONE_ID)+"/custom_hostnames");
+ url.searchParams.set("hostname",domain.hostname);
+ const res=await fetch(url,{headers:{Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN}});
+ const data=await res.json().catch(()=>null);
+ if(!res.ok||!data?.success)fail("Cloudflare hostname verification failed.");
+ const row=data.result?.find(r=>r.hostname===domain.hostname);
+ if(!row||row.status!=="active"||row.ssl?.status!=="active")fail("Cloudflare hostname or SSL is not active.");
+ return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id};
+}
+const json=(result,status=200)=>Response.json(result,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+export async function customDomainResponse(request,env,shop,dispatch){
+ const url=new URL(request.url);
+ if(url.protocol!=="https:")return new Response("HTTPS required.",{status:400});
+ if(url.pathname.startsWith("/api/")){
+  const base="/api/stores/"+shop.slug;
+  const suffix=url.pathname.startsWith(base)?url.pathname.slice(base.length):null;
+  const get=request.method==="GET"&&suffix!==null&&(/^(|\/revision|\/products\/\d+\/rating)$/.test(suffix));
+  const post=request.method==="POST"&&suffix!==null&&/^\/(orders|traffic|newsletter|coupon|products\/\d+\/rating)$/.test(suffix);
+  if(!get&&!post)return json({message:"Store unavailable."},404);
+  if(request.headers.get("Origin")&&request.headers.get("Origin")!==url.origin)return json({message:"Invalid origin."},403);
+  if(post&&request.headers.get("X-NW-Request")!=="portal")return json({message:"Missing request header."},403);
+  const headers=new Headers(request.headers);headers.delete("Authorization");headers.delete("Cookie");
+  const result=await dispatch(new Request(request,{headers}));
+  return result===undefined?new Response(null,{status:204,headers:{"Cache-Control":"no-store"}}):json(result);
+ }
+ if(request.method!=="GET"||!["/","/index.html","/store.html"].includes(url.pathname))return new Response("Not found.",{status:404,headers:{"Cache-Control":"no-store"}});
+ const response=await fetch(env.CUSTOM_DOMAIN_TEMPLATE_URL,{redirect:"error"});
+ if(!response.ok)fail("Storefront template unavailable.",503);
+ let html=await response.text();
+ const marker='{"apiOrigin":"","slug":""}';
+ if(!html.includes(marker))fail("Storefront template is incompatible.",503);
+ html=html.replace(marker,()=>JSON.stringify({apiOrigin:url.origin,slug:shop.slug,customDomain:true}).replace(/</g,"\\u003c"));
+ return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
+}

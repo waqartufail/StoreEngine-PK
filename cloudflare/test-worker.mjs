@@ -150,6 +150,30 @@ assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(ro
   ...row, enabled:true, accountName:"Store Engine", accountNumber:"03001234567", instructions:"Transfer then submit reference",
 }:row)},owner.data.token)).code,200);
 assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.data.token)).code,200);
+// One-time domain entitlement cannot be granted or bypassed by merchant.
+const domainPath="/admin/custom-domains", ownerDomain="/owner/custom-domains";
+const adminDomain=(b)=>api(domainPath,"PUT",b,merchant.data.token);
+const execDomain=(b)=>api(ownerDomain,"PUT",b,owner.data.token);
+assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license,null);
+assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"})).code,403);
+assert.equal((await api(ownerDomain,"PUT",{action:"Price",fee:2500},merchant.data.token)).code,401);
+assert.equal((await execDomain({action:"Price",fee:2500})).code,200);
+assert.equal((await adminDomain({action:"Purchase",fee:1,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"})).code,409);
+const purchase=await adminDomain({action:"Purchase",fee:2500,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"});
+assert.equal(purchase.code,200);
+assert.equal(purchase.data.license.status,"Pending");
+assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"})).code,403);
+assert.equal((await execDomain({action:"Approve",shopId:1,requestId:purchase.data.license.requestId})).code,400);
+assert.equal((await execDomain({action:"Approve",shopId:1,requestId:purchase.data.license.requestId,confirmPayment:true})).code,200);
+assert.equal((await execDomain({action:"Price",fee:3500})).code,200);
+assert.equal((await adminDomain({action:"Purchase",fee:3500,paymentMethod:"easypaisa",paymentReference:"DOMAIN456"})).code,409);
+assert.equal((await adminDomain({action:"Configure",hostname:"other.pages.dev"})).code,400);
+const configured=await adminDomain({action:"Configure",hostname:"www.myshop.com"});
+assert.equal(configured.code,200);
+assert.equal(configured.data.domain.status,"Pending");
+assert.equal(configured.data.license.fee,2500);
+assert.equal((await execDomain({action:"Activate",shopId:1,requestId:configured.data.domain.requestId,verified:true})).code,503);
+assert.equal((await api("/stores/test-store")).data.domainAddon,undefined);
 const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
 assert.equal(availablePlans.paymentMethods.length,1);
 assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
