@@ -15,6 +15,6 @@ export default function PaymentProviders({base}){
  <label>Authentication<select value={form.auth} onChange={e=>change("auth",e.target.value)}>{["Bearer Token","API Key","Basic Authentication","OAuth 2.0","HMAC Signature"].map(x=><option key={x}>{x}</option>)}</select></label>
  {["createUrl","verifyUrl","refundUrl"].map((k,i)=><Field key={k} label={["Create payment endpoint","Verification endpoint","Refund endpoint"][i]} type="url" value={form[k]} onChange={e=>change(k,e.target.value)}/>)}
  <h4 className="orderReturnWide">Request / response field mappings</h4>{fields.map(k=><Field key={k} label={k} placeholder="data.field" value={form.mapping[k]||""} onChange={e=>change("mapping",{...form.mapping,[k]:e.target.value})}/>)}
- <label className="check orderReturnWide"><input type="checkbox" checked={form.requestedEnabled} onChange={e=>change("requestedEnabled",e.target.checked)}/> Request activation after reviewed adapter implementation</label><button className="cta" disabled={a.busy}>Save provider</button><button className="secondary" type="button" onClick={()=>setForm(null)}>Cancel</button></form>}
+ <label className="check orderReturnWide"><input type="checkbox" checked={form.requestedEnabled} onChange={e=>change("requestedEnabled",e.target.checked)}/> Request activation after reviewed adapter implementation</label><div className="orderReturnWide bzSpacedActions"><button className="cta" disabled={a.busy}>Save provider</button><button className="secondary" type="button" onClick={()=>setForm(null)}>Cancel</button></div></form>}
  </section>;
 }
