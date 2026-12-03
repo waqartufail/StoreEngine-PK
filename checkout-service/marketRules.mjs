@@ -11,13 +11,13 @@ export function internationalDelivery(shop,country,fulfillment,physical,payment)
 export function saveMarket(shop,b){
  if(!/^[A-Z]{2}$/.test(b.country)||typeof b.name!=="string"||!b.name.trim()||b.name.length>100||typeof b.enabled!=="boolean"||typeof b.pickup!=="boolean"||typeof b.shippingEnabled!=="boolean"||typeof b.freeShipping!=="boolean"||!money(b.base)||!money(b.extraKg)||!money(b.freeMinimum)||!Number.isFinite(b.includedKg)||b.includedKg<=0||b.includedKg>1000||!Number.isFinite(b.taxRate)||b.taxRate<0||b.taxRate>100||Math.round(b.taxRate*100)/100!==b.taxRate||typeof b.taxShipping!=="boolean"||typeof b.pickupAddress!=="string"||b.pickupAddress.length>500||(b.pickup&&!b.pickupAddress.trim()))fail("Check country shipping and tax settings.");
  if(!markets(shop).some(r=>r.country===b.country)&&markets(shop).length>=250)fail("Market limit reached.");
- const currency=b.currency||"PKR",displayRate=b.displayRate??1;
- if(typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency)||!Number.isFinite(displayRate)||displayRate<=0||displayRate>100000||displayRate<0.00000001||(currency==="PKR"&&displayRate!==1))fail("Enter a valid display currency and conversion rate.");
+ const currency=b.currency||"PKR";
+ if(typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency))fail("Enter a valid display currency.");
  const carrier=typeof b.carrier==="string"?b.carrier.trim():"";
  const transitDays=b.transitDays??0;
  if(carrier.length>80||!Number.isInteger(transitDays)||transitDays<0||transitDays>120)fail("Check courier and delivery estimate.");
  if(b.country!=="PK"&&b.pickup)fail("International pickup is not supported.");
- const row={currency,displayRate,carrier,transitDays,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
+ const row={currency,carrier,transitDays,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
  shop.marketRules=[...markets(shop).filter(r=>r.country!==row.country),row];shop.version++;return markets(shop);
 }
 export function marketTotals(rules,country,fulfillment,physical,grams,net,legacyShipping){
