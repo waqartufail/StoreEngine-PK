@@ -1,4 +1,6 @@
 import NetSize from "./NetSize";
+import OrderReturns from "./OrderReturns";
+import {downloadInvoice,printOrderDocument} from "./OrderDocuments";
 import { link, local } from "./navigation";
 import React, { useState, useEffect } from "react";
 import {
@@ -147,6 +149,7 @@ export function Detail({ id, settings }) {
       {o && (
         <>
           <h1>Order #{o.id}</h1>
+          <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand))}>Print invoice</button>{o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true))}>Print shipping label</button>}</div></section>
           <div className="authGrid">
             <section className="panel">
               <h3>Delivery</h3>
@@ -236,6 +239,7 @@ export function Detail({ id, settings }) {
               </p>
             </div>
           </section>
+          <OrderReturns key={o.id} order={o} reload={load}/>
           {o.items.some(i=>i.productType==="digital")&&<section className="panel form"><h3>Digital fulfillment</h3><p>{o.digitalFulfilled?"Delivered manually":o.paymentVerified?"Payment verified — send the digital file or access to the customer.":"Verify payment before delivering digital items."}</p><button className="cta" disabled={a.busy||!o.paymentVerified||o.digitalFulfilled||o.status==="Cancelled"} onClick={()=>confirm("Confirm digital items have been sent to the customer?")&&action("digital-fulfilled",{},"PATCH")}>Mark digital items delivered</button></section>}
           {o.items.some(i=>i.productType!=="digital")&&<section className="panel form">
             <h3>Shipment</h3>
