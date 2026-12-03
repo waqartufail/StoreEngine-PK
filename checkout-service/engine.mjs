@@ -1,4 +1,4 @@
-import {validPromotion,promotionAmount} from "./promotionRules.mjs";
+import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
@@ -139,6 +139,7 @@ function couponDiscount(rows, code, subtotal, now = Date.now(), orders = [], uid
   if (!row || !validCoupons([row]) || !Number.isSafeInteger(subtotal) || subtotal <= 0 ||
       subtotal < Math.round(row.minimum*100) || (row.starts&&now<Date.parse(row.starts+"T00:00:00+05:00")) ||
       (row.expires && now >= Date.parse(row.expires + "T19:00:00Z"))) return null;
+  if(!segmentEligible(row.segment,orders,uid))return null;
   if(row.customerLimit>0&&(!uid||orders.filter(o=>o.couponCode===row.code&&o.customerUid===uid).length>=row.customerLimit))return null;
   if(row.usageLimit>0&&orders.filter(o=>o.couponCode===row.code).length>=row.usageLimit)return null;
   return promotionAmount(row,subtotal,lines);
@@ -2102,11 +2103,12 @@ function route(state, parts, query, method, b, authorizedShop) {
       used,
       joined
     }));
+  if(section==="campaign-report"&&method==="GET")return campaignReport(s.orders,s.config.coupons||[]);
   if (section === "marketing" && method === "PUT") {
     if (b.version !== s.version) stale();
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
     if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
-    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0,scope="all",targetProduct=null,targetCategory="",minimumQty=0,buyQty=1,getQty=1})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit,scope,targetProduct,targetCategory,minimumQty,buyQty,getQty}));
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0,scope="all",targetProduct=null,targetCategory="",minimumQty=0,buyQty=1,getQty=1,giftProduct=null,segment="all"})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit,scope,targetProduct,targetCategory,minimumQty,buyQty,getQty,giftProduct,segment}));
     const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
     s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
     return {version:++s.version};
