@@ -1,4 +1,4 @@
-import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
+import {markets,saveMarket,marketTotals,marketFor,internationalDelivery} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
@@ -299,6 +299,8 @@ function checkout(s, state, b) {
     sub.used = true;
   }
   const country=b.country||"PK",fulfillment=b.fulfillment||"delivery";
+  internationalDelivery(s,country,fulfillment,physical,payment);
+  const destination=marketFor(s,country);
   const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents,legacyShipping);
   let giftCardCents=0,giftCard=null;
   const gross=subtotal-discount-couponCents+shipping+tax;
@@ -318,7 +320,9 @@ function checkout(s, state, b) {
     subtotal: subtotal / 100,
     shipping: shipping / 100,
     total: (subtotal - discount - couponCents + shipping + tax) / 100,
-    tax:tax/100,country,fulfillment,
+    tax:tax/100,country,fulfillment,settlementCurrency:"PKR",
+    displayCurrency:destination?.currency||"PKR",displayRate:destination?.displayRate||1,
+    transitDays:destination?.transitDays||0,
     giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
     weightKg: grams / 1e3,
     items,
@@ -326,7 +330,7 @@ function checkout(s, state, b) {
     status: "Pending",
     isCod: !giftCard && payment.kind === "cod",
     paymentVerified: Boolean(giftCard),
-    courier: physical && fulfillment==="delivery" ? s.config.defaultShipper : "",
+    courier: physical && fulfillment==="delivery" ? (country==="PK"?s.config.defaultShipper:destination.carrier) : "",
     booking: physical && fulfillment==="delivery" ? "Unbooked" : "Not required",
     digitalFulfilled: false,
     tracking: "",

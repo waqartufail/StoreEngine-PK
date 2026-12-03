@@ -553,7 +553,7 @@ async function dispatch(request, env, data) {
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
     }
     return Object.fromEntries(
-      ["id", "total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
+      ["id", "total", "shipping", "tax", "country", "fulfillment", "settlementCurrency", "displayCurrency", "displayRate", "transitDays", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||

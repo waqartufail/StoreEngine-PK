@@ -16,6 +16,7 @@ export async function openToken(env,shop){
  return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(shop.postExSecret.iv),additionalData:enc.encode("postex:"+shop.id)},await key(env),bytes(shop.postExSecret.cipher)));
 }
 export function bookingPayload(shop,o){
+ if((o.country||"PK")!=="PK")fail("Domestic PostEx booking is unavailable for international shipments.",409);
  const courier=shop.config.couriers.find(c=>c.name==="PostEx"&&c.enabled);
  const phone=String(o.phone||"").replace(/\D/g,"").replace(/^0092/,"0").replace(/^92/,"0");
  if(!courier?.pickupCode||!/^03\d{9}$/.test(phone))fail("Configure pickup code and a valid Pakistani mobile number.",409);

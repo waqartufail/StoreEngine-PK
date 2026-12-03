@@ -348,6 +348,8 @@ export default function Store({ slug, productId }) {
   const shipCents=market?(!physicalItems.length||fulfillment==="pickup"||market.freeShipping&&net>=Math.round(market.freeMinimum*100)?0:Math.round(market.base*100)+Math.max(0,Math.ceil((grams-Math.round(market.includedKg*1000))/1000))*Math.round(market.extraKg*100)):legacyShipCents;
   const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
   const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
+  const international=country!=="PK"&&physicalItems.length>0;
+  const foreignEstimate=market?.currency&&market.currency!=="PKR"?new Intl.NumberFormat("en",{style:"currency",currency:market.currency}).format((net+shipCents+taxCents)/100*(market.displayRate||1)):"";
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
@@ -864,6 +866,8 @@ export default function Store({ slug, productId }) {
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
                </p>
                {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
+              {foreignEstimate&&<p>Estimated display total <b>{foreignEstimate}</b></p>}
+              {foreignEstimate&&<small>Payment and order settlement remain in PKR. Conversion is indicative, based on the store rate.</small>}
               {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}
               <p>
                 {t("Total")}
@@ -886,7 +890,7 @@ export default function Store({ slug, productId }) {
             )}
             {checkout && (
               <form className="form" onSubmit={place}>
-                <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
+                <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{international&&<p>Carrier: {market?.carrier||"Not configured"} · {market?.transitDays?market.transitDays+" days estimated":"Delivery estimate unavailable"}. Overseas orders require non-COD payment; import duties may be separate.</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
                   <p className="muted">
@@ -933,7 +937,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={marketUnavailable || (international&&(!market?.carrier||method?.kind==="cod"||fulfillment!=="delivery")) || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>
