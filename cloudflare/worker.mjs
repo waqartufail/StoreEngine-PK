@@ -526,6 +526,11 @@ async function dispatch(request, env, data) {
     return publicApi(api, method, { id: b.id });
   if (action === "events" && method === "GET")
     return { sse: true };
+  if(action==="coupon"&&method==="POST"){
+    await throttle(db,"feedback:"+slug,120);
+    let customer=null;if(b.firebaseIdToken){customer=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!customer.verified||!bySlug(state,slug).customerAccounts?.some(c=>c.uid===customer.uid))fail("Sign in to this store first.",401);}
+    return publicApi(api,method,{code:b.code,automatic:b.automatic===true,items:b.items,customerUid:customer?.uid||null});
+  }
   if (action === "orders" && method === "POST") {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
