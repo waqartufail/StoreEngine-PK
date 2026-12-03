@@ -1,3 +1,4 @@
+import SeoFields from "./SeoFields";
 import StoreDesigner from "./StoreDesigner";
 import StoreMenuEditor from "./StoreMenuEditor";
 import { HomeFields, sections } from "./HomeSections";
@@ -101,6 +102,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               maxLength={120}
               onChange={(e) => patchBrand("browserTitle", e.target.value)}
             />
+            <SeoFields value={brand.seo} fallback={brand.browserTitle||brand.name} onChange={v=>patchBrand("seo",v)}/>
             <ImageField
               label="Store logo"
               value={brand.logo}
