@@ -2247,7 +2247,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       const input=b.design??{};
       if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid gift card design.");
       const design={theme:input.theme??"aurora",logoPosition:input.logoPosition??"top-right",customerName:input.customerName??"",cardNumber:input.cardNumber??"",securityCode:input.securityCode??""};
-      if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.cardNumber!=="string"||design.cardNumber.length>24||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
+      if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet","black-sleek","white-pearl","red-ruby","blue-sapphire"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.cardNumber!=="string"||design.cardNumber.length>24||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
       if(/^\d{13,19}$/.test(design.cardNumber.replace(/[ -]/g,"")))fail("Use a decorative gift card number, not a bank card number.");
       const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString(),design};
       s.giftCards.push(card);return card;
