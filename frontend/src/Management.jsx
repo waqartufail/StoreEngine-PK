@@ -1,4 +1,7 @@
 import Warehouses from "./Warehouses";
+import Customers from "./Customers";
+import Retention from "./Retention";
+import ManualOrders from "./ManualOrders";
 import Profile,{PortalActions,useProfile} from "./Profile";
 import {MerchantPlans} from "./ExecutiveTools";
 import { MerchantBusinessTemplates } from "./BusinessTemplates";
@@ -32,6 +35,10 @@ import { Orders, Detail } from "./Orders";
 const tabs = {
   dashboard: "Dashboard",
   orders: "Orders Status",
+  manualOrders: "Manual & Draft Orders",
+  customers: "Customers / CRM",
+  abandoned: "Abandoned Checkouts",
+  giftCards: "Gift Cards",
   products: "Product Addition",
   details: "Product Details",
   promotions: "Promotions",
@@ -59,7 +66,7 @@ const menuGroups = [
   {id:"home",name:"Overview",Icon:LayoutDashboard,items:["dashboard","traffic","plan"]},
   {id:"products",name:"Products",Icon:Package,items:["products","details","promotions","warehouses"]},
   {id:"design",name:"Store Designer",Icon:Paintbrush,items:["designer","menu","store","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
-  {id:"sales",name:"Sales & orders",Icon:ShoppingBag,items:["orders","shipping","payments"]},
+  {id:"sales",name:"Sales & orders",Icon:ShoppingBag,items:["orders","manualOrders","customers","abandoned","giftCards","shipping","payments"]},
   {id:"settings",name:"Store settings",Icon:Settings2,items:["publish"]},
   {id:"domains",name:"Custom Domain",Icon:Globe,items:["domainPayment","domainConfig"]},
 ];
@@ -209,7 +216,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {tab === "profile" ? <Profile account={account}/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
+            {tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : ["abandoned","giftCards"].includes(tab) ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

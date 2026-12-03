@@ -1,4 +1,7 @@
 import NetSize from "./NetSize";
+import ManualOrders from "./ManualOrders";
+import OrderReturns from "./OrderReturns";
+import {downloadInvoice,printOrderDocument} from "./OrderDocuments";
 import { link, local } from "./navigation";
 import React, { useState, useEffect } from "react";
 import {
@@ -28,6 +31,7 @@ function InventoryRestoration({order}) {
 }
 export function Orders({ orders, reload }) {
   const [f, set] = useState(empty);
+  const [selected,setSelected]=useState([]),[bulkStatus,setBulkStatus]=useState("Confirmed");
   const a = useAction();
   const change = (k, v) => set({ ...f, [k]: v });
   const filtered = orders.filter(
@@ -71,8 +75,10 @@ export function Orders({ orders, reload }) {
           Clear filters
         </button>
       </div>
+      <div className="actions form"><label className="check"><input type="checkbox" checked={filtered.length>0&&filtered.filter(o=>o.status!=="Cancelled").every(o=>selected.includes(o.id))} onChange={e=>setSelected(e.target.checked?filtered.filter(o=>o.status!=="Cancelled").slice(0,50).map(o=>o.id):[])}/> Select visible (max 50)</label><Select label="Bulk status" values={["Confirmed","Processing","Shipped","Delivered"]} value={bulkStatus} onChange={e=>setBulkStatus(e.target.value)}/><button className="cta" disabled={a.busy||!selected.length} onClick={()=>confirm("Update "+selected.length+" selected orders?")&&a.run(async()=>{await api("/admin/orders/bulk","POST",{ids:selected,status:bulkStatus});setSelected([]);await reload();})}>Update selected ({selected.length})</button></div>
       {filtered.map((o) => (
         <div className="row" key={o.id}>
+          <input type="checkbox" aria-label={"Select order "+o.id} disabled={o.status==="Cancelled"||(!selected.includes(o.id)&&selected.length>=50)} checked={selected.includes(o.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,o.id]:old.filter(id=>id!==o.id))}/>
           <div>
             <a className="orderLink" href={link("/admin/orders/" + o.id)}>
               Order #{o.id} · {o.customerName}
@@ -116,6 +122,7 @@ export function Orders({ orders, reload }) {
 export function Detail({ id, settings }) {
   const [o, set] = useState(null),
     [tracking, track] = useState("");
+  const [editing,setEditing]=useState(false);
   const a = useAction();
   const path = "/admin/orders/" + id;
   const load = async () => set(await api(path));
@@ -147,6 +154,7 @@ export function Detail({ id, settings }) {
       {o && (
         <>
           <h1>Order #{o.id}</h1>
+          <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand))}>Print invoice</button>{o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true))}>Print shipping label</button>}</div></section>
           <div className="authGrid">
             <section className="panel">
               <h3>Delivery</h3>
@@ -236,6 +244,8 @@ export function Detail({ id, settings }) {
               </p>
             </div>
           </section>
+          {["Pending","Confirmed","Processing"].includes(o.status)&&!o.paymentVerified&&!o.refunds?.length&&!o.returns?.length&&["Unbooked","Not required"].includes(o.booking)&&!o.digitalFulfilled&&<section className="panel form"><h3>Edit order</h3><form className="form orderReturnGrid" key={o.updatedAt||o.createdAt} onSubmit={e=>{e.preventDefault();action("edit",{...Object.fromEntries(new FormData(e.currentTarget)),city:o.city,revision:o.updatedAt||o.createdAt},"PATCH");}}>{["customerName","phone","address"].map((k,i)=><Field key={k} name={k} label={["Customer name","Phone","Delivery address"][i]} defaultValue={o[k]} required/>)}<button className="cta" disabled={a.busy}>Save delivery details</button></form>{o.isCod&&!o.couponDiscount&&!o.newsletterDiscount&&<><button className="secondary" onClick={()=>setEditing(!editing)}>{editing?"Close item editor":"Edit items and shipping"}</button>{editing&&<ManualOrders settings={settings} order={o} onSaved={async()=>{setEditing(false);await load();}}/>}</>}</section>}
+          <OrderReturns key={o.id} order={o} reload={load}/>
           {o.items.some(i=>i.productType==="digital")&&<section className="panel form"><h3>Digital fulfillment</h3><p>{o.digitalFulfilled?"Delivered manually":o.paymentVerified?"Payment verified — send the digital file or access to the customer.":"Verify payment before delivering digital items."}</p><button className="cta" disabled={a.busy||!o.paymentVerified||o.digitalFulfilled||o.status==="Cancelled"} onClick={()=>confirm("Confirm digital items have been sent to the customer?")&&action("digital-fulfilled",{},"PATCH")}>Mark digital items delivered</button></section>}
           {o.items.some(i=>i.productType!=="digital")&&<section className="panel form">
             <h3>Shipment</h3>

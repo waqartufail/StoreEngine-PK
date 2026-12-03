@@ -21,7 +21,7 @@ export function serviceOrigin() {
 function firebaseMode() {
   return globalThis.NATUR_WALA_AUTH_MODE === "firebase";
 }
-async function firebasePassword(action, email, password) {
+export async function firebasePassword(action, email, password) {
   const apiKey = globalThis.NATUR_WALA_FIREBASE_API_KEY;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");
@@ -55,7 +55,7 @@ async function firebasePassword(action, email, password) {
   }
   return data.idToken;
 }
-async function sendVerificationEmail(idToken) {
+export async function sendVerificationEmail(idToken) {
   try {
     await fetch(
       "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" +
@@ -70,7 +70,7 @@ async function sendVerificationEmail(idToken) {
   } catch { /* The account was created; its verification can be retried in Firebase. */ }
 }
 
-async function sendPasswordReset(email) {
+export async function sendPasswordReset(email) {
   const apiKey = globalThis.NATUR_WALA_FIREBASE_API_KEY;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");

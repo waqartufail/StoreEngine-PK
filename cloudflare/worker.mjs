@@ -2,7 +2,7 @@
 // This is deliberately separate from the existing Codespaces Node server.
 import {
   active, addExecutive, executiveEmails, executiveRoute, googleEmail,
-  publicRequest, route, store,
+  publicRequest, route, store, checkout as customerCheckout,
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
 import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
@@ -16,11 +16,11 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
-  POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment))$/,
-  DELETE: /^\/admin\/products\/\d+$/,
-  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled)$/,
+  GET: /^\/admin\/(?:abandoned|gift-cards|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  POST: /^\/admin\/(?:gift-cards|draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
+  DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
+  PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
 };
 
 function fail(message, status = 400) {
@@ -250,6 +250,10 @@ function cors(requestOrigin, allowedOrigins) {
   if (requestOrigin && allowedOrigins.includes(requestOrigin)) headers.set("Access-Control-Allow-Origin", requestOrigin);
   return headers;
 }
+function customerOrderView(o,includeItems){
+  return {id:o.id,createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
+    ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null}:{})};
+}
 async function dispatch(request, env, data) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -408,10 +412,71 @@ async function dispatch(request, env, data) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses") {
+    if(method!=="POST")fail("Unavailable.",404);
+    await throttle(db,"customer:"+slug,120);
+    const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
+    if(!user.verified)fail("Verify your Firebase email before signing in.",403);
+    return txn(action==="customer/account"||(action==="customer/addresses"&&b.operation!=="list"),d=>{
+      const shop=bySlug(d,slug);
+      if(!active(shop))fail("Store unavailable.",404);
+      if(action==="customer/account"){
+        shop.customerAccounts??=[];
+        let account=shop.customerAccounts.find(c=>c.uid===user.uid);
+        if(!account){
+          account={uid:user.uid,email:user.email,createdAt:new Date().toISOString()};
+          shop.customerAccounts.push(account);
+        }else account.email=user.email;
+        return {email:account.email,createdAt:account.createdAt};
+      }
+      const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
+      if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/addresses"){
+        const rows=account.addresses||[];
+        if(b.operation==="list")return rows;
+        if(b.operation==="remove"){account.addresses=rows.filter(a=>a.id!==b.id);return account.addresses;}
+        if(b.operation!=="save")fail("Invalid address action.");
+        const fields={label:80,customerName:160,phone:32,city:160,address:600};const input={};
+        for(const [key,max] of Object.entries(fields)){if(typeof b[key]!=="string"||!b[key].trim()||b[key].length>max)fail("Complete address details.");input[key]=b[key].trim();}
+        const old=b.id&&rows.find(a=>a.id===b.id);if(b.id&&!old)fail("Address unavailable.",404);
+        if(!old&&rows.length>=10)fail("Maximum 10 saved addresses.",409);
+        account.addresses=[...rows.filter(a=>a.id!==b.id),{...input,id:old?.id||crypto.randomUUID()}];return account.addresses;
+      }
+      return shop.orders.filter(o=>o.customerUid===user.uid).map(o=>customerOrderView(o,true));
+    });
+  }
+  if(action==="abandoned"&&method==="POST"){
+    await throttle(db,"abandoned:"+slug,120);
+    if(b.consent!==true||typeof b.id!=="string"||!/^[a-f0-9-]{36}$/i.test(b.id)||typeof b.phone!=="string"||!/^\+?[0-9 ()-]{7,24}$/.test(b.phone)||!Array.isArray(b.items)||!b.items.length||b.items.length>50)fail("Check recovery consent and details.");
+    return txn(true,d=>{
+      const shop=bySlug(d,slug);if(!active(shop))fail("Store unavailable.",404);
+      if(shop.orders.some(o=>o.requestId===b.id))return {saved:false};
+      const items=b.items.map(i=>{const p=shop.products.find(p=>p.id===i.productId);if(!p||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check bag.");return {productId:p.id,productName:p.name,quantity:i.quantity};});
+      shop.abandonedCheckouts=(shop.abandonedCheckouts||[]).filter(r=>r.id!==b.id&&Date.now()-Date.parse(r.updatedAt)<30*86400000&&!shop.orders.some(o=>o.requestId===r.id)).slice(-199);
+      shop.abandonedCheckouts.push({id:b.id,phone:b.phone,items,updatedAt:new Date().toISOString()});return {saved:true};
+    });
+  }
+  if(action==="gift-card"&&method==="POST"){
+    await throttle(db,"gift-card:"+slug,60);
+    if(typeof b.code!=="string"||!/^[a-f0-9]{32}$/i.test(b.code))fail("Gift card unavailable.",404);
+    const card=bySlug(state,slug).giftCards?.find(c=>c.enabled&&c.code===b.code.toUpperCase());
+    if(!card)fail("Gift card unavailable.",404);return {balance:card.balance};
+  }
+  if(action==="tracking"){
+    if(method!=="POST")fail("Unavailable.",404);
+    await throttle(db,"tracking:"+slug,120);
+    if(!Number.isSafeInteger(b.orderId)||typeof b.code!=="string"||!/^\w[\w-]{30,80}$/.test(b.code))fail("Order or tracking code unavailable.",404);
+    return txn(false,d=>{
+      const shop=bySlug(d,slug);
+      const order=active(shop)&&shop.orders.find(o=>o.id===b.orderId&&o.trackingCode===b.code);
+      if(!order)fail("Order or tracking code unavailable.",404);
+      return customerOrderView(order,false);
+    });
+  }
   if (action === "traffic" && method === "POST")
     return publicApi(api, method, { id: b.id });
   if (action === "events" && method === "GET")
@@ -420,13 +485,26 @@ async function dispatch(request, env, data) {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
-       "expectedTotal", "newsletterCode", "couponCode", "requestId", "items"].map((key) => [key, b[key]]));
+       "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");
-    const placed = await publicApi(api, method, order);
+    let customer=null;
+    if(b.firebaseIdToken){
+      customer=await verifiedFirebaseUser(env,b.firebaseIdToken);
+      if(!customer.verified)fail("Verify your Firebase email before signing in.",403);
+    }
+    const placed=await txn(true,d=>{
+      const shop=bySlug(d,slug);
+      if(!active(shop))fail("Store unavailable.",404);
+      if(customer&&!shop.customerAccounts?.some(c=>c.uid===customer.uid))fail("Sign in to this store first.",401);
+      const prior=shop.orders.find(o=>o.requestId===order.requestId);
+      if(prior&&(prior.customerUid||null)!==(customer?.uid||null))fail("Order request unavailable.",409);
+      // Use the existing transactional checkout rather than duplicating inventory logic.
+      return customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});
+    });
     return Object.fromEntries(
-      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod"]
+      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||

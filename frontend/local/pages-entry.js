@@ -45,6 +45,12 @@ async function connected(path, method = "GET", body) {
     ![
       "/stores/" + slug,
       "/stores/" + slug + "/orders",
+      "/stores/" + slug + "/customer/account",
+      "/stores/" + slug + "/customer/history",
+      "/stores/" + slug + "/customer/addresses",
+      "/stores/" + slug + "/abandoned",
+      "/stores/" + slug + "/gift-card",
+      "/stores/" + slug + "/tracking",
       "/stores/" + slug + "/revision",
       "/stores/" + slug + "/newsletter",
       "/stores/" + slug + "/coupon",

@@ -1,3 +1,4 @@
+import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
@@ -78,6 +79,12 @@ export default function Store({ slug, productId }) {
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
   const couponAction = useAction();
+  const giftAction=useAction(),recoveryAction=useAction();
+  const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
+  const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  const customerEnabled=customerAccountsEnabled();
+  const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
+  useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -225,6 +232,7 @@ export default function Store({ slug, productId }) {
               {t("Order number")}
               <strong>#{receipt.id}</strong>
             </p>
+            {receipt.trackingCode&&<div className="panel form"><label>Private tracking code<input readOnly value={receipt.trackingCode}/></label><small>Save this code with your order number to track your order later.</small><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></div>}
             <div className="totals">
               <p>
                 {t("Subtotal")}
@@ -245,6 +253,7 @@ export default function Store({ slug, productId }) {
                 {t("Total")}
                 <b>{fmt(receipt.total)}</b>
               </p>
+              {receipt.giftCardAmount>0&&<p>Gift card paid <b>{fmt(receipt.giftCardAmount)}</b></p>}
               <p>
                 {t("Payment method")}
                 <b>{receipt.paymentMethod}</b>
@@ -264,6 +273,7 @@ export default function Store({ slug, productId }) {
             </button>
           </section>
         </main>
+        {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       </>
     );
   if (!data)
@@ -334,6 +344,7 @@ export default function Store({ slug, productId }) {
       : 0;
   const total = (subCents - discount - couponCents + shipCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
+  const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
   const filtered = sortProducts(
     products.filter(
       (p) =>
@@ -360,7 +371,9 @@ export default function Store({ slug, productId }) {
         paymentMethod: method.name,
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
-        expectedTotal: total,
+        ...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),
+        expectedTotal: giftActive?0:total,
+        ...(giftActive?{giftCardCode:giftQuote.code}:{}),
         newsletterCode: discount ? offer : null,
         couponCode: couponActive ? couponQuote.code : null,
         items: items.map((x) => ({ productId: x.productId, variantId: x.variantId, quantity: x.qty })),
@@ -370,6 +383,8 @@ export default function Store({ slug, productId }) {
       });
       const summary = {
         id: r.id,
+        trackingCode:r.trackingCode,
+        giftCardAmount:r.giftCardAmount,
         total: r.total,
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
@@ -385,7 +400,7 @@ export default function Store({ slug, productId }) {
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
-      setDeliveryCity("");
+      setDeliveryCity("");setGiftQuote(null);setGiftInput("");setRecoveryConsent(false);
       setCouponQuote(null); setCouponInput("");
       open(false);
       check(false);
@@ -395,6 +410,7 @@ export default function Store({ slug, productId }) {
   return (
     <>
       <Header brand={brand} design={design}>
+        {customerEnabled&&<><button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>{customerAccount?"My orders":"My account"}</button><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></>}
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
@@ -423,6 +439,7 @@ export default function Store({ slug, productId }) {
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
       </Header>
+      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount}/>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
@@ -861,7 +878,7 @@ export default function Store({ slug, productId }) {
             )}
             {checkout && (
               <form className="form" onSubmit={place}>
-                <h3>{t("Delivery details")}</h3>
+                <h3>{t("Delivery details")}</h3>{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
                   <p className="muted">
@@ -875,18 +892,19 @@ export default function Store({ slug, productId }) {
                   ["phone", "Phone number"],
                   ["address", "Delivery address"],
                 ].map(([k, l]) => (
-                  <Field key={k} label={t(l)} name={k} required />
+                  <Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>
                  ))}
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
                  {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
-                 <Select
+                 {customerEnabled&&<><div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={32}/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.trim().toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>}</div><label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
+                <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
                   value={method?.name || ""}
                   onChange={(e) => selectPay(e.target.value)}
                 />
-                {method && (
+                {method && !giftActive && (
                   <div className="paymentInfo">
                     <p>{method.details}</p>
                     {method.qr && <img src={method.qr} alt="Payment QR code" />}
