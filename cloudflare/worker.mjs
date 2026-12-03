@@ -8,6 +8,8 @@ import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mj
 import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
 import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
 
+import {gatewayConfig,paymentHistory} from "./paymentFoundation.mjs";
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -322,6 +324,8 @@ async function dispatch(request, env, data) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
+    if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
+    if(api==="/owner/payment-history"&&method==="GET")return paymentHistory(state,null);
     const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
       method === "PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
       method === "DELETE" ? /^\/owner\/stores\/\d+$/ : null;
@@ -404,6 +408,8 @@ async function dispatch(request, env, data) {
     authorized(state, session, renewal);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
+    if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
+    if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
