@@ -1857,6 +1857,12 @@ function inventoryMovement(p, before, after, reason, reference = "") {
   if (before === after) return;
   p.inventoryHistory = [...(p.inventoryHistory || []), { at: new Date().toISOString(), before, after, delta: after-before, reason, reference }].slice(-500);
 }
+function cleanSeo(value){
+ const seo=value??{};if(typeof seo!=="object"||Array.isArray(seo))fail("Check SEO settings.");
+ const title=seo.title??"",description=seo.description??"",noindex=seo.noindex??false;
+ if(typeof title!=="string"||title.length>120||typeof description!=="string"||description.length>320||typeof noindex!=="boolean")fail("Check SEO title, description and indexing preference.");
+ return {title:title.trim(),description:description.trim(),noindex};
+}
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;
   const index = s.products.findIndex((p2) => p2.id === id);
@@ -1936,6 +1942,7 @@ function product(s, state, id, b, method, query) {
     id: id || state.nextProduct++,
     netQuantity: b.netUnit != null ? b.netQuantity ?? null : s.products[index]?.netQuantity ?? null,
     netUnit: b.netUnit ?? s.products[index]?.netUnit ?? "",
+    seo:cleanSeo(b.seo??previous?.seo),
     name: b.name.trim(),
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
@@ -2148,6 +2155,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.brand = {
         name: s.name,
         browserTitle: b.browserTitle,
+        seo:cleanSeo(b.seo??s.brand.seo),
         slug: s.slug,
         banner: b.banner,
         homepage: b.homepage ?? s.brand.homepage,
