@@ -79,6 +79,8 @@ export default function Store({ slug, productId }) {
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
   const couponAction = useAction();
+  const giftAction=useAction(),recoveryAction=useAction();
+  const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   const customerEnabled=customerAccountsEnabled();
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
@@ -251,6 +253,7 @@ export default function Store({ slug, productId }) {
                 {t("Total")}
                 <b>{fmt(receipt.total)}</b>
               </p>
+              {receipt.giftCardAmount>0&&<p>Gift card paid <b>{fmt(receipt.giftCardAmount)}</b></p>}
               <p>
                 {t("Payment method")}
                 <b>{receipt.paymentMethod}</b>
@@ -341,6 +344,7 @@ export default function Store({ slug, productId }) {
       : 0;
   const total = (subCents - discount - couponCents + shipCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
+  const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
   const filtered = sortProducts(
     products.filter(
       (p) =>
@@ -368,7 +372,8 @@ export default function Store({ slug, productId }) {
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
         ...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),
-        expectedTotal: total,
+        expectedTotal: giftActive?0:total,
+        ...(giftActive?{giftCardCode:giftQuote.code}:{}),
         newsletterCode: discount ? offer : null,
         couponCode: couponActive ? couponQuote.code : null,
         items: items.map((x) => ({ productId: x.productId, variantId: x.variantId, quantity: x.qty })),
@@ -379,6 +384,7 @@ export default function Store({ slug, productId }) {
       const summary = {
         id: r.id,
         trackingCode:r.trackingCode,
+        giftCardAmount:r.giftCardAmount,
         total: r.total,
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
@@ -394,7 +400,7 @@ export default function Store({ slug, productId }) {
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
-      setDeliveryCity("");
+      setDeliveryCity("");setGiftQuote(null);setGiftInput("");setRecoveryConsent(false);
       setCouponQuote(null); setCouponInput("");
       open(false);
       check(false);
@@ -891,13 +897,14 @@ export default function Store({ slug, productId }) {
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
                  {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
-                 <Select
+                 {customerEnabled&&<><div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={32}/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.trim().toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>}</div><label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
+                <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
                   value={method?.name || ""}
                   onChange={(e) => selectPay(e.target.value)}
                 />
-                {method && (
+                {method && !giftActive && (
                   <div className="paymentInfo">
                     <p>{method.details}</p>
                     {method.qr && <img src={method.qr} alt="Payment QR code" />}

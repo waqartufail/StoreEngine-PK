@@ -16,11 +16,11 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
-  POST: /^\/admin\/(?:draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
+  GET: /^\/admin\/(?:abandoned|gift-cards|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  POST: /^\/admin\/(?:gift-cards|draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
   DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
-  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit)$/,
+  PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
 };
 
 function fail(message, status = 400) {
@@ -412,7 +412,7 @@ async function dispatch(request, env, data) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -449,6 +449,23 @@ async function dispatch(request, env, data) {
       return shop.orders.filter(o=>o.customerUid===user.uid).map(o=>customerOrderView(o,true));
     });
   }
+  if(action==="abandoned"&&method==="POST"){
+    await throttle(db,"abandoned:"+slug,120);
+    if(b.consent!==true||typeof b.id!=="string"||!/^[a-f0-9-]{36}$/i.test(b.id)||typeof b.phone!=="string"||!/^\+?[0-9 ()-]{7,24}$/.test(b.phone)||!Array.isArray(b.items)||!b.items.length||b.items.length>50)fail("Check recovery consent and details.");
+    return txn(true,d=>{
+      const shop=bySlug(d,slug);if(!active(shop))fail("Store unavailable.",404);
+      if(shop.orders.some(o=>o.requestId===b.id))return {saved:false};
+      const items=b.items.map(i=>{const p=shop.products.find(p=>p.id===i.productId);if(!p||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check bag.");return {productId:p.id,productName:p.name,quantity:i.quantity};});
+      shop.abandonedCheckouts=(shop.abandonedCheckouts||[]).filter(r=>r.id!==b.id&&Date.now()-Date.parse(r.updatedAt)<30*86400000&&!shop.orders.some(o=>o.requestId===r.id)).slice(-199);
+      shop.abandonedCheckouts.push({id:b.id,phone:b.phone,items,updatedAt:new Date().toISOString()});return {saved:true};
+    });
+  }
+  if(action==="gift-card"&&method==="POST"){
+    await throttle(db,"gift-card:"+slug,60);
+    if(typeof b.code!=="string"||!/^[a-f0-9]{32}$/i.test(b.code))fail("Gift card unavailable.",404);
+    const card=bySlug(state,slug).giftCards?.find(c=>c.enabled&&c.code===b.code.toUpperCase());
+    if(!card)fail("Gift card unavailable.",404);return {balance:card.balance};
+  }
   if(action==="tracking"){
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"tracking:"+slug,120);
@@ -468,7 +485,7 @@ async function dispatch(request, env, data) {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
-       "expectedTotal", "newsletterCode", "couponCode", "requestId", "items"].map((key) => [key, b[key]]));
+       "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");
@@ -487,7 +504,7 @@ async function dispatch(request, env, data) {
       return customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});
     });
     return Object.fromEntries(
-      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode"]
+      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||
