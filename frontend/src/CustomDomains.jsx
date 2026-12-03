@@ -82,19 +82,14 @@ export function ExecutiveDomains(){
  {s.domain.status==="Pending"&&<section className="domainNotice" aria-label="Executive domain verification checklist">
  <h4>Executive setup checklist — {s.domain.hostname}</h4>
  <ul>
- {!data.routingReady&&<><li>One-time platform setup: add a platform-owned DNS zone in Cloudflare and enable Cloudflare for SaaS. Use a separate SaaS zone for each environment to avoid sending QA traffic to MAIN.</li>
- <li>In that zone, create a proxied originless AAAA record (100::), set it as the SaaS fallback origin, and configure the SaaS Worker route per the official guide. Create a proxied customer CNAME target.</li>
- <li>Open the correct Worker → Settings → Variables and Secrets. Set the following missing or invalid bindings: <ul>{(data.setup?.missing||["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TEMPLATE_URL","CUSTOM_DOMAIN_TOKEN"]).map(name=><li key={name}><code>{name}</code> — {({CUSTOM_DOMAIN_API_HOST:"canonical environment Worker hostname, without https://",CUSTOM_DOMAIN_TARGET:"platform-owned SaaS CNAME target, hostname only",CUSTOM_DOMAIN_ZONE_ID:"ID of the environment SaaS zone",CUSTOM_DOMAIN_TEMPLATE_URL:"HTTPS environment Pages URL ending /domain-storefront.html",CUSTOM_DOMAIN_TOKEN:"account-scoped Cloudflare Pages Write API token, saved as Secret"})[name]}</li>)}</ul></li>
- <li>Save/deploy the Worker settings and refresh this panel. Persist non-secret bindings in the environment Wrangler configuration to prevent later deploys from removing them.</li></>}
- <li>Merchant can now register <strong>{s.domain.hostname}</strong> directly using Connect domain after adding DNS records. Manual registration is only a fallback.</li>
- <li>Ask this merchant to add the exact DNS records below at their authoritative DNS provider (customer CNAME must be DNS-only).</li>
- <li>Complete any additional ownership or certificate validation records shown by Cloudflare. Wait until both hostname and SSL status are Active.</li>
- <li>Merchant can check DNS and SSL and activate directly. Executive controls below remain available as a fallback.</li>
+ {!data.routingReady&&<li>Configure the correct environment Worker with CUSTOM_DOMAIN_ACCOUNT_ID and a secret CUSTOM_DOMAIN_TOKEN with account Pages Write permission. Existing PAGES_ORIGIN identifies the Pages project. No platform-owned domain is needed.</li>}
+ <li>Merchant adds the ownership TXT record and registers the domain using Connect domain, then points the DNS-only CNAME to the environment Pages hostname.</li>
+ <li>Merchant checks again until Pages reports active. Executive verification remains a fallback.</li>
  </ul>
  <div className="domainRecord"><b>CNAME</b><code>{s.domain.hostname}</code><code>{data.dnsTarget||"Not configured — complete platform setup first"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+s.domain.hostname}</code><code>{s.domain.verificationToken}</code></div>
  <p><strong>{!data.routingReady?"Verify disabled — complete the missing Worker bindings first.":s.domain.checkedAt?"Readiness check passed — activation will recheck DNS and SSL.":"Verify disabled — complete setup and run the DNS & SSL readiness check."}</strong></p>
- <a href="https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/worker-as-origin/" target="_blank" rel="noopener noreferrer">Cloudflare Worker fallback setup</a>
+ <a href="https://developers.cloudflare.com/pages/configuration/custom-domains/" target="_blank" rel="noopener noreferrer">Cloudflare Pages custom domain setup</a>
  </section>}
  <div className="domainButtons">{s.domain.status==="Pending"&&<><button className="secondary" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Check",shopId:s.id,requestId:s.domain.requestId})}>Check DNS & SSL readiness</button><button className="cta" disabled={a.busy||!data.routingReady||!s.domain.checkedAt} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button></>}
  <button className="secondary" disabled={a.busy} onClick={()=>window.confirm("Disconnect this domain? Remove its Cloudflare custom hostname separately. The paid license remains unlocked.")&&update({action:"Disconnect",shopId:s.id,requestId:s.domain.requestId})}>Disconnect domain</button></div></>}
