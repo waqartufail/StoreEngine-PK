@@ -86,7 +86,7 @@ export function Admin({ settings, refresh, logout }) {
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [domainData,setDomainData]=useState(null);
-  const domainUnlocked=domainData?.license?.status==="Approved";
+  const domainUnlocked=domainData?.selfService||domainData?.license?.status==="Approved";
   const customStoreUrl=domainUnlocked&&domainData?.routingReady&&(domainData?.domain?.status==="Active"||domainData?.previousActive)?"https://"+(domainData.domain?.status==="Active"?domainData.domain.hostname:domainData.previousActive.hostname):"";
   const domainTab="domainConfig";
   useEffect(()=>{if(domainData&&["domainPayment","domainConfig"].includes(tab)&&tab!==domainTab){setTabLocation(domainTab);setTab(domainTab);}},[domainData,tab,domainTab]);
