@@ -1,12 +1,7 @@
 {
   "version": 1,
   "include": [
-    "/api/*",
-    "/",
-    "/index.html",
-    "/store.html",
-    "/robots.txt",
-    "/sitemap.xml"
+    "/*"
   ],
   "exclude": []
 }
