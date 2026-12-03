@@ -1,8 +1,7 @@
-import SeoFields from "./SeoFields";
+import { PromotionFields } from "./Promotions";
 import InventoryTools, {Barcode,printBarcode} from "./InventoryTools";
 import NetSize from "./NetSize";
 import { CoverPhoto } from "./ProductMedia";
-import { PromotionFields } from "./Promotions";
 import React, { useState } from "react";
 import { api, Field, Select, Message, useAction, money } from "./ui";
 const blank = {
@@ -126,7 +125,7 @@ export default function Products({ products, reload }) {
             <div className="productAdditionColumn">
             {field("name", "Product name", { required: true, maxLength: 160 })}
             {field("description", "Description")}
-            <SeoFields value={p.seo} fallback={p.name} onChange={v=>set(old=>({...old,seo:v}))}/>
+
             {field("category", "Category", {
               required: true,
               maxLength: 1000,
