@@ -1,3 +1,4 @@
+import {discover,recentProducts} from "./discovery.js";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
@@ -78,6 +79,8 @@ export default function Store({ slug, productId }) {
     [checkout, check] = useState(false),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const [historyVersion,setHistoryVersion]=useState(0);
+  const [inStock,setInStock]=useState(false),[minPrice,setMinPrice]=useState(""),[maxPrice,setMaxPrice]=useState("");
   const couponAction = useAction();
   const giftAction=useAction(),recoveryAction=useAction();
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
@@ -90,7 +93,7 @@ export default function Store({ slug, productId }) {
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
     ),
-    [sort, setSort] = useState("new"),
+    [sort, setSort] = useState("relevance"),
     [chosen, chooseLang] = useState(() => {
       try {
         return localStorage.getItem(key + ".language") || "";
@@ -368,14 +371,11 @@ export default function Store({ slug, productId }) {
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
-  const filtered = sortProducts(
-    products.filter(
-      (p) =>
-        matchesCategory(p.category, category) &&
-        p.name.toLowerCase().includes(search.toLowerCase()),
-    ),
-    sort,
-  );
+  const matches=discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)});
+  const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
+  const suggestions=search.trim()?discover(products,search).slice(0,5):[];
+  const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
+  const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function applyCoupon(code = couponInput) {
     setCouponQuote(null);
     couponAction.run(async()=>{
@@ -603,9 +603,11 @@ export default function Store({ slug, productId }) {
                       aria-label={t("Search products")}
                       placeholder={t("Search products") + "..."}
                       value={search}
+                      maxLength={120}
                       onChange={(e) => find(e.target.value)}
                     />
                   </div>
+                  {suggestions.length>0&&<div className="filters" aria-label="Search suggestions">{suggestions.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div>}
                   <div className="catalogTools">
                     {design.filterStyle === "select" ? (
                       <label>
@@ -644,6 +646,7 @@ export default function Store({ slug, productId }) {
                         onChange={(e) => setSort(e.target.value)}
                       >
                         {[
+                          ["relevance", "Best match"],
                           ["new", "Newest to oldest"],
                           ["old", "Oldest to newest"],
                           ["price-low", "Price low to high"],
@@ -656,6 +659,8 @@ export default function Store({ slug, productId }) {
                       </select>
                     </label>
                   </div>
+                  <div className="filters"><label>Minimum price<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>Maximum price<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></label><label className="check"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> In stock only</label><button type="button" className="secondary" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}>Clear filters</button></div><p role="status">{filtered.length} products found</p>
+                  {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
                     {filtered.map((p) => (
                       <article className="product" key={p.id}>
@@ -672,6 +677,7 @@ export default function Store({ slug, productId }) {
                               logo,
                             ]}
                             alt={p.name}
+                            lazy
                             className={
                               !p.imageUrl && !p.gallery?.length
                                 ? "placeholder"
