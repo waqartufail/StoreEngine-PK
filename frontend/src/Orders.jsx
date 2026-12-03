@@ -154,7 +154,7 @@ export function Detail({ id, settings }) {
       {o && (
         <>
           <h1>Order #{o.id}</h1>
-          <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand))}>Print invoice</button>{o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true))}>Print shipping label</button>}</div></section>
+          <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand,settings.config))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,false,settings.config))}>Print invoice</button>{o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true,settings.config))}>Print shipping label</button>}</div></section>
           <div className="authGrid">
             <section className="panel">
               <h3>Delivery</h3>

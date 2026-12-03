@@ -328,6 +328,7 @@ function checkout(s, state, b) {
     id: state.nextOrder++,
     subtotal: subtotal / 100,
     shipping: shipping / 100,
+    shipFromCity: physical && fulfillment === "delivery" ? (s.config.shipping.homeCity || "") : "",
     total: (subtotal - discount - couponCents + shipping + tax) / 100,
     tax:tax/100,country,fulfillment,
     giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
