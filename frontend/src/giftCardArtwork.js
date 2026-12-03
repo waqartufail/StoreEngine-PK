@@ -26,7 +26,7 @@ function fit(ctx,text,x,y,max,size,weight="600"){ctx.font=weight+" "+size+"px sy
 export async function drawGiftCard(canvas,{brand,design,value,code=""},logo){
  const ctx=canvas.getContext("2d");canvas.width=1000;canvas.height=630;const t=giftThemes.find(t=>t.id===design.theme)||giftThemes[0];const grad=ctx.createLinearGradient(0,0,1000,630);t.colors.forEach((c,i)=>grad.addColorStop(i/2,c));ctx.fillStyle=grad;ctx.fillRect(0,0,1000,630);
  const shine=ctx.createLinearGradient(0,0,1000,630);shine.addColorStop(0,"#ffffffa0");shine.addColorStop(.35,"#ffffff0a");shine.addColorStop(.48,"#ffffff95");shine.addColorStop(.65,"#ffffff18");shine.addColorStop(1,"#ffffff70");ctx.fillStyle=shine;ctx.fillRect(0,0,1000,630);ctx.strokeStyle="#ffffffbb";ctx.lineWidth=3;ctx.strokeRect(18,18,964,594);
- ctx.fillStyle="#142032";ctx.textAlign="left";fit(ctx,"GIFT CARD",50,105,500,52,"800");fit(ctx,String(brand.name||"Store"),50,152,520,28);
+ ctx.fillStyle="#142032";ctx.textAlign="left";const leftLogo=design.logoPosition==="top-left",centerLogo=design.logoPosition==="top-center";const titleX=leftLogo?250:50;const titleMax=centerLogo?340:leftLogo?680:650;fit(ctx,"GIFT CARD",titleX,105,titleMax,52,"800");fit(ctx,String(brand.name||"Store"),titleX,152,titleMax,28);
  ctx.fillStyle="#ffffff65";ctx.fillRect(50,187,100,72);ctx.strokeStyle="#14203280";ctx.lineWidth=2;ctx.strokeRect(50,187,100,72);ctx.beginPath();ctx.moveTo(83,187);ctx.lineTo(83,259);ctx.moveTo(117,187);ctx.lineTo(117,259);ctx.moveTo(50,223);ctx.lineTo(150,223);ctx.stroke();
  ctx.fillStyle="#142032";fit(ctx,"PKR "+Number(value||0).toLocaleString("en-PK",{maximumFractionDigits:2}),50,325,880,66,"800");
  if(design.cardNumber)fit(ctx,design.cardNumber,50,382,900,32);
@@ -34,6 +34,6 @@ export async function drawGiftCard(canvas,{brand,design,value,code=""},logo){
  if(design.securityCode){ctx.textAlign="right";fit(ctx,"CVV "+design.securityCode,950,432,230,24);ctx.textAlign="left";}
  if(design.logoPosition!=="hidden"){const [vertical,horizontal]=design.logoPosition.split("-");const x=horizontal==="left"?50:horizontal==="center"?410:770;const y=vertical==="top"?35:485;
  if(logo)ctx.drawImage(logo,x,y,180,100);else if(brand.logo){ctx.save();ctx.textAlign="center";fit(ctx,String(brand.name||"Store"),x+90,y+55,180,20);ctx.restore();}}
- ctx.fillStyle="#142032";fit(ctx,"REDEEM CODE",50,485,670,20);fit(ctx,code||"Generated when issued",50,525,700,26);fit(ctx,"Store gift credit • Not a bank card",50,585,680,20);
+ ctx.fillStyle="#142032";const bottomLeft=design.logoPosition==="bottom-left";const codeX=bottomLeft?250:50;const codeWidth=design.logoPosition==="bottom-right"?680:950-codeX;fit(ctx,"REDEEM CODE",codeX,485,codeWidth,20);fit(ctx,code||"Generated when issued",codeX,525,codeWidth,26);fit(ctx,"Store gift credit • Not a bank card",codeX,585,codeWidth,20);
 }
 export function canvasBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Could not create card image.")),"image/png"));}
