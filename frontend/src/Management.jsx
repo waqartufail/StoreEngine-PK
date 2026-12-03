@@ -87,7 +87,7 @@ export function Admin({ settings, refresh, logout }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [domainData,setDomainData]=useState(null);
   const domainUnlocked=domainData?.license?.status==="Approved";
-  const customStoreUrl=domainUnlocked&&domainData?.routingReady&&domainData?.domain?.status==="Active"?"https://"+domainData.domain.hostname:"";
+  const customStoreUrl=domainUnlocked&&domainData?.routingReady&&(domainData?.domain?.status==="Active"||domainData?.previousActive)?"https://"+(domainData.domain?.status==="Active"?domainData.domain.hostname:domainData.previousActive.hostname):"";
   const domainTab=domainUnlocked?"domainConfig":"domainPayment";
   useEffect(()=>{if(domainData&&["domainPayment","domainConfig"].includes(tab)&&tab!==domainTab){setTabLocation(domainTab);setTab(domainTab);}},[domainData,tab,domainTab]);
   useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});read();const timer=setInterval(read,15000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
@@ -248,7 +248,7 @@ export function Admin({ settings, refresh, logout }) {
                   </div>
                   <p className="muted">Export Data is a private backup, not a customer-facing website. Download Storefront is an optional export. Saved store changes are served automatically through your connected domain; no manual file deployment is required.</p>
                 </section>
-                <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} customStoreUrl={customStoreUrl} />
+                <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} customStoreUrl={customStoreUrl} domainData={domainData} />
               </>
             ) : tab === "products" ? (
               <Products products={products} reload={reloadProducts} />
