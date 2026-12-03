@@ -2239,7 +2239,10 @@ function route(state, parts, query, method, b, authorizedShop) {
   if(section==="abandoned"&&method==="GET")return (s.abandonedCheckouts||[]).filter(r=>!s.orders.some(o=>o.requestId===r.id)&&Date.now()-Date.parse(r.updatedAt)>=1800000&&Date.now()-Date.parse(r.updatedAt)<30*86400000);
   if(section==="gift-cards"){
     s.giftCards??=[];
-    if(method==="GET")return s.giftCards.map(({code,...r})=>({...r,last4:code.slice(-4)}));
+    if(method==="GET"){
+      if(arg){const card=s.giftCards.find(r=>r.id===arg);if(!card)fail("Gift card unavailable.",404);return {...card,last4:card.code.slice(-4)};}
+      return s.giftCards.map(({code,...r})=>({...r,last4:code.slice(-4)}));
+    }
     if(method==="POST"&&!arg){
       if(!text(b.requestId,80)||!Number.isFinite(b.value)||b.value<=0||b.value>1000000||Math.round(b.value*100)/100!==b.value)fail("Enter a valid gift card amount.");
       const old=s.giftCards.find(r=>r.id===b.requestId);if(old)return old;
