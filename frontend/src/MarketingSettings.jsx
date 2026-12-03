@@ -35,17 +35,17 @@ export default function MarketingSettings({settings,refresh}) {
   return <section className="panel marketingAdmin"><h2>Marketing campaigns & checkout coupons</h2>
     <form className="form" onSubmit={save}>
       <fieldset><legend>Checkout coupon codes</legend>
-      <p className="muted">Coupons apply to the discounted product subtotal, not shipping. One checkout coupon or newsletter offer per order. Expiry is inclusive, Pakistan time.</p>
+      <p className="muted">Coupons apply to the discounted product subtotal, not shipping. One checkout coupon or newsletter offer per order. Start and expiry dates use Pakistan time. Redemption limits include cancelled orders and are counted by coupon code in existing orders.</p>
       {coupons.map((c,i)=><fieldset key={i} className="marketingCoupon"><legend>Coupon {i+1}</legend>
         <label className="check"><input type="checkbox" checked={c.enabled} onChange={e=>change(i,"enabled",e.target.checked)}/>Enabled</label>
         <div className="promotionGrid3"><Field label="Coupon code" value={c.code} required maxLength={32} pattern="[A-Z0-9_\\-]{3,32}" onChange={e=>change(i,"code",normalizeCoupon(e.target.value))}/>
         <label>Discount type<select value={c.kind} onChange={e=>change(i,"kind",e.target.value)}><option value="Percent">Percentage</option><option value="Fixed">Fixed PKR</option></select></label>
         <Field label={c.kind==="Percent"?"Discount (%)":"Discount (PKR)"} type="number" min=".01" max={c.kind==="Percent"?100:10000000} step=".01" required value={Number.isNaN(c.value)?"":c.value} onChange={e=>change(i,"value",e.target.valueAsNumber)}/>
         <Field label="Minimum order subtotal (PKR)" type="number" min="0" max="10000000" step=".01" required value={Number.isNaN(c.minimum)?"":c.minimum} onChange={e=>change(i,"minimum",e.target.valueAsNumber)}/>
-        <Field label="Last valid date (optional)" type="date" value={c.expires} onChange={e=>change(i,"expires",e.target.value)}/>
+        <Field label="Start date (optional)" type="date" value={c.starts||""} onChange={e=>change(i,"starts",e.target.value)}/><Field label="Maximum discount (PKR; 0 = unlimited)" type="number" min="0" max="10000000" step=".01" value={c.maxDiscount??0} onChange={e=>change(i,"maxDiscount",e.target.valueAsNumber)}/><Field label="Total redemption limit (0 = unlimited)" type="number" min="0" max="1000000" step="1" value={c.usageLimit??0} onChange={e=>change(i,"usageLimit",e.target.valueAsNumber)}/><Field label="Last valid date (optional)" type="date" value={c.expires} onChange={e=>change(i,"expires",e.target.value)}/>
         <button className="remove" type="button" onClick={()=>{if(popup.coupon===c.code)patch("coupon","");setCoupons(rows=>rows.filter((_,j)=>i!==j));}}>Remove coupon</button></div>
       </fieldset>)}
-      <button type="button" className="secondary" disabled={coupons.length>=30} onClick={()=>setCoupons(rows=>[...rows,{code:"",kind:"Percent",value:10,minimum:0,expires:"",enabled:true}])}>Add coupon</button>
+      <button type="button" className="secondary" disabled={coupons.length>=30} onClick={()=>setCoupons(rows=>[...rows,{code:"",kind:"Percent",value:10,minimum:0,starts:"",expires:"",maxDiscount:0,usageLimit:0,enabled:true}])}>Add coupon</button>
       </fieldset>
       <fieldset><legend>Promotional popup</legend>
         <label className="check"><input type="checkbox" checked={popup.enabled} onChange={e=>patch("enabled",e.target.checked)}/>Enable promotional popup</label>
