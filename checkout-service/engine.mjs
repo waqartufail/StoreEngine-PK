@@ -125,7 +125,7 @@ function validCoupons(rows) {
     if (!row || !/^[A-Z0-9_-]{3,32}$/.test(row.code) || codes.has(row.code) ||
         typeof row.enabled !== "boolean" || !["Percent","Fixed"].includes(row.kind) ||
         !amount(row.value) || row.value <= 0 || (row.kind === "Percent" && row.value > 100) ||
-        !amount(row.minimum) || (row.maxDiscount!=null&&!amount(row.maxDiscount)) || (row.usageLimit!=null&&(!Number.isSafeInteger(row.usageLimit)||row.usageLimit<0||row.usageLimit>1000000)) || (row.starts!=null&&(typeof row.starts!=="string"||(row.starts&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.starts)||!Number.isFinite(Date.parse(row.starts))||new Date(row.starts).toISOString().slice(0,10)!==row.starts)))) || (row.starts&&row.expires&&row.starts>row.expires) || typeof row.expires !== "string" ||
+        !amount(row.minimum) || (row.automatic!=null&&typeof row.automatic!=="boolean") || (row.customerLimit!=null&&(!Number.isSafeInteger(row.customerLimit)||row.customerLimit<0||row.customerLimit>1000)) || (row.maxDiscount!=null&&!amount(row.maxDiscount)) || (row.usageLimit!=null&&(!Number.isSafeInteger(row.usageLimit)||row.usageLimit<0||row.usageLimit>1000000)) || (row.starts!=null&&(typeof row.starts!=="string"||(row.starts&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.starts)||!Number.isFinite(Date.parse(row.starts))||new Date(row.starts).toISOString().slice(0,10)!==row.starts)))) || (row.starts&&row.expires&&row.starts>row.expires) || typeof row.expires !== "string" ||
         (row.expires && (!/^\d{4}-\d{2}-\d{2}$/.test(row.expires) ||
           !Number.isFinite(Date.parse(row.expires)) ||
           new Date(row.expires).toISOString().slice(0,10) !== row.expires))) return false;
@@ -133,13 +133,17 @@ function validCoupons(rows) {
   }
   return true;
 }
-function couponDiscount(rows, code, subtotal, now = Date.now(), orders = []) {
+function couponDiscount(rows, code, subtotal, now = Date.now(), orders = [], uid = null) {
   const row = (Array.isArray(rows) ? rows : []).find(r=>r.code === normalizeCoupon(code) && r.enabled);
   if (!row || !validCoupons([row]) || !Number.isSafeInteger(subtotal) || subtotal <= 0 ||
       subtotal < Math.round(row.minimum*100) || (row.starts&&now<Date.parse(row.starts+"T00:00:00+05:00")) ||
       (row.expires && now >= Date.parse(row.expires + "T19:00:00Z"))) return null;
+  if(row.customerLimit>0&&(!uid||orders.filter(o=>o.couponCode===row.code&&o.customerUid===uid).length>=row.customerLimit))return null;
   if(row.usageLimit>0&&orders.filter(o=>o.couponCode===row.code).length>=row.usageLimit)return null;
   return Math.min(subtotal, row.maxDiscount>0?Math.round(row.maxDiscount*100):subtotal, row.kind === "Percent" ? Math.round(subtotal * row.value / 100) : Math.round(row.value*100));
+}
+function automaticCoupon(s,subtotal,uid){
+ return (s.config.coupons||[]).filter(r=>r.automatic&&r.enabled).map(r=>({code:r.code,discount:couponDiscount(s.config.coupons,r.code,subtotal,Date.now(),s.orders,uid)})).filter(r=>r.discount!==null).sort((a,b)=>b.discount-a.discount||a.code.localeCompare(b.code))[0]||null;
 }
 function validMarketingPopup(row) {
   if (!row || typeof row.enabled !== "boolean" || typeof row.title !== "string" || row.title.length > 100 ||
@@ -283,9 +287,12 @@ function checkout(s, state, b) {
   const legacyShipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
   let couponCents = 0;
+  if(!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
+    const best=automaticCoupon(s,subtotal,b.customerUid);if(best)b={...b,couponCode:best.code};
+  }
   if (b.couponCode) {
     if (b.newsletterCode) fail("Use one checkout discount at a time.");
-    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal,Date.now(),s.orders);
+    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal,Date.now(),s.orders,b.customerUid);
     if (result === null) fail("Coupon is invalid, expired or minimum order not met.",409);
     couponCents = result;
   }
@@ -391,7 +398,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   }
   if (action === "coupon" && method === "POST") {
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
-        typeof body.code !== "string" || body.code.length > 64) fail("Check your coupon and bag.");
+        (body.automatic!==true&&(typeof body.code !== "string" || body.code.length > 64))) fail("Check your coupon and bag.");
     let subtotal = 0;
     const seen = new Set();
     for (const item of body.items) {
@@ -416,6 +423,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: { ...s.brand, slug },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
+    automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     marketRules:markets(s),
@@ -2093,7 +2101,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if (b.version !== s.version) stale();
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
     if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
-    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit}));
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit}));
     const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
     s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
     return {version:++s.version};
