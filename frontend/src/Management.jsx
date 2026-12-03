@@ -131,7 +131,7 @@ export function Admin({ settings, refresh, logout }) {
       (window.NW_LOCAL?.checkoutOrigin && ["orders", "products"].includes(tab))
     )
       return;
-    if (["products", "promotions", "details", "featured", "menu", "productSeo"].includes(tab))
+    if (["products", "promotions", "details", "featured", "menu", "productSeo", "storeSeo"].includes(tab))
       reloadProducts().catch((e) => a.setMessage(e.message));
     if (tab === "orders") reloadOrders().catch((e) => a.setMessage(e.message));
   }, [tab, id]);
