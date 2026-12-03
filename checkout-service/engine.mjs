@@ -1584,24 +1584,18 @@ function planPrices(state) {
 }
 const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
 function planPaymentMethods(state) {
-  return planPaymentTypes.map((kind) => ({
-    kind, enabled: false, label: { easypaisa: "Easypaisa", jazzcash: "JazzCash", bank: "Bank transfer", card: "Card payment" }[kind],
-    accountName: "", accountNumber: "", checkoutUrl: "", instructions: "",
-    ...(state.planPaymentMethods || []).find((method) => method.kind === kind)
-  }));
+ const stored=state.planPaymentMethods||[];
+ const defaults=planPaymentTypes.map(kind=>({kind,enabled:false,label:{easypaisa:"Easypaisa",jazzcash:"JazzCash",bank:"Bank transfer",card:"Card payment"}[kind],accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...(stored.find(m=>m.kind===kind)||{})}));
+ return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind))];
 }
 function validatePlanPaymentMethods(raw) {
-  if (!Array.isArray(raw) || raw.length !== 4 || new Set(raw.map((m) => m?.kind)).size !== 4 ||
-    raw.some((m) => !planPaymentTypes.includes(m?.kind) || typeof m.enabled !== "boolean" ||
-      typeof m.label !== "string" || !m.label.trim() || m.label.length > 60 ||
-      !["accountName", "accountNumber", "checkoutUrl", "instructions"].every((key) => typeof m[key] === "string") ||
-      m.accountName.length > 90 || m.accountNumber.length > 90 || m.checkoutUrl.length > 2048 || m.instructions.length > 400 ||
-      (m.enabled && (m.kind === "card" ? !isHttps(m.checkoutUrl) : !m.accountName.trim() || !m.accountNumber.trim()))))
-    fail("Configure the enabled payment methods. Card payments need a hosted HTTPS checkout link.");
-  return raw.map(({ kind, enabled, label, accountName, accountNumber, checkoutUrl, instructions }) => ({
-    kind, enabled, label: label.trim(), accountName: accountName.trim(), accountNumber: accountNumber.trim(),
-    checkoutUrl: kind === "card" ? checkoutUrl.trim() : "", instructions: instructions.trim()
-  }));
+ if(!Array.isArray(raw)||raw.length<4||raw.length>40||new Set(raw.map(m=>m?.kind)).size!==raw.length||!planPaymentTypes.every(k=>raw.some(m=>m.kind===k)))fail("Keep existing built-in methods and use unique custom IDs.");
+ return raw.map(m=>{
+  if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
+  const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
+  if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!isHttps(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
+  return {kind:m.kind,type,enabled:m.enabled,label:m.label.trim(),accountName:m.accountName.trim(),accountNumber:m.accountNumber.trim(),checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
+ });
 }
 
 // src/categories.js
