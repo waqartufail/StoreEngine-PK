@@ -27,7 +27,7 @@ function App() {
     ? window.NW_LOCAL.slug : match?.[1] || window.NW_LOCAL.slug;
   const mismatch = match && match[1] !== slug;
   React.useEffect(() => {
-    if (fixed && mismatch) { const url=new URL(location.href);url.searchParams.set("store",slug);url.hash="";location.replace(url.href); }
+    if (fixed) { if (mismatch || explicit !== null) { const url=new URL(location.href);url.searchParams.delete("store");if(mismatch)url.hash="";history.replaceState(null,"",url); } }
     else if (strict && match && (!explicit || mismatch)) {
       const url=new URL(location.href);
       url.searchParams.set("store",slug);
@@ -43,7 +43,7 @@ function App() {
     return <StoreStatus mode="unavailable" slug={slug}/>;
   if (!slug || (path === "/store" && !window.NW_LOCAL.published)) return <Directory />;
   const sharedProduct = new URLSearchParams(location.search).get("product");
-  const productId = !mismatch && (match?.[2] || (!path && explicit === slug && /^\d+$/.test(sharedProduct || "") ? sharedProduct : undefined));
+  const productId = !mismatch && (match?.[2] || (!path && (fixed || explicit === slug) && /^\d+$/.test(sharedProduct || "") ? sharedProduct : undefined));
   return <Store key={slug} slug={slug} productId={productId || undefined} />;
 }
 createRoot(document.getElementById("root")).render(<App />);

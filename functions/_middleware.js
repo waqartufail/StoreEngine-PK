@@ -13,7 +13,7 @@ export async function onRequest(ctx){
   let route;try{route=await lookup({host:u.hostname});}catch{return new Response("Store unavailable",{status:503,headers});}
   if(!route?.slug||!route.primary)return new Response("Store unavailable",{status:404,headers});
   const page=["/","/index.html","/store.html"].includes(u.pathname);
-  if(route.redirect&&page&&request.method==="GET")return redirect(route.primary,route.slug);
+  if(page&&request.method==="GET"&&(route.redirect||u.searchParams.has("store")))return redirect(route.primary,route.slug);
   if(route.redirect)return new Response("Store unavailable",{status:404,headers});
   const base="/api/stores/"+route.slug;
   if(u.pathname.startsWith("/api/")){

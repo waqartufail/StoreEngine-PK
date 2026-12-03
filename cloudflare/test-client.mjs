@@ -68,3 +68,12 @@ await client("/auth/owner/login", "POST", {
 });
 assert.equal(observed.at(-1).body.password, "legacy-password");
 console.log("StoreEngine Firebase browser client: login, signup, verification, password reset and legacy fallback passed.");
+
+// Custom domains must use hostname identity without a tenant query parameter.
+globalThis.window={NW_LOCAL:{fixedDomain:true,multiStore:true,published:true}};
+const {link}=await import("../frontend/src/navigation.js");
+assert.equal(link("/store/chai-shai"),"/");
+assert.equal(link("/store/chai-shai/products/42"),"/?product=42");
+window.NW_LOCAL.fixedDomain=false;
+assert.equal(link("/store/chai-shai"),"index.html?store=chai-shai");
+assert.equal(link("/store/chai-shai/products/42"),"index.html?store=chai-shai&product=42");

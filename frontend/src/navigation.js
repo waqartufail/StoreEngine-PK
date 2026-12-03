@@ -7,7 +7,8 @@ export function link(path) {
   const shop = path.match(/^\/store\/([a-z0-9-]+)(?:\/|$)/)?.[1];
   if (shop && window.NW_LOCAL.multiStore) {
     const product=path.match(/\/products\/(\d+)$/)?.[1];
-    return (window.NW_LOCAL.fixedDomain?"/":"index.html")+"?store="+encodeURIComponent(shop)+(product?"&product="+product:"");
+    if (window.NW_LOCAL.fixedDomain) return "/"+(product?"?product="+product:"");
+    return "index.html?store="+encodeURIComponent(shop)+(product?"&product="+product:"");
   }
   if (shop && !window.NW_LOCAL.published) return "store.html?store="+encodeURIComponent(shop)+"#"+path;
   return (window.NW_LOCAL.published ? "index.html" : "store.html") + "#" + path;
