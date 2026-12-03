@@ -79,6 +79,7 @@ export default function Store({ slug, productId }) {
     [checkout, check] = useState(false),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const [historyVersion,setHistoryVersion]=useState(0);
   const [inStock,setInStock]=useState(false),[minPrice,setMinPrice]=useState(""),[maxPrice,setMaxPrice]=useState("");
   const couponAction = useAction();
   const giftAction=useAction(),recoveryAction=useAction();
@@ -373,7 +374,7 @@ export default function Store({ slug, productId }) {
   const matches=discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)});
   const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
   const suggestions=search.trim()?discover(products,search).slice(0,5):[];
-  const recent=recentProducts(products,key+".views");
+  const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   function applyCoupon(code = couponInput) {
     setCouponQuote(null);
     couponAction.run(async()=>{
@@ -658,7 +659,7 @@ export default function Store({ slug, productId }) {
                     </label>
                   </div>
                   <div className="filters"><label>Minimum price<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>Maximum price<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/></label><label className="check"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> In stock only</label><button type="button" className="secondary" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}>Clear filters</button></div><p role="status">{filtered.length} products found</p>
-                  {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}find("");setSort("new");}}>Clear history</button></section>}
+                  {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
                     {filtered.map((p) => (
                       <article className="product" key={p.id}>
