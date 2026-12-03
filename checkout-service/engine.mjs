@@ -411,7 +411,8 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
       seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
     }
-    const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders);
+    if(body.automatic===true){const best=automaticCoupon(s,subtotal,body.customerUid);return best?{code:best.code,discount:best.discount/100,subtotal:subtotal/100}:null;}
+    const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders,body.customerUid);
     if (discount === null) fail("Coupon is invalid, expired or minimum order not met.");
     return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
   }
