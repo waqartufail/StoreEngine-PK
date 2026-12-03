@@ -214,6 +214,11 @@ function variantFor(p, id) {
   if (!v) fail("Select an available product variant.", 409);
   return v;
 }
+function manualOrderInput(b){
+  if(!text(b.requestId,80)||!/^[0-9a-f-]{36}$/i.test(b.requestId)||!text(b.customerName,160)||!text(b.phone,32)||!text(b.city,160)||!text(b.address,600)||!text(b.paymentMethod,120)||!Array.isArray(b.items)||!b.items.length||b.items.length>100||!Number.isFinite(b.expectedTotal)||b.expectedTotal<0)fail("Complete order details.");
+  const items=b.items.map(i=>{if(!i||!Number.isSafeInteger(i.productId)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check order items.");return {productId:i.productId,variantId:typeof i.variantId==="string"?i.variantId:undefined,quantity:i.quantity};});
+  return {requestId:b.requestId,customerName:b.customerName.trim(),phone:b.phone.trim(),city:b.city.trim(),address:b.address.trim(),paymentMethod:b.paymentMethod,paymentReference:typeof b.paymentReference==="string"?b.paymentReference.slice(0,120):"",expectedTotal:b.expectedTotal,items};
+}
 function checkout(s, state, b) {
   const receipt = s.orders.find((o2) => o2.requestId === b.requestId);
   if (receipt) return receipt;
@@ -2208,11 +2213,54 @@ function route(state, parts, query, method, b, authorizedShop) {
     }
     return [...customers.values()].map(c=>({...c,nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
   }
+  if(section==="draft-orders"){
+    s.draftOrders??=[];
+    if(method==="GET"&&!arg)return s.draftOrders;
+    if(method==="POST"&&!arg){
+      const input=manualOrderInput(b);
+      const prior=s.draftOrders.find(x=>x.id===input.requestId);if(prior)return prior;
+      if(s.draftOrders.length>=200)fail("Remove old drafts before adding more.",409);
+      const draft={id:input.requestId,input,version:1,createdAt:new Date().toISOString()};
+      s.draftOrders.unshift(draft);return draft;
+    }
+    const draft=s.draftOrders.find(x=>x.id===arg);
+    if(!draft)fail("Draft unavailable.",404);
+    if(method==="DELETE"){s.draftOrders=s.draftOrders.filter(x=>x.id!==arg);return;}
+    if(method==="PUT"){
+      if(b.version!==draft.version)stale();
+      draft.input=manualOrderInput({...b,requestId:draft.id});draft.version++;return draft;
+    }
+    if(method==="POST"&&action==="finalize"){
+      if(b.version!==draft.version)stale();
+      const placed=checkout(s,state,{...draft.input,expectedTotal:b.expectedTotal,source:"Manual"});
+      s.draftOrders=s.draftOrders.filter(x=>x.id!==arg);return placed;
+    }
+    fail("Unavailable.",404);
+  }
   if (section === "orders") {
+    if(!arg&&method==="POST")return checkout(s,state,{...manualOrderInput(b),source:"Manual"});
+    if(arg==="bulk"&&method==="POST"){
+      if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>50||new Set(b.ids).size!==b.ids.length||!["Confirmed","Processing","Shipped","Delivered"].includes(b.status))fail("Check bulk order selection.");
+      const rows=b.ids.map(id=>s.orders.find(o=>o.id===id));
+      if(rows.some(o=>!o||o.status==="Cancelled"||o.returns?.some(r=>r.status!=="Rejected")))fail("Bulk update contains unavailable orders.",409);
+      const sequence=["Pending","Confirmed","Processing","Shipped","Delivered"];
+      if(rows.some(o=>sequence.indexOf(o.status)>sequence.indexOf(b.status)))fail("Bulk updates cannot move orders backwards.",409);
+      for(const o of rows){o.status=b.status;o.updatedAt=new Date().toISOString();}
+      return {updated:rows.length};
+    }
     if (!arg) return s.orders;
     const o = s.orders.find((x) => x.id === Number(arg));
     if (!o) fail("Order unavailable.", 404);
     if (method === "GET") return o;
+    if(action==="edit"&&method==="PATCH"){
+      if(!["Pending","Confirmed","Processing"].includes(o.status)||o.paymentVerified||o.refunds?.length||o.returns?.length||!["Unbooked","Not required"].includes(o.booking)||o.digitalFulfilled)fail("Order cannot be edited after payment verification, shipment or return activity.",409);
+      if((o.updatedAt||o.createdAt)!==b.revision)stale();
+      if(!text(b.customerName,160)||!text(b.phone,32)||!text(b.address,600)||!text(b.city,160))fail("Check delivery details.");
+      // A city change could change shipping charges; preserve the original financial snapshot.
+      if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Changing delivery city requires a replacement order.",409);
+      o.customerName=b.customerName.trim();o.phone=b.phone.trim();o.address=b.address.trim();
+      o.updatedAt=new Date().toISOString();return o;
+    }
     if(action==="returns"&&method==="POST"){
       if(!text(b.requestId,80)||!text(b.reason,500)||!["Shipped","Delivered"].includes(o.status))fail("Returns require a shipped or delivered order and a reason.");
       o.returns??=[];
