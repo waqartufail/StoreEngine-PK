@@ -10,19 +10,29 @@ function useDomainData(path){
  function update(b){return a.run(async()=>{const next=await api(path,"PUT",b);setData(next);a.setMessage(b.action==="Connect"?(next.domain?.status==="Active"?"Domain connected successfully.":"Hostname registered. SSL is pending; check again after propagation."):"Saved successfully.");});}
  return {data,update,a,load};
 }
-export function MerchantDomains({configure=false,onDomainData}){
+export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  const {data,update,a}=useDomainData(merchantPath);
- const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false);
+ const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false),[connectOpen,setConnectOpen]=useState(false);
  const license=data?.license, unlocked=license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
+ const activeDomain=domain?.status==="Active"?domain:data?.previousActive;
+ const primaryUrl=activeDomain&&data?.routingReady?"https://"+activeDomain.hostname:defaultStoreUrl;
+ const oldDomains=data?.retiredDomains||[];
  const canPay=Number.isFinite(data?.fee)&&data.fee>0&&Boolean(selected)&&data.routingReady;
  useEffect(()=>{if(data)onDomainData?.(data);},[data,onDomainData]);
  useEffect(()=>{setEditing(false);setHostname(domain?.hostname||"");},[domain?.requestId]);
  return <section className="panel domainPanel">
- <div className="domainHeading"><Globe size={27}/><div><h2>Custom Domain</h2><p>Connect your own domain to your storefront. Your Admin stays on Store Engine.</p></div></div>
- {!data?<p>Loading domain settings…</p>:!unlocked?<div className="domainPay">
- <div className="domainPrice"><Lock size={22}/><div><small>ONE-TIME ADD-ON · LOCKED</small><h3>{feeText(data.fee)}</h3><p>No monthly add-on fee. Your normal store plan still applies.</p></div></div>
+ <div className="domainHeading"><Globe size={27}/><div><h2>Domain Configuration</h2><p>Your Buildzy store link works by default. Connect your own domain only if you have purchased one. Your Admin stays on Buildzy.</p></div></div>
+ <div className="domainRequest"><h3>Current store link</h3>{data?<><a href={primaryUrl} target="_blank" rel="noopener noreferrer">{primaryUrl}</a><p>{activeDomain&&data.routingReady?"Primary custom domain · Active":"Buildzy default link · Active"}</p>{activeDomain&&!data.routingReady&&<p>Custom routing infrastructure is unavailable; default link is shown as a fallback.</p>}</>:<p>Loading primary domain…</p>}</div>
+ <div className="domainRequest"><h3>Domain history</h3><div className="domainRecord"><b>Buildzy default</b><a href={defaultStoreUrl} target="_blank" rel="noopener noreferrer">{defaultStoreUrl}</a><span>{!data?"Checking status":primaryUrl===defaultStoreUrl?"Primary · Active":"Redirects to current primary"}</span></div>
+ {activeDomain&&<div className="domainRecord"><b>Custom domain</b><code>{activeDomain.hostname}</code><span>{data.routingReady?"Primary · Active":"Routing unavailable"}</span></div>}
+ {domain?.status==="Pending"&&<div className="domainRecord"><b>New domain</b><code>{domain.hostname}</code><span>Pending DNS / SSL</span></div>}
+ {oldDomains.map(old=><div className="domainRecord" key={old.requestId}><b>Previous domain</b><code>{old.hostname}</code><span>{old.redirect&&!old.cleanedAt&&activeDomain&&data.routingReady?"Redirects to "+primaryUrl:"Historical / disconnected"}</span></div>)}</div>
+ <div className="domainRequest"><h3>Connect your own domain (optional)</h3><p>Keep using your default link if you do not own a domain. Products, orders and settings stay with the same store.</p>
+ <button type="button" className="secondary" aria-expanded={connectOpen} onClick={()=>setConnectOpen(v=>!v)}>{connectOpen?"Hide custom domain setup":domain?"Manage custom domain":"Connect custom domain"}</button></div>
+ {connectOpen&&(!data?<p>Loading domain settings…</p>:!unlocked?<div className="domainPay">
+ <div className="domainPrice"><Lock size={22}/><div><small>OPTIONAL CUSTOM DOMAIN · ONE-TIME ADD-ON</small><h3>{feeText(data.fee)}</h3><p>No monthly add-on fee. Your normal store plan still applies.</p></div></div>
  {pending?<p role="status">Payment verification pending · {feeText(license.fee)} · {license.label} · Reference: {license.reference}</p>:<>
  {license?.status==="Rejected"&&<p>Previous payment request was rejected. Please verify the transaction and submit again.</p>}
  {!data.routingReady&&<p className="domainNotice">Domain infrastructure is not configured yet. Purchases are currently unavailable.</p>}
@@ -57,7 +67,7 @@ export function MerchantDomains({configure=false,onDomainData}){
  <small>Use www or shop subdomain. Root/apex domains are not supported in this first version.</small>
  <button className="cta" disabled={a.busy}>Continue · generate DNS records</button>
  </form>}
- </>}
+ </>)}
  <Message text={a.message}/></section>;
 }
 export function ExecutiveDomains(){
@@ -93,7 +103,7 @@ export function ExecutiveDomains(){
  </section>}
  <div className="domainButtons">{s.domain.status==="Pending"&&<><button className="secondary" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Check",shopId:s.id,requestId:s.domain.requestId})}>Check DNS & SSL readiness</button><button className="cta" disabled={a.busy||!data.routingReady||!s.domain.checkedAt} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button></>}
  <button className="secondary" disabled={a.busy} onClick={()=>window.confirm("Disconnect this domain? Remove its Cloudflare custom hostname separately. The paid license remains unlocked.")&&update({action:"Disconnect",shopId:s.id,requestId:s.domain.requestId})}>Disconnect domain</button></div></>}
- {!!s.retiredDomains?.length&&<section className="domainNotice"><h4>Previous hostnames — Cloudflare cleanup required</h4>{s.retiredDomains.map(old=><div key={old.requestId}><p><strong>{old.hostname}</strong> — no longer routes to this store.</p><p>Remove the old Custom Hostname from the correct Cloudflare SaaS zone and ask the merchant to remove its obsolete CNAME/TXT records. Do not delete the platform zone or active hostname.</p><button type="button" className="secondary" disabled={a.busy} onClick={()=>window.confirm("Confirm that the old custom hostname has been removed from Cloudflare and its obsolete DNS records have been addressed.")&&update({action:"ConfirmCleanup",shopId:s.id,requestId:old.requestId,confirmCleanup:true})}>Confirm old hostname cleanup</button></div>)}</section>}
+ {!!s.retiredDomains?.length&&<section className="domainNotice"><h4>Domain history</h4>{s.retiredDomains.map(old=><div key={old.requestId}><p><strong>{old.hostname}</strong> — {old.redirect&&!old.cleanedAt?"Redirecting to current primary; keep DNS and Pages hostname connected.":"Historical / disconnected"}</p>{!old.redirect&&!old.cleanedAt&&<><p>Remove only the disconnected hostname from the correct Pages project and its obsolete DNS records.</p><button type="button" className="secondary" disabled={a.busy} onClick={()=>window.confirm("Confirm that the old custom hostname has been removed from Cloudflare and its obsolete DNS records have been addressed.")&&update({action:"ConfirmCleanup",shopId:s.id,requestId:old.requestId,confirmCleanup:true})}>Confirm old hostname cleanup</button></>}</div>)}</section>}
  </article>)}
  {data&&!data.stores.length&&<p>No requests yet.</p>}<Message text={a.message}/></section>;
 }
