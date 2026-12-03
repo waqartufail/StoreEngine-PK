@@ -1,3 +1,4 @@
+import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
@@ -211,6 +212,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment methods",label:"Payment methods",Icon:CreditCard},
+    {key:"Payment gateway",label:"Payment gateway",Icon:CreditCard},
     {key:"Custom domains",label:"Custom domains",Icon:Settings2},
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
@@ -241,6 +243,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="My profile" && <Profile account={account}/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         {page==="Payment methods" && <ExecutivePaymentMethods/>}
+        {page==="Payment gateway" && <PaymentGateway role="owner"/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
