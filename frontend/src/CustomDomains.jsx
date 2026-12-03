@@ -36,7 +36,7 @@ export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  <div className="domainPrice"><Lock size={22}/><div><small>OPTIONAL CUSTOM DOMAIN · ONE-TIME ADD-ON</small><h3>{feeText(data.fee)}</h3><p>No monthly add-on fee. Your normal store plan still applies.</p></div></div>
  {pending?<p role="status">Payment verification pending · {feeText(license.fee)} · {license.label} · Reference: {license.reference}</p>:<>
  {license?.status==="Rejected"&&<p>Previous payment request was rejected. Please verify the transaction and submit again.</p>}
- {!data.routingReady&&<p className="domainNotice">Domain infrastructure is not configured yet. Purchases are currently unavailable.</p>}
+ {!data.routingReady&&<p className="domainNotice">Custom domain connection is temporarily unavailable. Your default store link still works.</p>}
  {canPay?<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Purchase",fee:data.fee,paymentMethod:selected.kind,paymentReference:reference.trim()});}}>
  <h3>Pay one-time domain fee</h3>
  <p>Amount payable: <strong>{feeText(data.fee)}</strong> · No monthly add-on fee.</p>
