@@ -2076,3 +2076,10 @@ code {
 .orderBulkActions>.check input{width:18px;height:18px;margin:0;flex:none}
 .orderBulkActions>button{width:100%;margin:0}
 @media(max-width:680px){.orderBulkActions{grid-template-columns:minmax(0,1fr)}.pair{grid-template-columns:minmax(0,1fr)}}
+
+/* Explicit action groups for screens that previously relied on inline flow. */
+.bzSpacedActions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bz-control-gap);min-width:0;margin-block:var(--bz-control-gap)}
+.bzSpacedActions>*{min-width:0;max-width:100%}
+.bzSpacedActions>button{margin:0;white-space:normal}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.row,.panel,fieldset)> .bzSpacedActions:last-child{margin-block-end:0}
+@media(max-width:680px){.bzSpacedActions>button{flex:1 1 140px}}
