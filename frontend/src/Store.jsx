@@ -81,6 +81,8 @@ export default function Store({ slug, productId }) {
   const couponAction = useAction();
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   const customerEnabled=customerAccountsEnabled();
+  const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
+  useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -870,7 +872,7 @@ export default function Store({ slug, productId }) {
             )}
             {checkout && (
               <form className="form" onSubmit={place}>
-                <h3>{t("Delivery details")}</h3>
+                <h3>{t("Delivery details")}</h3>{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
                   <p className="muted">
@@ -884,7 +886,7 @@ export default function Store({ slug, productId }) {
                   ["phone", "Phone number"],
                   ["address", "Delivery address"],
                 ].map(([k, l]) => (
-                  <Field key={k} label={t(l)} name={k} required />
+                  <Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>
                  ))}
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
