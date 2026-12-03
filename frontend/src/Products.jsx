@@ -1,4 +1,3 @@
-import { PromotionFields } from "./Promotions";
 import InventoryTools, {Barcode,printBarcode} from "./InventoryTools";
 import NetSize from "./NetSize";
 import { CoverPhoto } from "./ProductMedia";
@@ -216,7 +215,7 @@ export default function Products({ products, reload }) {
                 set((current) => ({ ...current, imageUrl }))
               }
             />
-            </div><div className="productAdditionColumn"><PromotionFields key={p.id || "new"} product={p} onChange={set} /></div>
+            </div>
             <div className="productAdditionWide pair">
             <button className="cta" disabled={a.busy || mediaBusy}>
               Save product
