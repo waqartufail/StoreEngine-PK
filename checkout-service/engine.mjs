@@ -314,7 +314,7 @@ function checkout(s, state, b) {
   let giftCardCents=0,giftCard=null;
   const gross=subtotal-discount-couponCents+shipping+tax;
   if(b.giftCardCode){
-    giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).trim().toUpperCase());
+    giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).replace(/\s/g,"").toUpperCase());
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
@@ -2246,9 +2246,8 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(s.giftCards.length>=500)fail("Gift card limit reached.",409);
       const input=b.design??{};
       if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid gift card design.");
-      const design={theme:input.theme??"aurora",logoPosition:input.logoPosition??"top-right",customerName:input.customerName??"",cardNumber:input.cardNumber??"",securityCode:input.securityCode??""};
-      if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet","black-sleek","white-pearl","red-ruby","blue-sapphire"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.cardNumber!=="string"||design.cardNumber.length>24||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
-      if(/^\d{13,19}$/.test(design.cardNumber.replace(/[ -]/g,"")))fail("Use a decorative gift card number, not a bank card number.");
+      const design={theme:input.theme??"aurora",logoPosition:input.logoPosition??"top-right",customerName:input.customerName??"",securityCode:input.securityCode??""};
+      if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet","black-sleek","white-pearl","red-ruby","blue-sapphire"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
       const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString(),design};
       s.giftCards.push(card);return card;
     }
