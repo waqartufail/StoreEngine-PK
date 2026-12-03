@@ -10,14 +10,14 @@ function useDomainData(path){
  function update(b){return a.run(async()=>{const next=await api(path,"PUT",b);setData(next);a.setMessage(b.action==="Connect"?(next.domain?.status==="Active"?"Domain connected successfully.":"Hostname registered. SSL is pending; check again after propagation."):"Saved successfully.");});}
  return {data,update,a,load};
 }
-export function MerchantDomains({configure=false,onUnlock}){
+export function MerchantDomains({configure=false,onDomainData}){
  const {data,update,a}=useDomainData(merchantPath);
  const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false);
  const license=data?.license, unlocked=license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
  const canPay=Number.isFinite(data?.fee)&&data.fee>0&&Boolean(selected)&&data.routingReady;
- useEffect(()=>{if(data)onUnlock?.(unlocked);},[unlocked,!!data]);
+ useEffect(()=>{if(data)onDomainData?.(data);},[data,onDomainData]);
  useEffect(()=>{setEditing(false);setHostname(domain?.hostname||"");},[domain?.requestId]);
  return <section className="panel domainPanel">
  <div className="domainHeading"><Globe size={27}/><div><h2>Custom Domain</h2><p>Connect your own domain to your storefront. Your Admin stays on Store Engine.</p></div></div>
@@ -38,7 +38,7 @@ export function MerchantDomains({configure=false,onUnlock}){
  </>}
  </div>:<>
  <p className="domainUnlocked"><ShieldCheck size={19}/> Unlocked · One-time payment {feeText(license.fee)} · No renewal fee</p>
- {!configure?<p>Open Domain Configuration in the left menu to connect your domain.</p>:domain?<div className="form">
+ {domain?<div className="form">
  <h3>{domain.hostname}</h3><p>Status: {domain.status==="Active"?"Connected":"Awaiting DNS / SSL verification"}</p>
  {domain.status==="Active"?<a className="cta" href={"https://"+domain.hostname} target="_blank" rel="noopener noreferrer">Open custom domain ↗</a>:<>
  <p>Add these DNS records with your domain provider. The CNAME must be DNS-only during initial validation.</p>
