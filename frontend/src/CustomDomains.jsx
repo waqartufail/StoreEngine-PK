@@ -13,7 +13,7 @@ function useDomainData(path){
 export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  const {data,update,a}=useDomainData(merchantPath);
  const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false),[connectOpen,setConnectOpen]=useState(false);
- const license=data?.license, unlocked=license?.status==="Approved", pending=license?.status==="Pending";
+ const license=data?.license, unlocked=data?.selfService||license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
  const activeDomain=domain?.status==="Active"?domain:data?.previousActive;
@@ -48,7 +48,7 @@ export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  </form>:<div className="domainNotice" role="status"><strong>Payment not available yet</strong><p>{!data.routingReady?"Custom domain infrastructure is not ready. Do not transfer money.":!(Number.isFinite(data.fee)&&data.fee>0)?"Executive must publish a positive one-time domain fee in Custom domains.":!selected?"Executive must enable a platform payment method in Payment Gateways.":"Refresh to retrieve the current payment options."}</p></div>}
  </>}
  </div>:<>
- <p className="domainUnlocked"><ShieldCheck size={19}/> Unlocked · One-time payment {feeText(license.fee)} · No renewal fee</p>
+ <p className="domainUnlocked"><ShieldCheck size={19}/> {data.selfService?"Self-service · No Executive approval required":`Unlocked · One-time payment ${feeText(license?.fee)} · No renewal fee`}</p>
  {domain?<div className="form">
  <h3>{domain.hostname}</h3><p>Status: {domain.status==="Active"?"Connected":"Awaiting DNS / SSL verification"}</p>
  {domain.status==="Active"?<a className="cta" href={"https://"+domain.hostname} target="_blank" rel="noopener noreferrer">Open custom domain ↗</a>:<>
@@ -56,10 +56,10 @@ export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  <div className="domainRecord"><b>CNAME</b><code>{domain.hostname}</code><code>{data.dnsTarget||"Pages target not configured"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+domain.hostname}</code><code>{domain.verificationToken}</code></div>
  <p>Add the TXT record first, then click Connect domain to register the hostname. Point the CNAME to the Pages target and click again to verify DNS and SSL.</p><button type="button" className="cta" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Connect",requestId:domain.requestId})}>{domain.cloudflareId?"Check DNS & SSL / activate":"Connect domain"}</button>{!data.routingReady&&<p className="domainNotice">Domain connection is temporarily unavailable on Buildzy. Your current store link remains available. Try again later.</p>}</>}
- <small>Your one-time paid unlock is retained when you change or remove the hostname.</small>
+ <small>Your existing store and domain history are retained when you change or remove the hostname.</small>
  <div className="domainButtons">{domain.status==="Pending"&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>remove("CancelPending")}>Cancel pending domain</button>}{(domain.status==="Active"||data.previousActive)&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>remove("RestoreDefault")}>Restore default Buildzy link</button>}</div>
  <button type="button" className="secondary" disabled={a.busy} onClick={()=>{setHostname(domain.hostname);setEditing(!editing);}}>{editing?"Cancel edit":"Update domain name"}</button>
- {editing&&<form className="form" onSubmit={e=>{e.preventDefault();if(window.confirm("Change the hostname? The current active domain stays online until the new domain is verified. Your paid license remains unlocked."))update({action:"UpdateHostname",hostname,requestId:domain.requestId});}}>
+ {editing&&<form className="form" onSubmit={e=>{e.preventDefault();if(window.confirm("Change the hostname? The current active domain stays online until the new domain is verified. Your store remains available."))update({action:"UpdateHostname",hostname,requestId:domain.requestId});}}>
  <Field label="New custom hostname" required maxLength={253} value={hostname} onChange={e=>setHostname(e.target.value)}/>
  <small>Add the new DNS records, then connect the domain here. The existing Store Engine link remains available.</small>
  <button className="cta" disabled={a.busy||hostname.trim().toLowerCase().replace(/\.$/,"")===domain.hostname}>Save updated hostname</button>
@@ -85,13 +85,13 @@ export function ExecutiveDomains(){
  <p className="domainNotice">Pages routing: {data?.routingReady?"Configured (verify each hostname)":"Not configured"}. CNAME target: {data?.dnsTarget||"Not set"}. {!data?.routingReady&&"Domain activation and new purchases are blocked until platform infrastructure is configured."}</p>
  <h3>Merchant payment & domain requests</h3>
  {data?.stores?.map(s=><article className="domainRequest" key={s.id}>
- <h3>{s.name}</h3><p>{s.license.status} · {feeText(s.license.fee)} · {s.license.label}</p><p>Transaction reference: <code>{s.license.reference}</code></p>
- {s.license.method==="domain-test"&&<p className="domainNotice">Historical simulated payment — not proof of funds. {s.license.status==="Pending"?"Reject this request and ask the merchant to submit a real payment.":"Existing records are retained for review; no new simulated payments are accepted."}</p>}
- {s.license.status==="Pending"&&<div className="domainButtons">
- <button className="cta" disabled={a.busy||s.license.method==="domain-test"} onClick={()=>window.confirm("Confirm you received this exact one-time payment?")&&update({action:"Approve",shopId:s.id,requestId:s.license.requestId,confirmPayment:true})}>Verify payment & unlock</button>
+ <h3>{s.name}</h3>{s.license?<><p>{s.license?.status} · {feeText(s.license.fee)} · {s.license.label}</p><p>Transaction reference: <code>{s.license.reference}</code></p></>:<p>Self-service domain</p>}
+ {s.license?.method==="domain-test"&&<p className="domainNotice">Historical simulated payment — not proof of funds. {s.license?.status==="Pending"?"Reject this request and ask the merchant to submit a real payment.":"Existing records are retained for review; no new simulated payments are accepted."}</p>}
+ {s.license?.status==="Pending"&&<div className="domainButtons">
+ <button className="cta" disabled={a.busy||s.license?.method==="domain-test"} onClick={()=>window.confirm("Confirm you received this exact one-time payment?")&&update({action:"Approve",shopId:s.id,requestId:s.license.requestId,confirmPayment:true})}>Verify payment & unlock</button>
  <button className="secondary" disabled={a.busy} onClick={()=>update({action:"Reject",shopId:s.id,requestId:s.license.requestId})}>Reject</button></div>}
  {s.domain&&<><p><strong>{s.domain.hostname}</strong> · {s.domain.status}</p>
- {s.domain.status==="Pending"&&<section className="domainNotice" aria-label="Executive domain verification checklist">
+ {s.license?.status==="Approved"&&s.domain.status==="Pending"&&<section className="domainNotice" aria-label="Executive domain verification checklist">
  <h4>Executive setup checklist — {s.domain.hostname}</h4>
  <ul>
  {!data.routingReady&&<li>Configure the correct environment Worker with CUSTOM_DOMAIN_ACCOUNT_ID and a secret CUSTOM_DOMAIN_TOKEN with account Pages Write permission. Existing PAGES_ORIGIN identifies the Pages project. No platform-owned domain is needed.</li>}
@@ -103,7 +103,7 @@ export function ExecutiveDomains(){
  <p><strong>{!data.routingReady?"Verify disabled — complete the missing Worker bindings first.":s.domain.checkedAt?"Readiness check passed — activation will recheck DNS and SSL.":"Verify disabled — complete setup and run the DNS & SSL readiness check."}</strong></p>
  <a href="https://developers.cloudflare.com/pages/configuration/custom-domains/" target="_blank" rel="noopener noreferrer">Cloudflare Pages custom domain setup</a>
  </section>}
- <div className="domainButtons">{s.domain.status==="Pending"&&<><button className="secondary" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Check",shopId:s.id,requestId:s.domain.requestId})}>Check DNS & SSL readiness</button><button className="cta" disabled={a.busy||!data.routingReady||!s.domain.checkedAt} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button></>}
+ <div className="domainButtons">{s.license?.status==="Approved"&&s.domain.status==="Pending"&&<><button className="secondary" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Check",shopId:s.id,requestId:s.domain.requestId})}>Check DNS & SSL readiness</button><button className="cta" disabled={a.busy||!data.routingReady||!s.domain.checkedAt} onClick={()=>update({action:"Activate",shopId:s.id,requestId:s.domain.requestId})}>Verify DNS & SSL, activate</button></>}
  <button className="secondary" disabled={a.busy} onClick={()=>window.confirm("Disconnect this domain? Remove its Cloudflare custom hostname separately. The paid license remains unlocked.")&&update({action:"Disconnect",shopId:s.id,requestId:s.domain.requestId})}>Disconnect domain</button></div></>}
  {!!s.retiredDomains?.length&&<section className="domainNotice"><h4>Domain history</h4>{s.retiredDomains.map(old=><div key={old.requestId}><p><strong>{old.hostname}</strong> — {old.redirect&&!old.cleanedAt?"Redirecting to current primary; keep DNS and Pages hostname connected.":"Historical / disconnected"}</p>{!old.redirect&&!old.cleanedAt&&<><p>Remove only the disconnected hostname from the correct Pages project and its obsolete DNS records.</p><button type="button" className="secondary" disabled={a.busy} onClick={()=>window.confirm("Confirm that the old custom hostname has been removed from Cloudflare and its obsolete DNS records have been addressed.")&&update({action:"ConfirmCleanup",shopId:s.id,requestId:old.requestId,confirmCleanup:true})}>Confirm old hostname cleanup</button></>}</div>)}</section>}
  </article>)}
