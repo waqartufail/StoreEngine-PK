@@ -77,9 +77,9 @@ export function Orders({ orders, reload }) {
       </div>
       <div className="orderBulkActions"><label className="check"><input type="checkbox" checked={filtered.length>0&&filtered.filter(o=>o.status!=="Cancelled").every(o=>selected.includes(o.id))} onChange={e=>setSelected(e.target.checked?filtered.filter(o=>o.status!=="Cancelled").slice(0,50).map(o=>o.id):[])}/> Select visible (max 50)</label><Select label="Bulk status" values={["Confirmed","Processing","Shipped","Delivered"]} value={bulkStatus} onChange={e=>setBulkStatus(e.target.value)}/><button className="cta" disabled={a.busy||!selected.length} onClick={()=>confirm("Update "+selected.length+" selected orders?")&&a.run(async()=>{await api("/admin/orders/bulk","POST",{ids:selected,status:bulkStatus});setSelected([]);await reload();})}>Update selected ({selected.length})</button></div>
       {filtered.map((o) => (
-        <div className="row" key={o.id}>
+        <div className="row orderStatusRow" key={o.id}>
           <input type="checkbox" aria-label={"Select order "+o.id} disabled={o.status==="Cancelled"||(!selected.includes(o.id)&&selected.length>=50)} checked={selected.includes(o.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,o.id]:old.filter(id=>id!==o.id))}/>
-          <div>
+          <div className="orderStatusInfo">
             <a className="orderLink" href={link("/admin/orders/" + o.id)}>
               Order #{o.id} · {o.customerName}
             </a>

@@ -2083,3 +2083,14 @@ code {
 .bzSpacedActions>button{margin:0;white-space:normal}
 :is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.row,.panel,fieldset)> .bzSpacedActions:last-child{margin-block-end:0}
 @media(max-width:680px){.bzSpacedActions>button{flex:1 1 140px}}
+
+/* Order list and campaign report: use shared column alignment for headings and values. */
+.row.orderStatusRow{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(130px,auto);align-items:center;justify-content:initial;column-gap:14px;padding-block:14px}
+.row.orderStatusRow>input[type="checkbox"]{width:18px;height:18px;margin:0;justify-self:start}
+.row.orderStatusRow>.orderStatusInfo{min-width:0;text-align:left;overflow-wrap:anywhere}
+.row.orderStatusRow>select{width:100%;min-width:0;max-width:190px;justify-self:end;margin:0}
+.warehouseStockTable.campaignPerformanceTable :is(th,td){text-align:right;padding:14px 16px;vertical-align:middle}
+.warehouseStockTable.campaignPerformanceTable :is(th,td):first-child{text-align:left}
+.warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(2),
+.warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(3){text-align:center}
+@media(max-width:520px){.row.orderStatusRow{grid-template-columns:18px minmax(0,1fr);column-gap:10px;row-gap:10px}.row.orderStatusRow>select{grid-column:2;justify-self:start;max-width:100%;width:auto}}

@@ -9,7 +9,7 @@ function wrap(value,max=85){
  return lines.length?lines:[""];
 }
 const recipient=o=>"To: Mr/Miss "+String(o.customerName||"");
-const origin=(o,config)=>o.shippedCity||o.shipFromCity||(o.fulfillment==="pickup"?"Local pickup":config?.shipping?.homeCity?config.shipping.homeCity+" (configured home city)":"Not recorded");
+const origin=(o,config)=>o.shippedCity||o.shipFromCity||(o.fulfillment==="pickup"?"Local pickup":config?.shipping?.homeCity?config.shipping.homeCity:"Not recorded");
 const destination=o=>[o.address,o.city].filter(Boolean).join(", ");
 const totals=o=>[["Subtotal",cash(o.subtotal)],["Discount",cash((o.couponDiscount||0)+(o.newsletterDiscount||0))],["Shipping",cash(o.shipping)],...(Number(o.tax)?[["Tax",cash(o.tax)]]:[]),["Total",cash(o.total)],...(Number(o.giftCardAmount)?[["Gift card paid",cash(o.giftCardAmount)],["Balance due",cash(Math.max(0,o.total-o.giftCardAmount))]]:[]),...(o.refunds?.length?[["Recorded refunds",cash(o.refunds.reduce((n,r)=>n+r.amount,0))]]:[])];
 export function invoicePdf(order,brand,config){
