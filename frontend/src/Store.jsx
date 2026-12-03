@@ -1,3 +1,4 @@
+import {referenceRate} from "./referenceRates";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
@@ -84,6 +85,9 @@ export default function Store({ slug, productId }) {
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   const customerEnabled=customerAccountsEnabled();
   const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
+  const fxCurrency=data?.marketRules?.find(r=>r.country===country&&r.enabled)?.currency||"PKR";
+  const [fx,setFx]=useState(null),[fxError,setFxError]=useState(false);
+  useEffect(()=>{let active=true;setFx(null);setFxError(false);if(fxCurrency!=="PKR")referenceRate(fxCurrency).then(r=>{if(active)setFx(r);}).catch(()=>{if(active)setFxError(true);});return()=>{active=false;};},[fxCurrency]);
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
   useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
@@ -349,7 +353,7 @@ export default function Store({ slug, productId }) {
   const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
   const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
   const international=country!=="PK"&&physicalItems.length>0;
-  const foreignEstimate=market?.currency&&market.currency!=="PKR"?new Intl.NumberFormat("en",{style:"currency",currency:market.currency}).format((net+shipCents+taxCents)/100*(market.displayRate||1)):"";
+  const foreignEstimate=fx&&fx.currency===market?.currency&&market.currency!=="PKR"?new Intl.NumberFormat("en",{style:"currency",currency:fx.currency}).format((net+shipCents+taxCents)/100*fx.rate):"";
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
@@ -866,8 +870,9 @@ export default function Store({ slug, productId }) {
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
                </p>
                {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
+              {fxCurrency!=="PKR"&&!foreignEstimate&&<small>{fxError?"Reference exchange rate unavailable; PKR amount shown.":"Loading reference exchange rate…"}</small>}
               {foreignEstimate&&<p>Estimated display total <b>{foreignEstimate}</b></p>}
-              {foreignEstimate&&<small>Payment and order settlement remain in PKR. Conversion is indicative, based on the store rate.</small>}
+              {foreignEstimate&&<small>Currency conversion is approximate. Your bank or payment provider’s exchange rate and applicable fees may vary. Payment and settlement remain in PKR. Reference date: {fx.date}. Source: <a href="https://frankfurter.dev/" target="_blank" rel="noreferrer">Frankfurter</a>.</small>}
               {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}
               <p>
                 {t("Total")}
