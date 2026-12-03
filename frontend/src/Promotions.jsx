@@ -114,14 +114,14 @@ function Editor({ product, reload, productSelector }) {
     </form>
   );
 }
-export default function Promotions({ products, reload, settings, refresh }) {
+export default function Promotions({ products, reload, settings, refresh, productOnly=false }) {
   const [id, select] = useState(""),
     [message, say] = useState("");
   const selected = products.find((p) => String(p.id) === id) || products[0];
   return (
     <>
-      <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} />
-      <NewsletterSettings settings={settings} refresh={refresh} />
+      {!productOnly&&<><MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} />
+      <NewsletterSettings settings={settings} refresh={refresh} /></>}
       <section className="panel productPromotionLayout">
         <h2>Product promotions</h2>
         <Message text={message} />

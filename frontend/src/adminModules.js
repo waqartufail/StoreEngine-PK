@@ -1,0 +1,17 @@
+// Navigation metadata only. Backend authorization remains mandatory for future staff roles.
+export const adminModules=[
+ {id:"home",name:"Overview",items:["dashboard","plan"]},
+ {id:"products",name:"Products",items:["products","details","warehouses"]},
+ {id:"sales",name:"Order Management",items:["orders","manualOrders"]},
+ {id:"customers",name:"Customers & CRM",items:["customers"]},
+ {id:"design",name:"Store Designer",items:["designer","menu","store","businessTemplates","hero","collections","featured","catalog","story","footer","languages"]},
+ {id:"seo",name:"SEO",items:["storeSeo","productSeo"]},
+ {id:"marketing",name:"Marketing",items:["promotions","campaigns","newsletter","campaignReport","abandoned","giftCards"]},
+ {id:"shipping",name:"Shipping & Tax",items:["shipping","markets"]},
+ {id:"payments",name:"Payments",items:["payments","gateway"]},
+ {id:"analytics",name:"Analytics & Reporting",items:["traffic"]},
+ {id:"domains",name:"Custom Domain",items:["domainPayment","domainConfig"]},
+ {id:"settings",name:"Store Settings",items:["publish","profile"]}
+];
+export const pagePermissions=Object.freeze(Object.fromEntries(adminModules.flatMap(m=>m.items.map(page=>[page,"admin."+m.id+"."+page]))));
+export const modulePermission=id=>"admin."+id;

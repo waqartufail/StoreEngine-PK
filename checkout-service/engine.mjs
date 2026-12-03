@@ -2047,6 +2047,11 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
+  if(section==="seo"&&method==="PUT"){
+    if(arg==="store"){if(s.version!==b.version)stale();s.brand.seo=cleanSeo(b.seo);return {version:++s.version};}
+    if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
+    const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();p.seo=cleanSeo(b.seo);return {version:++p.version};
+  }
   if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
   if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "slug" && method === "PUT") {

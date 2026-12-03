@@ -4,7 +4,7 @@ import { normalizeCoupon, validCoupons, validMarketingPopup } from "./marketingR
 import { moods,designs,getDesign,randomDesign,modeOf,downloadPoster } from "./promotionDesign.js";
 import PromotionArtwork from "./PromotionArtwork";
 const blankPopup = {enabled:false,title:"Exclusive offer",message:"",image:"",button:"Shop now",coupon:"",pages:["home"],frequency:"session"};
-export default function MarketingSettings({settings,refresh}) {
+export default function MarketingSettings({settings,refresh,showReport=true}) {
   const [report,setReport]=useState(null);
   const [coupons,setCoupons] = useState(()=>settings.config.coupons || []);
   const [popup,setPopup] = useState(()=>{
@@ -34,7 +34,7 @@ export default function MarketingSettings({settings,refresh}) {
     });
   }
   return <section className="panel marketingAdmin"><h2>Marketing campaigns & checkout coupons</h2>
-    <section className="panel form"><h3>Campaign performance</h3><small>Order-based redemption counts, not visit-to-order conversion or settled revenue. Cancelled orders are excluded from value and discount totals.</small><button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(async()=>setReport(await api("/admin/campaign-report")))}>Load campaign report</button>{report&&<div className="warehouseTableScroll"><table className="warehouseStockTable"><thead><tr><th>Campaign</th><th>Redemptions</th><th>Cancelled</th><th>Non-cancelled order value (PKR)</th><th>Discount (PKR)</th></tr></thead><tbody>{report.map(r=><tr key={r.code}><td>{r.code}</td><td>{r.redemptions}</td><td>{r.cancelled}</td><td>{r.orderValue.toLocaleString()}</td><td>{r.discount.toLocaleString()}</td></tr>)}</tbody></table></div>}</section>
+    {showReport&&<section className="panel form"><h3>Campaign performance</h3><small>Order-based redemption counts, not visit-to-order conversion or settled revenue. Cancelled orders are excluded from value and discount totals.</small><button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(async()=>setReport(await api("/admin/campaign-report")))}>Load campaign report</button>{report&&<div className="warehouseTableScroll"><table className="warehouseStockTable"><thead><tr><th>Campaign</th><th>Redemptions</th><th>Cancelled</th><th>Non-cancelled order value (PKR)</th><th>Discount (PKR)</th></tr></thead><tbody>{report.map(r=><tr key={r.code}><td>{r.code}</td><td>{r.redemptions}</td><td>{r.cancelled}</td><td>{r.orderValue.toLocaleString()}</td><td>{r.discount.toLocaleString()}</td></tr>)}</tbody></table></div>}</section>}
     <form className="form" onSubmit={save}>
       <fieldset><legend>Checkout coupon codes</legend>
       <p className="muted">Coupons apply to the discounted product subtotal, not shipping. One checkout coupon or newsletter offer per order. Start and expiry dates use Pakistan time. Redemption limits include cancelled orders and are counted by coupon code in existing orders.</p>
