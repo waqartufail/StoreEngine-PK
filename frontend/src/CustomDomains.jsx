@@ -12,7 +12,7 @@ function useDomainData(path){
 }
 export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  const {data,update,a}=useDomainData(merchantPath);
- const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false),[connectOpen,setConnectOpen]=useState(false);
+ const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false);
  const license=data?.license, unlocked=data?.selfService||license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
@@ -24,16 +24,16 @@ export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  useEffect(()=>{if(data)onDomainData?.(data);},[data,onDomainData]);
  useEffect(()=>{setEditing(false);setHostname(domain?.hostname||"");},[domain?.requestId]);
  return <section className="panel domainPanel">
- <div className="domainHeading"><Globe size={27}/><div><h2>Domain Configuration</h2><p>Your Buildzy store link works by default. Connect your own domain only if you have purchased one. Your Admin stays on Buildzy.</p></div></div>
+ <div className="domainHeading"><Globe size={27}/><div><h2>Domain Configuration</h2><p>Your Buildzy store link works by default. Purchase the optional one-time add-on to configure your own domain. After payment approval, connect it yourself without Executive intervention.</p></div></div>
  <div className="domainRequest"><h3>Current store link</h3>{data?<><a href={primaryUrl} target="_blank" rel="noopener noreferrer">{primaryUrl}</a><p>{activeDomain&&data.routingReady?"Primary custom domain · Active":"Buildzy default link · Active"}</p>{activeDomain&&!data.routingReady&&<p>Custom routing infrastructure is unavailable; default link is shown as a fallback.</p>}</>:<p>Loading primary domain…</p>}</div>
- <div className="domainRequest"><h3>Domain history</h3><div className="domainRecord"><b>Buildzy default</b><a href={defaultStoreUrl} target="_blank" rel="noopener noreferrer">{defaultStoreUrl}</a><span>{!data?"Checking status":primaryUrl===defaultStoreUrl?"Primary · Active":"Redirects to current primary"}</span></div>
+ {unlocked&&<div className="domainRequest"><h3>Domain history</h3><div className="domainRecord"><b>Buildzy default</b><a href={defaultStoreUrl} target="_blank" rel="noopener noreferrer">{defaultStoreUrl}</a><span>{!data?"Checking status":primaryUrl===defaultStoreUrl?"Primary · Active":"Redirects to current primary"}</span></div>
  {activeDomain&&<div className="domainRecord"><b>Custom domain</b><code>{activeDomain.hostname}</code><span>{data.routingReady?"Primary · Active":"Routing unavailable"}</span></div>}
  {domain?.status==="Pending"&&<div className="domainRecord"><b>New domain</b><code>{domain.hostname}</code><span>Pending DNS / SSL</span></div>}
- {oldDomains.map(old=><div className="domainRecord" key={old.requestId}><b>Previous domain</b><code>{old.hostname}</code><span>{old.redirect&&!old.cleanedAt&&activeDomain&&data.routingReady?"Redirects to "+primaryUrl:"Historical / disconnected"}</span></div>)}</div>
+ {oldDomains.map(old=><div className="domainRecord" key={old.requestId}><b>Previous domain</b><code>{old.hostname}</code><span>{old.redirect&&!old.cleanedAt&&activeDomain&&data.routingReady?"Redirects to "+primaryUrl:"Historical / disconnected"}</span></div>)}</div>}
  <div className="domainRequest"><h3>Connect your own domain (optional)</h3><p>Keep using your default link if you do not own a domain. Products, orders and settings stay with the same store.</p>
- <button type="button" className="secondary" aria-expanded={connectOpen} onClick={()=>setConnectOpen(v=>!v)}>{connectOpen?"Hide custom domain setup":domain?"Manage custom domain":"Connect custom domain"}</button></div>
- {connectOpen&&(!data?<p>Loading domain settings…</p>:!unlocked?<div className="domainPay">
- <div className="domainPrice"><Lock size={22}/><div><small>OPTIONAL CUSTOM DOMAIN · ONE-TIME ADD-ON</small><h3>{feeText(data.fee)}</h3><p>No monthly add-on fee. Your normal store plan still applies.</p></div></div>
+ </div>
+ {(!data?<p>Loading domain settings…</p>:!unlocked?<div className="domainPay">
+ <div className="domainPrice"><Lock size={22}/><div><small>DOMAIN CONFIGURATION · LOCKED</small><h3>{feeText(data.fee)}</h3><p>No monthly add-on fee. Your normal store plan still applies.</p></div></div>
  {pending?<p role="status">Payment verification pending · {feeText(license.fee)} · {license.label} · Reference: {license.reference}</p>:<>
  {license?.status==="Rejected"&&<p>Previous payment request was rejected. Please verify the transaction and submit again.</p>}
  {!data.routingReady&&<p className="domainNotice">Custom domain connection is temporarily unavailable. Your default store link still works.</p>}
