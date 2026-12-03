@@ -548,7 +548,7 @@ assert.equal((await cancel(couponOrder.data.id)).code,204);
 assert.equal((await stockOf(offerProduct.data.id)).stock,3);
 // Automatic discount was exercised above; isolate subsequent inventory scenarios.
 const inventorySettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
-assert.equal((await api("/admin/marketing","PUT",{version:inventorySettings.version,coupons:couponRows.map(c=>({...c,enabled:false})),popup},newMerchant.data.token)).code,200);
+assert.equal((await api("/admin/marketing","PUT",{version:inventorySettings.version,coupons:couponRows.map(c=>({...c,enabled:false})),popup:{...popup,enabled:false,coupon:""}},newMerchant.data.token)).code,200);
 const variantProduct=await api("/admin/products","POST",{name:"Variant test",category:"General",price:500,stock:0,weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",netQuantity:null,netUnit:"",sku:"VAR-PARENT",variantOptionName:"Flavor",variantPlaceholder:"Choose your flavor",variants:[{id:"black",label:"Black / M",sku:"VAR-B-M",stock:2},{id:"white",label:"White / M",sku:"VAR-W-M",stock:3}]},newMerchant.data.token);
 assert.equal(variantProduct.code,200);
 assert.equal(variantProduct.data.variantOptionName,"Flavor");
