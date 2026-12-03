@@ -36,7 +36,7 @@ export function segmentEligible(segment,orders,uid){
  return segment==="new"?count===0:segment==="returning"?count>=1:segment==="loyal"?count>=3:false;
 }
 export function campaignReport(orders,coupons){
- const rows=new Map(coupons.map(c=>[c.code,{code:c.code,enabled:c.enabled,redemptions:0,cancelled:0,orderValue:0,discount:0}]));
+ const rows=new Map(coupons.filter(c=>typeof c.code==="string"&&c.code.trim()).map(c=>[c.code,{code:c.code,enabled:c.enabled,redemptions:0,cancelled:0,orderValue:0,discount:0}]));
  for(const o of orders){if(!o.couponCode)continue;const code=o.couponCode;if(!rows.has(code))rows.set(code,{code,enabled:false,redemptions:0,cancelled:0,orderValue:0,discount:0});const r=rows.get(code);r.redemptions++;if(o.status==="Cancelled"){r.cancelled++;continue;}r.orderValue+=Math.round(Number(o.total||0)*100);r.discount+=Math.round(Number(o.couponDiscount||0)*100);}
- return [...rows.values()].map(r=>({...r,orderValue:r.orderValue/100,discount:r.discount/100})).sort((a,b)=>b.redemptions-a.redemptions);
+ return [...rows.values()].map(r=>({...r,couponCode:r.code,orderValue:r.orderValue/100,discount:r.discount/100})).sort((a,b)=>b.redemptions-a.redemptions);
 }
