@@ -2044,3 +2044,60 @@ code {
 .customerAccountDialog{width:min(650px,94vw);max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:22px;background:var(--surface);color:var(--ink)}.customerAccountDialog::backdrop{background:#11182799;backdrop-filter:blur(3px)}.customerAccountDialog>.actions{justify-content:space-between;align-items:center}.customerAccountDialog>.actions h2{margin:0}.customerAccountDialog article{margin-top:12px}.customerAccountDialog .form input{width:100%;min-width:0}.customerAccountDialog small{overflow-wrap:anywhere}.thankYou .panel input{max-width:100%;width:100%}
 
 .orderDocumentActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.orderReturnGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.orderReturnWide{grid-column:1/-1}.orderReturnGrid label{min-width:0}.orderReturnGrid :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0}@media(max-width:680px){.orderDocumentActions,.orderReturnGrid{grid-template-columns:minmax(0,1fr)}}
+
+/* Shared UI spacing: action clusters, adjacent controls and section dividers.
+   Do not apply blanket button margins to segmented controls, navigation or embedded inputs. */
+:root{--bz-control-gap:12px;--bz-section-gap:16px}
+.actions,.form,.adminFilters,.orderDocumentActions,.orderReturnGrid,
+.domainButtons,.previewButtons,.smartPromotionActions,.businessTemplateActions,
+.businessTemplateStudioGrid .businessTemplateActions,.businessTemplateToolbar,
+.menuEditorRowActions,.menuEditorHeading,.adminDesignerActions,.portalAccountActions,
+.customerCrmFilters,.storeActionGrid,.instagramShareDialog[open]{
+ gap:var(--bz-control-gap);
+}
+.pair{display:grid;gap:var(--bz-control-gap);min-width:0;align-items:end}
+.pair>*{min-width:0;max-width:100%}
+:is(.actions,.adminFilters,.orderDocumentActions,.orderReturnGrid,.domainButtons,.menuEditorRowActions,.adminDesignerActions,.storeActionGrid)>:is(button,a,label,select,input){min-width:0;max-width:100%;box-sizing:border-box}
+:is(.actions,.adminFilters,.orderDocumentActions,.domainButtons,.menuEditorRowActions,.adminDesignerActions)>:is(button,a){white-space:normal;overflow-wrap:anywhere}
+:is(.form,.actions,.pair,.adminFilters,.orderReturnGrid,.orderDocumentActions) > label:not(.check){min-width:0}
+:is(.form,.actions,.pair,.adminFilters,.orderReturnGrid) > label:not(.check)>:is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.panel,fieldset,form,article,section,details,div):not(:is(.form,.actions,.pair,.row,.qty,.nav,.tabs,.filters,.productShare,.merchantNav,.merchantSubmenu,.executiveNavigation,.thumbnails,.slideControls,.seoMetaInput,.productVariantColumns,.productCompactPair,.productSaveActions,.orderDocumentActions,.orderReturnGrid,.adminFilters,.domainButtons,.businessTemplateActions,.menuEditorRowActions,.menuEditorHeading,.adminDesignerActions,.portalAccountActions,.storeActionGrid,.smartPromotionActions,.previewButtons,.businessTemplateToolbar,.customerCrmFilters)):has(> :is(button.cta,button.secondary,button.remove) + :is(button.cta,button.secondary,button.remove)){
+ column-gap:var(--bz-control-gap);row-gap:var(--bz-control-gap)
+}
+ /* Fallback for ungrouped inline controls in ordinary block containers only. */
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(p,details,td) > :is(button.cta,button.secondary,button.remove,a.secondary) + :is(button.cta,button.secondary,button.remove,a.secondary){margin-inline-start:var(--bz-control-gap)}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.actions,.pair,.orderDocumentActions,.adminFilters,.orderBulkActions)+:is(.row,hr){margin-block-start:var(--bz-section-gap)}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) hr{margin-block:var(--bz-section-gap)}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) details>summary+button{margin-block-start:var(--bz-control-gap)}
+.orderBulkActions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:end;gap:var(--bz-control-gap);padding-block:12px 16px;margin-block:12px 0}
+.orderBulkActions>label:not(.check){display:grid;gap:6px;min-width:0}
+.orderBulkActions>label select{width:100%;min-width:0}
+.orderBulkActions>.check{display:flex;align-items:center;gap:8px;align-self:center}
+.orderBulkActions>.check input{width:18px;height:18px;margin:0;flex:none}
+.orderBulkActions>button{width:100%;margin:0}
+@media(max-width:680px){.orderBulkActions{grid-template-columns:minmax(0,1fr)}.pair{grid-template-columns:minmax(0,1fr)}}
+
+/* Explicit action groups for screens that previously relied on inline flow. */
+.bzSpacedActions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bz-control-gap);min-width:0;margin-block:var(--bz-control-gap)}
+.bzSpacedActions>*{min-width:0;max-width:100%}
+.bzSpacedActions>button{margin:0;white-space:normal}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.row,.panel,fieldset)> .bzSpacedActions:last-child{margin-block-end:0}
+@media(max-width:680px){.bzSpacedActions>button{flex:1 1 140px}}
+
+/* Order list and campaign report: use shared column alignment for headings and values. */
+.row.orderStatusRow{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(130px,auto);align-items:center;justify-content:initial;column-gap:14px;padding-block:14px}
+.row.orderStatusRow>input[type="checkbox"]{width:18px;height:18px;margin:0;justify-self:start}
+.row.orderStatusRow>.orderStatusInfo{min-width:0;text-align:left;overflow-wrap:anywhere}
+.row.orderStatusRow>select{width:100%;min-width:0;max-width:190px;justify-self:end;margin:0}
+.warehouseStockTable.campaignPerformanceTable :is(th,td){text-align:right;padding:14px 16px;vertical-align:middle}
+.warehouseStockTable.campaignPerformanceTable :is(th,td):first-child{text-align:left}
+.warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(2),
+.warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(3){text-align:center}
+@media(max-width:520px){.row.orderStatusRow{grid-template-columns:18px minmax(0,1fr);column-gap:10px;row-gap:10px}.row.orderStatusRow>select{grid-column:2;justify-self:start;max-width:100%;width:auto}}
+
+/* Payment records: consistent alignment for both header and body cells. */
+.warehouseStockTable:is(.paymentHistoryTable,.paymentReconciliationTable) :is(th,td){text-align:left;vertical-align:middle;padding:14px 16px}
+.warehouseStockTable.paymentHistoryTable :is(th,td):nth-child(4),
+.warehouseStockTable.paymentReconciliationTable :is(th,td):nth-child(2){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.warehouseStockTable:is(.paymentHistoryTable,.paymentReconciliationTable) td{overflow-wrap:anywhere}
+.warehouseStockTable.paymentHistoryTable td:first-child small{display:block}

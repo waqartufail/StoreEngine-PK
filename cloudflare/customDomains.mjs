@@ -1,39 +1,40 @@
+import {pageUrl,seoHead,sitemapXml,replaceHead} from "../checkout-service/seoPublic.mjs";
 // All settings are deployment-specific. Never put a Cloudflare token in frontend code.
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 export function domainSetupStatus(env){
- const names=["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TEMPLATE_URL","CUSTOM_DOMAIN_TOKEN"];
- const configured=Object.fromEntries(names.map(n=>[n,typeof env[n]==="string"&&Boolean(env[n].trim())]));
- try{
-  const u=new URL(env.CUSTOM_DOMAIN_TEMPLATE_URL);
-  configured.CUSTOM_DOMAIN_TEMPLATE_URL=u.protocol==="https:"&&!u.username&&!u.password&&u.pathname.endsWith("/domain-storefront.html");
- }catch{configured.CUSTOM_DOMAIN_TEMPLATE_URL=false;}
- for(const n of ["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET"]){
-  configured[n]=configured[n]&&/^[a-z0-9.-]+\.[a-z0-9-]+$/i.test(env[n]);
- }
- return {ready:Object.values(configured).every(Boolean),missing:names.filter(n=>!configured[n])};
+ const names=["PAGES_ORIGIN","CUSTOM_DOMAIN_ACCOUNT_ID","CUSTOM_DOMAIN_TOKEN"];
+ const missing=names.filter(n=>typeof env[n]!=="string"||!env[n].trim());
+ if(!/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(env.PAGES_ORIGIN||"")&&!missing.includes("PAGES_ORIGIN"))missing.push("PAGES_ORIGIN");
+ return {ready:!missing.length,missing};
 }
 export function domainRoutingReady(env){return domainSetupStatus(env).ready;}
+export function domainTarget(env){return domainRoutingReady(env)?new URL(env.PAGES_ORIGIN).hostname:"";}
 async function dns(name,type){
  const u=new URL("https://cloudflare-dns.com/dns-query");u.searchParams.set("name",name);u.searchParams.set("type",type);
  const r=await fetch(u,{headers:{Accept:"application/dns-json"}});
  if(!r.ok)fail("DNS verification could not be completed.");
  return (await r.json()).Answer||[];
 }
-export async function verifyDomain(env,domain){
- if(!domainRoutingReady(env))fail("Executive must finish Cloudflare domain infrastructure setup first.",503);
+async function ownership(env,domain){
+ if(!domainRoutingReady(env))fail("Platform Pages API configuration is incomplete.",503);
  const txt=await dns("_storeengine."+domain.hostname,"TXT");
- if(!txt.some(x=>x.type===16&&String(x.data).replace(/"/g,"").trim()===domain.verificationToken))fail("StoreEngine ownership TXT record is not verified.");
- const cname=await dns(domain.hostname,"CNAME");
- if(!cname.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===env.CUSTOM_DOMAIN_TARGET.toLowerCase().replace(/\.$/,"")))fail("DNS CNAME does not yet point to the platform.");
- const url=new URL("https://api.cloudflare.com/client/v4/zones/"+encodeURIComponent(env.CUSTOM_DOMAIN_ZONE_ID)+"/custom_hostnames");
- url.searchParams.set("hostname",domain.hostname);
- const res=await fetch(url,{headers:{Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN}});
- const data=await res.json().catch(()=>null);
- if(!res.ok||!data?.success)fail("Cloudflare hostname verification failed.");
- const row=data.result?.find(r=>r.hostname===domain.hostname);
- if(!row||row.status!=="active"||row.ssl?.status!=="active")fail("Cloudflare hostname or SSL is not active.");
- return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id};
+ if(!txt.some(x=>x.type===16&&String(x.data).replace(/"/g,"").trim()===domain.verificationToken))fail("Add the ownership TXT record and wait for DNS propagation.");
 }
+async function pagesDomain(env,domain,create){
+ await ownership(env,domain);
+ const target=domainTarget(env),project=target.slice(0,-10);
+ const base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(env.CUSTOM_DOMAIN_ACCOUNT_ID)+"/pages/projects/"+encodeURIComponent(project)+"/domains";
+ const headers={Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN,"Content-Type":"application/json"};
+ let res=await fetch(base+"/"+encodeURIComponent(domain.hostname),{headers});
+ if(res.status===404&&create)res=await fetch(base,{method:"POST",headers,body:JSON.stringify({name:domain.hostname})});
+ const data=await res.json().catch(()=>null),row=data?.result;
+ if(!res.ok||!data?.success||row?.name!==domain.hostname||!row.id)fail("Pages hostname registration or verification failed. Check Pages Write permission and retry.",502);
+ const cn=await dns(domain.hostname,"CNAME");
+ const pointed=cn.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===target);
+ return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:pointed&&row.status==="active"};
+}
+export const provisionDomain=(env,domain)=>pagesDomain(env,domain,true);
+export async function verifyDomain(env,domain){const result=await pagesDomain(env,domain,false);if(!result.ready)fail("DNS or Pages certificate is not active yet.");return result;}
 const json=(result,status=200)=>Response.json(result,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export async function customDomainResponse(request,env,shop,dispatch){
  const url=new URL(request.url);
@@ -50,6 +51,9 @@ export async function customDomainResponse(request,env,shop,dispatch){
   const result=await dispatch(new Request(request,{headers}));
   return result===undefined?new Response(null,{status:204,headers:{"Cache-Control":"no-store"}}):json(result);
  }
+ if(request.method==="GET"&&url.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /api/\nSitemap: "+url.origin+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
+ const seoCatalog=async()=>dispatch(new Request(new URL("/api/stores/"+shop.slug+"/seo",url.origin)));
+ if(request.method==="GET"&&url.pathname==="/sitemap.xml"){const d=await seoCatalog();const urls=d.brand.seo?.noindex?[]:[pageUrl(url.origin,shop.slug,null,true),...d.products.filter(p=>!p.seo?.noindex).map(p=>pageUrl(url.origin,shop.slug,p.id,true))];return new Response(sitemapXml(urls.slice(0,50000)),{headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"no-store"}});}
  if(request.method!=="GET"||!["/","/index.html","/store.html"].includes(url.pathname))return new Response("Not found.",{status:404,headers:{"Cache-Control":"no-store"}});
  const response=await fetch(env.CUSTOM_DOMAIN_TEMPLATE_URL,{redirect:"error"});
  if(!response.ok)fail("Storefront template unavailable.",503);
@@ -57,5 +61,8 @@ export async function customDomainResponse(request,env,shop,dispatch){
  const marker='{"apiOrigin":"","slug":""}';
  if(!html.includes(marker))fail("Storefront template is incompatible.",503);
  html=html.replace(marker,()=>JSON.stringify({apiOrigin:url.origin,slug:shop.slug,customDomain:true}).replace(/</g,"\\u003c"));
- return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
+ const d=await seoCatalog(),id=url.searchParams.get("product"),product=id?d.products.find(p=>String(p.id)===id):null;
+ const status=id&&!product?404:200;
+ html=replaceHead(html,seoHead({origin:url.origin,slug:shop.slug,brand:d.brand,product,productId:id,custom:true,privatePage:url.searchParams.has("order")||status!==200}));
+ return new Response(html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
 }

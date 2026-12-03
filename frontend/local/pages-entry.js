@@ -29,7 +29,8 @@ const slug =
     ? selected
     : connection.slug || catalog.brand.slug;
 if (!preview && selected !== undefined && validSlug(selected)) {
-  url.searchParams.set("store", selected);
+  if (connection.customDomain) url.searchParams.delete("store");
+  else url.searchParams.set("store", selected);
   // A copied link with conflicting store IDs must never open the other store's product.
   if (hashShop() && hashShop() !== selected) url.hash = "";
   history.replaceState(null, "", url);

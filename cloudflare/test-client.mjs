@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
-import { serviceClient } from "../frontend/local/checkoutClient.js";
+import { serviceClient, serviceOrigin } from "../frontend/local/checkoutClient.js";
 
 globalThis.location = new URL("https://waqartufail.github.io/StoreEngine-PK/admin.html");
+globalThis.NATUR_WALA_CHECKOUT_ORIGIN = "https://storeengine-api.samar4250.workers.dev";
+const legacyLocation = globalThis.location;
+for (const host of ["storeengine-dev-web.pages.dev","preview.storeengine-dev-web.pages.dev"]) {
+  globalThis.location = new URL("https://" + host + "/admin.html");
+  assert.equal(serviceOrigin(), "https://storeengine-api-dev.samar4250.workers.dev");
+}
+globalThis.location = legacyLocation;
+assert.equal(serviceOrigin(), "https://storeengine-api.samar4250.workers.dev");
 const sessions = new Map();
 globalThis.sessionStorage = {
   getItem: (key) => sessions.get(key) || null,
@@ -60,3 +68,12 @@ await client("/auth/owner/login", "POST", {
 });
 assert.equal(observed.at(-1).body.password, "legacy-password");
 console.log("StoreEngine Firebase browser client: login, signup, verification, password reset and legacy fallback passed.");
+
+// Custom domains must use hostname identity without a tenant query parameter.
+globalThis.window={NW_LOCAL:{fixedDomain:true,multiStore:true,published:true}};
+const {link}=await import("../frontend/src/navigation.js");
+assert.equal(link("/store/chai-shai"),"/");
+assert.equal(link("/store/chai-shai/products/42"),"/?product=42");
+window.NW_LOCAL.fixedDomain=false;
+assert.equal(link("/store/chai-shai"),"index.html?store=chai-shai");
+assert.equal(link("/store/chai-shai/products/42"),"index.html?store=chai-shai&product=42");

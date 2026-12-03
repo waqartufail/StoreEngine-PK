@@ -5,9 +5,12 @@ import {
   publicRequest, route, store, checkout as customerCheckout,
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
-import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
-import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
+import {executiveDomain,domainStore,merchantDomain} from "../checkout-service/domainAddon.mjs";
+import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
+import {gatewayConfig,paymentHistory,paymentProviders,reconciliation} from "./paymentFoundation.mjs";
+
+import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -16,8 +19,8 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:abandoned|gift-cards|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  GET: /^\/admin\/(?:campaign-report|market-rules|abandoned|gift-cards(?:\/[a-f0-9-]{36})?|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:seo\/(?:store|\d+)|market-rules|customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:gift-cards|draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
   DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
   PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
@@ -254,6 +257,25 @@ function customerOrderView(o,includeItems){
   return {id:o.id,createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
     ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null}:{})};
 }
+// Reserve durably before the external POST; ambiguous results never auto-retry.
+async function bookPostEx(env,shopId,orderId){
+ const reserve=await transaction(env.DB,true,d=>{
+  const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
+  if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
+  if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
+  const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
+  o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
+  return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
+ });
+ let tracking=null;
+ try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
+ return transaction(env.DB,true,d=>{
+  const o=d.stores.find(s=>s.id===shopId)?.orders.find(o=>o.id===orderId);
+  if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
+  o.booking=tracking?"Booked":"Review";o.tracking=tracking||"";
+  return {booking:o.booking,tracking:o.tracking};
+ });
+}
 async function dispatch(request, env, data) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -263,7 +285,15 @@ async function dispatch(request, env, data) {
   const session = await readSession(db, token);
   const state = data;
   const txn = (write, fn) => transaction(db, write, fn);
+  const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
+  if(api==="/domain-route"&&method==="GET"){
+    const host=url.searchParams.get("host")||"",slug=url.searchParams.get("store")||"";
+    const shop=host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null;
+    if(!shop||!active(shop))return null;
+    const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
+    return {slug:shop.slug,primary:domainRoutingReady(env)?primary:"",redirect:!!host&&host!==primary};
+  }
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
   if (api === "/auth/owner/google" && method === "GET")
     return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "" };
@@ -322,6 +352,9 @@ async function dispatch(request, env, data) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
+    if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b));
+    if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
+    if(api==="/owner/payment-history"&&method==="GET")return paymentHistory(state,null);
     const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
       method === "PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
       method === "DELETE" ? /^\/owner\/stores\/\d+$/ : null;
@@ -332,11 +365,11 @@ async function dispatch(request, env, data) {
       if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
       const verified=await verifyDomain(env,domain);
       const result=await txn(true,d=>executiveDomain(d,method,b,verified));
-      return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+      return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     }
     const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
     if(api==="/owner/stores"&&method==="GET")return storePresence(db,result,state);
-    if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+    if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     if (method === "DELETE" && result?.deletedStoreId != null) {
       // Store contents are gone from the active D1 workspace. Revoke sessions
       // in their separate table too; a stale token cannot access another shop.
@@ -404,15 +437,56 @@ async function dispatch(request, env, data) {
     authorized(state, session, renewal);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
+    if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b));
+    if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
+    if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
+    if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
+    if(api==="/admin/couriers/postex/token"&&method==="PUT"){
+      const shop=authorized(state,session),sealed=await sealToken(env,shop.id,b.token);
+      return txn(true,d=>{authorized(d,session).postExSecret=sealed;return {configured:true};});
+    }
+    if(api==="/admin/couriers/automation"&&["GET","PUT"].includes(method)){
+      return txn(method==="PUT",d=>{const shop=authorized(d,session);
+        if(method==="PUT"){if(typeof b.enabled!=="boolean")fail("Invalid automation setting.");shop.autoPostEx=b.enabled;}
+        return {enabled:!!shop.autoPostEx,configured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
+      });
+    }
+    const bookingMatch=api.match(/^\/admin\/orders\/(\d+)\/book$/);
+    if(bookingMatch&&method==="POST")return bookPostEx(env,authorized(state,session).id,Number(bookingMatch[1]));
+    if(api==="/admin/settings"&&method==="GET"){
+      const shop=authorized(state,session,renewal);
+      return {...route(state,api.slice(1).split("/"),url.searchParams,method,b,shop),postExConfigured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
+    }
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
+    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
+      const shop=authorized(state,session),domain=shop.domainAddon?.domain;
+      if((!selfService&&shop.domainAddon?.license?.status!=="Approved")||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
+      if(domain.status==="Active")return {...(selfService?merchantDomain(state,shop,"GET",{},[],true):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+      if(domain.status!=="Pending")fail("Domain request unavailable.",409);
+      await throttle(db,"domain-connect:"+shop.id,10);
+      const provisioned=await provisionDomain(env,domain);
+      const verified=provisioned.ready?await verifyDomain(env,domain):null;
+      const result=await txn(true,d=>{
+        const current=authorized(d,session),addon=current.domainAddon,live=addon?.domain;
+        if((!selfService&&addon?.license?.status!=="Approved")||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
+        if(verified&&addon.previousActive){addon.retiredDomains=[...(addon.retiredDomains||[]),{...addon.previousActive,redirect:true,retiredAt:new Date().toISOString()}];delete addon.previousActive;}
+        addon.domain={...live,cloudflareId:provisioned.cloudflareId,...(verified?{status:"Active",checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId,cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}: {})};
+        return selfService?merchantDomain(d,current,"GET",{},[],true):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
+      });
+      return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+    }
+    if(api==="/admin/custom-domains"&&selfService){
+      const result=await txn(method!=="GET",d=>merchantDomain(d,authorized(d,session),method,b,[],true));
+      return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+    }
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
     const result=await txn(method !== "GET", (d) =>
       route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
-    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
+    if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -462,8 +536,9 @@ async function dispatch(request, env, data) {
   }
   if(action==="gift-card"&&method==="POST"){
     await throttle(db,"gift-card:"+slug,60);
-    if(typeof b.code!=="string"||!/^[a-f0-9]{32}$/i.test(b.code))fail("Gift card unavailable.",404);
-    const card=bySlug(state,slug).giftCards?.find(c=>c.enabled&&c.code===b.code.toUpperCase());
+    const code=typeof b.code==="string"?b.code.replace(/\s/g,"").toUpperCase():"";
+    if(!/^[A-F0-9]{32}$/.test(code))fail("Gift card unavailable.",404);
+    const card=bySlug(state,slug).giftCards?.find(c=>c.enabled&&c.code===code);
     if(!card)fail("Gift card unavailable.",404);return {balance:card.balance};
   }
   if(action==="tracking"){
@@ -481,11 +556,16 @@ async function dispatch(request, env, data) {
     return publicApi(api, method, { id: b.id });
   if (action === "events" && method === "GET")
     return { sse: true };
+  if(action==="coupon"&&method==="POST"){
+    await throttle(db,"feedback:"+slug,120);
+    let customer=null;if(b.firebaseIdToken){customer=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!customer.verified||!bySlug(state,slug).customerAccounts?.some(c=>c.uid===customer.uid))fail("Sign in to this store first.",401);}
+    return publicApi(api,method,{code:b.code,automatic:b.automatic===true,items:b.items,customerUid:customer?.uid||null});
+  }
   if (action === "orders" && method === "POST") {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
-       "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
+       "country", "fulfillment", "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");
@@ -503,11 +583,15 @@ async function dispatch(request, env, data) {
       // Use the existing transactional checkout rather than duplicating inventory logic.
       return customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});
     });
+    const merchant=bySlug(state,slug);
+    if(merchant?.autoPostEx&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
+      try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
+    }
     return Object.fromEntries(
-      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
+      ["id", "total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
-  if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||
+  if ((method === "GET" && (!action || action === "seo" || action === "revision" || action.endsWith("/rating"))) ||
       (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     return publicApi(api, method, b);
@@ -524,7 +608,7 @@ export default {
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
         const snapshot=await readWorkspace(env.DB);
-        const shop=domainStore(snapshot?.data,url.hostname);
+        const shop=domainStore(snapshot?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
         return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data));
       }

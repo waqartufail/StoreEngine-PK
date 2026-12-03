@@ -1,3 +1,5 @@
+import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
+import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
@@ -122,9 +124,9 @@ function validCoupons(rows) {
   const amount = n => Number.isFinite(n) && n >= 0 && n <= 10000000 && Math.round(n*100)/100 === n;
   for (const row of rows) {
     if (!row || !/^[A-Z0-9_-]{3,32}$/.test(row.code) || codes.has(row.code) ||
-        typeof row.enabled !== "boolean" || !["Percent","Fixed"].includes(row.kind) ||
+        typeof row.enabled !== "boolean" || !["Percent","Fixed","BOGO"].includes(row.kind) || !validPromotion(row) ||
         !amount(row.value) || row.value <= 0 || (row.kind === "Percent" && row.value > 100) ||
-        !amount(row.minimum) || typeof row.expires !== "string" ||
+        !amount(row.minimum) || (row.automatic!=null&&typeof row.automatic!=="boolean") || (row.customerLimit!=null&&(!Number.isSafeInteger(row.customerLimit)||row.customerLimit<0||row.customerLimit>1000)) || (row.maxDiscount!=null&&!amount(row.maxDiscount)) || (row.usageLimit!=null&&(!Number.isSafeInteger(row.usageLimit)||row.usageLimit<0||row.usageLimit>1000000)) || (row.starts!=null&&(typeof row.starts!=="string"||(row.starts&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.starts)||!Number.isFinite(Date.parse(row.starts))||new Date(row.starts).toISOString().slice(0,10)!==row.starts)))) || (row.starts&&row.expires&&row.starts>row.expires) || typeof row.expires !== "string" ||
         (row.expires && (!/^\d{4}-\d{2}-\d{2}$/.test(row.expires) ||
           !Number.isFinite(Date.parse(row.expires)) ||
           new Date(row.expires).toISOString().slice(0,10) !== row.expires))) return false;
@@ -132,12 +134,18 @@ function validCoupons(rows) {
   }
   return true;
 }
-function couponDiscount(rows, code, subtotal, now = Date.now()) {
+function couponDiscount(rows, code, subtotal, now = Date.now(), orders = [], uid = null, lines = []) {
   const row = (Array.isArray(rows) ? rows : []).find(r=>r.code === normalizeCoupon(code) && r.enabled);
   if (!row || !validCoupons([row]) || !Number.isSafeInteger(subtotal) || subtotal <= 0 ||
-      subtotal < Math.round(row.minimum*100) ||
+      subtotal < Math.round(row.minimum*100) || (row.starts&&now<Date.parse(row.starts+"T00:00:00+05:00")) ||
       (row.expires && now >= Date.parse(row.expires + "T19:00:00Z"))) return null;
-  return Math.min(subtotal, row.kind === "Percent" ? Math.round(subtotal * row.value / 100) : Math.round(row.value*100));
+  if(!segmentEligible(row.segment,orders,uid))return null;
+  if(row.customerLimit>0&&(!uid||orders.filter(o=>o.couponCode===row.code&&o.customerUid===uid).length>=row.customerLimit))return null;
+  if(row.usageLimit>0&&orders.filter(o=>o.couponCode===row.code).length>=row.usageLimit)return null;
+  return promotionAmount(row,subtotal,lines);
+}
+function automaticCoupon(s,subtotal,uid,lines){
+ return (s.config.coupons||[]).filter(r=>r.automatic&&r.enabled).map(r=>({code:r.code,discount:couponDiscount(s.config.coupons,r.code,subtotal,Date.now(),s.orders,uid,lines)})).filter(r=>r.discount!==null).sort((a,b)=>b.discount-a.discount||a.code.localeCompare(b.code))[0]||null;
 }
 function validMarketingPopup(row) {
   if (!row || typeof row.enabled !== "boolean" || typeof row.title !== "string" || row.title.length > 100 ||
@@ -277,13 +285,17 @@ function checkout(s, state, b) {
       quantity
     };
   });
+  const lines=items.map(i=>({productId:i.productId,category:s.products.find(p=>p.id===i.productId)?.category,quantity:i.quantity,unitCents:cents(i.unitPrice)}));
   const rate = s.config.shipping;
-  const shipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
+  const legacyShipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
   let couponCents = 0;
+  if(!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
+    const best=automaticCoupon(s,subtotal,b.customerUid,lines);if(best)b={...b,couponCode:best.code};
+  }
   if (b.couponCode) {
     if (b.newsletterCode) fail("Use one checkout discount at a time.");
-    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal);
+    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal,Date.now(),s.orders,b.customerUid,lines);
     if (result === null) fail("Coupon is invalid, expired or minimum order not met.",409);
     couponCents = result;
   }
@@ -297,10 +309,12 @@ function checkout(s, state, b) {
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
   }
+  const country=b.country||"PK",fulfillment=b.fulfillment||"delivery";
+  const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents,legacyShipping);
   let giftCardCents=0,giftCard=null;
-  const gross=subtotal-discount-couponCents+shipping;
+  const gross=subtotal-discount-couponCents+shipping+tax;
   if(b.giftCardCode){
-    giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).trim().toUpperCase());
+    giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).replace(/\s/g,"").toUpperCase());
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
@@ -314,7 +328,9 @@ function checkout(s, state, b) {
     id: state.nextOrder++,
     subtotal: subtotal / 100,
     shipping: shipping / 100,
-    total: (subtotal - discount - couponCents + shipping) / 100,
+    shipFromCity: physical && fulfillment === "delivery" ? (s.config.shipping.homeCity || "") : "",
+    total: (subtotal - discount - couponCents + shipping + tax) / 100,
+    tax:tax/100,country,fulfillment,
     giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
     weightKg: grams / 1e3,
     items,
@@ -322,8 +338,8 @@ function checkout(s, state, b) {
     status: "Pending",
     isCod: !giftCard && payment.kind === "cod",
     paymentVerified: Boolean(giftCard),
-    courier: physical ? s.config.defaultShipper : "",
-    booking: physical ? "Unbooked" : "Not required",
+    courier: physical && fulfillment==="delivery" ? s.config.defaultShipper : "",
+    booking: physical && fulfillment==="delivery" ? "Unbooked" : "Not required",
     digitalFulfilled: false,
     tracking: "",
     ...(giftCard?{paymentMethod:"Gift card"}:{}),
@@ -338,6 +354,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
   if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
+  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,browserTitle:s.brand.browserTitle,seo:s.brand.seo},products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
   if (action === "traffic" && method === "POST") return recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
@@ -386,8 +403,9 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   }
   if (action === "coupon" && method === "POST") {
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
-        typeof body.code !== "string" || body.code.length > 64) fail("Check your coupon and bag.");
+        (body.automatic!==true&&(typeof body.code !== "string" || body.code.length > 64))) fail("Check your coupon and bag.");
     let subtotal = 0;
+    const lines=[];
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
@@ -398,8 +416,10 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
+      lines.push({productId:p.id,category:p.category,quantity:item.quantity,unitCents:Math.round(p.salePrice*100)});
     }
-    const discount = couponDiscount(s.config.coupons, body.code, subtotal);
+    if(body.automatic===true){const best=automaticCoupon(s,subtotal,body.customerUid,lines);return best?{code:best.code,discount:best.discount/100,subtotal:subtotal/100}:null;}
+    const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders,body.customerUid,lines);
     if (discount === null) fail("Coupon is invalid, expired or minimum order not met.");
     return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
   }
@@ -411,8 +431,10 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: { ...s.brand, slug },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
+    automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
+    marketRules:markets(s),
     payments: s.config.payments.filter((x) => x.enabled),
     products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>v),stock:availableStock(s,publicProduct)}))
   };
@@ -1584,24 +1606,18 @@ function planPrices(state) {
 }
 const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
 function planPaymentMethods(state) {
-  return planPaymentTypes.map((kind) => ({
-    kind, enabled: false, label: { easypaisa: "Easypaisa", jazzcash: "JazzCash", bank: "Bank transfer", card: "Card payment" }[kind],
-    accountName: "", accountNumber: "", checkoutUrl: "", instructions: "",
-    ...(state.planPaymentMethods || []).find((method) => method.kind === kind)
-  }));
+ const stored=state.planPaymentMethods||[];
+ const defaults=planPaymentTypes.map(kind=>({kind,enabled:false,label:{easypaisa:"Easypaisa",jazzcash:"JazzCash",bank:"Bank transfer",card:"Card payment"}[kind],accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...(stored.find(m=>m.kind===kind)||{})}));
+ return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind))];
 }
 function validatePlanPaymentMethods(raw) {
-  if (!Array.isArray(raw) || raw.length !== 4 || new Set(raw.map((m) => m?.kind)).size !== 4 ||
-    raw.some((m) => !planPaymentTypes.includes(m?.kind) || typeof m.enabled !== "boolean" ||
-      typeof m.label !== "string" || !m.label.trim() || m.label.length > 60 ||
-      !["accountName", "accountNumber", "checkoutUrl", "instructions"].every((key) => typeof m[key] === "string") ||
-      m.accountName.length > 90 || m.accountNumber.length > 90 || m.checkoutUrl.length > 2048 || m.instructions.length > 400 ||
-      (m.enabled && (m.kind === "card" ? !isHttps(m.checkoutUrl) : !m.accountName.trim() || !m.accountNumber.trim()))))
-    fail("Configure the enabled payment methods. Card payments need a hosted HTTPS checkout link.");
-  return raw.map(({ kind, enabled, label, accountName, accountNumber, checkoutUrl, instructions }) => ({
-    kind, enabled, label: label.trim(), accountName: accountName.trim(), accountNumber: accountNumber.trim(),
-    checkoutUrl: kind === "card" ? checkoutUrl.trim() : "", instructions: instructions.trim()
-  }));
+ if(!Array.isArray(raw)||raw.length<4||raw.length>40||new Set(raw.map(m=>m?.kind)).size!==raw.length||!planPaymentTypes.every(k=>raw.some(m=>m.kind===k)))fail("Keep existing built-in methods and use unique custom IDs.");
+ return raw.map(m=>{
+  if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
+  const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
+  if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!isHttps(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
+  return {kind:m.kind,type,enabled:m.enabled,label:m.label.trim(),accountName:m.accountName.trim(),accountNumber:m.accountNumber.trim(),checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
+ });
 }
 
 // src/categories.js
@@ -1843,6 +1859,12 @@ function inventoryMovement(p, before, after, reason, reference = "") {
   if (before === after) return;
   p.inventoryHistory = [...(p.inventoryHistory || []), { at: new Date().toISOString(), before, after, delta: after-before, reason, reference }].slice(-500);
 }
+function cleanSeo(value){
+ const seo=value??{};if(typeof seo!=="object"||Array.isArray(seo))fail("Check SEO settings.");
+ const title=seo.title??"",description=seo.description??"",noindex=seo.noindex??false;
+ if(typeof title!=="string"||title.length>120||typeof description!=="string"||description.length>320||typeof noindex!=="boolean")fail("Check SEO title, description and indexing preference.");
+ return {title:title.trim(),description:description.trim(),noindex};
+}
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;
   const index = s.products.findIndex((p2) => p2.id === id);
@@ -1922,6 +1944,7 @@ function product(s, state, id, b, method, query) {
     id: id || state.nextProduct++,
     netQuantity: b.netUnit != null ? b.netQuantity ?? null : s.products[index]?.netQuantity ?? null,
     netUnit: b.netUnit ?? s.products[index]?.netUnit ?? "",
+    seo:cleanSeo(b.seo??previous?.seo),
     name: b.name.trim(),
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
@@ -2025,6 +2048,11 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
+  if(section==="seo"&&method==="PUT"){
+    if(arg==="store"){if(s.version!==b.version)stale();s.brand.seo=cleanSeo(b.seo);return {version:++s.version};}
+    if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
+    const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();p.seo=cleanSeo(b.seo);return {version:++p.version};
+  }
   if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
   if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "slug" && method === "PUT") {
@@ -2057,6 +2085,8 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if (section === "settings" && method === "GET" && !active(s))
     return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
+  if(section==="market-rules"&&method==="GET")return markets(s);
+  if(section==="market-rules"&&method==="PUT")return saveMarket(s,b);
   if (section === "overview" && method === "GET") {
     const report = trafficReport(s);
     return { totalOrders: s.orders.length, products: s.products.map(({ id, name, stock }) => ({ id, name, stock })), current: report.current, maximum: report.maximum };
@@ -2087,11 +2117,12 @@ function route(state, parts, query, method, b, authorizedShop) {
       used,
       joined
     }));
+  if(section==="campaign-report"&&method==="GET")return campaignReport(s.orders,s.config.coupons||[]);
   if (section === "marketing" && method === "PUT") {
     if (b.version !== s.version) stale();
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
     if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
-    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires})=>({code,enabled,kind,value,minimum,expires}));
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0,scope="all",targetProduct=null,targetCategory="",minimumQty=0,buyQty=1,getQty=1,giftProduct=null,segment="all"})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit,scope,targetProduct,targetCategory,minimumQty,buyQty,getQty,giftProduct,segment}));
     const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
     s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
     return {version:++s.version};
@@ -2131,6 +2162,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.brand = {
         name: s.name,
         browserTitle: b.browserTitle,
+        seo:cleanSeo(b.seo??s.brand.seo),
         slug: s.slug,
         banner: b.banner,
         homepage: b.homepage ?? s.brand.homepage,
@@ -2207,12 +2239,19 @@ function route(state, parts, query, method, b, authorizedShop) {
   if(section==="abandoned"&&method==="GET")return (s.abandonedCheckouts||[]).filter(r=>!s.orders.some(o=>o.requestId===r.id)&&Date.now()-Date.parse(r.updatedAt)>=1800000&&Date.now()-Date.parse(r.updatedAt)<30*86400000);
   if(section==="gift-cards"){
     s.giftCards??=[];
-    if(method==="GET")return s.giftCards.map(({code,...r})=>({...r,last4:code.slice(-4)}));
+    if(method==="GET"){
+      if(arg){const card=s.giftCards.find(r=>r.id===arg);if(!card)fail("Gift card unavailable.",404);return {...card,last4:card.code.slice(-4)};}
+      return s.giftCards.map(({code,...r})=>({...r,last4:code.slice(-4)}));
+    }
     if(method==="POST"&&!arg){
       if(!text(b.requestId,80)||!Number.isFinite(b.value)||b.value<=0||b.value>1000000||Math.round(b.value*100)/100!==b.value)fail("Enter a valid gift card amount.");
       const old=s.giftCards.find(r=>r.id===b.requestId);if(old)return old;
       if(s.giftCards.length>=500)fail("Gift card limit reached.",409);
-      const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString()};
+      const input=b.design??{};
+      if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid gift card design.");
+      const design={theme:input.theme??"aurora",logoPosition:input.logoPosition??"top-right",customerName:input.customerName??"",securityCode:input.securityCode??""};
+      if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet","black-sleek","white-pearl","red-ruby","blue-sapphire"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
+      const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString(),design};
       s.giftCards.push(card);return card;
     }
     if(method==="PATCH"&&arg){const card=s.giftCards.find(r=>r.id===arg);if(!card||typeof b.enabled!=="boolean")fail("Gift card unavailable.",404);card.enabled=b.enabled;return {enabled:card.enabled};}
@@ -2303,7 +2342,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           else restore(item.productId??item.id,item.variantId,item.quantity,item.warehouses);
         }
         refreshBundles(s);
-        const replacement=checkout(s,state,input);
+        const replacement=checkout(s,state,{...input,source:o.source||"Manual"});
         s.orders=s.orders.filter(row=>row!==replacement);
         for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;

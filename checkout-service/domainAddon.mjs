@@ -12,11 +12,24 @@ export function normalizeHostname(raw){
 const record=s=>s.domainAddon||{};
 const paymentMethods=methods=>methods.filter(m=>m.enabled);
 const publicConfig=state=>({fee:state.domainAddonFee??null});
-export function merchantDomain(state,s,method,b,methods=[]){
+function removeDomain(s,b){
+ const d=record(s),domain=d.domain;
+ if(!domain||domain.requestId!==b.requestId)fail("Domain request changed. Refresh.",409);
+ const cancel=b.action==="CancelPending";
+ if(cancel&&domain.status!=="Pending")fail("Only pending domains can be cancelled.",409);
+ if(b.confirm!==true)fail("Confirm domain removal.");
+ const now=new Date().toISOString();
+ const retire=x=>({hostname:x.hostname,requestId:x.requestId,cloudflareId:x.cloudflareId||x.checkedCloudflareId||null,retiredAt:now,redirect:false});
+ const history=[...(d.retiredDomains||[]),retire(domain)];
+ if(!cancel&&d.previousActive)history.push(retire(d.previousActive));
+ s.domainAddon={...d,domain:cancel?d.previousActive||null:null,previousActive:null,retiredDomains:cancel?history:history.map(x=>({...x,redirect:false}))};
+}
+export function merchantDomain(state,s,method,b,methods=[],selfService=false){
  const d=record(s);
- if(method==="GET")return {...publicConfig(state),license:d.license||null,domain:d.domain||null,paymentMethods:paymentMethods(methods)};
+ if(method==="GET")return {...publicConfig(state),selfService,license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Purchase"){
+  if(selfService)fail("Custom domain configuration does not require a payment request.",409);
   if(d.license?.status==="Approved")fail("This feature is already unlocked.",409);
   if(d.license?.status==="Pending")fail("Payment verification is already pending.",409);
   const fee=state.domainAddonFee;
@@ -27,27 +40,30 @@ export function merchantDomain(state,s,method,b,methods=[]){
   if(state.stores.some(shop=>{const l=record(shop).license;return l&&["Pending","Approved"].includes(l.status)&&l.method===pay.kind&&l.reference.toLowerCase()===reference.toLowerCase();}))fail("This payment reference is already registered.",409);
   s.domainAddon={...d,license:{status:"Pending",requestId:crypto.randomUUID(),fee,method:pay.kind,label:pay.label,reference,requestedAt:new Date().toISOString()}};
  }else{
-  if(d.license?.status!=="Approved")fail("Custom domains are locked until Executive approves payment.",403);
-  if(["Configure","UpdateHostname"].includes(b.action)){
+  if(!selfService&&d.license?.status!=="Approved")fail("Custom domains are locked until Executive approves payment.",403);
+  if(["CancelPending","RestoreDefault"].includes(b.action))removeDomain(s,b);
+  else if(["Configure","UpdateHostname"].includes(b.action)){
    if(b.action==="Configure"&&d.domain)fail("Use Update domain to change an existing hostname.",409);
    if(b.action==="UpdateHostname"&&(!d.domain||d.domain.requestId!==b.requestId))fail("Domain request changed. Refresh before updating.",409);
    const host=normalizeHostname(b.hostname);
    if(!host)fail("Enter a valid custom subdomain, such as www.yourshop.com.");
    if(d.domain?.hostname===host)fail("Enter a different hostname.",409);
-   if(state.stores.some(shop=>record(shop).domain?.hostname===host||(record(shop).retiredDomains||[]).some(old=>old.hostname===host)))fail("This hostname is reserved or awaiting Cloudflare cleanup.",409);
-   const retiredDomains=[...(d.retiredDomains||[])];
+   if(state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(shop.id!==s.id&&(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt&&!old.reclaimedAt))))fail("This hostname is reserved by another store or is already active.",409);
+   // A merchant can reclaim its own retired hostname. Disable its old redirect
+   // while the new ownership challenge and certificate are verified.
+   const retiredDomains=(d.retiredDomains||[]).map(old=>old.hostname===host?{...old,redirect:false,reclaimedAt:new Date().toISOString()}:old);
    if(d.domain){
-    if(retiredDomains.length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
-    retiredDomains.push({hostname:d.domain.hostname,requestId:d.domain.requestId,cloudflareId:d.domain.cloudflareId||d.domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()});
+    if(retiredDomains.filter(x=>!x.cleanedAt&&!x.reclaimedAt).length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
+    if(d.domain.status!=="Active")retiredDomains.push({hostname:d.domain.hostname,requestId:d.domain.requestId,cloudflareId:d.domain.cloudflareId||d.domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()});
    }
    // New request and challenge invalidate all previous activation/verification.
-   s.domainAddon={...d,retiredDomains,domain:{hostname:host,status:"Pending",requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),requestedAt:new Date().toISOString()}};
+   s.domainAddon={...d,previousActive:d.domain?.status==="Active"?d.domain:d.previousActive||null,retiredDomains,domain:{hostname:host,status:"Pending",requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),requestedAt:new Date().toISOString()}};
   }else fail("Unavailable.",404);
  }
- return merchantDomain(state,s,"GET",{},methods);
+ return merchantDomain(state,s,"GET",{},methods,selfService);
 }
 export function executiveDomain(state,method,b,verified=null){
- if(method==="GET")return {...publicConfig(state),stores:state.stores.filter(s=>record(s).license).map(s=>({id:s.id,name:s.name,slug:s.slug,license:record(s).license,domain:record(s).domain||null,retiredDomains:record(s).retiredDomains||[]}))};
+ if(method==="GET")return {...publicConfig(state),stores:state.stores.filter(s=>record(s).license||record(s).domain||record(s).retiredDomains?.length).map(s=>({id:s.id,name:s.name,slug:s.slug,license:record(s).license||null,domain:record(s).domain||null,retiredDomains:record(s).retiredDomains||[]}))};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Price"){
   if(!feeValid(b.fee))fail("Enter a positive one-time PKR fee.");
@@ -69,19 +85,17 @@ export function executiveDomain(state,method,b,verified=null){
     s.domainAddon={...d,domain:{...domain,checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId}};
    }else{
     if(!domain.checkedAt||domain.checkedCloudflareId!==verified.cloudflareId)fail("Check DNS and SSL readiness for this hostname first.",409);
-    s.domainAddon={...d,domain:{...domain,status:"Active",cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}};
+    s.domainAddon={...d,previousActive:null,retiredDomains:[...(d.retiredDomains||[]),...(d.previousActive?[{...d.previousActive,redirect:true,retiredAt:new Date().toISOString()}]:[])],domain:{...domain,status:"Active",cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}};
    }
   }else if(b.action==="Disconnect"){
-   if(!domain||domain.requestId!==b.requestId)fail("Domain request changed.",409);
-   if((d.retiredDomains||[]).length>=20)fail("Complete previous hostname cleanup first.",409);
-   s.domainAddon={...d,domain:null,retiredDomains:[...(d.retiredDomains||[]),{hostname:domain.hostname,requestId:domain.requestId,cloudflareId:domain.cloudflareId||domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()}]};
+   removeDomain(s,{...b,confirm:true});
   }else if(b.action==="ConfirmCleanup"){
    if(b.confirmCleanup!==true||!(d.retiredDomains||[]).some(old=>old.requestId===b.requestId))fail("Confirm the retired Cloudflare hostname was removed.",409);
-   s.domainAddon={...d,retiredDomains:d.retiredDomains.filter(old=>old.requestId!==b.requestId)};
+   s.domainAddon={...d,retiredDomains:d.retiredDomains.map(old=>old.requestId===b.requestId?{...old,redirect:false,cleanedAt:new Date().toISOString()}:old)};
   }else fail("Unavailable.",404);
  }
  return executiveDomain(state,"GET",{});
 }
-export function domainStore(state,hostname){
- return state?.stores?.find(s=>s.domainAddon?.license?.status==="Approved"&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
+export function domainStore(state,hostname,selfService=false){
+ return state?.stores?.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
 }

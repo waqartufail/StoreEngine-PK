@@ -1,3 +1,4 @@
+import {discover,recentProducts} from "./discovery.js";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
@@ -78,18 +79,21 @@ export default function Store({ slug, productId }) {
     [checkout, check] = useState(false),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const [historyVersion,setHistoryVersion]=useState(0);
+  const [inStock,setInStock]=useState(false),[minPrice,setMinPrice]=useState(""),[maxPrice,setMaxPrice]=useState("");
   const couponAction = useAction();
   const giftAction=useAction(),recoveryAction=useAction();
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   const customerEnabled=customerAccountsEnabled();
+  const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
   useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
     ),
-    [sort, setSort] = useState("new"),
+    [sort, setSort] = useState("relevance"),
     [chosen, chooseLang] = useState(() => {
       try {
         return localStorage.getItem(key + ".language") || "";
@@ -116,6 +120,19 @@ export default function Store({ slug, productId }) {
   }
   const a = useAction();
   useTheme(data?.brand);
+  useEffect(()=>{
+    const previousTitle=document.title;
+    const product=productId?data?.products?.find(p=>p.id===Number(productId)):null;
+    const seo=product?product.seo:data?.brand?.seo;
+    const title=product?(seo?.title||product.name+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
+    const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
+    const nodes=[];
+    for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
+      let node=document.head.querySelector(`meta[name="${name}"]`);const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.name=name;document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
+    }
+    document.title=title;
+    return()=>{document.title=previousTitle;for(const {node,existing,old} of nodes){if(!existing)node.remove();else if(old===null)node.removeAttribute("content");else node.content=old;}};
+  },[data,productId,receipt]);
   const cfg = visibleLanguages(data?.brand.languages);
   const lang = Object.hasOwn(cfg.packs, chosen) ? chosen : cfg.default;
   const t = translator(lang, cfg);
@@ -216,6 +233,8 @@ export default function Store({ slug, productId }) {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [drawer]);
+  const [autoQuote,setAutoQuote]=useState(null);
+  useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
   if (receipt)
     return (
       <>
@@ -328,35 +347,39 @@ export default function Store({ slug, productId }) {
     0,
   );
   const highest = Math.max(0, ...physicalItems.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
-  const shipCents = physicalItems.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
-  const cityMode = physicalItems.length>0 && Boolean(normalizeCity(shipping.homeCity));
+  const marketRules=data.marketRules||[],market=marketRules.find(r=>r.country===country&&r.enabled);
+  const legacyShipCents=physicalItems.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
+  const cityMode = !marketRules.length && physicalItems.length>0 && Boolean(normalizeCity(shipping.homeCity));
   const cityLabel = cityMode
     ? !normalizeCity(deliveryCity) ? t("Out-of-city estimate; enter delivery city")
       : normalizeCity(deliveryCity) === normalizeCity(shipping.homeCity)
         ? t("Home city delivery") : t("Out-of-city delivery")
     : "";
   const rule = data.newsletter;
-  const couponActive = data.couponsAvailable && couponQuote && couponQuote.bagKey === JSON.stringify(bag.items) && Math.round(couponQuote.subtotal*100) === subCents;
-  const couponCents = couponActive ? Math.round(couponQuote.discount*100) : 0;
+  const validQuote=q=>q&&q.bagKey===JSON.stringify(bag.items)&&Math.round(q.subtotal*100)===subCents;
+  const appliedCoupon=validQuote(couponQuote)?couponQuote:(!offer&&validQuote(autoQuote)?autoQuote:null);
+  const couponActive=!!appliedCoupon;
+  const couponCents = couponActive ? Math.round(appliedCoupon.discount*100) : 0;
   const discount =
     !couponActive && offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
       ? Math.round((subCents * rule.percent) / 100)
       : 0;
-  const total = (subCents - discount - couponCents + shipCents) / 100,
+  const net=subCents-discount-couponCents;
+  const shipCents=market?(!physicalItems.length||fulfillment==="pickup"||market.freeShipping&&net>=Math.round(market.freeMinimum*100)?0:Math.round(market.base*100)+Math.max(0,Math.ceil((grams-Math.round(market.includedKg*1000))/1000))*Math.round(market.extraKg*100)):legacyShipCents;
+  const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
+  const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
+  const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
-  const filtered = sortProducts(
-    products.filter(
-      (p) =>
-        matchesCategory(p.category, category) &&
-        p.name.toLowerCase().includes(search.toLowerCase()),
-    ),
-    sort,
-  );
+  const matches=discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)});
+  const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
+  const suggestions=search.trim()?discover(products,search).slice(0,5):[];
+  const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
+  const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function applyCoupon(code = couponInput) {
     setCouponQuote(null);
     couponAction.run(async()=>{
-      const result = await api(path+"/coupon","POST",{code,items:items.map(x=>({productId:x.productId,variantId:x.variantId,quantity:x.qty}))});
+      const result = await api(path+"/coupon","POST",{code,...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),items:items.map(x=>({productId:x.productId,variantId:x.variantId,quantity:x.qty}))});
       setCouponInput(result.code);
       setCouponQuote({...result,bagKey:JSON.stringify(bag.items)});
       couponAction.setMessage(t("Coupon applied."));
@@ -368,6 +391,7 @@ export default function Store({ slug, productId }) {
     await a.run(async () => {
       const r = await api(path + "/orders", "POST", {
         ...form,
+        country,fulfillment,
         paymentMethod: method.name,
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
@@ -375,7 +399,7 @@ export default function Store({ slug, productId }) {
         expectedTotal: giftActive?0:total,
         ...(giftActive?{giftCardCode:giftQuote.code}:{}),
         newsletterCode: discount ? offer : null,
-        couponCode: couponActive ? couponQuote.code : null,
+        couponCode: couponActive ? appliedCoupon.code : null,
         items: items.map((x) => ({ productId: x.productId, variantId: x.variantId, quantity: x.qty })),
       }).catch(async (e) => {
         if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
@@ -389,7 +413,7 @@ export default function Store({ slug, productId }) {
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
         couponDiscount: r.couponDiscount, couponCode: r.couponCode,
-        shipping: r.shipping,
+        shipping: r.shipping,tax:r.tax,country:r.country,fulfillment:r.fulfillment,
         paymentMethod: r.paymentMethod,
       };
       try {
@@ -579,9 +603,11 @@ export default function Store({ slug, productId }) {
                       aria-label={t("Search products")}
                       placeholder={t("Search products") + "..."}
                       value={search}
+                      maxLength={120}
                       onChange={(e) => find(e.target.value)}
                     />
                   </div>
+                  {suggestions.length>0&&<div className="filters" aria-label="Search suggestions">{suggestions.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div>}
                   <div className="catalogTools">
                     {design.filterStyle === "select" ? (
                       <label>
@@ -620,6 +646,7 @@ export default function Store({ slug, productId }) {
                         onChange={(e) => setSort(e.target.value)}
                       >
                         {[
+                          ["relevance", "Best match"],
                           ["new", "Newest to oldest"],
                           ["old", "Oldest to newest"],
                           ["price-low", "Price low to high"],
@@ -632,6 +659,8 @@ export default function Store({ slug, productId }) {
                       </select>
                     </label>
                   </div>
+                  <div className="filters"><label>Minimum price<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>Maximum price<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></label><label className="check"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> In stock only</label><button type="button" className="secondary" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}>Clear filters</button></div><p role="status">{filtered.length} products found</p>
+                  {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
                     {filtered.map((p) => (
                       <article className="product" key={p.id}>
@@ -648,6 +677,7 @@ export default function Store({ slug, productId }) {
                               logo,
                             ]}
                             alt={p.name}
+                            lazy
                             className={
                               !p.imageUrl && !p.gallery?.length
                                 ? "placeholder"
@@ -843,7 +873,7 @@ export default function Store({ slug, productId }) {
                 {t("Subtotal")}
                 <b>{fmt(subCents / 100)}</b>
               </p>
-              {couponActive && <p>{t("Coupon discount")} ({couponQuote.code}) <b>−{fmt(couponCents/100)}</b></p>}
+              {couponActive && <p>{t("Coupon discount")} ({appliedCoupon.automatic?"Automatic offer":appliedCoupon.code}) <b>−{fmt(couponCents/100)}</b></p>}
               {offer && !couponActive && (
                 <p>
                   {t("Newsletter discount")}
@@ -857,6 +887,7 @@ export default function Store({ slug, productId }) {
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
                </p>
                {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
+              {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}
               <p>
                 {t("Total")}
                 <b>{fmt(total)}</b>
@@ -878,7 +909,7 @@ export default function Store({ slug, productId }) {
             )}
             {checkout && (
               <form className="form" onSubmit={place}>
-                <h3>{t("Delivery details")}</h3>{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
+                <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
                   <p className="muted">
@@ -897,7 +928,7 @@ export default function Store({ slug, productId }) {
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
                  {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
-                 {customerEnabled&&<><div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={32}/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.trim().toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>}</div><label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
+                 {customerEnabled&&<><div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={35} placeholder="XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX"/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.replace(/\s/g,"").toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>}</div><label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
                 <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
@@ -925,7 +956,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>

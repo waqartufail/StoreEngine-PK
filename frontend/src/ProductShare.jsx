@@ -58,6 +58,7 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
   return (
     <div className="productShare" aria-label={t("Share product")}>
       <span>{t("Share")}</span>
+      <button type="button" className="secondary" onClick={async()=>{try{if(navigator.share)await navigator.share({title:product.name,url});else await navigator.clipboard.writeText(url);say(t("Product link ready."));}catch(e){if(e.name!=="AbortError")say(t("Copy the product link below."));}}}>{t("Share link")}</button><input aria-label="Shareable product URL" readOnly value={url} onFocus={e=>e.target.select()}/>{message&&<small role="status">{message}</small>}
       {platforms.map(id => {
         const name = sharePlatforms.find(x=>x.id===id).label;
         return id === "instagram" ? (

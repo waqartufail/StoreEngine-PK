@@ -101,6 +101,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               maxLength={120}
               onChange={(e) => patchBrand("browserTitle", e.target.value)}
             />
+
             <ImageField
               label="Store logo"
               value={brand.logo}
@@ -365,7 +366,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
           <form className="form adminPaymentGrid" onSubmit={(e) => save(e, "config", cfg)}>
             {cfg.payments.map((p, i) => (
               <fieldset key={i}>
-                <legend>{p.name}</legend>
+                <legend>{p.name}</legend><label>Payment type<select value={p.kind} onChange={e=>row("payments",i,"kind",e.target.value)}><option value="online">Manual / QR / wallet</option><option value="card">Hosted HTTPS checkout</option><option value="cod">Cash on delivery</option></select></label><button type="button" className="remove" disabled={cfg.payments.length<=1} onClick={()=>patch("payments",cfg.payments.filter((_,j)=>i!==j))}>Remove payment method</button>
                 <label className="check">
                   <input
                     type="checkbox"

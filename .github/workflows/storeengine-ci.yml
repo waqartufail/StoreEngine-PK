@@ -86,7 +86,8 @@ jobs:
           }
           const routes = JSON.parse(readFileSync("github-pages/_routes.json", "utf8"));
           assert.equal(routes.version, 1);
-          assert.deepEqual(routes.include, ["/api/*"]);
+          // Domain redirects and storefront SEO require middleware on page requests.
+          assert.deepEqual(routes.include, ["/*"]);
           assert.deepEqual(routes.exclude, []);
           NODE
       - name: Install frontend dependencies

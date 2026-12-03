@@ -7,7 +7,7 @@ import { rememberProduct, suggest } from "./suggestions";
 import React, { useEffect, useState } from "react";
 import { money } from "./ui";
 import { link, logo } from "./navigation";
-export function ProductPhoto({ sources, alt, className = "" }) {
+export function ProductPhoto({ sources, alt, className = "", lazy = false }) {
   const [failed, setFailed] = useState([]);
   const src = sources.find((s) => s && !failed.includes(s));
   if (!src) return <span className="photoMissing">Photo unavailable</span>;
@@ -15,6 +15,7 @@ export function ProductPhoto({ sources, alt, className = "" }) {
     <img
       className={className}
       src={src}
+      loading={lazy?"lazy":"eager"} decoding="async"
       referrerPolicy="no-referrer"
       alt={alt}
       onError={() => setFailed((list) => [...list, src])}
@@ -138,7 +139,7 @@ export default function ProductPage({
                       brand.logo,
                       logo,
                     ]}
-                    alt=""
+                    lazy alt=""
                   />
                 </span>
                 <small>{categories(x.category).map(catLabel).join(", ")}</small>
