@@ -19,6 +19,7 @@ export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  const activeDomain=domain?.status==="Active"?domain:data?.previousActive;
  const primaryUrl=activeDomain&&data?.routingReady?"https://"+activeDomain.hostname:defaultStoreUrl;
  const oldDomains=data?.retiredDomains||[];
+ const remove=(action)=>{if(window.confirm(action==="CancelPending"?"Cancel this pending domain? Your previous verified domain or default link will remain active.":"Restore the default Buildzy link? Custom domain routing will stop; history and paid entitlement will remain."))update({action,requestId:domain.requestId,confirm:true});};
  const canPay=Number.isFinite(data?.fee)&&data.fee>0&&Boolean(selected)&&data.routingReady;
  useEffect(()=>{if(data)onDomainData?.(data);},[data,onDomainData]);
  useEffect(()=>{setEditing(false);setHostname(domain?.hostname||"");},[domain?.requestId]);
@@ -54,8 +55,9 @@ export function MerchantDomains({defaultStoreUrl="",onDomainData}){
  <p>Add these DNS records with your domain provider. The CNAME must be DNS-only during initial validation.</p>
  <div className="domainRecord"><b>CNAME</b><code>{domain.hostname}</code><code>{data.dnsTarget||"Pages target not configured"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+domain.hostname}</code><code>{domain.verificationToken}</code></div>
- <p>After adding both records, click Connect domain. Buildzy will verify ownership, register the hostname and check SSL. If SSL is pending, use the same button again.</p><button type="button" className="cta" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Connect",requestId:domain.requestId})}>{domain.cloudflareId?"Check DNS & SSL / activate":"Connect domain"}</button>{!data.routingReady&&<p className="domainNotice">Platform Pages API setup is incomplete. Ask Executive to configure the account ID and Pages Write token once.</p>}</>}
- <small>Your one-time paid unlock is retained when you change the hostname.</small>
+ <p>Add the TXT record first, then click Connect domain to register the hostname. Point the CNAME to the Pages target and click again to verify DNS and SSL.</p><button type="button" className="cta" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Connect",requestId:domain.requestId})}>{domain.cloudflareId?"Check DNS & SSL / activate":"Connect domain"}</button>{!data.routingReady&&<p className="domainNotice">Platform Pages API setup is incomplete. Ask Executive to configure the account ID and Pages Write token once.</p>}</>}
+ <small>Your one-time paid unlock is retained when you change or remove the hostname.</small>
+ <div className="domainButtons">{domain.status==="Pending"&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>remove("CancelPending")}>Cancel pending domain</button>}{(domain.status==="Active"||data.previousActive)&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>remove("RestoreDefault")}>Restore default Buildzy link</button>}</div>
  <button type="button" className="secondary" disabled={a.busy} onClick={()=>{setHostname(domain.hostname);setEditing(!editing);}}>{editing?"Cancel edit":"Update domain name"}</button>
  {editing&&<form className="form" onSubmit={e=>{e.preventDefault();if(window.confirm("Change the hostname? The current active domain stays online until the new domain is verified. Your paid license remains unlocked."))update({action:"UpdateHostname",hostname,requestId:domain.requestId});}}>
  <Field label="New custom hostname" required maxLength={253} value={hostname} onChange={e=>setHostname(e.target.value)}/>
