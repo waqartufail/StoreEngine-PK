@@ -2213,6 +2213,56 @@ function route(state, parts, query, method, b, authorizedShop) {
     const o = s.orders.find((x) => x.id === Number(arg));
     if (!o) fail("Order unavailable.", 404);
     if (method === "GET") return o;
+    if(action==="returns"&&method==="POST"){
+      if(!text(b.requestId,80)||!text(b.reason,500)||!["Shipped","Delivered"].includes(o.status))fail("Returns require a shipped or delivered order and a reason.");
+      o.returns??=[];
+      const prior=o.returns.find(r=>r.id===b.requestId);if(prior)return prior;
+      if(o.returns.length>=100||!Number.isSafeInteger(b.line)||!o.items[b.line]||!Number.isSafeInteger(b.quantity)||b.quantity<1)fail("Check return item and quantity.");
+      const item=o.items[b.line];
+      if(item.productType==="digital")fail("Digital items are not eligible for physical return.");
+      const reserved=o.returns.filter(r=>r.line===b.line&&r.status!=="Rejected").reduce((n,r)=>n+r.quantity,0);
+      if(reserved+b.quantity>item.quantity)fail("Return quantity exceeds remaining order quantity.",409);
+      const record={id:b.requestId,line:b.line,productName:item.productName,quantity:b.quantity,reason:b.reason.trim(),status:"Requested",createdAt:new Date().toISOString()};
+      o.returns.push(record);return record;
+    }
+    if(action==="returns"&&method==="PATCH"){
+      const r=o.returns?.find(r=>r.id===b.returnId);
+      if(!r)fail("Return unavailable.",404);
+      if(r.status===b.status)return r;
+      if(!({Requested:["Approved","Rejected"],Approved:["Received","Rejected"]}[r.status]||[]).includes(b.status))fail("Invalid return transition.",409);
+      if(b.status==="Received"){
+        if(o.status==="Cancelled")fail("Cancelled order stock must not be restored again.",409);
+        if(typeof b.restock!=="boolean")fail("Choose whether received goods are resalable.");
+        if(b.restock){
+          const item=o.items[r.line];
+          const restore=(id,variantId,qty)=>{
+            const p=s.products.find(p=>p.id===id);
+            if(!p||p.productType==="bundle"||p.productType==="digital"||!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(p.stock+qty))fail("Review returned product inventory manually.",409);
+            const v=variantFor(p,variantId);
+            // Returned goods enter Main warehouse after physical inspection.
+            restoreWarehouse(v||p,qty);
+            if(v)v.stock+=qty;
+            inventoryMovement(p,p.stock,p.stock+qty,"Return",String(o.id)+"/"+r.id);
+            p.stock+=qty;p.version=(p.version||0)+1;
+          };
+          if(item.bundleComponents){for(const c of item.bundleComponents)restore(c.productId,null,c.quantity/item.quantity*r.quantity);}
+          else restore(item.productId??item.id,item.variantId,r.quantity);
+          refreshBundles(s);r.restocked=true;
+        }else r.restocked=false;
+      }
+      r.status=b.status;r.updatedAt=new Date().toISOString();return r;
+    }
+    if(action==="refunds"&&method==="POST"){
+      if(!text(b.requestId,80)||!text(b.reference,120)||!text(b.reason,500)||b.confirmed!==true)fail("Confirm an externally completed refund and enter its reference and reason.");
+      o.refunds??=[];
+      const prior=o.refunds.find(r=>r.id===b.requestId);if(prior)return prior;
+      if(o.refunds.length>=100||(!o.isCod&&!o.paymentVerified)||(o.isCod&&o.status!=="Delivered"&&b.codCollected!==true))fail("Confirm payment was received before recording a refund.");
+      const value=cents(b.amount);
+      if(!Number.isFinite(b.amount)||b.amount<=0||!Number.isSafeInteger(value)||Math.abs(b.amount-value/100)>1e-8||value+o.refunds.reduce((n,r)=>n+cents(r.amount),0)>cents(o.total))fail("Refund exceeds remaining paid order total.",409);
+      if(o.refunds.some(r=>r.reference===b.reference.trim()))fail("Refund reference already recorded.",409);
+      const record={id:b.requestId,amount:value/100,reference:b.reference.trim(),reason:b.reason.trim(),createdAt:new Date().toISOString(),status:"Recorded"};
+      o.refunds.push(record);return record;
+    }
     if (action === "status" && [
       "Pending",
       "Confirmed",
@@ -2229,6 +2279,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         return;
       }
       if (b.status === "Cancelled") {
+        if(o.returns?.some(r=>r.status!=="Rejected"))fail("Resolve returns separately; cancellation could restore stock twice.",409);
         const quantities = new Map(), allocations = new Map();
         function recordAllocation(key,qty,used){const list=allocations.get(key)||[];list.push(...(used||[{warehouseId:"main",quantity:qty}]));allocations.set(key,list);}
         for (const item of o.items || []) {
