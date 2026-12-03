@@ -1,3 +1,4 @@
+import PaymentCatalog from "./PaymentCatalog";
 import React,{useEffect,useState} from "react";
 import {api,Field,Message,useAction} from "./ui";
 const blank=()=>({name:"",environment:"sandbox",auth:"Bearer Token",createUrl:"",verifyUrl:"",refundUrl:"",requestedEnabled:false,mapping:{}});
@@ -7,7 +8,7 @@ export default function PaymentProviders({base}){
  const a=useAction(),path=base+"/payment-providers";
  useEffect(()=>{a.run(async()=>setRows(await api(path)));},[path]);
  const change=(k,v)=>setForm(f=>({...f,[k]:v}));
- return <section className="panel form"><h3>Custom API providers</h3><p>Register a new provider specification for integration review. Saving does not connect the API or enable live payments. Do not enter secret credentials in these fields.</p><Message text={a.message}/>
+ return <section className="panel form"><PaymentCatalog base={base} onSelect={name=>setForm({...blank(),name})}/><h3>Custom API providers</h3><p>Register a new provider specification for integration review. Saving does not connect the API or enable live payments. Do not enter secret credentials in these fields.</p><Message text={a.message}/>
  <button type="button" className="secondary" onClick={()=>setForm(blank())}>+ Add new API provider</button>
  {rows.map(r=><div className="row" key={r.id}><div><b>{r.name}</b><small>{r.environment} · {r.auth} · {r.connectionStatus}</small></div><div className="actions"><button type="button" className="secondary" onClick={()=>setForm({...r,mapping:{...r.mapping}})}>Configure</button><button type="button" className="remove" disabled={a.busy} onClick={()=>confirm("Remove this inactive specification?")&&a.run(async()=>{setRows(await api(path,"PUT",{action:"remove",id:r.id}));setForm(null);})}>Remove</button></div></div>)}
  {form&&<form className="form orderReturnGrid" onSubmit={e=>{e.preventDefault();a.run(async()=>{setRows(await api(path,"PUT",{...form,action:"save"}));setForm(null);a.setMessage("Provider specification saved for adapter review.");});}}>

@@ -8,6 +8,7 @@ import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mj
 import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
 import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
 
+import {paymentCatalog} from "./paymentCatalog.mjs";
 import {gatewayConfig,paymentHistory,paymentProviders} from "./paymentFoundation.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
@@ -344,6 +345,7 @@ async function dispatch(request, env, data) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
+    if(api==="/owner/payment-catalog"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentCatalog(d,null,method,b));
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b));
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
     if(api==="/owner/payment-history"&&method==="GET")return paymentHistory(state,null);
@@ -429,6 +431,7 @@ async function dispatch(request, env, data) {
     authorized(state, session, renewal);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
+    if(api==="/admin/payment-catalog"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentCatalog(d,authorized(d,session),method,b));
     if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b));
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
