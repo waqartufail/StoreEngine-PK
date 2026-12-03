@@ -19,8 +19,8 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:abandoned|gift-cards|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  GET: /^\/admin\/(?:market-rules|abandoned|gift-cards|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:market-rules|customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:gift-cards|draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
   DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
   PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
@@ -529,7 +529,7 @@ async function dispatch(request, env, data) {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
-       "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
+       "country", "fulfillment", "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");
@@ -552,7 +552,7 @@ async function dispatch(request, env, data) {
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
     }
     return Object.fromEntries(
-      ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
+      ["id", "total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||
