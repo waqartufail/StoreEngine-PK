@@ -2094,3 +2094,10 @@ code {
 .warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(2),
 .warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(3){text-align:center}
 @media(max-width:520px){.row.orderStatusRow{grid-template-columns:18px minmax(0,1fr);column-gap:10px;row-gap:10px}.row.orderStatusRow>select{grid-column:2;justify-self:start;max-width:100%;width:auto}}
+
+/* Payment records: consistent alignment for both header and body cells. */
+.warehouseStockTable:is(.paymentHistoryTable,.paymentReconciliationTable) :is(th,td){text-align:left;vertical-align:middle;padding:14px 16px}
+.warehouseStockTable.paymentHistoryTable :is(th,td):nth-child(4),
+.warehouseStockTable.paymentReconciliationTable :is(th,td):nth-child(2){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.warehouseStockTable:is(.paymentHistoryTable,.paymentReconciliationTable) td{overflow-wrap:anywhere}
+.warehouseStockTable.paymentHistoryTable td:first-child small{display:block}
