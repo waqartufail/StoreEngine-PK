@@ -47,6 +47,7 @@ async function connected(path, method = "GET", body) {
       "/stores/" + slug + "/orders",
       "/stores/" + slug + "/customer/account",
       "/stores/" + slug + "/customer/history",
+      "/stores/" + slug + "/customer/addresses",
       "/stores/" + slug + "/tracking",
       "/stores/" + slug + "/revision",
       "/stores/" + slug + "/newsletter",
