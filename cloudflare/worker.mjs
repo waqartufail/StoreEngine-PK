@@ -507,8 +507,9 @@ async function dispatch(request, env, data) {
   }
   if(action==="gift-card"&&method==="POST"){
     await throttle(db,"gift-card:"+slug,60);
-    if(typeof b.code!=="string"||!/^[a-f0-9]{32}$/i.test(b.code))fail("Gift card unavailable.",404);
-    const card=bySlug(state,slug).giftCards?.find(c=>c.enabled&&c.code===b.code.toUpperCase());
+    const code=typeof b.code==="string"?b.code.replace(/\s/g,"").toUpperCase():"";
+    if(!/^[A-F0-9]{32}$/.test(code))fail("Gift card unavailable.",404);
+    const card=bySlug(state,slug).giftCards?.find(c=>c.enabled&&c.code===code);
     if(!card)fail("Gift card unavailable.",404);return {balance:card.balance};
   }
   if(action==="tracking"){
