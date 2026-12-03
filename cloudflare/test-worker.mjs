@@ -179,7 +179,7 @@ assert.equal(domainNoMethods.data.fee,null);
 assert.deepEqual(domainNoMethods.data.paymentMethods,[]);
 const setupMissing=await api("/owner/custom-domains","GET",undefined,owner.data.token);
 assert.equal(setupMissing.data.routingReady,false);
-assert.equal(setupMissing.data.setup.missing.length,5);
+assert.equal(setupMissing.data.setup.missing.length,3);
 const domainTestPay={action:"Purchase",fee:2500,paymentMethod:"domain-test",paymentReference:"SIM-TEST-001"};
 assert.equal((await api("/admin/custom-domains","PUT",{...domainTestPay,domainTest:true},merchant.data.token)).code,503);
 const methods = (await api("/owner/payment-methods", "GET", undefined, owner.data.token)).data;
@@ -197,7 +197,8 @@ assert.equal((await adminDomain({action:"Configure",hostname:"www.myshop.com"}))
 assert.equal((await api(ownerDomain,"PUT",{action:"Price",fee:2500},merchant.data.token)).code,401);
 assert.equal((await execDomain({action:"Price",fee:2500})).code,200);
 assert.equal((await adminDomain({action:"Purchase",fee:2500,paymentMethod:"easypaisa",paymentReference:"DOMAIN123"})).code,503);
-const fakeDomainEnv={CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",CUSTOM_DOMAIN_TARGET:"connect.platform.test",CUSTOM_DOMAIN_ZONE_ID:"test-zone",CUSTOM_DOMAIN_TOKEN:"test-only",CUSTOM_DOMAIN_TEMPLATE_URL:"https://platform.test/domain-storefront.html"};
+const savedDomainOrigin=env.PAGES_ORIGIN;
+const fakeDomainEnv={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",PAGES_LEGACY_ORIGIN:savedDomainOrigin,CUSTOM_DOMAIN_ACCOUNT_ID:"test-account",CUSTOM_DOMAIN_TOKEN:"test-only"};
 Object.assign(env,fakeDomainEnv);
 assert.equal((await api(ownerDomain,"GET",undefined,owner.data.token)).data.setup.ready,true);
 assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.paymentMethods.length,1);
@@ -220,16 +221,16 @@ delete env.CUSTOM_DOMAIN_TOKEN;
 assert.equal((await execDomain({action:"Activate",shopId:1,requestId:configured.data.domain.requestId,verified:true})).code,503);
 assert.equal((await api("/stores/test-store")).data.domainAddon,undefined);
 // Exercise DNS, SSL, and hostname-scoped routing against fake external services.
-Object.assign(env,{CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",CUSTOM_DOMAIN_TARGET:"connect.platform.test",CUSTOM_DOMAIN_ZONE_ID:"test-zone",CUSTOM_DOMAIN_TOKEN:"test-only",CUSTOM_DOMAIN_TEMPLATE_URL:"https://platform.test/domain-storefront.html"});
+Object.assign(env,fakeDomainEnv);
 const previousFetch=globalThis.fetch;
 let validDNS=false,validSSL=false;
 globalThis.fetch=async(input,options)=>{
  const u=new URL(input);
  if(u.hostname==="cloudflare-dns.com"){
    const type=u.searchParams.get("type");
-   return Response.json({Answer:type==="TXT"?[{type:16,data:validDNS?JSON.stringify(configured.data.domain.verificationToken):'"wrong"'}]:[{type:5,data:"connect.platform.test."}]});
+   return Response.json({Answer:type==="TXT"?[{type:16,data:validDNS?JSON.stringify(configured.data.domain.verificationToken):'"wrong"'}]:[{type:5,data:"storeengine-dev-web.pages.dev."}]});
  }
- if(u.hostname==="api.cloudflare.com")return Response.json({success:true,result:[{hostname:configured.data.domain.hostname,id:"fake-id",status:"active",ssl:{status:validSSL?"active":"pending_validation"}}]});
+ if(u.hostname==="api.cloudflare.com")return Response.json({success:true,result:{name:configured.data.domain.hostname,id:"fake-id",status:validSSL?"active":"pending"}});
  if(u.hostname==="platform.test")return new Response('<script type="application/json" id="connection-data">{"apiOrigin":"","slug":""}</script>');
  return previousFetch(input,options);
 };
@@ -246,15 +247,10 @@ try{
  assert.ok(checked.data.stores[0].domain.checkedAt);
  assert.equal(checked.data.routingReady,true);
  assert.equal((await execDomain(activation)).code,200);
- const requestHost=(path,host="www.myshop.com")=>worker.fetch(new Request("https://"+host+path),env);
- const html=await requestHost("/?store=other");
- assert.equal(html.status,200);
- assert.match(await html.text(),/"slug":"test-store","customDomain":true/);
- assert.equal((await requestHost("/api/stores/test-store")).status,200);
- assert.equal((await requestHost("/api/stores/other")).status,404);
- assert.equal((await requestHost("/api/admin/settings")).status,404);
- assert.equal((await requestHost("/admin.html")).status,404);
- assert.equal((await requestHost("/","unregistered.example.com")).status,404);
+ const resolveDomain=async(query)=>(await api("/domain-route?"+new URLSearchParams(query))).data;
+ assert.equal((await resolveDomain({host:"www.myshop.com"})).slug,"test-store");
+ assert.equal((await resolveDomain({store:"test-store"})).primary,"www.myshop.com");
+ assert.equal(await resolveDomain({host:"unregistered.example.com"}),null);
  const old=configured.data.domain;
  assert.equal((await adminDomain({action:"UpdateHostname",hostname:"www.myshop.com",requestId:old.requestId})).code,409);
  assert.equal((await adminDomain({action:"UpdateHostname",hostname:"shop.myshop.com",requestId:"stale"})).code,409);
@@ -265,23 +261,23 @@ try{
  assert.notEqual(configured.data.domain.verificationToken,old.verificationToken);
  assert.equal(configured.data.domain.checkedAt,undefined);
  assert.equal(configured.data.license.fee,2500);
- assert.equal((await requestHost("/")).status,404);
- assert.equal((await requestHost("/","shop.myshop.com")).status,404);
+ assert.equal((await resolveDomain({host:"www.myshop.com"})).primary,"www.myshop.com");
+ assert.equal(await resolveDomain({host:"shop.myshop.com"}),null);
  assert.equal((await execDomain(activation)).code,409);
  const newActivation={action:"Activate",shopId:1,requestId:configured.data.domain.requestId};
  assert.equal((await execDomain(newActivation)).code,409);
- const retired=(await api(ownerDomain,"GET",undefined,owner.data.token)).data.stores[0].retiredDomains;
- assert.equal(retired[0].hostname,"www.myshop.com");
  assert.equal((await execDomain({...newActivation,action:"Check"})).code,200);
  assert.equal((await execDomain(newActivation)).code,200);
- assert.equal((await requestHost("/","shop.myshop.com")).status,200);
+ assert.equal((await resolveDomain({host:"shop.myshop.com"})).primary,"shop.myshop.com");
+ assert.equal((await resolveDomain({host:"www.myshop.com"})).redirect,true);
  assert.equal((await execDomain({action:"ConfirmCleanup",shopId:1,requestId:old.requestId,confirmCleanup:true})).code,200);
  assert.equal((await execDomain({...newActivation,action:"Disconnect"})).code,200);
  assert.equal((await requestHost("/","shop.myshop.com")).status,404);
  assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Approved");
 }finally{
  globalThis.fetch=previousFetch;
- for(const key of ["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TOKEN","CUSTOM_DOMAIN_TEMPLATE_URL"])delete env[key];
+ for(const key of ["CUSTOM_DOMAIN_ACCOUNT_ID","CUSTOM_DOMAIN_TOKEN","PAGES_LEGACY_ORIGIN"])delete env[key];
+ env.PAGES_ORIGIN=savedDomainOrigin;
 }
 const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
 assert.equal(availablePlans.paymentMethods.length,1);
