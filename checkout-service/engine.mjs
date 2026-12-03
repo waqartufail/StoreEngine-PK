@@ -321,7 +321,7 @@ function checkout(s, state, b) {
     shipping: shipping / 100,
     total: (subtotal - discount - couponCents + shipping + tax) / 100,
     tax:tax/100,country,fulfillment,settlementCurrency:"PKR",
-    displayCurrency:destination?.currency||"PKR",displayRate:destination?.displayRate||1,
+    displayCurrency:destination?.currency||"PKR",
     transitDays:destination?.transitDays||0,
     giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
     weightKg: grams / 1e3,
