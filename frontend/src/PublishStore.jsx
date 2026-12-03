@@ -43,8 +43,8 @@ export default function PublishStore({ brand, settings, refresh, publisher, cust
     return (
       <section className="panel">
         <h2>Store link</h2>
-        <a href={url.href}>{url.href}</a>
-        <p>Products and orders are stored in your connected shared service.</p>
+        <a href={customStoreUrl||url.href}>{customStoreUrl||url.href}</a>
+        <p>Products and orders are stored in your connected shared service.</p>{customStoreUrl&&<p>Original Buildzy link: <a href={url.href}>{url.href}</a> → {customStoreUrl}</p>}<h3>Domain history</h3>{(domainData?.retiredDomains||[]).map(d=><p key={d.requestId}>{d.hostname} · {d.redirect&&customStoreUrl?"Redirect to "+customStoreUrl:"Historical / disconnected"}</p>)}
         {slugEditor}
       </section>
     );
