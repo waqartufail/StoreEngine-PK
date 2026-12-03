@@ -444,7 +444,7 @@ assert.deepEqual(readSharePlatforms(" Instagram, FACEBOOK, invalid, instagram ")
 assert.equal(shareProductUrl("https://example.test/index.html?store=new-shop#/store/new-shop/products/9","new-shop",9,true),"https://example.test/index.html?store=new-shop&product=9");
 // Marketing: rules remain private and orders use authoritative product prices.
 const marketingSettings = (await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
-const couponRows=[{code:"SAVE10",enabled:true,kind:"Percent",value:10,minimum:100,expires:""},{code:"FLAT50",enabled:true,kind:"Fixed",value:50,minimum:0,expires:""}];
+const couponRows=[{code:"SAVE10",enabled:true,kind:"Percent",value:10,minimum:100,expires:""},{code:"FLAT50",enabled:true,kind:"Fixed",value:50,minimum:0,expires:"",automatic:true},{code:"MEMBER99",enabled:true,kind:"Fixed",value:99,minimum:0,expires:"",customerLimit:1}];
 const popup={enabled:true,title:"Sale",message:"Limited offer",image:"",button:"Shop now",coupon:"SAVE10",pages:["home","product"],frequency:"session",designId:17,designMood:"Luxury",designMode:"auto"};
 assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup:{...popup,designId:24}},newMerchant.data.token)).code,400);
 assert.equal((await api("/admin/marketing","PUT",{version:marketingSettings.version,coupons:couponRows,popup:{...popup,designMode:"image"}},newMerchant.data.token)).code,400);
@@ -459,6 +459,8 @@ assert.equal(marketView.brand.homepage.marketingPopup.designMode,"auto");
 const offerProduct=await api("/admin/products","POST",{name:"Coupon product",description:"Test",category:"General",price:500,stock:3,weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",netQuantity:null,netUnit:"",imageUrl:""},newMerchant.data.token);
 assert.equal(offerProduct.code,200);
 const offerItems=[{productId:offerProduct.data.id,quantity:1}];
+assert.equal((await api("/stores/new-shop/coupon","POST",{automatic:true,items:offerItems})).data.code,"FLAT50");
+assert.equal((await api("/stores/new-shop/coupon","POST",{code:"MEMBER99",customerUid:"fake",items:offerItems})).code,400);
 const quote=await api("/stores/new-shop/coupon","POST",{code:"save10",items:offerItems});
 assert.deepEqual(quote,{code:200,data:{code:"SAVE10",discount:50,subtotal:500}});
 assert.equal((await api("/stores/new-shop/coupon","POST",{code:"UNKNOWN",items:offerItems})).code,400);
