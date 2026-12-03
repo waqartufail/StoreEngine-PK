@@ -2342,7 +2342,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           else restore(item.productId??item.id,item.variantId,item.quantity,item.warehouses);
         }
         refreshBundles(s);
-        const replacement=checkout(s,state,input);
+        const replacement=checkout(s,state,{...input,source:o.source||"Manual"});
         s.orders=s.orders.filter(row=>row!==replacement);
         for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;
