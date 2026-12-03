@@ -38,7 +38,8 @@ export async function onRequest(ctx){
    return new Response(replaceHead(html,seoHead({origin:u.origin,slug:route.slug,brand:d.brand,product,productId:id,custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch{return new Response("Store unavailable",{status:503,headers});}
  }
- if(env.API&&request.method==="GET"&&["/","/index.html","/store.html"].includes(u.pathname)&&valid(u.searchParams.get("store"))){try{const route=await lookup({store:u.searchParams.get("store")});if(route?.primary)return redirect(route.primary,route.slug);}catch{}}
+ const oldSlug=u.searchParams.get("store")||u.pathname.match(/^\/store\/([a-z0-9-]+)\/?$/)?.[1];
+ if(env.API&&request.method==="GET"&&(["/","/index.html","/store.html"].includes(u.pathname)||/^\/store\/[a-z0-9-]+\/?$/.test(u.pathname))&&valid(oldSlug)){try{const route=await lookup({store:oldSlug});if(route?.primary)return redirect(route.primary,route.slug);}catch{}}
  if(request.method!=="GET")return next();
  if(u.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /admin\nDisallow: /executive\nDisallow: /owner\nDisallow: /api/\nSitemap: "+u.origin+"/sitemap.xml\n",{headers:{...headers,"Content-Type":"text/plain; charset=utf-8"}});
  if(!env.API)return next();
