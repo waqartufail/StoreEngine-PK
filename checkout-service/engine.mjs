@@ -2244,7 +2244,12 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(!text(b.requestId,80)||!Number.isFinite(b.value)||b.value<=0||b.value>1000000||Math.round(b.value*100)/100!==b.value)fail("Enter a valid gift card amount.");
       const old=s.giftCards.find(r=>r.id===b.requestId);if(old)return old;
       if(s.giftCards.length>=500)fail("Gift card limit reached.",409);
-      const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString()};
+      const input=b.design??{};
+      if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid gift card design.");
+      const design={theme:input.theme??"aurora",logoPosition:input.logoPosition??"top-right",customerName:input.customerName??"",cardNumber:input.cardNumber??"",securityCode:input.securityCode??""};
+      if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.cardNumber!=="string"||design.cardNumber.length>24||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
+      if(/^\d{13,19}$/.test(design.cardNumber.replace(/[ -]/g,"")))fail("Use a decorative gift card number, not a bank card number.");
+      const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString(),design};
       s.giftCards.push(card);return card;
     }
     if(method==="PATCH"&&arg){const card=s.giftCards.find(r=>r.id===arg);if(!card||typeof b.enabled!=="boolean")fail("Gift card unavailable.",404);card.enabled=b.enabled;return {enabled:card.enabled};}
