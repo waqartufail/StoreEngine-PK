@@ -1,4 +1,9 @@
 export function serviceOrigin() {
+  // DEV Pages (including its previews) must never use a production API URL
+  // from a stale central-config.js or a copied deployment configuration.
+  const host = globalThis.location?.hostname || "";
+  if (host === "storeengine-dev-web.pages.dev" || host.endsWith(".storeengine-dev-web.pages.dev"))
+    return "https://storeengine-api-dev.samar4250.workers.dev";
   const setting = globalThis.NATUR_WALA_CHECKOUT_ORIGIN?.trim();
   if (!setting) return "";
   const u = new URL(setting);
