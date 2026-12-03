@@ -18,9 +18,9 @@ const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
   GET: /^\/admin\/(?:customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
   PUT: /^\/admin\/(?:warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
-  POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment))$/,
+  POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
   DELETE: /^\/admin\/products\/\d+$/,
-  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled)$/,
+  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns)$/,
 };
 
 function fail(message, status = 400) {
