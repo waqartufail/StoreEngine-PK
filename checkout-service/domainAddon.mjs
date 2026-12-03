@@ -24,11 +24,12 @@ function removeDomain(s,b){
  if(!cancel&&d.previousActive)history.push(retire(d.previousActive));
  s.domainAddon={...d,domain:cancel?d.previousActive||null:null,previousActive:null,retiredDomains:cancel?history:history.map(x=>({...x,redirect:false}))};
 }
-export function merchantDomain(state,s,method,b,methods=[]){
+export function merchantDomain(state,s,method,b,methods=[],selfService=false){
  const d=record(s);
- if(method==="GET")return {...publicConfig(state),license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
+ if(method==="GET")return {...publicConfig(state),selfService,license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Purchase"){
+  if(selfService)fail("Custom domain configuration does not require a payment request.",409);
   if(d.license?.status==="Approved")fail("This feature is already unlocked.",409);
   if(d.license?.status==="Pending")fail("Payment verification is already pending.",409);
   const fee=state.domainAddonFee;
@@ -39,7 +40,7 @@ export function merchantDomain(state,s,method,b,methods=[]){
   if(state.stores.some(shop=>{const l=record(shop).license;return l&&["Pending","Approved"].includes(l.status)&&l.method===pay.kind&&l.reference.toLowerCase()===reference.toLowerCase();}))fail("This payment reference is already registered.",409);
   s.domainAddon={...d,license:{status:"Pending",requestId:crypto.randomUUID(),fee,method:pay.kind,label:pay.label,reference,requestedAt:new Date().toISOString()}};
  }else{
-  if(d.license?.status!=="Approved")fail("Custom domains are locked until Executive approves payment.",403);
+  if(!selfService&&d.license?.status!=="Approved")fail("Custom domains are locked until Executive approves payment.",403);
   if(["CancelPending","RestoreDefault"].includes(b.action))removeDomain(s,b);
   else if(["Configure","UpdateHostname"].includes(b.action)){
    if(b.action==="Configure"&&d.domain)fail("Use Update domain to change an existing hostname.",409);
@@ -57,10 +58,10 @@ export function merchantDomain(state,s,method,b,methods=[]){
    s.domainAddon={...d,previousActive:d.domain?.status==="Active"?d.domain:d.previousActive||null,retiredDomains,domain:{hostname:host,status:"Pending",requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),requestedAt:new Date().toISOString()}};
   }else fail("Unavailable.",404);
  }
- return merchantDomain(state,s,"GET",{},methods);
+ return merchantDomain(state,s,"GET",{},methods,selfService);
 }
 export function executiveDomain(state,method,b,verified=null){
- if(method==="GET")return {...publicConfig(state),stores:state.stores.filter(s=>record(s).license).map(s=>({id:s.id,name:s.name,slug:s.slug,license:record(s).license,domain:record(s).domain||null,retiredDomains:record(s).retiredDomains||[]}))};
+ if(method==="GET")return {...publicConfig(state),stores:state.stores.filter(s=>record(s).license||record(s).domain||record(s).retiredDomains?.length).map(s=>({id:s.id,name:s.name,slug:s.slug,license:record(s).license||null,domain:record(s).domain||null,retiredDomains:record(s).retiredDomains||[]}))};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Price"){
   if(!feeValid(b.fee))fail("Enter a positive one-time PKR fee.");
@@ -93,6 +94,6 @@ export function executiveDomain(state,method,b,verified=null){
  }
  return executiveDomain(state,"GET",{});
 }
-export function domainStore(state,hostname){
- return state?.stores?.find(s=>s.domainAddon?.license?.status==="Approved"&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
+export function domainStore(state,hostname,selfService=false){
+ return state?.stores?.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
 }
