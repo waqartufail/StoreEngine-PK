@@ -2,56 +2,39 @@ import {pageUrl,seoHead,sitemapXml,replaceHead} from "../checkout-service/seoPub
 // All settings are deployment-specific. Never put a Cloudflare token in frontend code.
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 export function domainSetupStatus(env){
- const names=["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TEMPLATE_URL","CUSTOM_DOMAIN_TOKEN"];
- const configured=Object.fromEntries(names.map(n=>[n,typeof env[n]==="string"&&Boolean(env[n].trim())]));
- try{
-  const u=new URL(env.CUSTOM_DOMAIN_TEMPLATE_URL);
-  configured.CUSTOM_DOMAIN_TEMPLATE_URL=u.protocol==="https:"&&!u.username&&!u.password&&u.pathname.endsWith("/domain-storefront.html");
- }catch{configured.CUSTOM_DOMAIN_TEMPLATE_URL=false;}
- for(const n of ["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET"]){
-  configured[n]=configured[n]&&/^[a-z0-9.-]+\.[a-z0-9-]+$/i.test(env[n]);
- }
- return {ready:Object.values(configured).every(Boolean),missing:names.filter(n=>!configured[n])};
+ const names=["PAGES_ORIGIN","CUSTOM_DOMAIN_ACCOUNT_ID","CUSTOM_DOMAIN_TOKEN"];
+ const missing=names.filter(n=>typeof env[n]!=="string"||!env[n].trim());
+ if(!/^https:\/\/[a-z0-9-]+\.pages\.dev$/.test(env.PAGES_ORIGIN||"")&&!missing.includes("PAGES_ORIGIN"))missing.push("PAGES_ORIGIN");
+ return {ready:!missing.length,missing};
 }
 export function domainRoutingReady(env){return domainSetupStatus(env).ready;}
+export function domainTarget(env){return domainRoutingReady(env)?new URL(env.PAGES_ORIGIN).hostname:"";}
 async function dns(name,type){
  const u=new URL("https://cloudflare-dns.com/dns-query");u.searchParams.set("name",name);u.searchParams.set("type",type);
  const r=await fetch(u,{headers:{Accept:"application/dns-json"}});
  if(!r.ok)fail("DNS verification could not be completed.");
  return (await r.json()).Answer||[];
 }
-// Provision only after the merchant proves control and points DNS at this environment.
-export async function provisionDomain(env,domain){
- if(!domainRoutingReady(env))fail("Platform domain infrastructure is not ready.",503);
+async function ownership(env,domain){
+ if(!domainRoutingReady(env))fail("Platform Pages API configuration is incomplete.",503);
  const txt=await dns("_storeengine."+domain.hostname,"TXT");
  if(!txt.some(x=>x.type===16&&String(x.data).replace(/"/g,"").trim()===domain.verificationToken))fail("Add the ownership TXT record and wait for DNS propagation.");
- const cname=await dns(domain.hostname,"CNAME");
- if(!cname.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===env.CUSTOM_DOMAIN_TARGET.toLowerCase().replace(/\.$/,"")))fail("Add the DNS-only CNAME pointing to the platform.");
- const base="https://api.cloudflare.com/client/v4/zones/"+encodeURIComponent(env.CUSTOM_DOMAIN_ZONE_ID)+"/custom_hostnames";
+}
+async function pagesDomain(env,domain,create){
+ await ownership(env,domain);
+ const target=domainTarget(env),project=target.slice(0,-10);
+ const base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(env.CUSTOM_DOMAIN_ACCOUNT_ID)+"/pages/projects/"+encodeURIComponent(project)+"/domains";
  const headers={Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN,"Content-Type":"application/json"};
- const url=new URL(base);url.searchParams.set("hostname",domain.hostname);
- async function call(u,options={}){const r=await fetch(u,{...options,headers});const data=await r.json().catch(()=>null);if(!r.ok||!data?.success)fail("Cloudflare setup could not be completed. Check the platform token permissions or retry.",502);return data.result;}
- let row=(await call(url)).find(r=>r.hostname===domain.hostname);
- if(!row)row=await call(base,{method:"POST",body:JSON.stringify({hostname:domain.hostname,ssl:{method:"http",type:"dv",settings:{min_tls_version:"1.2"}}})});
- if(row.hostname!==domain.hostname||!row.id)fail("Cloudflare hostname response did not match.",502);
- if(row.status==="active"&&row.ssl?.status==="active")return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:true};
- return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:row.status==="active"&&row.ssl?.status==="active"};
+ let res=await fetch(base+"/"+encodeURIComponent(domain.hostname),{headers});
+ if(res.status===404&&create)res=await fetch(base,{method:"POST",headers,body:JSON.stringify({name:domain.hostname})});
+ const data=await res.json().catch(()=>null),row=data?.result;
+ if(!res.ok||!data?.success||row?.name!==domain.hostname||!row.id)fail("Pages hostname registration or verification failed. Check Pages Write permission and retry.",502);
+ const cn=await dns(domain.hostname,"CNAME");
+ const pointed=cn.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===target);
+ return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:pointed&&row.status==="active"};
 }
-export async function verifyDomain(env,domain){
- if(!domainRoutingReady(env))fail("Executive must finish Cloudflare domain infrastructure setup first.",503);
- const txt=await dns("_storeengine."+domain.hostname,"TXT");
- if(!txt.some(x=>x.type===16&&String(x.data).replace(/"/g,"").trim()===domain.verificationToken))fail("StoreEngine ownership TXT record is not verified.");
- const cname=await dns(domain.hostname,"CNAME");
- if(!cname.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===env.CUSTOM_DOMAIN_TARGET.toLowerCase().replace(/\.$/,"")))fail("DNS CNAME does not yet point to the platform.");
- const url=new URL("https://api.cloudflare.com/client/v4/zones/"+encodeURIComponent(env.CUSTOM_DOMAIN_ZONE_ID)+"/custom_hostnames");
- url.searchParams.set("hostname",domain.hostname);
- const res=await fetch(url,{headers:{Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN}});
- const data=await res.json().catch(()=>null);
- if(!res.ok||!data?.success)fail("Cloudflare hostname verification failed.");
- const row=data.result?.find(r=>r.hostname===domain.hostname);
- if(!row||row.status!=="active"||row.ssl?.status!=="active")fail("Cloudflare hostname or SSL is not active.");
- return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id};
-}
+export const provisionDomain=(env,domain)=>pagesDomain(env,domain,true);
+export async function verifyDomain(env,domain){const result=await pagesDomain(env,domain,false);if(!result.ready)fail("DNS or Pages certificate is not active yet.");return result;}
 const json=(result,status=200)=>Response.json(result,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
 export async function customDomainResponse(request,env,shop,dispatch){
  const url=new URL(request.url);
