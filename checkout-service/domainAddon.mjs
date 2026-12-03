@@ -14,7 +14,7 @@ const paymentMethods=methods=>methods.filter(m=>m.enabled);
 const publicConfig=state=>({fee:state.domainAddonFee??null});
 export function merchantDomain(state,s,method,b,methods=[]){
  const d=record(s);
- if(method==="GET")return {...publicConfig(state),license:d.license||null,domain:d.domain||null,paymentMethods:paymentMethods(methods)};
+ if(method==="GET")return {...publicConfig(state),license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Purchase"){
   if(d.license?.status==="Approved")fail("This feature is already unlocked.",409);
@@ -34,14 +34,14 @@ export function merchantDomain(state,s,method,b,methods=[]){
    const host=normalizeHostname(b.hostname);
    if(!host)fail("Enter a valid custom subdomain, such as www.yourshop.com.");
    if(d.domain?.hostname===host)fail("Enter a different hostname.",409);
-   if(state.stores.some(shop=>record(shop).domain?.hostname===host||(record(shop).retiredDomains||[]).some(old=>old.hostname===host)))fail("This hostname is reserved or awaiting Cloudflare cleanup.",409);
+   if(state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt)))fail("This hostname is reserved or awaiting Cloudflare cleanup.",409);
    const retiredDomains=[...(d.retiredDomains||[])];
    if(d.domain){
     if(retiredDomains.length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
-    retiredDomains.push({hostname:d.domain.hostname,requestId:d.domain.requestId,cloudflareId:d.domain.cloudflareId||d.domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()});
+    if(d.domain.status!=="Active")retiredDomains.push({hostname:d.domain.hostname,requestId:d.domain.requestId,cloudflareId:d.domain.cloudflareId||d.domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()});
    }
    // New request and challenge invalidate all previous activation/verification.
-   s.domainAddon={...d,retiredDomains,domain:{hostname:host,status:"Pending",requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),requestedAt:new Date().toISOString()}};
+   s.domainAddon={...d,previousActive:d.domain?.status==="Active"?d.domain:d.previousActive||null,retiredDomains,domain:{hostname:host,status:"Pending",requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),requestedAt:new Date().toISOString()}};
   }else fail("Unavailable.",404);
  }
  return merchantDomain(state,s,"GET",{},methods);
@@ -69,15 +69,15 @@ export function executiveDomain(state,method,b,verified=null){
     s.domainAddon={...d,domain:{...domain,checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId}};
    }else{
     if(!domain.checkedAt||domain.checkedCloudflareId!==verified.cloudflareId)fail("Check DNS and SSL readiness for this hostname first.",409);
-    s.domainAddon={...d,domain:{...domain,status:"Active",cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}};
+    s.domainAddon={...d,previousActive:null,retiredDomains:[...(d.retiredDomains||[]),...(d.previousActive?[{...d.previousActive,redirect:true,retiredAt:new Date().toISOString()}]:[])],domain:{...domain,status:"Active",cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}};
    }
   }else if(b.action==="Disconnect"){
    if(!domain||domain.requestId!==b.requestId)fail("Domain request changed.",409);
    if((d.retiredDomains||[]).length>=20)fail("Complete previous hostname cleanup first.",409);
-   s.domainAddon={...d,domain:null,retiredDomains:[...(d.retiredDomains||[]),{hostname:domain.hostname,requestId:domain.requestId,cloudflareId:domain.cloudflareId||domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()}]};
+   s.domainAddon={...d,previousActive:null,domain:null,retiredDomains:[...(d.retiredDomains||[]),{hostname:domain.hostname,requestId:domain.requestId,cloudflareId:domain.cloudflareId||domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()}]};
   }else if(b.action==="ConfirmCleanup"){
    if(b.confirmCleanup!==true||!(d.retiredDomains||[]).some(old=>old.requestId===b.requestId))fail("Confirm the retired Cloudflare hostname was removed.",409);
-   s.domainAddon={...d,retiredDomains:d.retiredDomains.filter(old=>old.requestId!==b.requestId)};
+   s.domainAddon={...d,retiredDomains:d.retiredDomains.map(old=>old.requestId===b.requestId?{...old,redirect:false,cleanedAt:new Date().toISOString()}:old)};
   }else fail("Unavailable.",404);
  }
  return executiveDomain(state,"GET",{});

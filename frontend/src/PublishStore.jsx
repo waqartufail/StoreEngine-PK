@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { local } from "./navigation";
 import { Field, Message, useAction, api } from "./ui";
 import { exportStorefront } from "./exportStorefront";
-export default function PublishStore({ brand, settings, refresh, publisher, customStoreUrl="" }) {
+export default function PublishStore({ brand, settings, refresh, publisher, customStoreUrl="", domainData=null }) {
   const [origin, setOrigin] = useState(local ? "" : location.origin),
     [slug, setSlug] = useState(local ? "" : brand.slug);
   const [customSlug,setCustomSlug]=useState(brand.slug);
@@ -43,8 +43,8 @@ export default function PublishStore({ brand, settings, refresh, publisher, cust
     return (
       <section className="panel">
         <h2>Store link</h2>
-        <a href={url.href}>{url.href}</a>
-        <p>Products and orders are stored in your connected shared service.</p>
+        <a href={customStoreUrl||url.href}>{customStoreUrl||url.href}</a>
+        <p>Products and orders are stored in your connected shared service.</p>{customStoreUrl&&<p>Original Buildzy link: <a href={url.href}>{url.href}</a> → {customStoreUrl}</p>}<h3>Domain history</h3>{(domainData?.retiredDomains||[]).map(d=><p key={d.requestId}>{d.hostname} · {d.redirect&&customStoreUrl?"Redirect to "+customStoreUrl:"Historical / disconnected"}</p>)}
         {slugEditor}
       </section>
     );
@@ -62,7 +62,8 @@ export default function PublishStore({ brand, settings, refresh, publisher, cust
         >
           {customStoreUrl || location.origin + "/store/" + brand.slug}
         </a>
-        {customStoreUrl&&<p><small>Platform fallback: <a href={location.origin+"/store/"+brand.slug}>{location.origin+"/store/"+brand.slug}</a></small></p>}
+        {customStoreUrl&&<p><small>Original Buildzy link (redirect): <a href={location.origin+"/store/"+brand.slug}>{location.origin+"/store/"+brand.slug}</a></small></p>}
+        <h3>Domain history</h3>{customStoreUrl&&<p>Original Buildzy link → {customStoreUrl}</p>}{(domainData?.retiredDomains||[]).map(d=><p key={d.requestId}>{d.hostname} · {d.redirect&&customStoreUrl?"Redirect to "+customStoreUrl:"Historical / disconnected"}</p>)}
         <details>
           <summary>Export customer page for GitHub Pages</summary>
           <button
