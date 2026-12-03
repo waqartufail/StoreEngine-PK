@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {validPromotion,promotionAmount} from "./promotionRules.mjs";
+import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 const lines=[{productId:1,category:"Food, Gifts",quantity:3,unitCents:10000},{productId:2,category:"Other",quantity:1,unitCents:5000}];
 assert.equal(promotionAmount({kind:"Percent",value:10,scope:"all"},35000,lines),3500);
 assert.equal(promotionAmount({kind:"Percent",value:10,scope:"category",targetCategory:"gifts"},35000,lines),3000);
@@ -8,3 +8,13 @@ assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,buyQty
 assert.equal(promotionAmount({kind:"Percent",value:10,minimumQty:5},35000,lines),null);
 assert.equal(validPromotion({kind:"BOGO",scope:"all",buyQty:1,getQty:1}),false);
 console.log("Promotion rule tests passed");
+
+assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,giftProduct:2,buyQty:2,getQty:1},35000,lines),5000);
+assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,giftProduct:999,buyQty:2,getQty:1},35000,lines),null);
+const history=[{customerUid:"u1",status:"Delivered",couponCode:"GIFT",total:200,couponDiscount:50},{customerUid:"u1",status:"Cancelled",couponCode:"GIFT",total:100,couponDiscount:10}];
+assert.equal(segmentEligible("new",history,"u1"),false);
+assert.equal(segmentEligible("returning",history,"u1"),true);
+assert.equal(segmentEligible("loyal",history,"u1"),false);
+assert.equal(segmentEligible("new",history,null),false);
+assert.equal(segmentEligible("new",history,"u2"),true);
+assert.deepEqual(campaignReport(history,[]),[{code:"GIFT",enabled:false,redemptions:2,cancelled:1,orderValue:200,discount:50}]);
