@@ -88,7 +88,7 @@ export function Admin({ settings, refresh, logout }) {
   const [domainData,setDomainData]=useState(null);
   const domainUnlocked=domainData?.license?.status==="Approved";
   const customStoreUrl=domainUnlocked&&domainData?.routingReady&&(domainData?.domain?.status==="Active"||domainData?.previousActive)?"https://"+(domainData.domain?.status==="Active"?domainData.domain.hostname:domainData.previousActive.hostname):"";
-  const domainTab=domainUnlocked?"domainConfig":"domainPayment";
+  const domainTab="domainConfig";
   useEffect(()=>{if(domainData&&["domainPayment","domainConfig"].includes(tab)&&tab!==domainTab){setTabLocation(domainTab);setTab(domainTab);}},[domainData,tab,domainTab]);
   useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});read();const timer=setInterval(read,15000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
   const [products, setProducts] = useState([]),
@@ -214,13 +214,13 @@ export function Admin({ settings, refresh, logout }) {
         <nav id="merchant-navigation" className="merchantNav" data-open={menuOpen}>
           {menuGroups.map(({id:groupId,name,Icon,items})=>{
             const isOpen=expanded.includes(groupId);
-            const visibleItems=groupId==="domains"?(domainData?[domainTab]:[]):items;
+            const visibleItems=groupId==="domains"?[domainTab]:items;
             const selected=visibleItems.includes(id?"orders":tab);
             return <div className="merchantNavGroup" key={groupId}>
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
-                <Icon size={17}/><span>{name}</span>{groupId==="domains"&&!domainUnlocked&&<Lock size={14} aria-label="Locked"/>}<ChevronDown className="groupChevron" size={16}/>
+                <Icon size={17}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
               </button>
-              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}>{tabs[key]}{key==="domainConfig"&&!domainUnlocked&&<Lock size={13} aria-label="Locked"/>}</button>)}</div>}
+              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}>{tabs[key]}</button>)}</div>}
             </div>;
           })}
           <div className="merchantNavDivider"/>
@@ -233,7 +233,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={domainUnlocked||tab==="domainConfig"} onDomainData={setDomainData}/> : tab === "publish" ? (
+            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>
