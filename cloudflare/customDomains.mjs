@@ -35,9 +35,6 @@ export async function provisionDomain(env,domain){
  if(!row)row=await call(base,{method:"POST",body:JSON.stringify({hostname:domain.hostname,ssl:{method:"http",type:"dv",settings:{min_tls_version:"1.2"}}})});
  if(row.hostname!==domain.hostname||!row.id)fail("Cloudflare hostname response did not match.",502);
  if(row.status==="active"&&row.ssl?.status==="active")return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:true};
- if(row.ssl?.method==="http"&&row.ssl?.status!=="active"&&domain.cloudflareId!==row.id){
-   row=await call(base+"/"+encodeURIComponent(row.id),{method:"PATCH",body:JSON.stringify({ssl:{method:"http",type:"dv"}})});
- }
  return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:row.status==="active"&&row.ssl?.status==="active"};
 }
 export async function verifyDomain(env,domain){
