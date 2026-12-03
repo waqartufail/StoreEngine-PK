@@ -117,6 +117,19 @@ export default function Store({ slug, productId }) {
   }
   const a = useAction();
   useTheme(data?.brand);
+  useEffect(()=>{
+    const previousTitle=document.title;
+    const product=productId?data?.products?.find(p=>p.id===Number(productId)):null;
+    const seo=product?product.seo:data?.brand?.seo;
+    const title=product?(seo?.title||product.name+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
+    const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
+    const nodes=[];
+    for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
+      let node=document.head.querySelector(`meta[name="${name}"]`);const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.name=name;document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
+    }
+    document.title=title;
+    return()=>{document.title=previousTitle;for(const {node,existing,old} of nodes){if(!existing)node.remove();else if(old===null)node.removeAttribute("content");else node.content=old;}};
+  },[data,productId,receipt]);
   const cfg = visibleLanguages(data?.brand.languages);
   const lang = Object.hasOwn(cfg.packs, chosen) ? chosen : cfg.default;
   const t = translator(lang, cfg);
