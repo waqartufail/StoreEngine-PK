@@ -154,8 +154,9 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
     }
   }
   return (
-    <fieldset>
+    <fieldset className="coverPhotoLayout">
       <legend>Cover photo</legend>
+      <style>{`.coverPhotoLayout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;min-width:0}.coverPhotoLayout>*{min-width:0}.coverPhotoLayout .coverPhotoPreview{grid-column:1;grid-row:2;max-width:100%;width:100%;height:160px;object-fit:contain;align-self:start}.coverPhotoLayout .coverPhotoRemove{grid-column:3;grid-row:1;justify-self:end;margin-right:4px;width:auto}.coverPhotoLayout .coverPhotoMessage{grid-column:1/-1}@media(max-width:680px){.coverPhotoLayout{grid-template-columns:minmax(0,1fr)}.coverPhotoLayout .coverPhotoPreview,.coverPhotoLayout .coverPhotoRemove{grid-column:1;grid-row:auto}.coverPhotoLayout .coverPhotoRemove{justify-self:start}}`}</style>
       <label>
         Product image URL (HTTPS)
         <input
@@ -182,7 +183,7 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
       />
       {src && (
         <img
-          className="mediaPreview"
+          className="mediaPreview coverPhotoPreview"
           src={src}
           alt="Cover photo preview"
           referrerPolicy="no-referrer"
@@ -191,7 +192,7 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
       {value && (
         <button
           type="button"
-          className="remove"
+          className="remove coverPhotoRemove"
           onClick={() => {
             job.current++;
             busy(false);
@@ -202,7 +203,7 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
           Remove cover photo
         </button>
       )}
-      <Message text={working ? "Preparing photo…" : message} />
+      <div className="coverPhotoMessage"><Message text={working ? "Preparing photo…" : message} /></div>
     </fieldset>
   );
 }
