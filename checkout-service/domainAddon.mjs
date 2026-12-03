@@ -48,10 +48,12 @@ export function merchantDomain(state,s,method,b,methods=[],selfService=false){
    const host=normalizeHostname(b.hostname);
    if(!host)fail("Enter a valid custom subdomain, such as www.yourshop.com.");
    if(d.domain?.hostname===host)fail("Enter a different hostname.",409);
-   if(state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt)))fail("This hostname is reserved or awaiting Cloudflare cleanup.",409);
-   const retiredDomains=[...(d.retiredDomains||[])];
+   if(state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(shop.id!==s.id&&(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt&&!old.reclaimedAt))))fail("This hostname is reserved by another store or is already active.",409);
+   // A merchant can reclaim its own retired hostname. Disable its old redirect
+   // while the new ownership challenge and certificate are verified.
+   const retiredDomains=(d.retiredDomains||[]).map(old=>old.hostname===host?{...old,redirect:false,reclaimedAt:new Date().toISOString()}:old);
    if(d.domain){
-    if(retiredDomains.filter(x=>!x.cleanedAt).length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
+    if(retiredDomains.filter(x=>!x.cleanedAt&&!x.reclaimedAt).length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
     if(d.domain.status!=="Active")retiredDomains.push({hostname:d.domain.hostname,requestId:d.domain.requestId,cloudflareId:d.domain.cloudflareId||d.domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()});
    }
    // New request and challenge invalidate all previous activation/verification.

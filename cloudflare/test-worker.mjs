@@ -299,6 +299,14 @@ try{
  });
  assert.equal(disconnectedResponse.status,404);
  assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Approved");
+ const reconnected=await adminDomain({action:"Configure",hostname:"shop.myshop.com"});
+ assert.equal(reconnected.code,200);
+ assert.equal(reconnected.data.domain.status,"Pending");
+ assert.notEqual(reconnected.data.domain.requestId,configured.data.domain.requestId);
+ assert.notEqual(reconnected.data.domain.verificationToken,configured.data.domain.verificationToken);
+ assert.equal(await resolveDomain({host:"shop.myshop.com"}),null);
+ assert.ok(reconnected.data.retiredDomains.some(x=>x.hostname==="shop.myshop.com"&&x.reclaimedAt&&!x.redirect));
+ assert.equal((await adminDomain({action:"CancelPending",requestId:reconnected.data.domain.requestId,confirm:true})).code,200);
 }finally{
  globalThis.fetch=previousFetch;
  for(const key of ["CUSTOM_DOMAIN_ACCOUNT_ID","CUSTOM_DOMAIN_TOKEN","PAGES_LEGACY_ORIGIN"])delete env[key];
