@@ -5,7 +5,7 @@ import {
   publicRequest, route, store, checkout as customerCheckout,
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
-import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
+import {executiveDomain,domainStore,merchantDomain} from "../checkout-service/domainAddon.mjs";
 import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation} from "./paymentFoundation.mjs";
@@ -285,12 +285,13 @@ async function dispatch(request, env, data) {
   const session = await readSession(db, token);
   const state = data;
   const txn = (write, fn) => transaction(db, write, fn);
+  const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
     const host=url.searchParams.get("host")||"",slug=url.searchParams.get("store")||"";
-    const shop=host?state.stores.find(s=>s.domainAddon?.license?.status==="Approved"&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null;
+    const shop=host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null;
     if(!shop||!active(shop))return null;
-    const addon=shop.domainAddon,primary=addon?.license?.status==="Approved"?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
+    const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
     return {slug:shop.slug,primary:domainRoutingReady(env)?primary:"",redirect:!!host&&host!==primary};
   }
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
@@ -459,19 +460,23 @@ async function dispatch(request, env, data) {
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
       const shop=authorized(state,session),domain=shop.domainAddon?.domain;
-      if(shop.domainAddon?.license?.status!=="Approved"||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
-      if(domain.status==="Active")return {...route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+      if((!selfService&&shop.domainAddon?.license?.status!=="Approved")||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
+      if(domain.status==="Active")return {...(selfService?merchantDomain(state,shop,"GET",{},[],true):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
       if(domain.status!=="Pending")fail("Domain request unavailable.",409);
       await throttle(db,"domain-connect:"+shop.id,10);
       const provisioned=await provisionDomain(env,domain);
       const verified=provisioned.ready?await verifyDomain(env,domain):null;
       const result=await txn(true,d=>{
         const current=authorized(d,session),addon=current.domainAddon,live=addon?.domain;
-        if(addon?.license?.status!=="Approved"||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
+        if((!selfService&&addon?.license?.status!=="Approved")||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
         if(verified&&addon.previousActive){addon.retiredDomains=[...(addon.retiredDomains||[]),{...addon.previousActive,redirect:true,retiredAt:new Date().toISOString()}];delete addon.previousActive;}
         addon.domain={...live,cloudflareId:provisioned.cloudflareId,...(verified?{status:"Active",checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId,cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}: {})};
-        return route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
+        return selfService?merchantDomain(d,current,"GET",{},[],true):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
       });
+      return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+    }
+    if(api==="/admin/custom-domains"&&selfService){
+      const result=await txn(method!=="GET",d=>merchantDomain(d,authorized(d,session),method,b,[],true));
       return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
     }
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
@@ -603,7 +608,7 @@ export default {
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
         const snapshot=await readWorkspace(env.DB);
-        const shop=domainStore(snapshot?.data,url.hostname);
+        const shop=domainStore(snapshot?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
         return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data));
       }
