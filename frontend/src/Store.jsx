@@ -83,6 +83,7 @@ export default function Store({ slug, productId }) {
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   const customerEnabled=customerAccountsEnabled();
+  const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
   useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
@@ -328,8 +329,9 @@ export default function Store({ slug, productId }) {
     0,
   );
   const highest = Math.max(0, ...physicalItems.map((x) => Math.round((x.p?.shippingCharge || 0) * 100)));
-  const shipCents = physicalItems.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
-  const cityMode = physicalItems.length>0 && Boolean(normalizeCity(shipping.homeCity));
+  const marketRules=data.marketRules||[],market=marketRules.find(r=>r.country===country&&r.enabled);
+  const legacyShipCents=physicalItems.length ? shippingCents(shipping, grams, highest, deliveryCity) : 0;
+  const cityMode = !marketRules.length && physicalItems.length>0 && Boolean(normalizeCity(shipping.homeCity));
   const cityLabel = cityMode
     ? !normalizeCity(deliveryCity) ? t("Out-of-city estimate; enter delivery city")
       : normalizeCity(deliveryCity) === normalizeCity(shipping.homeCity)
@@ -342,7 +344,11 @@ export default function Store({ slug, productId }) {
     !couponActive && offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
       ? Math.round((subCents * rule.percent) / 100)
       : 0;
-  const total = (subCents - discount - couponCents + shipCents) / 100,
+  const net=subCents-discount-couponCents;
+  const shipCents=market?(!physicalItems.length||fulfillment==="pickup"||market.freeShipping&&net>=Math.round(market.freeMinimum*100)?0:Math.round(market.base*100)+Math.max(0,Math.ceil((grams-Math.round(market.includedKg*1000))/1000))*Math.round(market.extraKg*100)):legacyShipCents;
+  const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
+  const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
+  const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
   const filtered = sortProducts(
@@ -368,6 +374,7 @@ export default function Store({ slug, productId }) {
     await a.run(async () => {
       const r = await api(path + "/orders", "POST", {
         ...form,
+        country,fulfillment,
         paymentMethod: method.name,
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
@@ -389,7 +396,7 @@ export default function Store({ slug, productId }) {
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
         couponDiscount: r.couponDiscount, couponCode: r.couponCode,
-        shipping: r.shipping,
+        shipping: r.shipping,tax:r.tax,country:r.country,fulfillment:r.fulfillment,
         paymentMethod: r.paymentMethod,
       };
       try {
@@ -857,6 +864,7 @@ export default function Store({ slug, productId }) {
                 {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
                </p>
                {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
+              {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}
               <p>
                 {t("Total")}
                 <b>{fmt(total)}</b>
@@ -878,7 +886,7 @@ export default function Store({ slug, productId }) {
             )}
             {checkout && (
               <form className="form" onSubmit={place}>
-                <h3>{t("Delivery details")}</h3>{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
+                <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
                   <p className="muted">
@@ -925,7 +933,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>
