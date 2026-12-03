@@ -7,17 +7,17 @@ function useDomainData(path){
  const [data,setData]=useState(null),a=useAction();
  async function load(){const next=await api(path);setData(next);return next;}
  useEffect(()=>{let live=true;const read=()=>api(path).then(d=>{if(live)setData(d);}).catch(e=>{if(live)a.setMessage(e.message);});read();const timer=setInterval(read,12000);return()=>{live=false;clearInterval(timer);};},[path]);
- function update(b){return a.run(async()=>{const next=await api(path,"PUT",b);setData(next);a.setMessage("Saved successfully.");});}
+ function update(b){return a.run(async()=>{const next=await api(path,"PUT",b);setData(next);a.setMessage(b.action==="Connect"?(next.domain?.status==="Active"?"Domain connected successfully.":"Hostname registered. SSL is pending; check again after propagation."):"Saved successfully.");});}
  return {data,update,a,load};
 }
-export function MerchantDomains({configure=false,onUnlock}){
+export function MerchantDomains({configure=false,onDomainData}){
  const {data,update,a}=useDomainData(merchantPath);
  const [method,setMethod]=useState(""),[reference,setReference]=useState(""),[hostname,setHostname]=useState(""),[editing,setEditing]=useState(false);
  const license=data?.license, unlocked=license?.status==="Approved", pending=license?.status==="Pending";
  const selected=data?.paymentMethods?.find(x=>x.kind===method)||data?.paymentMethods?.[0];
  const domain=data?.domain;
  const canPay=Number.isFinite(data?.fee)&&data.fee>0&&Boolean(selected)&&data.routingReady;
- useEffect(()=>{if(data)onUnlock?.(unlocked);},[unlocked,!!data]);
+ useEffect(()=>{if(data)onDomainData?.(data);},[data,onDomainData]);
  useEffect(()=>{setEditing(false);setHostname(domain?.hostname||"");},[domain?.requestId]);
  return <section className="panel domainPanel">
  <div className="domainHeading"><Globe size={27}/><div><h2>Custom Domain</h2><p>Connect your own domain to your storefront. Your Admin stays on Store Engine.</p></div></div>
@@ -34,28 +34,28 @@ export function MerchantDomains({configure=false,onUnlock}){
  <Field label="Transaction reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)}/>
  <button className="cta" disabled={a.busy}>Submit payment for Executive verification</button>
  <small>Never enter card details or CVV. Only Executive can approve the payment.</small>
- </form>:<div className="domainNotice" role="status"><strong>Payment not available yet</strong><p>{!data.routingReady?"Custom domain infrastructure is not ready. Do not transfer money.":!(Number.isFinite(data.fee)&&data.fee>0)?"Executive must publish a positive one-time domain fee in Custom domains.":!selected?"Executive must enable a platform payment method in Payment methods.":"Refresh to retrieve the current payment options."}</p></div>}
+ </form>:<div className="domainNotice" role="status"><strong>Payment not available yet</strong><p>{!data.routingReady?"Custom domain infrastructure is not ready. Do not transfer money.":!(Number.isFinite(data.fee)&&data.fee>0)?"Executive must publish a positive one-time domain fee in Custom domains.":!selected?"Executive must enable a platform payment method in Payment Gateways.":"Refresh to retrieve the current payment options."}</p></div>}
  </>}
  </div>:<>
  <p className="domainUnlocked"><ShieldCheck size={19}/> Unlocked · One-time payment {feeText(license.fee)} · No renewal fee</p>
- {!configure?<p>Open Domain Configuration in the left menu to connect your domain.</p>:domain?<div className="form">
+ {domain?<div className="form">
  <h3>{domain.hostname}</h3><p>Status: {domain.status==="Active"?"Connected":"Awaiting DNS / SSL verification"}</p>
  {domain.status==="Active"?<a className="cta" href={"https://"+domain.hostname} target="_blank" rel="noopener noreferrer">Open custom domain ↗</a>:<>
  <p>Add these DNS records with your domain provider. The CNAME must be DNS-only during initial validation.</p>
  <div className="domainRecord"><b>CNAME</b><code>{domain.hostname}</code><code>{data.dnsTarget||"Target not configured — contact Executive"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+domain.hostname}</code><code>{domain.verificationToken}</code></div>
- <p>Executive will register your hostname in Cloudflare and verify its DNS and SSL before activation.</p></>}
+ <p>After adding both records, click Connect domain. Buildzy will verify ownership, register the hostname and check SSL. If SSL is pending, use the same button again.</p><button type="button" className="cta" disabled={a.busy||!data.routingReady} onClick={()=>update({action:"Connect",requestId:domain.requestId})}>{domain.cloudflareId?"Check DNS & SSL / activate":"Connect domain"}</button>{!data.routingReady&&<p className="domainNotice">Platform hosting setup is incomplete. Contact Executive once; no per-store manual activation is required after setup.</p>}</>}
  <small>Your one-time paid unlock is retained when you change the hostname.</small>
  <button type="button" className="secondary" disabled={a.busy} onClick={()=>{setHostname(domain.hostname);setEditing(!editing);}}>{editing?"Cancel edit":"Update domain name"}</button>
  {editing&&<form className="form" onSubmit={e=>{e.preventDefault();if(window.confirm("Change the hostname? The old domain will stop serving this store immediately. The new domain requires fresh DNS and SSL verification. Your paid license remains unlocked."))update({action:"UpdateHostname",hostname,requestId:domain.requestId});}}>
  <Field label="New custom hostname" required maxLength={253} value={hostname} onChange={e=>setHostname(e.target.value)}/>
- <small>The new hostname must be configured in Cloudflare. The existing Store Engine link remains available.</small>
+ <small>Add the new DNS records, then connect the domain here. The existing Store Engine link remains available.</small>
  <button className="cta" disabled={a.busy||hostname.trim().toLowerCase().replace(/\.$/,"")===domain.hostname}>Save updated hostname</button>
  </form>}
  </div>:<form className="form" onSubmit={e=>{e.preventDefault();update({action:"Configure",hostname});}}>
  <Field label="Custom subdomain" placeholder="www.yourshop.com" required maxLength={253} value={hostname} onChange={e=>setHostname(e.target.value)}/>
  <small>Use www or shop subdomain. Root/apex domains are not supported in this first version.</small>
- <button className="cta" disabled={a.busy}>Save domain & generate DNS records</button>
+ <button className="cta" disabled={a.busy}>Continue · generate DNS records</button>
  </form>}
  </>}
  <Message text={a.message}/></section>;
@@ -84,12 +84,12 @@ export function ExecutiveDomains(){
  <ul>
  {!data.routingReady&&<><li>One-time platform setup: add a platform-owned DNS zone in Cloudflare and enable Cloudflare for SaaS. Use a separate SaaS zone for each environment to avoid sending QA traffic to MAIN.</li>
  <li>In that zone, create a proxied originless AAAA record (100::), set it as the SaaS fallback origin, and configure the SaaS Worker route per the official guide. Create a proxied customer CNAME target.</li>
- <li>Open the correct Worker → Settings → Variables and Secrets. Set the following missing or invalid bindings: <ul>{(data.setup?.missing||["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TEMPLATE_URL","CUSTOM_DOMAIN_TOKEN"]).map(name=><li key={name}><code>{name}</code> — {({CUSTOM_DOMAIN_API_HOST:"canonical environment Worker hostname, without https://",CUSTOM_DOMAIN_TARGET:"platform-owned SaaS CNAME target, hostname only",CUSTOM_DOMAIN_ZONE_ID:"ID of the environment SaaS zone",CUSTOM_DOMAIN_TEMPLATE_URL:"HTTPS environment Pages URL ending /domain-storefront.html",CUSTOM_DOMAIN_TOKEN:"zone-scoped SSL and Certificates Read API token, saved as Secret"})[name]}</li>)}</ul></li>
+ <li>Open the correct Worker → Settings → Variables and Secrets. Set the following missing or invalid bindings: <ul>{(data.setup?.missing||["CUSTOM_DOMAIN_API_HOST","CUSTOM_DOMAIN_TARGET","CUSTOM_DOMAIN_ZONE_ID","CUSTOM_DOMAIN_TEMPLATE_URL","CUSTOM_DOMAIN_TOKEN"]).map(name=><li key={name}><code>{name}</code> — {({CUSTOM_DOMAIN_API_HOST:"canonical environment Worker hostname, without https://",CUSTOM_DOMAIN_TARGET:"platform-owned SaaS CNAME target, hostname only",CUSTOM_DOMAIN_ZONE_ID:"ID of the environment SaaS zone",CUSTOM_DOMAIN_TEMPLATE_URL:"HTTPS environment Pages URL ending /domain-storefront.html",CUSTOM_DOMAIN_TOKEN:"zone-scoped SSL and Certificates Write API token, saved as Secret"})[name]}</li>)}</ul></li>
  <li>Save/deploy the Worker settings and refresh this panel. Persist non-secret bindings in the environment Wrangler configuration to prevent later deploys from removing them.</li></>}
- <li>Cloudflare dashboard → your environment SaaS zone → SSL/TLS → Custom Hostnames → Add Custom Hostname: <strong>{s.domain.hostname}</strong>.</li>
+ <li>Merchant can now register <strong>{s.domain.hostname}</strong> directly using Connect domain after adding DNS records. Manual registration is only a fallback.</li>
  <li>Ask this merchant to add the exact DNS records below at their authoritative DNS provider (customer CNAME must be DNS-only).</li>
  <li>Complete any additional ownership or certificate validation records shown by Cloudflare. Wait until both hostname and SSL status are Active.</li>
- <li>Click Check DNS &amp; SSL readiness after completing Cloudflare setup. Once the check succeeds, Verify DNS &amp; SSL, activate is enabled for this hostname only. Activation repeats the checks before publishing.</li>
+ <li>Merchant can check DNS and SSL and activate directly. Executive controls below remain available as a fallback.</li>
  </ul>
  <div className="domainRecord"><b>CNAME</b><code>{s.domain.hostname}</code><code>{data.dnsTarget||"Not configured — complete platform setup first"}</code></div>
  <div className="domainRecord"><b>TXT</b><code>{"_storeengine."+s.domain.hostname}</code><code>{s.domain.verificationToken}</code></div>

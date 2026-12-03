@@ -6,7 +6,7 @@ import {
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
 import {executiveDomain,domainStore} from "../checkout-service/domainAddon.mjs";
-import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
+import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} from "./customDomains.mjs";
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation} from "./paymentFoundation.mjs";
 
@@ -450,6 +450,22 @@ async function dispatch(request, env, data) {
       return {...route(state,api.slice(1).split("/"),url.searchParams,method,b,shop),postExConfigured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
     }
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
+    if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
+      const shop=authorized(state,session),domain=shop.domainAddon?.domain;
+      if(shop.domainAddon?.license?.status!=="Approved"||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
+      if(domain.status==="Active")return {...route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop),routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+      if(domain.status!=="Pending")fail("Domain request unavailable.",409);
+      await throttle(db,"domain-connect:"+shop.id,10);
+      const provisioned=await provisionDomain(env,domain);
+      const verified=provisioned.ready?await verifyDomain(env,domain):null;
+      const result=await txn(true,d=>{
+        const current=authorized(d,session),addon=current.domainAddon,live=addon?.domain;
+        if(addon?.license?.status!=="Approved"||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
+        addon.domain={...live,cloudflareId:provisioned.cloudflareId,...(verified?{status:"Active",checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId,cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}: {})};
+        return route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
+      });
+      return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||""};
+    }
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
     const result=await txn(method !== "GET", (d) =>
@@ -457,7 +473,7 @@ async function dispatch(request, env, data) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);

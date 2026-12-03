@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { local } from "./navigation";
 import { Field, Message, useAction, api } from "./ui";
 import { exportStorefront } from "./exportStorefront";
-export default function PublishStore({ brand, settings, refresh, publisher }) {
+export default function PublishStore({ brand, settings, refresh, publisher, customStoreUrl="" }) {
   const [origin, setOrigin] = useState(local ? "" : location.origin),
     [slug, setSlug] = useState(local ? "" : brand.slug);
   const [customSlug,setCustomSlug]=useState(brand.slug);
@@ -54,14 +54,15 @@ export default function PublishStore({ brand, settings, refresh, publisher }) {
     return (
       <section className="panel">
         <h2>Store link</h2>
-        <p>Changes you save here are shared across devices.</p>
+        <p>{customStoreUrl?"Primary custom domain · Connected. All saved store changes are automatically served here.":"Changes you save here are shared across devices."}</p>
         <a
-          href={location.origin + "/store/" + brand.slug}
+          href={customStoreUrl || location.origin + "/store/" + brand.slug}
           target="_blank"
           rel="noreferrer"
         >
-          {location.origin + "/store/" + brand.slug}
+          {customStoreUrl || location.origin + "/store/" + brand.slug}
         </a>
+        {customStoreUrl&&<p><small>Platform fallback: <a href={location.origin+"/store/"+brand.slug}>{location.origin+"/store/"+brand.slug}</a></small></p>}
         <details>
           <summary>Export customer page for GitHub Pages</summary>
           <button

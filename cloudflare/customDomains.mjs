@@ -20,6 +20,23 @@ async function dns(name,type){
  if(!r.ok)fail("DNS verification could not be completed.");
  return (await r.json()).Answer||[];
 }
+// Provision only after the merchant proves control and points DNS at this environment.
+export async function provisionDomain(env,domain){
+ if(!domainRoutingReady(env))fail("Platform domain infrastructure is not ready.",503);
+ const txt=await dns("_storeengine."+domain.hostname,"TXT");
+ if(!txt.some(x=>x.type===16&&String(x.data).replace(/"/g,"").trim()===domain.verificationToken))fail("Add the ownership TXT record and wait for DNS propagation.");
+ const cname=await dns(domain.hostname,"CNAME");
+ if(!cname.some(x=>x.type===5&&String(x.data).replace(/\.$/,"").toLowerCase()===env.CUSTOM_DOMAIN_TARGET.toLowerCase().replace(/\.$/,"")))fail("Add the DNS-only CNAME pointing to the platform.");
+ const base="https://api.cloudflare.com/client/v4/zones/"+encodeURIComponent(env.CUSTOM_DOMAIN_ZONE_ID)+"/custom_hostnames";
+ const headers={Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN,"Content-Type":"application/json"};
+ const url=new URL(base);url.searchParams.set("hostname",domain.hostname);
+ async function call(u,options={}){const r=await fetch(u,{...options,headers});const data=await r.json().catch(()=>null);if(!r.ok||!data?.success)fail("Cloudflare setup could not be completed. Check the platform token permissions or retry.",502);return data.result;}
+ let row=(await call(url)).find(r=>r.hostname===domain.hostname);
+ if(!row)row=await call(base,{method:"POST",body:JSON.stringify({hostname:domain.hostname,ssl:{method:"http",type:"dv",settings:{min_tls_version:"1.2"}}})});
+ if(row.hostname!==domain.hostname||!row.id)fail("Cloudflare hostname response did not match.",502);
+ if(row.status==="active"&&row.ssl?.status==="active")return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:true};
+ return {hostname:domain.hostname,requestId:domain.requestId,cloudflareId:row.id,ready:row.status==="active"&&row.ssl?.status==="active"};
+}
 export async function verifyDomain(env,domain){
  if(!domainRoutingReady(env))fail("Executive must finish Cloudflare domain infrastructure setup first.",503);
  const txt=await dns("_storeengine."+domain.hostname,"TXT");
