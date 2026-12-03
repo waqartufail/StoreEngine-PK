@@ -25,15 +25,15 @@ export default function ExecutivePaymentMethods() {
     <Message text={a.message}/>
     {!rows && <p>Loading payment methods…</p>}
     {rows && <form className="form" onSubmit={save}>
-      <div className="execPaymentGrid">
-        {TYPES.map(kind => {
+      <button type="button" className="secondary" disabled={rows.length>=40} onClick={()=>setRows(old=>[...old,{kind:"custom-"+crypto.randomUUID(),type:"manual",enabled:false,label:"New payment method",accountName:"",accountNumber:"",checkoutUrl:"",instructions:""}])}>+ Add payment method</button><div className="execPaymentGrid">
+        {rows.map(row => row.kind).map(kind => {
           const item = rows.find(row => row.kind === kind);
           if (!item) return null;
           return <fieldset className="execPaymentCard" key={kind}>
-            <legend>{LABELS[kind]}</legend>
-            <label className="check execPaymentEnabled"><input type="checkbox" checked={item.enabled} onChange={e => change(kind, "enabled", e.target.checked)}/> Enable {LABELS[kind]}</label>
+            <legend>{LABELS[kind]||item.label}</legend>{!TYPES.includes(kind)&&<><label>Payment type<select value={item.type} onChange={e=>change(kind,"type",e.target.value)}><option value="manual">Manual / bank / wallet</option><option value="hosted">Hosted payment link</option></select></label><button type="button" className="remove" onClick={()=>setRows(old=>old.filter(r=>r.kind!==kind))}>Remove custom method</button></>}
+            <label className="check execPaymentEnabled"><input type="checkbox" checked={item.enabled} onChange={e => change(kind, "enabled", e.target.checked)}/> Enable {LABELS[kind]||item.label}</label>
             <label>Display label<input maxLength="60" required value={item.label} onChange={e => change(kind, "label", e.target.value)}/></label>
-            {kind === "card" ? <label>Hosted HTTPS checkout URL<input type="url" maxLength="2048" placeholder="https://your-approved-gateway.example/pay" required={item.enabled}
+            {kind === "card" || item.type==="hosted" ? <label>Hosted HTTPS checkout URL<input type="url" maxLength="2048" placeholder="https://your-approved-gateway.example/pay" required={item.enabled}
               value={item.checkoutUrl} onChange={e => change(kind, "checkoutUrl", e.target.value.trim())}/></label> : <>
               <label>Account holder<input maxLength="90" required={item.enabled} value={item.accountName} onChange={e => change(kind, "accountName", e.target.value)}/></label>
               <label>{kind === "bank" ? "IBAN / account number" : "Wallet number"}<input maxLength="90" required={item.enabled} value={item.accountNumber} onChange={e => change(kind, "accountNumber", e.target.value)}/></label>
