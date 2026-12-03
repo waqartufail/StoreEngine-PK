@@ -10,7 +10,7 @@ export function validCoupons(rows) {
     if (!row || !/^[A-Z0-9_-]{3,32}$/.test(row.code) || codes.has(row.code) ||
         typeof row.enabled !== "boolean" || !["Percent","Fixed"].includes(row.kind) ||
         !amount(row.value) || row.value <= 0 || (row.kind === "Percent" && row.value > 100) ||
-        !amount(row.minimum) || typeof row.expires !== "string" ||
+        !amount(row.minimum) || (row.maxDiscount!=null&&!amount(row.maxDiscount)) || (row.usageLimit!=null&&(!Number.isSafeInteger(row.usageLimit)||row.usageLimit<0||row.usageLimit>1000000)) || (row.starts!=null&&(typeof row.starts!=="string"||(row.starts&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.starts)||!Number.isFinite(Date.parse(row.starts))||new Date(row.starts).toISOString().slice(0,10)!==row.starts)))) || (row.starts&&row.expires&&row.starts>row.expires) || typeof row.expires !== "string" ||
         (row.expires && (!/^\d{4}-\d{2}-\d{2}$/.test(row.expires) ||
           !Number.isFinite(Date.parse(row.expires)) ||
           new Date(row.expires).toISOString().slice(0,10) !== row.expires))) return false;
@@ -21,9 +21,9 @@ export function validCoupons(rows) {
 export function couponDiscount(rows, code, subtotal, now = Date.now()) {
   const row = (Array.isArray(rows) ? rows : []).find(r=>r.code === normalizeCoupon(code) && r.enabled);
   if (!row || !validCoupons([row]) || !Number.isSafeInteger(subtotal) || subtotal <= 0 ||
-      subtotal < Math.round(row.minimum*100) ||
+      subtotal < Math.round(row.minimum*100) || (row.starts&&now<Date.parse(row.starts+"T00:00:00+05:00")) ||
       (row.expires && now >= Date.parse(row.expires + "T19:00:00Z"))) return null;
-  return Math.min(subtotal, row.kind === "Percent" ? Math.round(subtotal * row.value / 100) : Math.round(row.value*100));
+  return Math.min(subtotal, row.maxDiscount>0?Math.round(row.maxDiscount*100):subtotal, row.kind === "Percent" ? Math.round(subtotal * row.value / 100) : Math.round(row.value*100));
 }
 export function validMarketingPopup(row) {
   if (!row || typeof row.enabled !== "boolean" || typeof row.title !== "string" || row.title.length > 100 ||
