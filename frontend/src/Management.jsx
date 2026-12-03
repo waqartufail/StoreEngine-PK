@@ -77,7 +77,7 @@ const tabs = {
   publish: "Store Settings",
   domainPayment:"Unlock Custom Domain",domainConfig:"Domain Configuration",
 };
-const moduleIcons={home:LayoutDashboard,products:Package,sales:ShoppingBag,customers:Users,design:Paintbrush,seo:Search,marketing:Megaphone,shipping:Truck,payments:CreditCard,analytics:ChartNoAxesCombined,domains:Globe,settings:Settings2};
+const moduleIcons={home:LayoutDashboard,products:Package,sales:ShoppingBag,customers:Users,design:Paintbrush,seo:Search,marketing:Megaphone,shipping:Truck,payments:CreditCard,analytics:BarChart3,domains:Globe,settings:Settings2};
 const menuGroups=adminModules.map(m=>({...m,Icon:moduleIcons[m.id]}));
 export function Admin({ settings, refresh, logout }) {
   const [tab, setTab] = useState(tabs[currentTab()] ? currentTab() : "dashboard");
