@@ -85,8 +85,12 @@ export function Admin({ settings, refresh, logout }) {
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [domainUnlocked,setDomainUnlocked]=useState(false);
-  useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainUnlocked(d.license?.status==="Approved");}).catch(()=>{});read();const timer=setInterval(read,15000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
+  const [domainData,setDomainData]=useState(null);
+  const domainUnlocked=domainData?.license?.status==="Approved";
+  const customStoreUrl=domainUnlocked&&domainData?.routingReady&&domainData?.domain?.status==="Active"?"https://"+domainData.domain.hostname:"";
+  const domainTab=domainUnlocked?"domainConfig":"domainPayment";
+  useEffect(()=>{if(domainData&&["domainPayment","domainConfig"].includes(tab)&&tab!==domainTab){setTabLocation(domainTab);setTab(domainTab);}},[domainData,tab,domainTab]);
+  useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});read();const timer=setInterval(read,15000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
   const [products, setProducts] = useState([]),
     [orders, setOrders] = useState([]);
   const a = useAction();
@@ -189,6 +193,7 @@ export function Admin({ settings, refresh, logout }) {
   }
   function go(key) {
     key=paymentTab(key);
+    if(domainData&&["domainPayment","domainConfig"].includes(key))key=domainTab;
     setMenuOpen(false);
     setExpanded(old=>[...new Set([...old,menuGroups.find(g=>g.items.includes(key))?.id].filter(Boolean))]);
     if (id && !local) { location.href = "/admin#" + key; return; }
@@ -209,12 +214,13 @@ export function Admin({ settings, refresh, logout }) {
         <nav id="merchant-navigation" className="merchantNav" data-open={menuOpen}>
           {menuGroups.map(({id:groupId,name,Icon,items})=>{
             const isOpen=expanded.includes(groupId);
-            const selected=items.includes(id?"orders":tab);
+            const visibleItems=groupId==="domains"?(domainData?[domainTab]:[]):items;
+            const selected=visibleItems.includes(id?"orders":tab);
             return <div className="merchantNavGroup" key={groupId}>
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
                 <Icon size={17}/><span>{name}</span>{groupId==="domains"&&!domainUnlocked&&<Lock size={14} aria-label="Locked"/>}<ChevronDown className="groupChevron" size={16}/>
               </button>
-              {isOpen && <div className="merchantSubmenu">{items.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key==="domainConfig"&&!domainUnlocked?"domainPayment":key)}>{tabs[key]}{key==="domainConfig"&&!domainUnlocked&&<Lock size={13} aria-label="Locked"/>}</button>)}</div>}
+              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}>{tabs[key]}{key==="domainConfig"&&!domainUnlocked&&<Lock size={13} aria-label="Locked"/>}</button>)}</div>}
             </div>;
           })}
           <div className="merchantNavDivider"/>
@@ -227,12 +233,12 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
+            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={domainUnlocked||tab==="domainConfig"} onDomainData={setDomainData}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>
                   <div className="storeActionGrid">
-                    <a className="secondary" href={publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18}/> Open Store</a>
+                    <a className="secondary" href={customStoreUrl || publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18}/> Open Store</a>
                     <button className="secondary" disabled={a.busy} onClick={()=>{if(window.confirm("Export private store data, including customer orders and configuration? Keep the JSON file secure."))a.run(download);}}>Export Data</button>
                     <button className="cta" disabled={a.busy} onClick={()=>a.run(async()=>{
                       await exportStorefront(await api("/stores/"+settings.brand.slug),
@@ -240,9 +246,9 @@ export function Admin({ settings, refresh, logout }) {
                       a.setMessage("Storefront downloaded.");
                     })}>Download Storefront</button>
                   </div>
-                  <p className="muted">Export Data is a private backup, not a customer-facing website. Download Storefront uses the existing export feature; custom domain publishing is not enabled here.</p>
+                  <p className="muted">Export Data is a private backup, not a customer-facing website. Download Storefront is an optional export. Saved store changes are served automatically through your connected domain; no manual file deployment is required.</p>
                 </section>
-                <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} />
+                <PublishStore brand={settings.brand} settings={settings} refresh={refresh} publisher={publisher} customStoreUrl={customStoreUrl} />
               </>
             ) : tab === "products" ? (
               <Products products={products} reload={reloadProducts} />
