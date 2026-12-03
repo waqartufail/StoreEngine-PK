@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { api, Field, Message, useAction } from "./ui";
 import { local } from "./navigation";
 export default function PostExToken({ settings }) {
@@ -6,6 +6,8 @@ export default function PostExToken({ settings }) {
     [email, setEmail] = useState(settings.adminEmail || ""),
     [configured, setConfigured] = useState(settings.postExConfigured);
   const a = useAction();
+  const [automation,setAutomation]=useState(null);
+  useEffect(()=>{if(!local)api("/admin/couriers/automation").then(setAutomation).catch(e=>a.setMessage(e.message));},[]);
   async function save(e) {
     e.preventDefault();
     await a.run(async () => {
@@ -43,6 +45,7 @@ export default function PostExToken({ settings }) {
   return (
     <section className="panel">
       <h3>PostEx API token</h3>
+      {automation&&<div className="form"><label className="check"><input type="checkbox" checked={automation.enabled} onChange={e=>{const enabled=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled})));}}/> Automatically book eligible PostEx checkout orders</label><small>COD or verified online payments only. Configure pickup code and token first. Ambiguous bookings require manual review.</small></div>}
       <form className="form adminPostExGrid" onSubmit={save}>
         {local ? (
           <>

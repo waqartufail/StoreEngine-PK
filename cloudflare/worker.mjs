@@ -10,6 +10,7 @@ import {verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus} 
 
 import {gatewayConfig,paymentHistory} from "./paymentFoundation.mjs";
 
+import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 60000;
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -256,6 +257,25 @@ function customerOrderView(o,includeItems){
   return {id:o.id,createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
     ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null}:{})};
 }
+// Reserve durably before the external POST; ambiguous results never auto-retry.
+async function bookPostEx(env,shopId,orderId){
+ const reserve=await transaction(env.DB,true,d=>{
+  const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
+  if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
+  if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
+  const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
+  o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
+  return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
+ });
+ let tracking=null;
+ try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
+ return transaction(env.DB,true,d=>{
+  const o=d.stores.find(s=>s.id===shopId)?.orders.find(o=>o.id===orderId);
+  if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
+  o.booking=tracking?"Booked":"Review";o.tracking=tracking||"";
+  return {booking:o.booking,tracking:o.tracking};
+ });
+}
 async function dispatch(request, env, data) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -410,6 +430,22 @@ async function dispatch(request, env, data) {
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
+    if(api==="/admin/couriers/postex/token"&&method==="PUT"){
+      const shop=authorized(state,session),sealed=await sealToken(env,shop.id,b.token);
+      return txn(true,d=>{authorized(d,session).postExSecret=sealed;return {configured:true};});
+    }
+    if(api==="/admin/couriers/automation"&&["GET","PUT"].includes(method)){
+      return txn(method==="PUT",d=>{const shop=authorized(d,session);
+        if(method==="PUT"){if(typeof b.enabled!=="boolean")fail("Invalid automation setting.");shop.autoPostEx=b.enabled;}
+        return {enabled:!!shop.autoPostEx,configured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
+      });
+    }
+    const bookingMatch=api.match(/^\/admin\/orders\/(\d+)\/book$/);
+    if(bookingMatch&&method==="POST")return bookPostEx(env,authorized(state,session).id,Number(bookingMatch[1]));
+    if(api==="/admin/settings"&&method==="GET"){
+      const shop=authorized(state,session,renewal);
+      return {...route(state,api.slice(1).split("/"),url.searchParams,method,b,shop),postExConfigured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
+    }
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
@@ -509,6 +545,10 @@ async function dispatch(request, env, data) {
       // Use the existing transactional checkout rather than duplicating inventory logic.
       return customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});
     });
+    const merchant=bySlug(state,slug);
+    if(merchant?.autoPostEx&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
+      try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
+    }
     return Object.fromEntries(
       ["id", "total", "shipping", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
