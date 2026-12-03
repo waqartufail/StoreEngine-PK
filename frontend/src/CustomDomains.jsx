@@ -30,7 +30,7 @@ export function MerchantDomains({configure=false,onUnlock}){
  <h3>Pay one-time domain fee</h3>
  <p>Amount payable: <strong>{feeText(data.fee)}</strong> · No monthly add-on fee.</p>
  <label>Payment method<select value={selected.kind} onChange={e=>setMethod(e.target.value)}>{data.paymentMethods.map(p=><option key={p.kind} value={p.kind}>{p.label}</option>)}</select></label>
- {<div className="planPaymentInstructions">{selected.kind==="card"?<a className="secondary" href={selected.checkoutUrl} target="_blank" rel="noopener noreferrer">Open secure payment page</a>:<p><strong>{selected.accountName}</strong><span>{selected.accountNumber}</span></p>}{selected.instructions&&<p>{selected.instructions}</p>}</div>}
+ {<div className="planPaymentInstructions">{(selected.kind==="card"||selected.type==="hosted")?<a className="secondary" href={selected.checkoutUrl} target="_blank" rel="noopener noreferrer">Open secure payment page</a>:<p><strong>{selected.accountName}</strong><span>{selected.accountNumber}</span></p>}{selected.instructions&&<p>{selected.instructions}</p>}</div>}
  <Field label="Transaction reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)}/>
  <button className="cta" disabled={a.busy}>Submit payment for Executive verification</button>
  <small>Never enter card details or CVV. Only Executive can approve the payment.</small>
