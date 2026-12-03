@@ -217,6 +217,8 @@ export default function Store({ slug, productId }) {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [drawer]);
+  const [autoQuote,setAutoQuote]=useState(null);
+  useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
   if (receipt)
     return (
       <>
@@ -338,8 +340,10 @@ export default function Store({ slug, productId }) {
         ? t("Home city delivery") : t("Out-of-city delivery")
     : "";
   const rule = data.newsletter;
-  const couponActive = data.couponsAvailable && couponQuote && couponQuote.bagKey === JSON.stringify(bag.items) && Math.round(couponQuote.subtotal*100) === subCents;
-  const couponCents = couponActive ? Math.round(couponQuote.discount*100) : 0;
+  const validQuote=q=>q&&q.bagKey===JSON.stringify(bag.items)&&Math.round(q.subtotal*100)===subCents;
+  const appliedCoupon=validQuote(couponQuote)?couponQuote:(!offer&&validQuote(autoQuote)?autoQuote:null);
+  const couponActive=!!appliedCoupon;
+  const couponCents = couponActive ? Math.round(appliedCoupon.discount*100) : 0;
   const discount =
     !couponActive && offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
       ? Math.round((subCents * rule.percent) / 100)
@@ -362,7 +366,7 @@ export default function Store({ slug, productId }) {
   function applyCoupon(code = couponInput) {
     setCouponQuote(null);
     couponAction.run(async()=>{
-      const result = await api(path+"/coupon","POST",{code,items:items.map(x=>({productId:x.productId,variantId:x.variantId,quantity:x.qty}))});
+      const result = await api(path+"/coupon","POST",{code,...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),items:items.map(x=>({productId:x.productId,variantId:x.variantId,quantity:x.qty}))});
       setCouponInput(result.code);
       setCouponQuote({...result,bagKey:JSON.stringify(bag.items)});
       couponAction.setMessage(t("Coupon applied."));
@@ -382,7 +386,7 @@ export default function Store({ slug, productId }) {
         expectedTotal: giftActive?0:total,
         ...(giftActive?{giftCardCode:giftQuote.code}:{}),
         newsletterCode: discount ? offer : null,
-        couponCode: couponActive ? couponQuote.code : null,
+        couponCode: couponActive ? appliedCoupon.code : null,
         items: items.map((x) => ({ productId: x.productId, variantId: x.variantId, quantity: x.qty })),
       }).catch(async (e) => {
         if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
@@ -850,7 +854,7 @@ export default function Store({ slug, productId }) {
                 {t("Subtotal")}
                 <b>{fmt(subCents / 100)}</b>
               </p>
-              {couponActive && <p>{t("Coupon discount")} ({couponQuote.code}) <b>−{fmt(couponCents/100)}</b></p>}
+              {couponActive && <p>{t("Coupon discount")} ({appliedCoupon.automatic?"Automatic offer":appliedCoupon.code}) <b>−{fmt(couponCents/100)}</b></p>}
               {offer && !couponActive && (
                 <p>
                   {t("Newsletter discount")}
