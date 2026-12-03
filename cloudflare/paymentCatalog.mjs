@@ -17,16 +17,34 @@ const wallet=new Set(["Easypaisa","JazzCash","Raast","Paytm","PhonePe","bKash","
 const defaults=()=>({countries:seed.map(([code,name,currency])=>({code,name,currency,enabled:code==="PK"})),providers:seed.flatMap(([country,,currency,names])=>names.map(name=>({id:country+"-"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-"),name,countries:[country],currencies:[currency],enabled:true,type:wallet.has(name)?"wallet":"gateway",fields:wallet.has(name)?[{key:"accountLabel",label:"Account title",type:"text"},{key:"accountNumber",label:"Wallet / account number",type:"text"}]:[{key:"merchantLabel",label:"Merchant account label",type:"text"},{key:"credentialReference",label:"Credential setup reference (not a secret)",type:"text"}]})))});
 export function paymentCatalog(state,shop,method,b){
  const catalog=state.paymentCatalog||defaults(),target=shop||state;
- if(method==="GET")return {countries:catalog.countries.filter(c=>!shop||c.enabled),providers:catalog.providers.filter(p=>!shop||p.enabled&&p.countries.some(code=>catalog.countries.some(c=>c.code===code&&c.enabled))),businessCountry:target.paymentCountry||"PK",settlementCurrency:"PKR",liveAdapters:false};
+ const localCountries=target.paymentLocalCountries||[];
+ const countries=[...catalog.countries.filter(c=>!localCountries.some(l=>l.code===c.code)),...localCountries];
+ const enabled=target.paymentEnabledCountries||["PK"];
+ if(method==="GET")return {countries:countries.map(({enabled:ignored,...c})=>({...c,enabled:enabled.includes(c.code)})),providers:catalog.providers.filter(p=>!shop||p.enabled),businessCountry:target.paymentCountry||"PK",settlementCurrency:"PKR",liveAdapters:false};
  if(b.action==="countrySelection"){
-  if(!catalog.countries.some(c=>c.code===b.code&&c.enabled))fail("Country is not enabled.",409);
+  if(!countries.some(c=>c.code===b.code&&enabled.includes(c.code)))fail("Enable this country in your own account first.",409);
   target.paymentCountry=b.code;return paymentCatalog(state,shop,"GET",{});
  }
- if(shop)fail("Executive access required.",403);
+ if(b.action==="countryToggle"){
+  if(!countries.some(c=>c.code===b.code)||typeof b.enabled!=="boolean")fail("Choose a registered country.");
+  if(!b.enabled&&b.code===(target.paymentCountry||"PK"))fail("Choose another default business country before disabling this one.",409);
+  target.paymentEnabledCountries=b.enabled?[...new Set([...enabled,b.code])]:enabled.filter(c=>c!==b.code);
+  return paymentCatalog(state,shop,"GET",{});
+ }
  if(b.action==="country"){
   if(!validCode(b.code,2)||!validCode(b.currency,3)||typeof b.enabled!=="boolean")fail("Use two-letter country and three-letter currency codes.");
+  if(catalog.countries.some(c=>c.code===b.code))fail("This country already exists. Enable it in your own account.",409);
+  if(!localCountries.some(c=>c.code===b.code)&&countries.length>=250)fail("Country limit reached.",409);
+  if(!b.enabled&&b.code===(target.paymentCountry||"PK"))fail("Choose another default business country before disabling this one.",409);
+  target.paymentLocalCountries=[...localCountries.filter(c=>c.code!==b.code),{code:b.code,name:str(b.name,100),currency:b.currency}];
+  target.paymentEnabledCountries=b.enabled?[...new Set([...enabled,b.code])]:enabled.filter(c=>c!==b.code);
+  return paymentCatalog(state,shop,"GET",{});
+ }
+ if(shop)fail("Executive access required.",403);
+ if(b.action==="catalogCountry"){
+  if(!validCode(b.code,2)||!validCode(b.currency,3))fail("Use two-letter country and three-letter currency codes.");
   if(!catalog.countries.some(c=>c.code===b.code)&&catalog.countries.length>=250)fail("Country limit reached.",409);
-  catalog.countries=[...catalog.countries.filter(c=>c.code!==b.code),{code:b.code,name:str(b.name,100),currency:b.currency,enabled:b.enabled}];
+  catalog.countries=[...catalog.countries.filter(c=>c.code!==b.code),{code:b.code,name:str(b.name,100),currency:b.currency}];
  }else if(b.action==="provider"){
   if(typeof b.enabled!=="boolean"||!["wallet","gateway","bank","custom"].includes(b.type)||!Array.isArray(b.countries)||!b.countries.length||!Array.isArray(b.currencies)||!b.currencies.length||!Array.isArray(b.fields)||b.fields.length>20)fail("Invalid provider schema.");
   if(b.countries.some(c=>!catalog.countries.some(r=>r.code===c))||b.currencies.some(c=>!validCode(c,3)))fail("Unknown country or invalid currency.");
