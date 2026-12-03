@@ -483,6 +483,28 @@ assert.deepEqual(cancelledCity.inventoryRestored,[{productId:cityProduct.data.id
 assert.equal((await api("/admin/orders/"+cityOrderA.data.id+"/status","PATCH",{status:"Processing"},newMerchant.data.token)).code,409);
 assert.equal((await cancel(cityOrderB.data.id)).code,204);
 assert.equal((await stockOf(cityProduct.data.id)).stock,3);
+const manualInput=cityOrder("0134b060-6a4c-413f-906b-22412ce0b444","Lahore",1,200);
+const draft=await api("/admin/draft-orders","POST",manualInput,newMerchant.data.token);
+assert.equal(draft.code,200);
+assert.equal((await stockOf(cityProduct.data.id)).stock,3);
+const finalized=await api("/admin/draft-orders/"+draft.data.id+"/finalize","POST",{version:draft.data.version,expectedTotal:200},newMerchant.data.token);
+assert.equal(finalized.code,200);
+assert.equal((await stockOf(cityProduct.data.id)).stock,2);
+const finalizedAgain=await api("/admin/draft-orders/"+draft.data.id+"/finalize","POST",{version:draft.data.version,expectedTotal:200},newMerchant.data.token);
+assert.equal(finalizedAgain.data.id,finalized.data.id);
+const edited=await api("/admin/orders/"+finalized.data.id+"/edit","PATCH",{...manualInput,revision:finalized.data.createdAt,items:[{productId:cityProduct.data.id,quantity:2}],expectedTotal:350},newMerchant.data.token);
+assert.equal(edited.code,200);
+assert.equal((await stockOf(cityProduct.data.id)).stock,1);
+assert.equal((await api("/admin/orders/bulk","POST",{ids:[finalized.data.id],status:"Confirmed"},newMerchant.data.token)).code,200);
+assert.equal((await cancel(finalized.data.id)).code,204);
+assert.equal((await stockOf(cityProduct.data.id)).stock,3);
+const addressPath="/stores/new-shop/customer/addresses";
+const savedAddress=await buyerCall("buyer-1",addressPath,{operation:"save",label:"Home",customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address"});
+assert.equal(savedAddress.code,200);
+assert.equal(savedAddress.data.length,1);
+assert.deepEqual((await buyerCall("buyer-2",addressPath,{operation:"list"})).data,[]);
+assert.equal((await buyerCall("buyer-1",addressPath,{operation:"remove",id:savedAddress.data[0].id})).data.length,0);
+
 assert.equal((await cancel(couponOrder.data.id)).code,204);
 assert.equal((await stockOf(offerProduct.data.id)).stock,3);
 assert.equal((await cancel(couponOrder.data.id)).code,204);

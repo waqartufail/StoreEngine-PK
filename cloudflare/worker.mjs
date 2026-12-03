@@ -16,11 +16,11 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
-  POST: /^\/admin\/(?:products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
-  DELETE: /^\/admin\/products\/\d+$/,
-  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns)$/,
+  GET: /^\/admin\/(?:draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  PUT: /^\/admin\/(?:draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  POST: /^\/admin\/(?:draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
+  DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
+  PATCH: /^\/admin\/orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit)$/,
 };
 
 function fail(message, status = 400) {
@@ -412,16 +412,16 @@ async function dispatch(request, env, data) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:env.CUSTOM_DOMAIN_TARGET||"",paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|events|orders|traffic|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
-  if (action==="customer/account" || action==="customer/history") {
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/account",d=>{
+    return txn(action==="customer/account"||(action==="customer/addresses"&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(action==="customer/account"){
@@ -433,7 +433,19 @@ async function dispatch(request, env, data) {
         }else account.email=user.email;
         return {email:account.email,createdAt:account.createdAt};
       }
-      if(!shop.customerAccounts?.some(c=>c.uid===user.uid))fail("Sign in to this store first.",401);
+      const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
+      if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/addresses"){
+        const rows=account.addresses||[];
+        if(b.operation==="list")return rows;
+        if(b.operation==="remove"){account.addresses=rows.filter(a=>a.id!==b.id);return account.addresses;}
+        if(b.operation!=="save")fail("Invalid address action.");
+        const fields={label:80,customerName:160,phone:32,city:160,address:600};const input={};
+        for(const [key,max] of Object.entries(fields)){if(typeof b[key]!=="string"||!b[key].trim()||b[key].length>max)fail("Complete address details.");input[key]=b[key].trim();}
+        const old=b.id&&rows.find(a=>a.id===b.id);if(b.id&&!old)fail("Address unavailable.",404);
+        if(!old&&rows.length>=10)fail("Maximum 10 saved addresses.",409);
+        account.addresses=[...rows.filter(a=>a.id!==b.id),{...input,id:old?.id||crypto.randomUUID()}];return account.addresses;
+      }
       return shop.orders.filter(o=>o.customerUid===user.uid).map(o=>customerOrderView(o,true));
     });
   }
