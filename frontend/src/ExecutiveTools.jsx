@@ -78,7 +78,7 @@ export function MerchantPlans({settings}) {
         {data.paymentMethods?.map(row=><option key={row.kind} value={row.kind}>{row.label}</option>)}
       </select></label>
       {(() => {const current=data.paymentMethods?.find(row=>row.kind===method);return current && <div className="planPaymentInstructions">
-        {current.kind==="card" ? <a className="cta" href={current.checkoutUrl} target="_blank" rel="noreferrer noopener">Open secure card checkout ↗</a>
+        {(current.kind==="card"||current.type==="hosted") ? <a className="cta" href={current.checkoutUrl} target="_blank" rel="noreferrer noopener">Open secure card checkout ↗</a>
           : <p><strong>{current.accountName}</strong><span>{current.accountNumber}</span></p>}
         {current.instructions && <p>{current.instructions}</p>}
       </div>;})()}

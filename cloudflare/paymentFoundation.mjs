@@ -11,3 +11,33 @@ export function paymentHistory(state,shop){
  if(shop)return shop.orders.map(o=>({id:o.id,createdAt:o.createdAt,purpose:"Order",method:o.paymentMethod,amount:o.total,status:o.giftCardId?"Gift card paid":o.paymentVerified?"Verified manually":o.isCod?"COD — collection not verified":"Pending verification",reference:o.paymentReference||"",orderStatus:o.status,refunded:(o.refunds||[]).reduce((n,r)=>n+r.amount,0)}));
  return state.stores.flatMap(s=>s.requestedPayment?[{id:s.id,store:s.name,purpose:s.requestedPlan||"Subscription",createdAt:s.requestedPayment.requestedAt,method:s.requestedPayment.label,amount:s.requestedFee,status:"Submitted — not gateway verified",reference:s.requestedPayment.reference||""}]:[]);
 }
+
+// Registry holds non-secret integration specifications. No merchant-provided URL
+// is fetched by this service. Only reviewed server adapters may execute payments.
+const authTypes=["Bearer Token","API Key","Basic Authentication","OAuth 2.0","HMAC Signature"];
+function registryError(message,status=400){throw Object.assign(Error(message),{status});}
+function endpoint(value){if(!value)return "";try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||value.length>500||u.port||!u.hostname.includes("."))throw Error();return u.href;}catch{registryError("Use an HTTPS API endpoint without credentials, query or fragment.");}}
+function field(value,max){if(typeof value!=="string"||value.length>max)registryError("Invalid provider field.");return value.trim();}
+export function paymentProviders(state,shop,method,body){
+ const target=shop||state;
+ const rows=target.paymentProviders||[];
+ if(method==="GET")return rows.map(r=>({...r,enabled:false,connectionStatus:"Adapter review required"}));
+ if(method==="PUT"){
+  if(body.action==="remove"){target.paymentProviders=rows.filter(r=>r.id!==body.id);return paymentProviders(state,shop,"GET",{});}
+  if(body.action!=="save"||!["sandbox","live"].includes(body.environment)||!authTypes.includes(body.auth)||typeof body.requestedEnabled!=="boolean")registryError("Check provider configuration.");
+  const id=body.id||crypto.randomUUID(),old=rows.find(r=>r.id===id);
+  if(body.id&&!old)registryError("Provider unavailable.",404);
+  if(!old&&rows.length>=30)registryError("Maximum 30 integration specifications.",409);
+  const name=field(body.name,64);if(!name||rows.some(r=>r.id!==id&&r.name.toLowerCase()===name.toLowerCase()))registryError("Enter a unique provider name.");
+  const mapping={};
+  for(const k of ["amount","currency","orderReference","transactionId","status","paidAmount","paidCurrency","paidReference"]) {
+   const v=field(body.mapping?.[k]||"",120);
+   if(v&&!/^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$/.test(v))registryError("Use simple dot-separated mapping fields.");
+   mapping[k]=v;
+  }
+  const record={id,name,environment:body.environment,auth:body.auth,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
+  target.paymentProviders=[...rows.filter(r=>r.id!==id),record];
+  return paymentProviders(state,shop,"GET",{});
+ }
+ registryError("Unavailable.",404);
+}
