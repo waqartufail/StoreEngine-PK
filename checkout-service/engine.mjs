@@ -2224,6 +2224,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.draftOrders.unshift(draft);return draft;
     }
     const draft=s.draftOrders.find(x=>x.id===arg);
+    if(!draft&&method==="POST"&&action==="finalize"){const prior=s.orders.find(o=>o.requestId===arg&&o.source==="Manual");if(prior)return prior;}
     if(!draft)fail("Draft unavailable.",404);
     if(method==="DELETE"){s.draftOrders=s.draftOrders.filter(x=>x.id!==arg);return;}
     if(method==="PUT"){
@@ -2256,8 +2257,28 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(!["Pending","Confirmed","Processing"].includes(o.status)||o.paymentVerified||o.refunds?.length||o.returns?.length||!["Unbooked","Not required"].includes(o.booking)||o.digitalFulfilled)fail("Order cannot be edited after payment verification, shipment or return activity.",409);
       if((o.updatedAt||o.createdAt)!==b.revision)stale();
       if(!text(b.customerName,160)||!text(b.phone,32)||!text(b.address,600)||!text(b.city,160))fail("Check delivery details.");
-      // A city change could change shipping charges; preserve the original financial snapshot.
-      if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Changing delivery city requires a replacement order.",409);
+      if(Array.isArray(b.items)){
+        if(!o.isCod||o.couponDiscount||o.newsletterDiscount)fail("Item editing is available for undiscounted COD orders only; use replacement orders otherwise.",409);
+        if(!Number.isFinite(b.expectedTotal)||b.expectedTotal<0)fail("Review updated total.");
+        const input=manualOrderInput({...b,requestId:freshId(),paymentMethod:o.paymentMethod,paymentReference:o.paymentReference});
+        // Restore original reservations, then run the same authoritative checkout.
+        // Any failure rolls back the entire workspace transaction.
+        for(const item of o.items){
+          const restore=(id,variantId,qty,used)=>{
+            const p=s.products.find(p=>p.id===id);
+            if(!p||p.productType==="bundle"||!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(p.stock+qty))fail("Original inventory needs manual review.",409);
+            const v=variantFor(p,variantId);restoreWarehouse(v||p,qty,used);if(v)v.stock+=qty;
+            inventoryMovement(p,p.stock,p.stock+qty,"Order edit release",String(o.id));p.stock+=qty;p.version=(p.version||0)+1;
+          };
+          if(item.bundleComponents){for(const c of item.bundleComponents)restore(c.productId,null,c.quantity,c.warehouses);}
+          else restore(item.productId??item.id,item.variantId,item.quantity,item.warehouses);
+        }
+        refreshBundles(s);
+        const replacement=checkout(s,state,input);
+        s.orders=s.orders.filter(row=>row!==replacement);
+        for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
+        o.city=input.city;
+      }else if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Use item editing to recalculate shipping or create a replacement order.",409);
       o.customerName=b.customerName.trim();o.phone=b.phone.trim();o.address=b.address.trim();
       o.updatedAt=new Date().toISOString();return o;
     }
