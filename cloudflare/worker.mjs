@@ -561,7 +561,7 @@ async function dispatch(request, env, data) {
       ["id", "total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
-  if ((method === "GET" && (!action || action === "revision" || action.endsWith("/rating"))) ||
+  if ((method === "GET" && (!action || action === "seo" || action === "revision" || action.endsWith("/rating"))) ||
       (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     return publicApi(api, method, b);
