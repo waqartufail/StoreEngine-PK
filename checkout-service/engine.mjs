@@ -227,11 +227,11 @@ function checkout(s, state, b) {
   const payment = s.config.payments.find(
     (p) => p.enabled && p.name === b.paymentMethod
   );
-  if (!payment || payment.kind !== "cod" && !text(b.paymentReference))
+  if (!payment || payment.kind !== "cod" && !text(b.paymentReference) && !b.giftCardCode)
     fail("Select an enabled method and enter the payment reference.");
   let subtotal = 0, grams = 0, highest = 0, physical = false;
   const hasDigital = b.items.some(i=>s.products.find(p=>p.id===i.productId)?.productType==="digital");
-  if(hasDigital && payment.kind==="cod") fail("Digital products require online payment.");
+  if(hasDigital && payment.kind==="cod" && !b.giftCardCode) fail("Digital products require online payment.");
   refreshBundles(s);
   const seen = /* @__PURE__ */ new Set();
   const items = b.items.map(({ productId, variantId, quantity }) => {
@@ -297,8 +297,15 @@ function checkout(s, state, b) {
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
   }
-  if (cents(b.expectedTotal) !== subtotal - discount - couponCents + shipping) stale();
-  const { newsletterCode, couponCode, ...delivery } = b;
+  let giftCardCents=0,giftCard=null;
+  const gross=subtotal-discount-couponCents+shipping;
+  if(b.giftCardCode){
+    giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).trim().toUpperCase());
+    if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
+    giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
+  }
+  if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
+  const { newsletterCode, couponCode, giftCardCode, ...delivery } = b;
   const o = {
     ...delivery,
     newsletterDiscount: discount / 100,
@@ -308,16 +315,18 @@ function checkout(s, state, b) {
     subtotal: subtotal / 100,
     shipping: shipping / 100,
     total: (subtotal - discount - couponCents + shipping) / 100,
+    giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
     weightKg: grams / 1e3,
     items,
     createdAt: (/* @__PURE__ */ new Date()).toISOString(),
     status: "Pending",
-    isCod: payment.kind === "cod",
-    paymentVerified: false,
+    isCod: !giftCard && payment.kind === "cod",
+    paymentVerified: Boolean(giftCard),
     courier: physical ? s.config.defaultShipper : "",
     booking: physical ? "Unbooked" : "Not required",
     digitalFulfilled: false,
     tracking: "",
+    ...(giftCard?{paymentMethod:"Gift card"}:{}),
     trackingCode: freshId()
   };
   s.orders.unshift(o);
@@ -2189,13 +2198,33 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if (section === "products")
     return product(s, state, Number(arg), b, method, query);
+  if(section==="customers"&&method==="PUT"&&arg==="tags"){
+    if(typeof b.id!=="string"||!Array.isArray(b.tags)||b.tags.length>12||b.tags.some(t=>!text(t,40)))fail("Enter up to 12 tags.");
+    const rows=route(state,["admin","customers"],query,"GET",{},s);
+    if(!rows.some(c=>c.id===b.id))fail("Customer unavailable.",404);
+    s.customerTags??={};s.customerTags[b.id]=[...new Set(b.tags.map(t=>t.trim()))];return {tags:s.customerTags[b.id]};
+  }
+  if(section==="abandoned"&&method==="GET")return (s.abandonedCheckouts||[]).filter(r=>!s.orders.some(o=>o.requestId===r.id)&&Date.now()-Date.parse(r.updatedAt)>=1800000&&Date.now()-Date.parse(r.updatedAt)<30*86400000);
+  if(section==="gift-cards"){
+    s.giftCards??=[];
+    if(method==="GET")return s.giftCards.map(({code,...r})=>({...r,last4:code.slice(-4)}));
+    if(method==="POST"&&!arg){
+      if(!text(b.requestId,80)||!Number.isFinite(b.value)||b.value<=0||b.value>1000000||Math.round(b.value*100)/100!==b.value)fail("Enter a valid gift card amount.");
+      const old=s.giftCards.find(r=>r.id===b.requestId);if(old)return old;
+      if(s.giftCards.length>=500)fail("Gift card limit reached.",409);
+      const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString()};
+      s.giftCards.push(card);return card;
+    }
+    if(method==="PATCH"&&arg){const card=s.giftCards.find(r=>r.id===arg);if(!card||typeof b.enabled!=="boolean")fail("Gift card unavailable.",404);card.enabled=b.enabled;return {enabled:card.enabled};}
+    fail("Unavailable.",404);
+  }
   if (section === "customers" && method === "GET" && !arg) {
     // Guest checkout contacts are not verified account identities. Aggregate by
     // normalized contact number for the merchant's CRM, never for authorization.
     const customers = new Map();
     for (const o of s.orders) {
       const raw = String(o.phone || "").replace(/[^0-9]/g, "");
-      const phoneKey = raw.replace(/^0092/, "92").replace(/^03(?=\\d{9}$)/, "923");
+      const phoneKey = raw.replace(/^0092/, "92").replace(/^03(?=\d{9}$)/, "923");
       const key = phoneKey ? "phone:" + phoneKey : "order:" + o.id;
       let c = customers.get(key);
       if (!c) {
@@ -2211,7 +2240,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       else c.nonCancelledOrderValue+=Math.round(Number(o.total||0)*100);
       c.orders.push({id:o.id,createdAt:o.createdAt,status:o.status,total:o.total});
     }
-    return [...customers.values()].map(c=>({...c,nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
+    return [...customers.values()].map(c=>({...c,tags:s.customerTags?.[c.id]||[],nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
   }
   if(section==="draft-orders"){
     s.draftOrders??=[];
@@ -2323,6 +2352,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     }
     if(action==="refunds"&&method==="POST"){
       if(!text(b.requestId,80)||!text(b.reference,120)||!text(b.reason,500)||b.confirmed!==true)fail("Confirm an externally completed refund and enter its reference and reason.");
+      if(o.giftCardId)fail("Gift card orders require separate balance reconciliation; cash refunds are disabled.",409);
       o.refunds??=[];
       const prior=o.refunds.find(r=>r.id===b.requestId);if(prior)return prior;
       if(o.refunds.length>=100||(!o.isCod&&!o.paymentVerified)||(o.isCod&&o.status!=="Delivered"&&b.codCollected!==true))fail("Confirm payment was received before recording a refund.");
@@ -2376,6 +2406,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           restored.push({productId:id,quantity,...(variantId ? {variantId} : {})});
         }
         refreshBundles(s);
+        if(o.giftCardId&&o.giftCardAmount){const card=s.giftCards?.find(c=>c.id===o.giftCardId);if(!card)fail("Gift card requires manual review.",409);card.balance=(cents(card.balance)+cents(o.giftCardAmount))/100;o.giftCardRestoredAt=new Date().toISOString();}
         o.inventoryRestoredAt = new Date().toISOString();
         o.inventoryRestored = restored;
         o.inventoryRestoreMissing = missing;
