@@ -1,3 +1,4 @@
+import {validPromotion,promotionAmount} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
@@ -123,7 +124,7 @@ function validCoupons(rows) {
   const amount = n => Number.isFinite(n) && n >= 0 && n <= 10000000 && Math.round(n*100)/100 === n;
   for (const row of rows) {
     if (!row || !/^[A-Z0-9_-]{3,32}$/.test(row.code) || codes.has(row.code) ||
-        typeof row.enabled !== "boolean" || !["Percent","Fixed"].includes(row.kind) ||
+        typeof row.enabled !== "boolean" || !["Percent","Fixed","BOGO"].includes(row.kind) || !validPromotion(row) ||
         !amount(row.value) || row.value <= 0 || (row.kind === "Percent" && row.value > 100) ||
         !amount(row.minimum) || (row.automatic!=null&&typeof row.automatic!=="boolean") || (row.customerLimit!=null&&(!Number.isSafeInteger(row.customerLimit)||row.customerLimit<0||row.customerLimit>1000)) || (row.maxDiscount!=null&&!amount(row.maxDiscount)) || (row.usageLimit!=null&&(!Number.isSafeInteger(row.usageLimit)||row.usageLimit<0||row.usageLimit>1000000)) || (row.starts!=null&&(typeof row.starts!=="string"||(row.starts&&(!/^\d{4}-\d{2}-\d{2}$/.test(row.starts)||!Number.isFinite(Date.parse(row.starts))||new Date(row.starts).toISOString().slice(0,10)!==row.starts)))) || (row.starts&&row.expires&&row.starts>row.expires) || typeof row.expires !== "string" ||
         (row.expires && (!/^\d{4}-\d{2}-\d{2}$/.test(row.expires) ||
@@ -133,17 +134,17 @@ function validCoupons(rows) {
   }
   return true;
 }
-function couponDiscount(rows, code, subtotal, now = Date.now(), orders = [], uid = null) {
+function couponDiscount(rows, code, subtotal, now = Date.now(), orders = [], uid = null, lines = []) {
   const row = (Array.isArray(rows) ? rows : []).find(r=>r.code === normalizeCoupon(code) && r.enabled);
   if (!row || !validCoupons([row]) || !Number.isSafeInteger(subtotal) || subtotal <= 0 ||
       subtotal < Math.round(row.minimum*100) || (row.starts&&now<Date.parse(row.starts+"T00:00:00+05:00")) ||
       (row.expires && now >= Date.parse(row.expires + "T19:00:00Z"))) return null;
   if(row.customerLimit>0&&(!uid||orders.filter(o=>o.couponCode===row.code&&o.customerUid===uid).length>=row.customerLimit))return null;
   if(row.usageLimit>0&&orders.filter(o=>o.couponCode===row.code).length>=row.usageLimit)return null;
-  return Math.min(subtotal, row.maxDiscount>0?Math.round(row.maxDiscount*100):subtotal, row.kind === "Percent" ? Math.round(subtotal * row.value / 100) : Math.round(row.value*100));
+  return promotionAmount(row,subtotal,lines);
 }
-function automaticCoupon(s,subtotal,uid){
- return (s.config.coupons||[]).filter(r=>r.automatic&&r.enabled).map(r=>({code:r.code,discount:couponDiscount(s.config.coupons,r.code,subtotal,Date.now(),s.orders,uid)})).filter(r=>r.discount!==null).sort((a,b)=>b.discount-a.discount||a.code.localeCompare(b.code))[0]||null;
+function automaticCoupon(s,subtotal,uid,lines){
+ return (s.config.coupons||[]).filter(r=>r.automatic&&r.enabled).map(r=>({code:r.code,discount:couponDiscount(s.config.coupons,r.code,subtotal,Date.now(),s.orders,uid,lines)})).filter(r=>r.discount!==null).sort((a,b)=>b.discount-a.discount||a.code.localeCompare(b.code))[0]||null;
 }
 function validMarketingPopup(row) {
   if (!row || typeof row.enabled !== "boolean" || typeof row.title !== "string" || row.title.length > 100 ||
@@ -283,16 +284,17 @@ function checkout(s, state, b) {
       quantity
     };
   });
+  const lines=items.map(i=>({productId:i.productId,category:s.products.find(p=>p.id===i.productId)?.category,quantity:i.quantity,unitCents:cents(i.unitPrice)}));
   const rate = s.config.shipping;
   const legacyShipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
   let couponCents = 0;
   if(!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
-    const best=automaticCoupon(s,subtotal,b.customerUid);if(best)b={...b,couponCode:best.code};
+    const best=automaticCoupon(s,subtotal,b.customerUid,lines);if(best)b={...b,couponCode:best.code};
   }
   if (b.couponCode) {
     if (b.newsletterCode) fail("Use one checkout discount at a time.");
-    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal,Date.now(),s.orders,b.customerUid);
+    const result = couponDiscount(s.config.coupons,b.couponCode,subtotal,Date.now(),s.orders,b.customerUid,lines);
     if (result === null) fail("Coupon is invalid, expired or minimum order not met.",409);
     couponCents = result;
   }
@@ -400,6 +402,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
         (body.automatic!==true&&(typeof body.code !== "string" || body.code.length > 64))) fail("Check your coupon and bag.");
     let subtotal = 0;
+    const lines=[];
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
@@ -410,9 +413,10 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
+      lines.push({productId:p.id,category:p.category,quantity:item.quantity,unitCents:Math.round(p.salePrice*100)});
     }
-    if(body.automatic===true){const best=automaticCoupon(s,subtotal,body.customerUid);return best?{code:best.code,discount:best.discount/100,subtotal:subtotal/100}:null;}
-    const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders,body.customerUid);
+    if(body.automatic===true){const best=automaticCoupon(s,subtotal,body.customerUid,lines);return best?{code:best.code,discount:best.discount/100,subtotal:subtotal/100}:null;}
+    const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders,body.customerUid,lines);
     if (discount === null) fail("Coupon is invalid, expired or minimum order not met.");
     return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
   }
@@ -2102,7 +2106,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if (b.version !== s.version) stale();
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
     if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
-    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit}));
+    s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0,scope="all",targetProduct=null,targetCategory="",minimumQty=0,buyQty=1,getQty=1})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit,scope,targetProduct,targetCategory,minimumQty,buyQty,getQty}));
     const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
     s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
     return {version:++s.version};

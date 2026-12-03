@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {validPromotion,promotionAmount} from "./promotionRules.mjs";
+const lines=[{productId:1,category:"Food, Gifts",quantity:3,unitCents:10000},{productId:2,category:"Other",quantity:1,unitCents:5000}];
+assert.equal(promotionAmount({kind:"Percent",value:10,scope:"all"},35000,lines),3500);
+assert.equal(promotionAmount({kind:"Percent",value:10,scope:"category",targetCategory:"gifts"},35000,lines),3000);
+assert.equal(promotionAmount({kind:"Fixed",value:500,scope:"product",targetProduct:2},35000,lines),5000);
+assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,buyQty:2,getQty:1},35000,lines),10000);
+assert.equal(promotionAmount({kind:"Percent",value:10,minimumQty:5},35000,lines),null);
+assert.equal(validPromotion({kind:"BOGO",scope:"all",buyQty:1,getQty:1}),false);
+console.log("Promotion rule tests passed");
