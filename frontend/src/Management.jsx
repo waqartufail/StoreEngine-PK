@@ -3,7 +3,7 @@ import SeoManagement from "./SeoManagement";
 import CampaignReport from "./CampaignReport";
 import NewsletterSettings from "./NewsletterSettings";
 import MarketingSettings from "./MarketingSettings";
-import {Users,Search,Megaphone,Truck,CreditCard,ChartNoAxesCombined} from "lucide-react";
+import {Users,Search,Megaphone,Truck,CreditCard,BarChart3} from "lucide-react";
 import MarketRules from "./MarketRules";
 import PaymentGateway from "./PaymentGateway";
 import Warehouses from "./Warehouses";
