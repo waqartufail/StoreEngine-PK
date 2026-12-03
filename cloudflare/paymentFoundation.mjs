@@ -41,3 +41,10 @@ export function paymentProviders(state,shop,method,body){
  }
  registryError("Unavailable.",404);
 }
+
+// Read-only reconciliation view; external settlement confirmation is not inferred.
+export function reconciliation(shop){
+ const rows=shop.orders.filter(o=>!o.isCod&&!o.giftCardId).map(o=>({orderId:o.id,method:o.paymentMethod,reference:o.paymentReference||"",expected:o.total,verified:!!o.paymentVerified,refunded:(o.refunds||[]).reduce((n,r)=>n+Number(r.amount||0),0),status:o.status}));
+ const counts=new Map();for(const r of rows){if(r.reference){const k=r.method+":"+r.reference.trim().toLowerCase();counts.set(k,(counts.get(k)||0)+1);}}
+ return rows.map(r=>({...r,duplicateReference:!!r.reference&&counts.get(r.method+":"+r.reference.trim().toLowerCase())>1,settlementStatus:"Not reconciled with provider"}));
+}

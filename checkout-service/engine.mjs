@@ -1,3 +1,4 @@
+import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
@@ -278,7 +279,7 @@ function checkout(s, state, b) {
     };
   });
   const rate = s.config.shipping;
-  const shipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
+  const legacyShipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
   let couponCents = 0;
   if (b.couponCode) {
@@ -297,8 +298,10 @@ function checkout(s, state, b) {
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
   }
+  const country=b.country||"PK",fulfillment=b.fulfillment||"delivery";
+  const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents,legacyShipping);
   let giftCardCents=0,giftCard=null;
-  const gross=subtotal-discount-couponCents+shipping;
+  const gross=subtotal-discount-couponCents+shipping+tax;
   if(b.giftCardCode){
     giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).trim().toUpperCase());
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
@@ -314,7 +317,8 @@ function checkout(s, state, b) {
     id: state.nextOrder++,
     subtotal: subtotal / 100,
     shipping: shipping / 100,
-    total: (subtotal - discount - couponCents + shipping) / 100,
+    total: (subtotal - discount - couponCents + shipping + tax) / 100,
+    tax:tax/100,country,fulfillment,
     giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
     weightKg: grams / 1e3,
     items,
@@ -322,8 +326,8 @@ function checkout(s, state, b) {
     status: "Pending",
     isCod: !giftCard && payment.kind === "cod",
     paymentVerified: Boolean(giftCard),
-    courier: physical ? s.config.defaultShipper : "",
-    booking: physical ? "Unbooked" : "Not required",
+    courier: physical && fulfillment==="delivery" ? s.config.defaultShipper : "",
+    booking: physical && fulfillment==="delivery" ? "Unbooked" : "Not required",
     digitalFulfilled: false,
     tracking: "",
     ...(giftCard?{paymentMethod:"Gift card"}:{}),
@@ -413,6 +417,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     newsletter: effectiveNewsletter(state, s, defaultOffer),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
+    marketRules:markets(s),
     payments: s.config.payments.filter((x) => x.enabled),
     products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>v),stock:availableStock(s,publicProduct)}))
   };
@@ -2051,6 +2056,8 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if (section === "settings" && method === "GET" && !active(s))
     return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
+  if(section==="market-rules"&&method==="GET")return markets(s);
+  if(section==="market-rules"&&method==="PUT")return saveMarket(s,b);
   if (section === "overview" && method === "GET") {
     const report = trafficReport(s);
     return { totalOrders: s.orders.length, products: s.products.map(({ id, name, stock }) => ({ id, name, stock })), current: report.current, maximum: report.maximum };
