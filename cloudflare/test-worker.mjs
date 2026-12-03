@@ -272,7 +272,15 @@ try{
  assert.equal((await resolveDomain({host:"www.myshop.com"})).redirect,true);
  assert.equal((await execDomain({action:"ConfirmCleanup",shopId:1,requestId:old.requestId,confirmCleanup:true})).code,200);
  assert.equal((await execDomain({...newActivation,action:"Disconnect"})).code,200);
- assert.equal((await requestHost("/","shop.myshop.com")).status,404);
+ // Pages middleware owns hostname routing; check the Worker lookup after disconnect.
+ assert.equal(await resolveDomain({host:"shop.myshop.com"}),null);
+ const {onRequest}=await import("../functions/_middleware.js");
+ const disconnectedResponse=await onRequest({
+  request:new Request("https://shop.myshop.com/"),
+  env:{API:{fetch:async(request)=>{const u=new URL(request.url);return worker.fetch(new Request("https://storeengine-api.test"+u.pathname+u.search,request),env);}}},
+  next:()=>{throw Error("Disconnected hostname must not reach static assets");}
+ });
+ assert.equal(disconnectedResponse.status,404);
  assert.equal((await api(domainPath,"GET",undefined,merchant.data.token)).data.license.status,"Approved");
 }finally{
  globalThis.fetch=previousFetch;
