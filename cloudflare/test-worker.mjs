@@ -270,8 +270,18 @@ try{
  assert.equal((await execDomain(newActivation)).code,200);
  assert.equal((await resolveDomain({host:"shop.myshop.com"})).primary,"shop.myshop.com");
  assert.equal((await resolveDomain({host:"www.myshop.com"})).redirect,true);
+ const pendingThird=await adminDomain({action:"UpdateHostname",hostname:"third.myshop.com",requestId:configured.data.domain.requestId});
+ assert.equal(pendingThird.code,200);
+ assert.equal((await adminDomain({action:"CancelPending",requestId:pendingThird.data.domain.requestId})).code,400);
+ const cancelledThird=await adminDomain({action:"CancelPending",requestId:pendingThird.data.domain.requestId,confirm:true});
+ assert.equal(cancelledThird.code,200);
+ assert.equal(cancelledThird.data.domain.hostname,"shop.myshop.com");
+ assert.equal(cancelledThird.data.domain.status,"Active");
+ assert.equal((await resolveDomain({host:"www.myshop.com"})).redirect,true);
+ assert.equal(await resolveDomain({host:"third.myshop.com"}),null);
  assert.equal((await execDomain({action:"ConfirmCleanup",shopId:1,requestId:old.requestId,confirmCleanup:true})).code,200);
- assert.equal((await execDomain({...newActivation,action:"Disconnect"})).code,200);
+ assert.equal((await adminDomain({action:"RestoreDefault",requestId:newActivation.requestId,confirm:true})).code,200);
+ assert.equal((await resolveDomain({store:"test-store"})).primary,"");
  // Pages middleware owns hostname routing; check the Worker lookup after disconnect.
  assert.equal(await resolveDomain({host:"shop.myshop.com"}),null);
  const {onRequest}=await import("../functions/_middleware.js");

@@ -12,6 +12,18 @@ export function normalizeHostname(raw){
 const record=s=>s.domainAddon||{};
 const paymentMethods=methods=>methods.filter(m=>m.enabled);
 const publicConfig=state=>({fee:state.domainAddonFee??null});
+function removeDomain(s,b){
+ const d=record(s),domain=d.domain;
+ if(!domain||domain.requestId!==b.requestId)fail("Domain request changed. Refresh.",409);
+ const cancel=b.action==="CancelPending";
+ if(cancel&&domain.status!=="Pending")fail("Only pending domains can be cancelled.",409);
+ if(b.confirm!==true)fail("Confirm domain removal.");
+ const now=new Date().toISOString();
+ const retire=x=>({hostname:x.hostname,requestId:x.requestId,cloudflareId:x.cloudflareId||x.checkedCloudflareId||null,retiredAt:now,redirect:false});
+ const history=[...(d.retiredDomains||[]),retire(domain)];
+ if(!cancel&&d.previousActive)history.push(retire(d.previousActive));
+ s.domainAddon={...d,domain:cancel?d.previousActive||null:null,previousActive:null,retiredDomains:cancel?history:history.map(x=>({...x,redirect:false}))};
+}
 export function merchantDomain(state,s,method,b,methods=[]){
  const d=record(s);
  if(method==="GET")return {...publicConfig(state),license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
@@ -28,7 +40,8 @@ export function merchantDomain(state,s,method,b,methods=[]){
   s.domainAddon={...d,license:{status:"Pending",requestId:crypto.randomUUID(),fee,method:pay.kind,label:pay.label,reference,requestedAt:new Date().toISOString()}};
  }else{
   if(d.license?.status!=="Approved")fail("Custom domains are locked until Executive approves payment.",403);
-  if(["Configure","UpdateHostname"].includes(b.action)){
+  if(["CancelPending","RestoreDefault"].includes(b.action))removeDomain(s,b);
+  else if(["Configure","UpdateHostname"].includes(b.action)){
    if(b.action==="Configure"&&d.domain)fail("Use Update domain to change an existing hostname.",409);
    if(b.action==="UpdateHostname"&&(!d.domain||d.domain.requestId!==b.requestId))fail("Domain request changed. Refresh before updating.",409);
    const host=normalizeHostname(b.hostname);
@@ -37,7 +50,7 @@ export function merchantDomain(state,s,method,b,methods=[]){
    if(state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt)))fail("This hostname is reserved or awaiting Cloudflare cleanup.",409);
    const retiredDomains=[...(d.retiredDomains||[])];
    if(d.domain){
-    if(retiredDomains.length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
+    if(retiredDomains.filter(x=>!x.cleanedAt).length>=20)fail("Ask Executive to complete previous hostname cleanup before changing again.",409);
     if(d.domain.status!=="Active")retiredDomains.push({hostname:d.domain.hostname,requestId:d.domain.requestId,cloudflareId:d.domain.cloudflareId||d.domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()});
    }
    // New request and challenge invalidate all previous activation/verification.
@@ -72,9 +85,7 @@ export function executiveDomain(state,method,b,verified=null){
     s.domainAddon={...d,previousActive:null,retiredDomains:[...(d.retiredDomains||[]),...(d.previousActive?[{...d.previousActive,redirect:true,retiredAt:new Date().toISOString()}]:[])],domain:{...domain,status:"Active",cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}};
    }
   }else if(b.action==="Disconnect"){
-   if(!domain||domain.requestId!==b.requestId)fail("Domain request changed.",409);
-   if((d.retiredDomains||[]).length>=20)fail("Complete previous hostname cleanup first.",409);
-   s.domainAddon={...d,previousActive:null,domain:null,retiredDomains:[...(d.retiredDomains||[]),{hostname:domain.hostname,requestId:domain.requestId,cloudflareId:domain.cloudflareId||domain.checkedCloudflareId||null,retiredAt:new Date().toISOString()}]};
+   removeDomain(s,{...b,confirm:true});
   }else if(b.action==="ConfirmCleanup"){
    if(b.confirmCleanup!==true||!(d.retiredDomains||[]).some(old=>old.requestId===b.requestId))fail("Confirm the retired Cloudflare hostname was removed.",409);
    s.domainAddon={...d,retiredDomains:d.retiredDomains.map(old=>old.requestId===b.requestId?{...old,redirect:false,cleanedAt:new Date().toISOString()}:old)};
