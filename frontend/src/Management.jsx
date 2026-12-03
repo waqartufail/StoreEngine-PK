@@ -41,6 +41,7 @@ import Products from "./Products";
 import Settings from "./Settings";
 import { Orders, Detail } from "./Orders";
 
+const paymentTab=key=>key==="gateway"?"payments":key;
 const tabs = {
   dashboard: "Dashboard",
   orders: "Orders Status",
@@ -60,8 +61,7 @@ const tabs = {
   plan: "Active plan",
   businessTemplates: "Business Templates",
   shipping: "Courier Configuration",
-  payments: "Payment Configurations",
-  gateway: "Payment Gateway & History",
+  payments: "Payment Gateways",
   markets: "Country Shipping & Tax",
   profile: "My profile",
   warehouses: "Warehouses",
@@ -81,8 +81,8 @@ const tabs = {
 const moduleIcons={home:LayoutDashboard,products:Package,sales:ShoppingBag,customers:Users,design:Paintbrush,seo:Search,marketing:Megaphone,shipping:Truck,payments:CreditCard,analytics:BarChart3,domains:Globe,settings:Settings2};
 const menuGroups=adminModules.map(m=>({...m,Icon:moduleIcons[m.id]}));
 export function Admin({ settings, refresh, logout }) {
-  const [tab, setTab] = useState(tabs[currentTab()] ? currentTab() : "dashboard");
-  const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(currentTab()))?.id||"home"]);
+  const [tab, setTab] = useState(tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
+  const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [domainUnlocked,setDomainUnlocked]=useState(false);
@@ -168,7 +168,7 @@ export function Admin({ settings, refresh, logout }) {
   }, [tab, id, settings.brand.slug]);
   useEffect(() => {
     const cb = () => {
-      const next=tabs[currentTab()] ? currentTab() : "dashboard";
+      const next=tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard";
       setTab(next);
       setExpanded(old=>[...new Set([...old,menuGroups.find(group=>group.items.includes(next))?.id].filter(Boolean))]);
     };
@@ -188,6 +188,7 @@ export function Admin({ settings, refresh, logout }) {
     });
   }
   function go(key) {
+    key=paymentTab(key);
     setMenuOpen(false);
     setExpanded(old=>[...new Set([...old,menuGroups.find(g=>g.items.includes(key))?.id].filter(Boolean))]);
     if (id && !local) { location.href = "/admin#" + key; return; }
@@ -226,7 +227,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "gateway" ? <PaymentGateway/> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
+            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains configure={tab==="domainConfig"} onUnlock={setDomainUnlocked}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

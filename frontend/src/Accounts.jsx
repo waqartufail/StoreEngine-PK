@@ -211,8 +211,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const executiveSections = [
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
-    {key:"Payment methods",label:"Payment methods",Icon:CreditCard},
-    {key:"Payment gateway",label:"Payment gateway",Icon:CreditCard},
+    {key:"Payment gateway",label:"Payment gateways",Icon:CreditCard},
     {key:"Custom domains",label:"Custom domains",Icon:Settings2},
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
@@ -242,8 +241,8 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         <Message text={a.message} />
         {page==="My profile" && <Profile account={account}/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
-        {page==="Payment methods" && <ExecutivePaymentMethods/>}
-        {page==="Payment gateway" && <PaymentGateway role="owner"/>}
+        
+        {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
