@@ -407,7 +407,7 @@ const originalAuthEnv={PAGES_ORIGIN:env.PAGES_ORIGIN,FIREBASE_PROJECT_ID:env.FIR
 env.PAGES_ORIGIN="https://storeengine-dev-web.pages.dev";
 env.FIREBASE_PROJECT_ID="buildzy-dev";
 env.FIREBASE_REQUIRE_EMAIL_VERIFICATION="false";
-assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,200);
+assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")},undefined,env.PAGES_ORIGIN))).code,200);
 Object.assign(env,originalAuthEnv);
 users.get("new-1").emailVerified=true;
 const newMerchant=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));
