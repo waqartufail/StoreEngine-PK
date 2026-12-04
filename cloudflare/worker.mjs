@@ -12,7 +12,7 @@ import {gatewayConfig,paymentHistory,paymentProviders,reconciliation} from "./pa
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const maxChunkChars = 60000;
+const maxChunkChars = 180000; // Bound D1 values stay below the 2 MB row limit.
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
 // The write batch uses 3 fixed queries plus one per workspace chunk.
 const maxWorkspaceChunks = 40;
@@ -40,6 +40,7 @@ function splitJson(data) {
     chunks.push(json.slice(start, end));
     start = end;
   }
+  if(chunks.length>maxWorkspaceChunks) fail("Workspace exceeds the free-tier D1 atomic-write limit. Export media to external URLs first.",413);
   return chunks;
 }
 async function readWorkspace(db) {
