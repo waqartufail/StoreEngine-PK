@@ -5,7 +5,7 @@ import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
 import { Description } from "./Description";
 import MarketingPopup from "./MarketingPopup";
-import StoreStatus, { rememberStoreName } from "./StoreStatus";
+import StoreStatus, { rememberStoreName, rememberStoreLogo } from "./StoreStatus";
 import ProductShare from "./ProductShare";
 import { shippingCents, normalizeCity } from "./shippingRates.js";
 import { Showcase } from "./HomeSections";
@@ -183,6 +183,7 @@ export default function Store({ slug, productId }) {
       if (fresh?.brand?.slug !== slug) throw Error("This link does not match the requested store.");
       version.current = fresh.revision ?? null;
       rememberStoreName(slug,fresh.brand.name);
+      rememberStoreLogo(slug,fresh.brand.logo);
       set(fresh);
       fail("");
     } catch (e) {

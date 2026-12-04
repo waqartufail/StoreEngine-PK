@@ -77,3 +77,9 @@ assert.equal(link("/store/chai-shai/products/42"),"/?product=42");
 window.NW_LOCAL.fixedDomain=false;
 assert.equal(link("/store/chai-shai"),"index.html?store=chai-shai");
 assert.equal(link("/store/chai-shai/products/42"),"index.html?store=chai-shai&product=42");
+
+const {seoHead}=await import("../checkout-service/seoPublic.mjs");
+const loadingHead=logo=>seoHead({origin:"https://shop.example.com",slug:"my-shop",brand:{name:"My Shop",logo},custom:true});
+assert.ok(loadingHead("https://example.com/logo.png?a=1&b=2").includes('name="buildzy-loading-logo" content="https://example.com/logo.png?a=1&amp;b=2"'));
+assert.ok(loadingHead("data:image/png;base64,AAAA").includes('name="buildzy-loading-store" content="my-shop"'));
+assert.ok(!loadingHead("javascript:alert(1)").includes("buildzy-loading-logo"));
