@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { serviceClient, serviceOrigin } from "../frontend/local/checkoutClient.js";
+import { serviceClient, serviceOrigin, firebaseSettings, requiresEmailVerification } from "../frontend/local/checkoutClient.js";
 
 globalThis.location = new URL("https://waqartufail.github.io/StoreEngine-PK/admin.html");
 globalThis.NATUR_WALA_CHECKOUT_ORIGIN = "https://storeengine-api.samar4250.workers.dev";
@@ -8,7 +8,15 @@ for (const host of ["storeengine-dev-web.pages.dev","preview.storeengine-dev-web
   globalThis.location = new URL("https://" + host + "/admin.html");
   assert.equal(serviceOrigin(), "https://storeengine-api-dev.samar4250.workers.dev");
 }
+globalThis.location = new URL("https://storeengine-qa-web.pages.dev/admin.html");
+assert.equal(serviceOrigin(),"https://storeengine-api-qa.samar4250.workers.dev");
+assert.equal(requiresEmailVerification(),false);
+const qaKey=firebaseSettings().apiKey;
+globalThis.location = new URL("https://storeengine-dev-web.pages.dev/admin.html");
+assert.equal(requiresEmailVerification(),false);
+assert.notEqual(firebaseSettings().apiKey,qaKey);
 globalThis.location = legacyLocation;
+assert.equal(requiresEmailVerification(),true);
 assert.equal(serviceOrigin(), "https://storeengine-api.samar4250.workers.dev");
 const sessions = new Map();
 globalThis.sessionStorage = {
