@@ -162,7 +162,8 @@ async function verifiedFirebaseUser(env, idToken) {
   if (!user?.localId || user.localId !== claims.sub ||
       typeof user.email !== "string" || user.disabled)
     fail("Firebase session is invalid.", 401);
-  return { email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true };
+  const testEnvironment = (env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev") || (env.PAGES_ORIGIN === "https://storeengine-qa-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-qa");
+  return { email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
 }
 // Separate presence metadata avoids rewriting the inventory workspace on every heartbeat.
 // Idempotent creation also supports existing QA/Dev databases without a destructive migration.
