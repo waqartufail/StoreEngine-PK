@@ -83,8 +83,8 @@ def main():
             if isinstance(p, dict):
                 p["enabled"] = False
         raw = json.dumps(data, ensure_ascii=True, separators=(",", ":"))
-        chunks = [raw[i:i+60000] for i in range(0, len(raw), 60000)]
-        assert 0 < len(chunks) <= 40, "Workspace exceeds supported chunk count"
+        chunks = [raw[i:i+180000] for i in range(0, len(raw), 180000)]
+        assert 0 < len(chunks) <= 40, f"Workspace requires {len(chunks)} chunks; maximum 40"
         token = str(uuid.uuid4())
         sql = [
             "DELETE FROM auth_sessions;",
@@ -93,7 +93,16 @@ def main():
             "DELETE FROM workspace_guard;",
             "DELETE FROM workspace_chunks;",
             f"UPDATE workspace_meta SET revision=revision+1, chunk_count={len(chunks)}, write_token={quote(token)} WHERE id=1;",
-        ] + [f"INSERT INTO workspace_chunks (chunk_no, content) VALUES ({i}, {quote(c)});" for i,c in enumerate(chunks)]
+        ]
+        # D1 SQL text statements are limited to 100 KB; each fragment is
+        # at most 40k ASCII characters (80k even if every quote doubles).
+        # Append fragments to form the same larger bound-value rows.
+        for i, chunk in enumerate(chunks):
+            parts = [chunk[j:j+40000] for j in range(0, len(chunk), 40000)]
+            sql.append(f"INSERT INTO workspace_chunks (chunk_no, content) VALUES ({i}, {quote(parts[0])});")
+            for part in parts[1:]:
+                sql.append(f"UPDATE workspace_chunks SET content=content||{quote(part)} WHERE chunk_no={i};")
+        assert all(len(statement.encode("utf-8")) < 100000 for statement in sql)
         # Rehearse import against original target backup locally before writing output.
         with sqlite3.connect(":memory:") as db:
             db.executescript((folder / f"{env}-db.sql").read_text())
