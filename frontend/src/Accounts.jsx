@@ -1,3 +1,4 @@
+import {requiresEmailVerification} from "../local/checkoutClient";
 import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
@@ -37,11 +38,11 @@ export function LoginPage({ role, onLogin, reason , theme}) {
     const body = Object.fromEntries(new FormData(form));
     await a.run(async () => {
       if (signup) {
-        await api("/auth/signup", "POST", body);
+        const registration=await api("/auth/signup", "POST", body);
         form.reset();
         setRegister(false);
         a.setMessage(
-          firebase ? "Store created! Verify your Firebase email, then sign in to activate your free 14-day Trial automatically. No Executive approval needed." :
+          firebase ? (registration?.verificationRequired===false?"Store created! Sign in to start your free 14-day Trial.":"Store created! Verify your Firebase email, then sign in to activate your free 14-day Trial automatically. No Executive approval needed.") :
             "Registration received. Your store is pending owner approval.",
         );
       } else {
@@ -109,7 +110,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               <div className="authFormKicker">STORE REGISTRATION</div>
               <h2>Create your store</h2>
               <p className="muted">
-                {firebase ? "Verify your email to start your free 14-day trial." : "The owner reviews registrations before opening a store."}
+                {firebase ? (requiresEmailVerification()?"Verify your email to start your free 14-day trial.":"Create your store to start your free 14-day trial.") : "The owner reviews registrations before opening a store."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 <Field

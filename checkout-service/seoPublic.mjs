@@ -14,6 +14,10 @@ export function seoHead({origin,slug,brand,product,productId,custom=false,privat
  const canonical=pageUrl(origin,slug,productId,custom);
  const meta=(name,value,attr="name")=>'<meta '+attr+'="'+escapeMarkup(name)+'" content="'+escapeMarkup(value)+'">';
  let head='<title>'+escapeMarkup(title)+'</title>'+meta("description",description)+meta("robots",noindex?"noindex,follow":"index,follow");
+ if(brand&&slug){
+ const logo=typeof brand.logo==="string"?brand.logo:"";
+ if(logo.length<=1500000&&(/^https:\/\//i.test(logo)||/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(logo)))head+=meta("buildzy-loading-store",slug)+meta("buildzy-loading-logo",logo);
+ }
  if(brand&&!privatePage&&(!productId||product)){
  head+='<link rel="canonical" href="'+escapeMarkup(canonical)+'">'+meta("og:title",title,"property")+meta("og:description",description,"property")+meta("og:url",canonical,"property")+meta("og:type",product?"product":"website","property");
  if(product&&!noindex){

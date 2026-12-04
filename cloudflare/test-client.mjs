@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { serviceClient, serviceOrigin } from "../frontend/local/checkoutClient.js";
+import { serviceClient, serviceOrigin, firebaseSettings, requiresEmailVerification } from "../frontend/local/checkoutClient.js";
 
 globalThis.location = new URL("https://waqartufail.github.io/StoreEngine-PK/admin.html");
 globalThis.NATUR_WALA_CHECKOUT_ORIGIN = "https://storeengine-api.samar4250.workers.dev";
@@ -8,7 +8,15 @@ for (const host of ["storeengine-dev-web.pages.dev","preview.storeengine-dev-web
   globalThis.location = new URL("https://" + host + "/admin.html");
   assert.equal(serviceOrigin(), "https://storeengine-api-dev.samar4250.workers.dev");
 }
+globalThis.location = new URL("https://storeengine-qa-web.pages.dev/admin.html");
+assert.equal(serviceOrigin(),"https://storeengine-api-qa.samar4250.workers.dev");
+assert.equal(requiresEmailVerification(),false);
+const qaKey=firebaseSettings().apiKey;
+globalThis.location = new URL("https://storeengine-dev-web.pages.dev/admin.html");
+assert.equal(requiresEmailVerification(),false);
+assert.notEqual(firebaseSettings().apiKey,qaKey);
 globalThis.location = legacyLocation;
+assert.equal(requiresEmailVerification(),true);
 assert.equal(serviceOrigin(), "https://storeengine-api.samar4250.workers.dev");
 const sessions = new Map();
 globalThis.sessionStorage = {
@@ -77,3 +85,9 @@ assert.equal(link("/store/chai-shai/products/42"),"/?product=42");
 window.NW_LOCAL.fixedDomain=false;
 assert.equal(link("/store/chai-shai"),"index.html?store=chai-shai");
 assert.equal(link("/store/chai-shai/products/42"),"index.html?store=chai-shai&product=42");
+
+const {seoHead}=await import("../checkout-service/seoPublic.mjs");
+const loadingHead=logo=>seoHead({origin:"https://shop.example.com",slug:"my-shop",brand:{name:"My Shop",logo},custom:true});
+assert.ok(loadingHead("https://example.com/logo.png?a=1&b=2").includes('name="buildzy-loading-logo" content="https://example.com/logo.png?a=1&amp;b=2"'));
+assert.ok(loadingHead("data:image/png;base64,AAAA").includes('name="buildzy-loading-store" content="my-shop"'));
+assert.ok(!loadingHead("javascript:alert(1)").includes("buildzy-loading-logo"));
