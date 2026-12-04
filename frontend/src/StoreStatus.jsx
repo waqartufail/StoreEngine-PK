@@ -3,6 +3,23 @@ import BuildzyLogo from "./BuildzyLogo";
 import {buildzyPalette,adminBrandKey,readAdminBrand,writeAdminBrand} from "./buildzyBrand.js";
 import { Store as ShopIcon, RefreshCw, ShoppingBag, ShieldCheck } from "lucide-react";
 function key(slug) {return "nw.brand-name:"+location.origin+":"+location.pathname+":"+slug;}
+const logoKey=slug=>"nw.loading-logo:"+location.origin+":"+slug;
+const safeLogo=raw=>typeof raw==="string"&&raw.length<=1500000&&(/^https:\/\//i.test(raw)||/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(raw))?raw:"";
+export function rememberStoreLogo(slug,logo){
+ if(!slug)return;
+ try{sessionStorage.removeItem(logoKey(slug));const value=safeLogo(logo);if(value)sessionStorage.setItem(logoKey(slug),value);}catch{}
+}
+function loadingLogo(slug){
+ if(!slug)return "";
+ try{if(document.querySelector('meta[name="buildzy-loading-store"]')?.content===slug){const logo=safeLogo(document.querySelector('meta[name="buildzy-loading-logo"]')?.content);if(logo)return logo;}}catch{}
+ try{return safeLogo(sessionStorage.getItem(logoKey(slug)));}catch{return "";}
+}
+const randomAxis=()=>Math.random()<0.5?"horizontal":"vertical";
+function StoreLoadingLogo({src}){
+ const [axis,setAxis]=useState(randomAxis),[failed,setFailed]=useState(false);
+ if(!src||failed)return null;
+ return <div className="storeLoadingMerchantMark"><img src={src} alt="" className={"loadingLogoFlip "+axis} onError={()=>setFailed(true)} onAnimationIteration={()=>setAxis(randomAxis())}/></div>;
+}
 export function rememberStoreName(slug,name) {
   if(typeof name!=="string" || !name.trim())return;
   try {sessionStorage.setItem(key(slug),name.slice(0,100));}catch{}
@@ -35,7 +52,7 @@ export function PortalLoading({role,theme,merchant}){
  <div className="buildzyHalo" aria-hidden="true"/>
  <section className="buildzyLoadingCard" role="status">
  <BuildzyLogo theme={p.id} subtitle={admin?"BUSINESS WORKSPACE":"EXECUTIVE STUDIO"}/>
- {admin&&<><div className="buildzyConnector" aria-hidden="true"/><div className="buildzyMerchantMark">{merchant?.logo&&!failed?<img src={merchant.logo} alt="" onError={()=>setFailed(true)}/>:merchant?.name?<span>{merchant.name.slice(0,1).toUpperCase()}</span>:<ShopIcon size={34}/>}</div><strong className="buildzyMerchantName">{merchant?.name||"Your store"}</strong></>}
+ {admin&&<><div className="buildzyConnector" aria-hidden="true"/><div className="buildzyMerchantMark">{merchant?.logo&&!failed?<img className="loadingLogoFlip vertical" src={merchant.logo} alt="" onError={()=>setFailed(true)}/>:merchant?.name?<span>{merchant.name.slice(0,1).toUpperCase()}</span>:<ShopIcon size={34}/>}</div><strong className="buildzyMerchantName">{merchant?.name||"Your store"}</strong></>}
  <div className="buildzyProgress" aria-hidden="true"/><p>{admin?"Preparing your store workspace":"Preparing your executive workspace"}</p>
  </section></main>;
 }
@@ -46,6 +63,7 @@ export default function StoreStatus({slug, name, mode="loading", retry, detail})
     <div className="storeStatusAmbient" aria-hidden="true"/>
     <section className="storeStatusCard" role={loading?"status":undefined}>
       <span className="storeStatusMark" aria-hidden="true">{welcome?<ShoppingBag size={35}/>:<ShopIcon size={35}/>}</span>
+      {loading&&<StoreLoadingLogo key={slug} src={loadingLogo(slug)}/>}
       <div className="storeStatusName">{title}</div>
       {loading ? <><span className="storeStatusTrack" aria-hidden="true"/><p>{detail || "Preparing your shopping experience"}</p></> :
        welcome ? <><h1>Find your next favorite.</h1><p>Open a store using the link shared by its merchant.</p><small>Powered by Store Engine</small></> :
