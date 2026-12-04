@@ -9,8 +9,9 @@
   "vars": {
     "CUSTOM_DOMAIN_SELF_SERVICE": "false",
     "PAGES_ORIGIN": "https://storeengine-qa-web.pages.dev",
-    "FIREBASE_PROJECT_ID": "storeengine-cb895",
-    "FIREBASE_API_KEY": "AIzaSyDqN6dv2Dv8G9v-LKeDAjH-dCVaPZdA1qw",
+    "FIREBASE_PROJECT_ID": "buildzy-qa",
+    "FIREBASE_API_KEY": "AIzaSyDnFilnEWktOIMZxjI0ykgLldI-5qe1i84",
+    "FIREBASE_REQUIRE_EMAIL_VERIFICATION": "false",
     "GOOGLE_CLIENT_ID": "365690360134-fm7g1pujdnq7rthgnt7j36n3n7ntbolr.apps.googleusercontent.com"
   },
 

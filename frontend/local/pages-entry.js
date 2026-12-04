@@ -104,6 +104,7 @@ window.NW_LOCAL = {
   checkoutOrigin: service,
   published: true,
   fixedDomain: Boolean(connection.customDomain),
+  authEnvironment: connection.customDomain?connection.authEnvironment:undefined,
   simulated: !connection.apiOrigin && !service,
 };
 if (preview) {

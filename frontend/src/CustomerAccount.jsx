@@ -1,8 +1,8 @@
 import CustomerAddresses from "./CustomerAddresses";
 import React,{useEffect,useRef,useState} from "react";
-import {firebasePassword,sendVerificationEmail,sendPasswordReset} from "../local/checkoutClient";
+import {firebasePassword,sendVerificationEmail,sendPasswordReset,firebaseSettings,requiresEmailVerification} from "../local/checkoutClient";
 import {api,Field,Message,money,useAction} from "./ui";
-export function customerAccountsEnabled(){return !window.NW_LOCAL?.preview&&!window.NW_LOCAL?.simulated&&Boolean(window.NATUR_WALA_FIREBASE_API_KEY);}
+export function customerAccountsEnabled(){return !window.NW_LOCAL?.preview&&!window.NW_LOCAL?.simulated&&Boolean(firebaseSettings().apiKey);}
 function OrderSummary({order}){
  return <article className="panel form"><strong>Order #{order.id}</strong><small>{new Date(order.createdAt).toLocaleString()}</small><p>Status: <b>{order.status}</b> · {money(order.total)}</p>{order.items?.map((i,n)=><small key={n}>{i.productName} × {i.quantity} · {money(i.unitPrice*i.quantity)}</small>)}<small>Courier: {order.courier||"Not assigned"} · {order.booking||"Not booked"}</small><small>Tracking number: {order.tracking||"Not available yet"}</small>{order.trackingCode&&<small>Private tracking code: {order.trackingCode}</small>}</article>;
 }
@@ -15,7 +15,7 @@ export default function CustomerAccount({slug,mode,close,account,setAccount,rece
  const login=e=>{e.preventDefault();a.run(async()=>{
   const token=await firebasePassword(signup?"signUp":"signInWithPassword",email,password);
   setPassword("");
-  if(signup){await sendVerificationEmail(token);setSignup(false);a.setMessage("Check your email to verify your account, then sign in.");return;}
+  if(signup&&requiresEmailVerification()){await sendVerificationEmail(token);setSignup(false);a.setMessage("Check your email to verify your account, then sign in.");return;}
   try{const profile=await api(path+"/customer/account","POST",{firebaseIdToken:token});setAccount({...profile,token});}
   catch(e){if(e.status===403)await sendVerificationEmail(token);throw e;}
  });};

@@ -33,7 +33,7 @@ export async function onRequest(ctx){
    const template=await env.ASSETS.fetch(new Request(new URL("/domain-storefront.html",u.origin)));
    let html=await template.text();const marker='{"apiOrigin":"","slug":""}';
    if(!template.ok||!html.includes(marker))throw Error("Template unavailable");
-   html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true}).replace(/</g,"\\\\u003c"));
+   html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment}).replace(/</g,"\\\\u003c"));
    const id=u.searchParams.get("product"),product=id?d.products.find(p=>String(p.id)===id):null,status=id&&!product?404:200;
    return new Response(replaceHead(html,seoHead({origin:u.origin,slug:route.slug,brand:d.brand,product,productId:id,custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch{return new Response("Store unavailable",{status:503,headers});}
