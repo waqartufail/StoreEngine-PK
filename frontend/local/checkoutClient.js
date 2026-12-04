@@ -4,6 +4,8 @@ export function serviceOrigin() {
   const host = globalThis.location?.hostname || "";
   if (host === "storeengine-dev-web.pages.dev" || host.endsWith(".storeengine-dev-web.pages.dev"))
     return "https://storeengine-api-dev.samar4250.workers.dev";
+  if (host === "storeengine-qa-web.pages.dev" || host.endsWith(".storeengine-qa-web.pages.dev"))
+    return "https://storeengine-api-qa.samar4250.workers.dev";
   const setting = globalThis.NATUR_WALA_CHECKOUT_ORIGIN?.trim();
   if (!setting) return "";
   const u = new URL(setting);
@@ -23,11 +25,19 @@ export function serviceOrigin() {
   return u.origin;
 }
 
+export function firebaseSettings() {
+  const host=globalThis.location?.hostname||"";
+  const env=host==="storeengine-dev-web.pages.dev"||host.endsWith(".storeengine-dev-web.pages.dev")?"dev":host==="storeengine-qa-web.pages.dev"||host.endsWith(".storeengine-qa-web.pages.dev")?"qa":globalThis.NW_LOCAL?.authEnvironment;
+  if(env==="dev")return {apiKey:"AIzaSyBIjP8X-lth8USuMXf6bNDRpEo-RSln5k4",verify:false};
+  if(env==="qa")return {apiKey:"AIzaSyDnFilnEWktOIMZxjI0ykgLldI-5qe1i84",verify:false};
+  return {apiKey:globalThis.NATUR_WALA_FIREBASE_API_KEY,verify:true};
+}
+export function requiresEmailVerification(){return firebaseSettings().verify;}
 function firebaseMode() {
   return globalThis.NATUR_WALA_AUTH_MODE === "firebase";
 }
 export async function firebasePassword(action, email, password) {
-  const apiKey = globalThis.NATUR_WALA_FIREBASE_API_KEY;
+  const apiKey = firebaseSettings().apiKey;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");
   if (typeof email !== "string" || typeof password !== "string")
@@ -61,10 +71,11 @@ export async function firebasePassword(action, email, password) {
   return data.idToken;
 }
 export async function sendVerificationEmail(idToken) {
+  if(!requiresEmailVerification())return;
   try {
     await fetch(
       "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" +
-      encodeURIComponent(globalThis.NATUR_WALA_FIREBASE_API_KEY),
+      encodeURIComponent(firebaseSettings().apiKey),
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -76,7 +87,7 @@ export async function sendVerificationEmail(idToken) {
 }
 
 export async function sendPasswordReset(email) {
-  const apiKey = globalThis.NATUR_WALA_FIREBASE_API_KEY;
+  const apiKey = firebaseSettings().apiKey;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");
   if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
