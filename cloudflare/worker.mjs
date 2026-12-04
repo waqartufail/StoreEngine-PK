@@ -293,7 +293,7 @@ async function dispatch(request, env, data) {
     const shop=host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null;
     if(!shop||!active(shop))return null;
     const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
-    return {slug:shop.slug,primary:domainRoutingReady(env)?primary:"",redirect:!!host&&host!==primary};
+    return {slug:shop.slug,primary:domainRoutingReady(env)?primary:"",redirect:!!host&&host!==primary,authEnvironment:env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production"};
   }
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
   if (api === "/auth/owner/google" && method === "GET")
