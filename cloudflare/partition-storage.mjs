@@ -1,0 +1,81 @@
+// Store partitions preserve the existing atomic commerce transaction semantics.
+// Migration stages all data before activating; the old workspace is retained.
+export const partitionSchema=[
+ "CREATE TABLE IF NOT EXISTS partition_mode(id INTEGER PRIMARY KEY CHECK(id=1),generation TEXT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS partition_chunks(generation TEXT NOT NULL,scope TEXT NOT NULL,chunk_no INTEGER NOT NULL,content TEXT NOT NULL,PRIMARY KEY(generation,scope,chunk_no))",
+ "CREATE TABLE IF NOT EXISTS partition_directory(generation TEXT NOT NULL,store_id INTEGER NOT NULL,summary TEXT NOT NULL,PRIMARY KEY(generation,store_id))",
+ "CREATE TABLE IF NOT EXISTS partition_slugs(generation TEXT NOT NULL,slug TEXT NOT NULL,store_id INTEGER NOT NULL,PRIMARY KEY(generation,slug))",
+ "CREATE TRIGGER IF NOT EXISTS partition_legacy_delete BEFORE DELETE ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END",
+ "CREATE TRIGGER IF NOT EXISTS partition_legacy_insert BEFORE INSERT ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END",
+ "CREATE TRIGGER IF NOT EXISTS partition_legacy_update BEFORE UPDATE ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END"
+];
+export function partitionSummary(s){
+ return Object.fromEntries(["id","name","email","adminName","slug","slugAliases","status","plan","expiresAt","requestedPlan","requestedFee","requestedPayment","sessionVersion","domainAddon","templateLicenses","version"].map(k=>[k,s[k]]));
+}
+export function partitionParts(state,split){
+ const {stores,...global}=state;
+ return [{scope:"global",chunks:split(global)},...stores.map(s=>({scope:"store:"+s.id,chunks:split(s),summary:partitionSummary(s)}))];
+}
+export async function activeGeneration(db){
+ try{return (await db.prepare("SELECT generation FROM partition_mode WHERE id=1").first())?.generation||null;}
+ catch(e){if(/no such table/i.test(String(e)))return null;throw e;}
+}
+function decode(rows,scope){
+ const selected=rows.filter(r=>r.scope===scope);
+ if(!selected.length||selected.some((r,i)=>r.chunk_no!==i))throw Object.assign(Error("Partition incomplete."),{status:503});
+ return JSON.parse(selected.map(r=>r.content).join(""));
+}
+export async function readPartition(db,generation,selector=null){
+ // Resolve store aliases in SQL; all statements see one D1 snapshot.
+ const where=selector?.slug?"scope='global' OR scope='store:'||(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?)":selector?.id!=null?"scope='global' OR scope=?":selector?.summaryOnly?"scope='global'":"1=1";
+ const args=selector?.slug?[generation,selector.slug]:selector?.id!=null?["store:"+selector.id]:[];
+ const [meta,mode,directory,chunks]=await db.batch([
+  db.prepare("SELECT revision FROM workspace_meta WHERE id=1"),
+  db.prepare("SELECT generation FROM partition_mode WHERE id=1"),
+  db.prepare("SELECT store_id,summary FROM partition_directory WHERE generation=? ORDER BY store_id").bind(generation),
+  db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE generation=? AND ("+where+") ORDER BY scope,chunk_no").bind(generation,...args)
+ ]);
+ if(mode.results[0]?.generation!==generation||!meta.results[0])throw Object.assign(Error("Storage generation changed."),{status:409});
+ const rows=chunks.results,global=decode(rows,"global"),summaries=directory.results.map(r=>JSON.parse(r.summary));
+ const loaded=new Set(rows.filter(r=>r.scope.startsWith("store:")).map(r=>r.scope));
+ const stores=summaries.map(s=>loaded.has("store:"+s.id)?decode(rows,"store:"+s.id):s);
+ if(!selector&&stores.some(s=>!loaded.has("store:"+s.id)))throw Object.assign(Error("Store partition missing."),{status:503});
+ if(selector&&!selector.summaryOnly){
+  const target=selector.id!=null?summaries.find(s=>s.id===selector.id):summaries.find(s=>s.slug===selector.slug||(s.slugAliases||[]).includes(selector.slug));
+  if(target&&!loaded.has("store:"+target.id))throw Object.assign(Error("Store partition missing."),{status:503});
+ }
+ return {data:{...global,stores},revision:meta.results[0].revision,generation,loadedIds:stores.filter(s=>loaded.has("store:"+s.id)).map(s=>s.id)};
+}
+export function partitionWriteStatements(db,generation,revision,state,split,loadedIds=null){
+ const token=crypto.randomUUID();
+ const parts=partitionParts({...state,stores:loadedIds===null?state.stores:state.stores.filter(s=>loadedIds.includes(s.id))},split);
+ const statements=[
+  db.prepare("UPDATE workspace_meta SET revision=revision+1,write_token=? WHERE id=1 AND revision=? AND EXISTS(SELECT 1 FROM partition_mode WHERE id=1 AND generation=?)").bind(token,revision,generation),
+  db.prepare("INSERT INTO workspace_guard(id,write_token) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET write_token=excluded.write_token").bind(token)
+ ];
+ if(loadedIds===null){
+  for(const table of ["partition_chunks","partition_directory","partition_slugs"])statements.push(db.prepare("DELETE FROM "+table+" WHERE generation=?").bind(generation));
+ }else{
+  statements.push(db.prepare("DELETE FROM partition_chunks WHERE generation=? AND scope='global'").bind(generation));
+  for(const id of loadedIds){
+   statements.push(db.prepare("DELETE FROM partition_chunks WHERE generation=? AND scope=?").bind(generation,"store:"+id));
+   statements.push(db.prepare("DELETE FROM partition_directory WHERE generation=? AND store_id=?").bind(generation,id));
+   statements.push(db.prepare("DELETE FROM partition_slugs WHERE generation=? AND store_id=?").bind(generation,id));
+  }
+ }
+ for(const p of parts){
+  for(let i=0;i<p.chunks.length;i++)statements.push(db.prepare("INSERT INTO partition_chunks(generation,scope,chunk_no,content) VALUES(?,?,?,?)").bind(generation,p.scope,i,p.chunks[i]));
+  if(p.summary){
+   const s=p.summary;
+   statements.push(db.prepare("INSERT INTO partition_directory(generation,store_id,summary) VALUES(?,?,?)").bind(generation,s.id,JSON.stringify(s)));
+   for(const slug of new Set([s.slug,...(s.slugAliases||[])]))statements.push(db.prepare("INSERT INTO partition_slugs(generation,slug,store_id) VALUES(?,?,?)").bind(generation,slug,s.id));
+  }
+ }
+ // Stay below free-tier D1 query budget; fail before making any changes.
+ if(statements.length>40)throw Object.assign(Error("Partition write too large; move embedded media to URLs."),{status:413});
+ return statements;
+}
+export async function writePartition(db,snapshot,state,split){
+ try{await db.batch(partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null));}
+ catch(e){if(/workspace_conflict/.test(String(e)))throw Object.assign(Error("The workspace changed concurrently."),{status:409});throw e;}
+}
