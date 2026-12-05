@@ -70,6 +70,54 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}){
+  const [selected,setSelected]=useState("");
+  const variants=p.variants||[];
+  const variant=variants.find(v=>v.id===selected);
+  const itemId=variant?p.id+":"+variant.id:p.id;
+  const available=variant?variant.stock:p.stock;
+  const detailUrl=link("/store/"+slug+"/products/"+p.id);
+  const requiresChoice=variants.length>0;
+  const detailMode=requiresChoice&&design.cardVariantMode==="detail";
+  const disabled=detailMode?p.stock<=0:(requiresChoice&&!variant)||available<=(bag.items[itemId]||0);
+  const sections={
+    Meta:<div className="meta"><span>{categories(p.category).map(catLabel).join(", ")}</span><span>{available?available+" "+t("available"):t("Out of stock")}</span></div>,
+    Name:<h3 className="cardName" title={p.name}><a href={detailUrl}>{p.name}</a></h3>,
+    Unit:<div className="cardUnit"><NetSize product={p}/></div>,
+    Description:<div className="cardDescriptionWrap"><a className="cardDescription" href={detailUrl} aria-label={p.description||t("Product details")}>{p.description}</a></div>,
+    Promo:p.promoLabel?<div className="cardPromo"><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></div>:null,
+    Variant:requiresChoice&&!detailMode?<div className="bzCardVariants"><label>{p.variantOptionName||t("Choose option")}{design.cardVariantMode==="select"?<select aria-label={(p.variantOptionName||t("Choose option"))+" — "+p.name} value={variant?.id||""} onChange={e=>setSelected(e.target.value)}><option value="">{p.variantPlaceholder||t("Select an option")}</option>{variants.map(v=><option key={v.id} value={v.id} disabled={v.stock<=0}>{v.label}{v.stock<=0?" — "+t("Out of stock"):""}</option>)}</select>:null}</label>{design.cardVariantMode==="buttons"&&<div className="bzVariantButtons">{variants.map(v=><button key={v.id} type="button" aria-pressed={v.id===selected} disabled={v.stock<=0} onClick={()=>setSelected(v.id)}>{v.label}</button>)}</div>}</div>:null,
+    Buy:<div className="cardBuy" data-action-layout={design.cardActionWidth}><strong>{fmt(p.salePrice)}</strong><button type="button" className="add bzCardAction" data-action-style={design.cardActionStyle} aria-label={detailMode?"Choose options for "+p.name:"Add "+p.name+" to bag"} disabled={disabled} onClick={()=>detailMode?location.assign(detailUrl):change(itemId,(bag.items[itemId]||0)+1)}>{detailMode?t("Choose options"):design.cardActionLabel==="text"?t("Add to bag"):"+"}</button></div>,
+    Share:<ProductShare home={home} slug={slug} product={p} t={t}/>
+  };
+  const order=Object.keys(sections).sort((a,b)=>Number(design["card"+a+"Position"]?.slice(4))-Number(design["card"+b+"Position"]?.slice(4)));
+  return <article className="product bzIndependentCard" data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>
+                        <a
+                          className="photo"
+                          aria-label={"View " + p.name + " details"}
+                          href={link("/store/" + slug + "/products/" + p.id)}
+                        >
+                          <ProductPhoto
+                            sources={[
+                              p.imageUrl,
+                              ...(p.gallery || []),
+                              brand.logo,
+                              logo,
+                            ]}
+                            alt={p.name}
+                            lazy
+                            className={
+                              !p.imageUrl && !p.gallery?.length
+                                ? "placeholder"
+                                : ""
+                            }
+                          />
+                        </a>
+
+    <div className="info">{order.map(k=>sections[k]&&design["card"+k+"Visible"]!=="off"?<div key={k} className="bzCardElement" data-element={k.toLowerCase()} data-align={design["card"+k+"Align"]} data-size={design["card"+k+"Size"]}>{sections[k]}</div>:null)}</div>
+  </article>;
+}
+
 export default function Store({ slug, productId }) {
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
@@ -661,71 +709,7 @@ export default function Store({ slug, productId }) {
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
                     {filtered.map((p) => (
-                      <article className="product" key={p.id}>
-                        <a
-                          className="photo"
-                          aria-label={"View " + p.name + " details"}
-                          href={link("/store/" + slug + "/products/" + p.id)}
-                        >
-                          <ProductPhoto
-                            sources={[
-                              p.imageUrl,
-                              ...(p.gallery || []),
-                              brand.logo,
-                              logo,
-                            ]}
-                            alt={p.name}
-                            lazy
-                            className={
-                              !p.imageUrl && !p.gallery?.length
-                                ? "placeholder"
-                                : ""
-                            }
-                          />
-                        </a>
-                        <div className="info">
-                          <div className="meta">
-                            <span>
-                              {categories(p.category).map(catLabel).join(", ")}
-                            </span>
-                            <span>
-                              {p.stock
-                                ? p.stock + " " + t("available")
-                                : t("Out of stock")}
-                            </span>
-                          </div>
-                          <h3 className="cardName" title={p.name}>
-                             <a href={link("/store/" + slug + "/products/" + p.id,
-                              )}
-                            >
-                              {p.name}
-                            </a>
-                          </h3>
-                          <div className="cardUnit"><NetSize product={p} /></div>
-                           <div className="cardDescriptionWrap">
-                             <a className="cardDescription" href={link("/store/" + slug + "/products/" + p.id)}
-                               aria-label={p.description || t("Product details")}>
-                               {p.description}
-                             </a>
-                             
-                           </div>
-                           <div className="cardPromo" title={p.promoLabel || ""}>
-                             {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
-                           </div>
-                           <div className="cardBuy"><strong>{fmt(p.salePrice)}</strong>
-                           <button
-                            className={p.variants?.length?"add bzChooseOptions":"add"}
-                            aria-label={p.variants?.length?"Choose options for "+p.name:"Add " + p.name + " to bag"}
-                            disabled={p.stock <= (bag.items[p.id] || 0)}
-                            onClick={() =>
-                              p.variants?.length ? location.assign(link("/store/" + slug + "/products/" + p.id)) : change(p.id, (bag.items[p.id] || 0) + 1)
-                            }
-                          >
-                            {p.variants?.length ? "Choose options" : "+"}
-                           </button></div>
-                           <ProductShare home={home} slug={slug} product={p} t={t} />
-                         </div>
-                       </article>
+                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}}/>
                     ))}
                   </div>
                   {!filtered.length && (
