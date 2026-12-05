@@ -34,6 +34,7 @@ async function page(entry, role, extra = "", template = "") {
   );
 }
 const root = new URL("../../", import.meta.url);
+const release = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "local";
 // Keep user-specific hosted service URLs and OAuth client IDs when rebuilding
 // generated HTML. The template config is only a default for fresh installs.
 const savedRootConfig = await readFile(new URL("central-config.js", root), "utf8").catch(() => null);
@@ -101,6 +102,7 @@ for (const file of ["index.html", "admin.html","executive.html"]) {
     ),
   );
 }
+await writeFile(new URL("github-pages/buildzy-release.json",root),JSON.stringify({commit:release})+"\n");
 // The full-source repository can itself be the Pages publishing root.
 for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {
   await copyFile(new URL("github-pages/"+file,root),new URL(file,root));
