@@ -8,13 +8,13 @@ import assert from "node:assert/strict";
 import {partitionSchema,partitionParts} from "./partition-storage.mjs";
 import {mediaSchema,parseImage} from "./media-storage.mjs";
 import {createHash} from "node:crypto";
+import {parseWranglerResults} from "./wrangler-json.mjs";
 const activate=process.argv.includes("--activate");
 const base=["wrangler","d1","execute","storeengine-dev-db","--remote","--config","cloudflare/wrangler.dev.jsonc","--json"];
 function execute(extra){
  const result=spawnSync("npx",[...base,...extra],{encoding:"utf8",maxBuffer:32*1024*1024});
  if(result.status!==0)throw Error("DEV D1 command failed. Check Wrangler authentication/configuration. Private SQL and data not printed.");
- const parsed=JSON.parse(result.stdout);
- if(!Array.isArray(parsed)||parsed.some(r=>r.success===false))throw Error("DEV D1 returned an unsuccessful response.");
+ const parsed=parseWranglerResults(result.stdout);
  return parsed.flatMap(r=>r.results||[]);
 }
 const query=sql=>execute(["--command",sql]);
