@@ -1,3 +1,4 @@
+import {readDesign} from "./storeDesign";
 import { Link2, Check } from "lucide-react";
 import React, { useRef, useState } from "react";
 import paths from "./socialIcons.json";
@@ -7,10 +8,12 @@ import { readSharePlatforms, sharePlatforms, shareProductUrl } from "./shareConf
 export default function ProductShare({ home, slug, product, t = x => x }) {
   const [file, setFile] = useState(null), [message, say] = useState(""), [loading, setLoading] = useState(false);
   const dialog = useRef(null), copyBox = useRef(null), attempt = useRef(0);
-  if (home?.productShareEnabled !== "on" || window.NW_LOCAL?.preview) return null;
+  const design=readDesign(home?.layout);
+  const preview=Boolean(window.NW_LOCAL?.preview);
+  if(home?.productShareEnabled!=="on"||design.sharePosition==="hidden")return null;
   const platforms = readSharePlatforms(home.productSharePlatforms);
-  if (!platforms.length || !/^https?:$/.test(location.protocol)) return null;
-  const url = shareProductUrl(new URL(link("/store/" + slug + "/products/" + product.id), location.href).href, slug, product.id, Boolean(window.NW_LOCAL));
+  if ((!platforms.length&&design.shareCopy==="off") || (!preview&&!/^https?:$/.test(location.protocol))) return null;
+  const url = preview?"https://preview.invalid/products/"+product.id:shareProductUrl(new URL(link("/store/" + slug + "/products/" + product.id), location.href).href, slug, product.id, Boolean(window.NW_LOCAL));
   const photo = [product.imageUrl, ...(product.gallery || [])].find(src =>
     typeof src === "string" && (/^https:\/\//i.test(src) || /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i.test(src))
   ) || "";
@@ -20,6 +23,7 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
     whatsapp: "https://wa.me/?text=" + encodeURIComponent(caption),
   };
   async function instagram() {
+    if(preview)return;
     const id = ++attempt.current;
     setFile(null); say(""); setLoading(Boolean(photo));
     dialog.current.showModal();
@@ -38,6 +42,7 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
     }
   }
   async function copy() {
+    if(preview)return;
     try { await navigator.clipboard.writeText(url); say(t("Product link copied.")); }
     catch { const field=document.createElement("textarea");field.value=url;field.style.cssText="position:fixed;left:-9999px;top:0";document.body.appendChild(field);field.select();try{if(!document.execCommand("copy"))throw Error("Copy unavailable");say(t("Product link copied."));}catch{say(t("Copy unavailable in this browser."));}finally{field.remove();} }
   }
@@ -57,15 +62,15 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
   }
   function icon(id) { return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={paths[id]} /></svg>; }
   return (
-    <div className="productShare" aria-label={t("Share product")}>
-      <button type="button" className="productShareIcon bzCopyLink" title={t("Copy link")} aria-label={t("Copy link")} onClick={copy}>{message===t("Product link copied.")?<Check size={18}/>:<Link2 size={18}/>}</button>
+    <div className="productShare" data-style={design.shareStyle} data-shape={design.shareShape} data-color={design.shareColor} data-size={design.shareSize} data-position={design.sharePosition} aria-label={t("Share product")}>
+      {design.shareCopy!=="off"&&<button type="button" className="productShareIcon bzCopyLink" title={t("Copy link")} aria-label={t("Copy link")} onClick={copy}>{message===t("Product link copied.")?<Check size={18}/>:<Link2 size={18}/>}</button>}
       {message&&<small className="bzShareStatus" role="status">{message}</small>}
       {platforms.map(id => {
         const name = sharePlatforms.find(x=>x.id===id).label;
         return id === "instagram" ? (
           <button key={id} type="button" className="productShareIcon" data-platform={id} title={t("Share on") + " " + name} aria-label={t("Share on") + " " + name} onClick={instagram}>{icon(id)}</button>
         ) : (
-          <a key={id} className="productShareIcon" data-platform={id} href={external[id]} target="_blank" rel="noopener noreferrer" title={t("Share on") + " " + name} aria-label={t("Share on") + " " + name}>{icon(id)}</a>
+          <a key={id} className="productShareIcon" data-platform={id} href={preview?undefined:external[id]} onClick={preview?e=>e.preventDefault():undefined} target="_blank" rel="noopener noreferrer" title={t("Share on") + " " + name} aria-label={t("Share on") + " " + name}>{icon(id)}</a>
         );
       })}
       {platforms.includes("instagram") && <dialog ref={dialog} className="instagramShareDialog" onClose={()=>{attempt.current++;setFile(null);setLoading(false);}}>
