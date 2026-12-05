@@ -532,7 +532,7 @@ const {readJourney,formatOrderNumber,flowSteps}=await import("../frontend/src/ch
 const journeyFixture=readJourney({guest:{entry:"checkout",mode:"custom",steps:["payment","shipping","customer","discounts","review"],coupon:false},signed:{entry:"bag",mode:"sequential"},number:{prefix:"CS",date:"year",digits:6},confirmation:{mode:"popup",heading:"Thanks"}});
 assert.equal(journeyFixture.guest.entry,"checkout");assert.equal(flowSteps(journeyFixture.guest).at(-1),"review");assert.equal(formatOrderNumber(12,"2026-12-06",journeyFixture.number),"CS-2026-000012");
 const journeySettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
-const journeyLayout=JSON.parse(journeySettings.brand.homepage.layout||"{}");journeyLayout.journey=journeyFixture;
+const journeyLayout=JSON.parse(journeySettings.brand.homepage?.layout||"{}");journeyLayout.journey=journeyFixture;
 assert.equal((await api("/admin/brand","PUT",{...journeySettings.brand,version:journeySettings.version,homepage:{...journeySettings.brand.homepage,layout:JSON.stringify(journeyLayout)}},newMerchant.data.token)).code,200);
 const paymentPath="/stores/new-shop/customer/payments",preferred=journeySettings.config.payments.find(p=>p.enabled).name;
 assert.equal((await buyerCall("buyer-1",paymentPath,{operation:"save",method:preferred})).code,200);
