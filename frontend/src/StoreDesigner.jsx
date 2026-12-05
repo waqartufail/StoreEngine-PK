@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
 import { designGroups, readDesign, sectionNames } from "./storeDesign";
+import StudioEditor from "./StudioEditor";
+import {cleanStudio} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
 function Preview({ slug, brand, design, group }) {
@@ -39,7 +41,7 @@ function Preview({ slug, brand, design, group }) {
     if (!source) return "";
     const template = source.template.replace(
       '{"apiOrigin":"","slug":""}',
-      JSON.stringify({ preview: group }),
+      JSON.stringify({ preview: group, previewProduct: /^(product|gallery|details|suggestions|product-)/.test(group)?source.catalog.products?.[0]?.id:undefined }),
     );
     return fillTemplate(template, {
       ...source.catalog,
@@ -49,14 +51,14 @@ function Preview({ slug, brand, design, group }) {
       },
     });
   }, [source, brand.homepage, draft, group]);
-  const viewport = device === "Desktop" ? 1024 : 375;
+  const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
   return (
     <div className="designPreview">
       <div className="previewButtons">
         <strong>Store preview</strong>
-        {["Desktop", "Mobile"].map((d) => (
+        {["Desktop", "Tablet", "Mobile"].map((d) => (
           <button
             type="button"
             key={d}
@@ -91,10 +93,13 @@ function Preview({ slug, brand, design, group }) {
   );
 }
 export default function StoreDesigner({ brand, savedLayout, busy, save }) {
-  const [design, setDesign] = useState(() =>
-    readDesign(brand.homepage?.layout),
-  );
-  const [group, setGroup] = useState("header");
+  const [history,setHistory]=useState(()=>({past:[],present:readDesign(brand.homepage?.layout),future:[]}));
+  const design=history.present;
+  function setDesign(update){setHistory(prev=>{const next=typeof update==="function"?update(prev.present):update;if(JSON.stringify(next)===JSON.stringify(prev.present))return prev;return {past:[...prev.past.slice(-39),prev.present],present:next,future:[]};});}
+  function undo(){setHistory(prev=>prev.past.length?{past:prev.past.slice(0,-1),present:prev.past.at(-1),future:[prev.present,...prev.future]}:prev);}
+  function redo(){setHistory(prev=>prev.future.length?{past:[...prev.past,prev.present],present:prev.future[0],future:prev.future.slice(1)}:prev);}
+  const [studioTarget,setStudioTarget]=useState("website");
+  const [group, setGroup] = useState("studio");
   const [modalOpen,setModalOpen]=useState(false);
   const modal=useRef(null);
   useEffect(()=>{if(modalOpen&&!modal.current?.open)modal.current?.showModal();},[modalOpen]);
@@ -135,9 +140,10 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
   function removeBlock() {
     const blocks = { ...design.blocks };
     delete blocks[group];
+    const studio={...design.studio};delete studio[group];
     setDesign({
       ...design,
-      blocks,
+      blocks,studio,
       order: design.order.filter((id) => id !== group),
     });
     setGroup("order");
@@ -151,14 +157,16 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
       setNotice("Use a direct HTTPS image URL in each custom section.");
       return;
     }
-    if (JSON.stringify(design).length > 12000) {
+    const normalized={...design,studio:cleanStudio(design.studio,design.blocks)};
+    for(const [target,entry] of Object.entries(design.studio||{}))for(const [device,values] of Object.entries(entry))for(const [k,v] of Object.entries(values))if(v!==""&&!Object.hasOwn(normalized.studio[target]?.[device]||{},k)){setNotice("Check the "+k+" value for "+target+" ("+device+").");return;}
+    if (JSON.stringify(normalized).length > 48000) {
       setNotice(
         "Layout exceeds the store setting size. Shorten the custom section text or image URLs.",
       );
       return;
     }
     setNotice("");
-    save(design);
+    save(normalized);
   }
   function move(i, step) {
     setDesign((prev) => {
@@ -169,7 +177,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
   }
   return (
     <section className="panel adminDesignerLayout">
-      <h2>Store designer</h2>
+      <h2>Store Designer & Universal Design Studio</h2>
+      <div className="bzStudioActions"><button type="button" className="secondary" disabled={!history.past.length} onClick={undo}>Undo</button><button type="button" className="secondary" disabled={!history.future.length} onClick={redo}>Redo</button></div>
       <div className="designWorkspace">
         <div className="form adminDesignerFields">
           <label>
@@ -179,6 +188,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
               value={group}
               onChange={(e) => setGroup(e.target.value)}
             >
+              <option value="studio">Universal Design Studio</option>
               {Object.entries(designGroups).map(([k, [name]]) => (
                 <option key={k} value={k}>
                   {name}
@@ -192,7 +202,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
               <option value="order">Homepage section order</option>
             </select>
           </label>
-          {group === "order" ? (
+          {group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget}/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li key={id}>
@@ -321,6 +331,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
             onClick={() =>
               setDesign({
                 ...readDesign(),
+                studio:design.studio,
                 blocks: design.blocks,
                 order: [
                   ...Object.keys(sectionNames),
@@ -337,7 +348,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={group}
+          group={group==="studio"?studioTarget:group}
         />
       </div>
       {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group="order"/></dialog>}
