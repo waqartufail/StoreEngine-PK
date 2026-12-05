@@ -1,3 +1,4 @@
+import JourneyEditor from "./JourneyEditor";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
 import { designGroups, readDesign, sectionNames } from "./storeDesign";
@@ -198,7 +199,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
               value={group}
               onChange={(e) => setGroup(e.target.value)}
             >
-              <option value="studio">Universal Design Studio</option>
+              <option value="studio">Universal Design Studio</option><option value="journey">Checkout & Customer Journey Builder</option>
               {Object.entries(designGroups).map(([k, [name]]) => (
                 <option key={k} value={k}>
                   {name}
@@ -213,7 +214,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
               <option value="order">Homepage section order</option>
             </select>
           </label>
-          {group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget}/>:group === "order" ? (
+          {group==="journey"?<JourneyEditor design={design} change={setDesign} styleTarget={id=>{setStudioTarget(id);setGroup("studio");}}/>:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget}/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li key={id}>
@@ -344,7 +345,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
             onClick={() =>
               setDesign({
                 ...readDesign(),
-                studio:design.studio,pages:design.pages,
+                studio:design.studio,pages:design.pages,journey:design.journey,
                 blocks: design.blocks,
                 order: [
                   ...Object.keys(sectionNames),
