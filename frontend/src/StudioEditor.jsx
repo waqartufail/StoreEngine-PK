@@ -45,7 +45,8 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
  const activeFields=fields.filter(([k])=>!["color","color2","image","fit","position","repeat","overlay"].includes(k)||(k==="color"&&["solid","gradient"].includes(mode))||(k==="color2"&&mode==="gradient")||(["image","fit","position","repeat","overlay"].includes(k)&&mode==="image"));
  return <section className="bzStudioEditor">
   {!externalReset&&<div className="bzStudioTools"><div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" onClick={()=>reset()}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" onClick={()=>{if(window.confirm("Reset all device settings for this element?"))reset(true);}}><Trash2 size={18}/></button></div></div>}
-  {Object.keys(items).length>1&&<label>Design element<select value={selected} onChange={e=>{setTarget(e.target.value);setMessage("");}}>{Object.entries(items).map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>}
+  <div className="bzElementTabFrame">{Object.keys(items).length>1&&<div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Design elements">{Object.entries(items).map(([id,[name]])=><button key={id} type="button" role="tab" aria-selected={selected===id} onClick={()=>{setTarget(id);setMessage("");}}>{name}</button>)}</div>}<div className={Object.keys(items).length>1?"bzCheckoutTabPanel":"bzSingleElementPanel"} role="tabpanel" aria-label={items[selected]?.[0]}>
+
   <small>Editing {device==="base"?"desktop / all devices":device} settings. Blank fields inherit.</small>
   <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
     {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
@@ -54,5 +55,5 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
    </label>)}</div>
   {uploading&&<p role="status">Uploading image…</p>}{message&&<p role="status">{message}</p>}
 
- </section>;
+ </div></div></section>;
 }
