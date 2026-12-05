@@ -738,3 +738,47 @@ assert.equal(cleanAdminBrand({...merchantBrand,logo:"javascript:alert(1)"}).logo
 writeAdminBrand(brandStorage,brandKey,null,"session-a");
 assert.equal(readAdminBrand(brandStorage,brandKey,"session-a"),null);
 console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");
+
+{
+ const {recoverRead,probeDatabase,monitorService,healthHistory}=await import("./recovery.mjs");
+ let calls=0,recovered=0;
+ const response=await recoverRead(async()=>{calls++;return new Response("test",{status:calls<3?503:200});},{wait:async()=>{},onRecovery:n=>{recovered=n;}});
+ assert.equal(response.status,200);assert.equal(calls,3);assert.equal(recovered,2);
+ calls=0;assert.equal((await recoverRead(async()=>{calls++;return new Response(null,{status:403});},{wait:async()=>{}})).status,403);assert.equal(calls,1);
+ assert.equal((await probeDatabase(database)).status,"ok");
+ assert.equal((await probeDatabase(null)).reason,"binding_missing");
+ await monitorService(env);assert.equal((await healthHistory(database)).status,"ok");
+ const bad=await api("/owner/system-health");assert.equal(bad.code,401);
+ const good=await api("/owner/system-health","GET",undefined,owner.data.token);assert.equal(good.code,200);assert.equal(good.data.live.status,"ok");
+}
+
+{
+ const {createCircuit,criticalAlert}=await import("./recovery.mjs");
+ let time=1000,calls=0;
+ const breaker=createCircuit({threshold:2,cooldown:1000,now:()=>time});
+ const fail=async()=>{calls++;return new Response(null,{status:503});};
+ await breaker.run(fail);await breaker.run(fail);
+ assert.equal(breaker.status().state,"open");
+ await breaker.run(fail);assert.equal(calls,2);
+ time+=1001;assert.equal((await breaker.run(async()=>new Response(null,{status:200}))).status,200);
+ assert.equal(breaker.status().state,"closed");
+ assert.equal(criticalAlert({status:"unavailable"},null).severity,"critical");
+ const {rollbackAllowed}=await import("./rollback-plan.mjs");
+ const release={environment:"dev",candidate:"new",current:"new",previous:"old",verifiedPrevious:true,healthyBefore:true,failedAfter:true,compatible:true,enabled:true};
+ assert.equal(rollbackAllowed(release),true);
+ for(const override of [{environment:"qa"},{current:"other"},{compatible:false},{verifiedPrevious:false},{enabled:false}])assert.equal(rollbackAllowed({...release,...override}),false);
+}
+
+{
+ const {sharedCircuit}=await import("./shared-circuit.mjs");
+ const a=new TestD1(),b=new TestD1();let t=1000,calls=0;
+ const opts={now:()=>t,threshold:2,cooldown:1000};
+ const bad=async()=>{calls++;return new Response(null,{status:503});};
+ const good=async()=>new Response(null,{status:200});
+ await sharedCircuit(a,bad,opts);await sharedCircuit(a,bad,opts);
+ assert.equal((await sharedCircuit(a,bad,opts)).status,503);assert.equal(calls,2);
+ assert.equal((await sharedCircuit(b,good,opts)).status,200);
+ t+=1001;assert.equal((await sharedCircuit(a,good,opts)).status,200);
+ assert.equal((await sharedCircuit(a,good,opts)).status,200);
+ assert.equal((await sharedCircuit(null,good,opts)).status,200);
+}

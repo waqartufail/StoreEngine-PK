@@ -1,3 +1,5 @@
+import {sharedCircuit} from "./shared-circuit.mjs";
+import {monitorService,healthHistory,probeDatabase,criticalAlert} from "./recovery.mjs";
 import {recordSearch,searchReport} from "./searchAnalytics.mjs";
 // Cloudflare Workers adapter for checkout-service/engine.mjs.
 // This is deliberately separate from the existing Codespaces Node server.
@@ -181,8 +183,10 @@ async function storePresence(db,stores,state){
   await presenceTable(db);
   const now=Date.now();
   const rows=(await db.prepare("SELECT p.store_id,p.session_version,MAX(p.last_seen) AS last_seen,MAX(p.last_logout) AS last_logout,MAX(CASE WHEN p.last_logout IS NULL AND p.last_seen>=? AND a.expires_at>? THEN 1 ELSE 0 END) AS online FROM admin_presence p LEFT JOIN auth_sessions a ON a.token_hash=p.token_hash AND a.role='admin' GROUP BY p.store_id,p.session_version").bind(now-90000,now).all()).results;
+  const shops=new Map(state.stores.map(s=>[s.id,s])),byStore=new Map();
+  for(const row of rows){if(!byStore.has(row.store_id))byStore.set(row.store_id,[]);byStore.get(row.store_id).push(row);}
   return stores.map(s=>{
-    const shop=state.stores.find(x=>x.id===s.id),history=rows.filter(r=>r.store_id===s.id);
+    const shop=shops.get(s.id),history=byStore.get(s.id)||[];
     const online=Boolean(shop&&active(shop)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
     const lastSeen=Math.max(0,...history.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...history.map(r=>r.last_logout||0));
     return {...s,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
@@ -287,7 +291,7 @@ async function dispatch(request, env, data) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const session = await readSession(db, token);
   const state = data;
-  const txn = (write, fn) => transaction(db, write, fn);
+  const txn = (write, fn) => write ? transaction(db, true, fn) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
@@ -327,6 +331,7 @@ async function dispatch(request, env, data) {
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/system-health"&&method==="GET"){const live=await probeDatabase(env.DB),history=await healthHistory(env.DB);return {live,history,alert:criticalAlert(live,history),environment:env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production",checkedAt:new Date().toISOString()};}
     // Executive sessions use the otherwise unused session_version slot for the verified email.
     // Old executive sessions must sign in again before accessing their personal profile.
     if(api==="/owner/profile" && ["GET","PUT"].includes(method)){
@@ -618,7 +623,14 @@ async function dispatch(request, env, data) {
   fail("Unavailable.", 404);
 }
 export default {
+  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));},
   async fetch(request, env) {
+    const url=new URL(request.url);
+    const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
+    const eligible=test&&request.method==="GET"&&request.headers.get("X-Buildzy-Expected-Environment")===(env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":"qa")&&url.pathname.startsWith("/api/")&&!url.pathname.endsWith("/events")&&url.pathname!=="/api/owner/system-health";
+    return eligible?sharedCircuit(env.DB,()=>this.handle(request,env)):this.handle(request,env);
+  },
+  async handle(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
     let allowed = frontendOrigins(env);
