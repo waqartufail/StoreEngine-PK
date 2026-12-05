@@ -844,3 +844,32 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  const presencePlan=db.db.prepare("EXPLAIN QUERY PLAN SELECT * FROM admin_presence WHERE store_id=1 AND session_version=2").all();
  assert(presencePlan.some(row=>row.detail.includes("admin_presence_store_version")));
 }
+
+{
+ const {partitionSchema,partitionParts,readPartition,writePartition,activeGeneration}=await import("./partition-storage.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ db.db.exec("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'legacy'); INSERT INTO workspace_chunks VALUES(0,'{}')");
+ const split=x=>[JSON.stringify(x)];
+ const source={origin:"https://storeengine-dev-web.pages.dev",nextStore:3,nextProduct:3,nextOrder:1,stores:[{id:1,slug:"alpha",slugAliases:["old-alpha"],status:"Active",products:[{id:1,stock:2}],orders:[]},{id:2,slug:"beta",status:"Active",products:[{id:2,stock:7}],orders:[]}]};
+ assert.equal(await activeGeneration(db),null);
+ for(const sql of partitionSchema)await db.prepare(sql).run();
+ const gen="test-generation";
+ for(const p of partitionParts(source,split)){
+  for(let i=0;i<p.chunks.length;i++)await db.prepare("INSERT INTO partition_chunks VALUES(?,?,?,?)").bind(gen,p.scope,i,p.chunks[i]).run();
+  if(p.summary){await db.prepare("INSERT INTO partition_directory VALUES(?,?,?)").bind(gen,p.summary.id,JSON.stringify(p.summary)).run();for(const slug of [p.summary.slug,...(p.summary.slugAliases||[])])await db.prepare("INSERT INTO partition_slugs VALUES(?,?,?)").bind(gen,slug,p.summary.id).run();}
+ }
+ await db.prepare("INSERT INTO partition_mode VALUES(1,?)").bind(gen).run();
+ assert.equal(await activeGeneration(db),gen);
+ assert.deepEqual((await readPartition(db,gen)).data,source);
+ const directory=await readPartition(db,gen,{summaryOnly:true});assert.equal(directory.data.stores[0].products,undefined);
+ const a=await readPartition(db,gen,{slug:"old-alpha"});a.scoped=true;
+ assert.deepEqual(a.loadedIds,[1]);assert.equal(a.data.stores[1].products,undefined);
+ const stale=await readPartition(db,gen,{id:1});stale.scoped=true;
+ a.data.stores[0].products[0].stock--;a.data.nextOrder++;
+ await writePartition(db,a,a.data,split);
+ await assert.rejects(()=>writePartition(db,stale,stale.data,split),e=>e.status===409);
+ const after=await readPartition(db,gen);assert.equal(after.data.stores[0].products[0].stock,1);assert.equal(after.data.stores[1].products[0].stock,7);assert.equal(after.data.nextOrder,2);
+ await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
+ assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");
+}
