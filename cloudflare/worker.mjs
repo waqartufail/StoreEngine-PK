@@ -183,8 +183,10 @@ async function storePresence(db,stores,state){
   await presenceTable(db);
   const now=Date.now();
   const rows=(await db.prepare("SELECT p.store_id,p.session_version,MAX(p.last_seen) AS last_seen,MAX(p.last_logout) AS last_logout,MAX(CASE WHEN p.last_logout IS NULL AND p.last_seen>=? AND a.expires_at>? THEN 1 ELSE 0 END) AS online FROM admin_presence p LEFT JOIN auth_sessions a ON a.token_hash=p.token_hash AND a.role='admin' GROUP BY p.store_id,p.session_version").bind(now-90000,now).all()).results;
+  const shops=new Map(state.stores.map(s=>[s.id,s])),byStore=new Map();
+  for(const row of rows){if(!byStore.has(row.store_id))byStore.set(row.store_id,[]);byStore.get(row.store_id).push(row);}
   return stores.map(s=>{
-    const shop=state.stores.find(x=>x.id===s.id),history=rows.filter(r=>r.store_id===s.id);
+    const shop=shops.get(s.id),history=byStore.get(s.id)||[];
     const online=Boolean(shop&&active(shop)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
     const lastSeen=Math.max(0,...history.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...history.map(r=>r.last_logout||0));
     return {...s,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
@@ -289,7 +291,7 @@ async function dispatch(request, env, data) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const session = await readSession(db, token);
   const state = data;
-  const txn = (write, fn) => transaction(db, write, fn);
+  const txn = (write, fn) => write ? transaction(db, true, fn) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
