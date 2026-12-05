@@ -76,27 +76,53 @@ const bannerTargets=new Set(["header","hero","collections","featured","catalog",
 const canOrder=k=>/^(hero-|footer-)/.test(k)||/^card-(meta|name|unit|description|promo|variant|buy|share)$/.test(k)||["header-logo","header-name","header-menu","header-search","header-language","header-bag","card-price","card-button"].includes(k);
 const canHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
 export function targetFields(k){
- const container=containers.has(k)||k.startsWith("block-");
+ const container=containers.has(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
   if(key==="background")return true;
-  if(key.startsWith("banner"))return bannerTargets.has(k)||k.startsWith("block-");
-  if(key==="order")return canOrder(k);
-  if(key==="visibility")return canHide(k);
+  if(key.startsWith("banner"))return bannerTargets.has(k)||/^(block-|page-)/.test(k);
+  if(key==="order")return canOrder(k)||k.startsWith("element-");
+  if(key==="visibility")return canHide(k)&&!k.startsWith("page-");
   if(key==="gap")return container;
   return true;
  });
 }
-export function validStudioTarget(k,blocks={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k));}
+
+export function cleanPages(raw){
+ const out={};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
+ for(const [id,v] of Object.entries(raw).slice(0,25)){
+  if(!/^page-[a-z0-9-]{1,64}$/.test(id)||!v||typeof v!=="object")continue;
+  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false};
+ }
+ return out;
+}
+export function cleanSectionContent(raw){
+ if(!Array.isArray(raw))return [];
+ const ids=new Set();
+ return raw.slice(0,30).flatMap(v=>{
+  if(!v||!/^element-[a-z0-9-]{1,80}$/.test(v.id)||ids.has(v.id)||!["text","image","video","button","products"].includes(v.kind))return [];
+  ids.add(v.id);
+  const out={id:v.id,kind:v.kind};
+  if(v.kind==="text")out.text=typeof v.text==="string"?v.text.slice(0,4000):"";
+  if(v.kind==="image"||v.kind==="video"){out.url=cleanStudioUrl(v.url);out.alt=typeof v.alt==="string"?v.alt.slice(0,150):"";}
+  if(v.kind==="button"){out.label=typeof v.label==="string"?v.label.slice(0,80):"";out.url=cleanStudioUrl(v.url);}
+  if(v.kind==="products")out.ids=(typeof v.ids==="string"?v.ids:"").split(",").map(x=>x.trim()).filter(x=>/^\d{1,12}$/.test(x)).slice(0,30).join(",");
+  return [out];
+ });
+}
+export function cleanPageSection(v,pages){return typeof v==="string"&&Object.hasOwn(pages,v)?v:"home";}
+
+export function validStudioTarget(k,blocks={},pages={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k))||(/^page-[a-z0-9-]{1,64}$/.test(k)&&Object.hasOwn(pages,k))||(/^element-[a-z0-9-]{1,80}$/.test(k)&&Object.values(blocks).some(b=>Array.isArray(b?.content)&&b.content.some(v=>v?.id===k)));}
 export function cleanStudioUrl(v){
  if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";
  try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
 }
-export function cleanStudio(raw,blocks={}){
+export function cleanStudio(raw,blocks={},pages={}){
  const out={};
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
  for(const [k,entry] of Object.entries(raw)){
-  if(!validStudioTarget(k,blocks)||!entry||typeof entry!=="object")continue;
+  if(!validStudioTarget(k,blocks,pages)||!entry||typeof entry!=="object")continue;
   const result={};
   for(const device of ["base","tablet","mobile"]){
    const row=entry[device];if(!row||typeof row!=="object")continue;
@@ -149,10 +175,12 @@ function declarations(s,k){
 }
 function selector(k){
  if(k==="website"||["home","product","receipt"].includes(k))return studioTargets[k][1];
+ if(k.startsWith("page-"))return ".bzUniversalStore[data-page="+k+"]";
+ if(k.startsWith("element-"))return ".bzUniversalStore [data-studio-element="+k+"]";
  return ".bzUniversalStore "+(studioTargets[k]?.[1]||("[data-section="+k+"]"));
 }
-export function studioCss(raw,blocks={}){
- const clean=cleanStudio(raw,blocks);
+export function studioCss(raw,blocks={},pages={}){
+ const clean=cleanStudio(raw,blocks,pages);
  const groups={base:[],tablet:[],mobile:[]};
  for(const [k,entry] of Object.entries(clean)){
   const base=entry.base||{}, tablet={...base,...entry.tablet}, mobile={...tablet,...entry.mobile};
