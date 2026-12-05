@@ -1,3 +1,4 @@
+import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
 import {sharedCircuit} from "./shared-circuit.mjs";
 import {monitorService,healthHistory,probeDatabase,criticalAlert} from "./recovery.mjs";
 import {recordSearch,searchReport} from "./searchAnalytics.mjs";
@@ -663,6 +664,25 @@ export default {
         headers.set("X-Buildzy-Environment",deploymentEnvironment);
         const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
         return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
+      }
+      if(request.method==="GET"&&allowed.length&&["/api/owner/stores","/api/owner/plans","/api/owner/system-health"].includes(url.pathname)){
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role!=="executive"||session.expires_at<=Date.now())fail("Executive login required.",401);
+        const headers=cors(origin,allowed);
+        if(url.pathname==="/api/owner/system-health"){
+          const live=await probeDatabase(env.DB),history=await healthHistory(env.DB);
+          return Response.json({live,history,alert:criticalAlert(live,history),environment:deploymentEnvironment,checkedAt:new Date().toISOString()},{headers});
+        }
+        let model=await readStoreModel(env.DB);
+        if(!model){
+          const full=await readWorkspace(env.DB);
+          if(!full)fail("StoreEngine backend has not been initialized.",503);
+          await publishStoreModel(env.DB,full.revision,full.data);
+          model=full.data;
+        }
+        const result=executiveRoute(model,["owner",url.pathname.endsWith("/plans")?"plans":"stores"],"GET",{});
+        return Response.json(url.pathname.endsWith("/stores")?await storePresence(env.DB,result,model):result,{headers});
       }
       const snapshot = await readWorkspace(env.DB);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
