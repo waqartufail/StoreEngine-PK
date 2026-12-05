@@ -1,4 +1,5 @@
 import StoreDesigner from "./StoreDesigner";
+import {contentGroups} from "./designNavigation.js";
 import StoreMenuEditor from "./StoreMenuEditor";
 import { HomeFields, sections } from "./HomeSections";
 import { GalleryEditor } from "./ProductMedia";
@@ -436,6 +437,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
           </form>
         </section>
       )}
+      {Object.hasOwn(contentGroups,tab)&&<StoreDesigner mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy} save={layout=>{const next={...brand,homepage:{...brand.homepage,layout:JSON.stringify(layout)}};setBrand(next);return save(null,"brand",next);}}/>}
     </>
   );
 }
