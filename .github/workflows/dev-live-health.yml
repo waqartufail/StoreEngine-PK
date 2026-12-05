@@ -1,9 +1,7 @@
 name: Buildzy DEV live health
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["StoreEngine CI"]
-    types: [completed]
+  push:
     branches: [dev]
 permissions:
   contents: read
@@ -13,13 +11,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: dev
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
