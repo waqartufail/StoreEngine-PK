@@ -12,6 +12,10 @@ export async function verify(fetcher=fetch){
   for(const src of sources.slice(0,20)){if((await (await get(src.pathname+src.search)).text()).includes(marker))return;}
   throw Error("Frontend marker missing: "+path);
  };
+ const expected=process.env.GITHUB_SHA;
+ if(expected){const release=await (await get("/buildzy-release.json?commit="+expected)).json();assert.equal(release.commit,expected,"Stale Pages deployment");}
+ await checkFrontend("/index.html","bzPriceSlider");
+ await checkFrontend("/index.html","shareStyle");
  await checkFrontend("/admin.html","searchAnalyticsRefresh");
  await checkFrontend("/executive.html","System health & recovery");
 }
