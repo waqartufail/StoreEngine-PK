@@ -4,6 +4,7 @@ import StoreAccountMenu from "./StoreAccountMenu";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
+import {StudioRoot,StudioSection,StudioBanner} from "./StudioSurface";
 import { Description } from "./Description";
 import MarketingPopup from "./MarketingPopup";
 import StoreStatus, { rememberStoreName, rememberStoreLogo } from "./StoreStatus";
@@ -294,11 +295,12 @@ export default function Store({ slug, productId }) {
   useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
   if (receipt)
     return (
-      <>
+      <StudioRoot design={readDesign(data?.brand?.homepage?.layout)} page="receipt">
         <Header
           brand={data?.brand}
           design={readDesign(data?.brand?.homepage?.layout)}
         />
+        <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt"/>
         <main className="wrap">
           <section className="panel thankYou">
             <span className="eyebrow">{t("ORDER CONFIRMATION")}</span>
@@ -349,8 +351,9 @@ export default function Store({ slug, productId }) {
             </button>
           </section>
         </main>
+        <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt" position="below"/>
         {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
-      </>
+      </StudioRoot>
     );
   if (!data)
     return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
@@ -485,7 +488,8 @@ export default function Store({ slug, productId }) {
     });
   }
   return (
-    <>
+    <StudioRoot design={design} page={productId?"product":"home"}>
+      <StudioBanner design={design} target="header"/>
       <Header brand={brand} design={design}>
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
@@ -511,6 +515,7 @@ export default function Store({ slug, productId }) {
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
       </Header>
+      <StudioBanner design={design} target="header" position="below"/>
       {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
@@ -518,7 +523,7 @@ export default function Store({ slug, productId }) {
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
       {productId ? (
-        <ProductPage
+        <StudioSection design={design} target="product"><ProductPage
           key={productId}
           product={products.find((p) => p.id === Number(productId))}
           brand={brand}
@@ -531,10 +536,10 @@ export default function Store({ slug, productId }) {
           bag={bag.items}
           quantity={bag.items[productId] || 0}
           add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
-        />
+        /></StudioSection>
       ) : (
         design.order.map((id) => {
-          switch (id) {
+          const node=(()=>{switch (id) {
             default: {
               const block = design.blocks[id];
               if (!block?.visible) return null;
@@ -733,22 +738,23 @@ export default function Store({ slug, productId }) {
                   </section>
                 )
               );
-          }
+          }})();
+          return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })
       )}
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
-      <NewsletterSignup
+      <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
         rule={rule}
         offer={offer}
         claim={claim}
         t={t}
-      />
+      /></StudioSection>
       {((home.footerNameVisible !== "off") ||
          (home.footerMessageVisible !== "off" && home.footerText) ||
          (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
          (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
-       <footer className="foot" data-section="footer">
+       <StudioSection design={design} target="footer"><footer className="foot" data-section="footer">
          {home.footerNameVisible !== "off" && <b className="footName" data-align={design.nameAlign}>{brand.name}</b>}
          {home.footerMessageVisible !== "off" && home.footerText && (
           <p data-align={design.messageAlign}>{copy("footerText", "")}</p>
@@ -788,17 +794,18 @@ export default function Store({ slug, productId }) {
               ))}
           </nav>
         )}
-      </footer>)}
+      </footer></StudioSection>)}
         </div>
       </div>
       {drawer && (
         <div className="overlay" onClick={() => open(false)}>
           <aside
-            className="drawer"
+            className="drawer" data-mode={checkout?"checkout":"bag"}
             role="dialog"
             aria-label="Shopping bag"
             onClick={(e) => e.stopPropagation()}
           >
+            <StudioBanner design={design} target={checkout?"checkout":"bag"}/>
             <div className="drawerHead">
               <h2>
                 {t("Your bag")} ({count})
@@ -945,9 +952,10 @@ export default function Store({ slug, productId }) {
                 <Message text={a.message} />
               </form>
             )}
+            <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
           </aside>
         </div>
       )}
-    </>
+    </StudioRoot>
   );
 }
