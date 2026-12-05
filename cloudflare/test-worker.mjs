@@ -464,6 +464,13 @@ const appliedArtwork=(await api("/admin/settings","GET",undefined,merchant.data.
 assert.equal(appliedArtwork.banner,templateArtwork(original).hero);
 assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.website.base.image,templateArtwork(original).background);
 assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.header.base.image,templateArtwork(original).header);
+const variantSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
+const variantLayout=JSON.parse(variantSettings.brand.homepage.layout);
+variantLayout.cardVariantMode="checkbox";
+assert.ok([200,204].includes((await api("/admin/brand","PUT",{...variantSettings.brand,version:variantSettings.version,homepage:{...variantSettings.brand.homepage,layout:JSON.stringify(variantLayout)}},merchant.data.token)).code));
+const savedVariantLayout=(await api("/admin/settings","GET",undefined,merchant.data.token)).data.brand.homepage.layout;
+assert.equal(readTemplateDesign(savedVariantLayout).cardVariantMode,"checkbox");
+
 
 assert.equal(readStoreMenu((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.menu).bagDisplay, "both");
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
@@ -1001,6 +1008,9 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
 {
  const {readDesign}=await import("../frontend/src/storeDesign.js");
  assert.equal(readDesign().catalogLazyLoading,"off");
+ for(const mode of ["select","checkbox","buttons","detail"])assert.equal(readDesign(JSON.stringify({cardVariantMode:mode})).cardVariantMode,mode);
+ assert.equal(readDesign(JSON.stringify({cardVariantMode:"invalid"})).cardVariantMode,"select");
+
  assert.equal(readDesign().catalogInitialCount,"n12");
  assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"n20"})).catalogInitialCount,"n20");
  assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"invalid"})).catalogInitialCount,"n12");
