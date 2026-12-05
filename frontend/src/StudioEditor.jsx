@@ -4,7 +4,7 @@ import {api} from "./ui";
 import "./storefrontPolish.css";
 export default function StudioEditor({design,change,target,setTarget}){
  const [device,setDevice]=useState("base"),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
- const items={...studioTargets,...Object.fromEntries(Object.entries(design.blocks).map(([id,b])=>[id,[b.title||"Custom section"]]))};
+ const items={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
  const selected=Object.hasOwn(items,target)?target:"website";
  const row=design.studio?.[selected]?.[device]||{};
  const inherited={...design.studio?.[selected]?.base,...(device==="mobile"?design.studio?.[selected]?.tablet:{})};
@@ -41,7 +41,7 @@ export default function StudioEditor({design,change,target,setTarget}){
   <div className="bzStudioActions" role="group" aria-label="Device settings">{[["base","Desktop / all devices"],["tablet","Tablet"],["mobile","Mobile"]].map(([id,label])=><button key={id} type="button" className="secondary" aria-pressed={device===id} onClick={()=>setDevice(id)}>{label}</button>)}</div>
   <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
     {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
-      <input type={type==="number"?"number":"text"} inputMode={type==="number"?"numeric":undefined} min={type==="number"?low:undefined} max={type==="number"?high:undefined} maxLength={type==="url"?2048:type==="color"?7:undefined} placeholder={device!=="base"&&inherited[key]!==undefined?String(inherited[key]):type==="color"?"#ffffff":type==="url"?"https://…":"Inherit"} value={row[key]??""} onChange={e=>edit(key,e.target.value)} aria-invalid={row[key]!==undefined&&row[key]!==""&&!Object.hasOwn(cleanStudio({[selected]:{[device]:{[key]:row[key]}}},design.blocks)[selected]?.[device]||{},key)}/>}
+      <input type={type==="number"?"number":"text"} inputMode={type==="number"?"numeric":undefined} min={type==="number"?low:undefined} max={type==="number"?high:undefined} maxLength={type==="url"?2048:type==="color"?7:undefined} placeholder={device!=="base"&&inherited[key]!==undefined?String(inherited[key]):type==="color"?"#ffffff":type==="url"?"https://…":"Inherit"} value={row[key]??""} onChange={e=>edit(key,e.target.value)} aria-invalid={row[key]!==undefined&&row[key]!==""&&!Object.hasOwn(cleanStudio({[selected]:{[device]:{[key]:row[key]}}},design.blocks,design.pages)[selected]?.[device]||{},key)}/>}
     {type==="color"&&<input type="color" aria-label={label+" picker"} value={/^#[a-f0-9]{6}$/i.test(row[key]||"")?row[key]:"#ffffff"} onChange={e=>edit(key,e.target.value)}/>}
     {type==="url"&&<input type="file" aria-label={"Upload "+label} accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={e=>{upload(e.target.files?.[0],key);e.target.value="";}}/>}
    </label>)}</div>
