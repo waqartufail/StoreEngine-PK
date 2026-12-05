@@ -38,6 +38,7 @@ import {Globe,Lock} from "lucide-react";
 import Promotions from "./Promotions";
 import { exportStorefront } from "./exportStorefront";
 import Products from "./Products";
+import {readAllPages} from "./pagedRead.js";
 import Settings from "./Settings";
 import { Orders, Detail } from "./Orders";
 
@@ -90,15 +91,15 @@ export function Admin({ settings, refresh, logout }) {
   const customStoreUrl=domainUnlocked&&domainData?.routingReady&&(domainData?.domain?.status==="Active"||domainData?.previousActive)?"https://"+(domainData.domain?.status==="Active"?domainData.domain.hostname:domainData.previousActive.hostname):"";
   const domainTab="domainConfig";
   useEffect(()=>{if(domainData&&["domainPayment","domainConfig"].includes(tab)&&tab!==domainTab){setTabLocation(domainTab);setTab(domainTab);}},[domainData,tab,domainTab]);
-  useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});read();const timer=setInterval(read,15000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
+  useEffect(()=>{let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});read();const timer=setInterval(read,60000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug]);
   const [products, setProducts] = useState([]),
     [orders, setOrders] = useState([]);
   const a = useAction();
   const account=useProfile("admin");
   const publisher = useGitHubSync(settings.brand.slug);
   useTheme(settings.brand,"admin");
-  const reloadProducts = async () => setProducts(await api("/admin/products"));
-  const reloadOrders = async () => setOrders(await api("/admin/orders"));
+  const reloadProducts = async () => setProducts(await readAllPages(api,"/admin/products"));
+  const reloadOrders = async () => setOrders(await readAllPages(api,"/admin/orders"));
   const id = currentPath().match(/^\/admin\/orders\/(\d+)\/?$/)?.[1];
   useEffect(() => {
     const origin = window.NW_LOCAL?.checkoutOrigin;
@@ -108,9 +109,8 @@ export function Admin({ settings, refresh, logout }) {
     const refresh = async () => {
       const ticket = ++sequence;
       try {
-        const rows = await api(
-          tab === "orders" ? "/admin/orders" : "/admin/products",
-        );
+        if(document.hidden)return;
+        const rows = await readAllPages(api,tab === "orders" ? "/admin/orders" : "/admin/products");
         if (active && ticket === sequence) {
           (tab === "orders" ? setOrders : setProducts)(rows); setSyncError("");
         }
@@ -122,7 +122,7 @@ export function Admin({ settings, refresh, logout }) {
     events.onmessage = refresh;
     window.addEventListener("focus",refresh);
     refresh();
-    const timer = setInterval(refresh, 8000);
+    const timer = setInterval(refresh, 30000);
     return () => {
       active = false;
       events.close();

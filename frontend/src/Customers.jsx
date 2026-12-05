@@ -1,3 +1,4 @@
+import {readAllPages} from "./pagedRead.js";
 import React,{useEffect,useState,useRef} from "react";
 import {api,Field,Message,money,useAction} from "./ui";
 import {link} from "./navigation";
@@ -5,7 +6,7 @@ export default function Customers(){
  const [rows,setRows]=useState(null),[search,setSearch]=useState(""),[city,setCity]=useState(""),[selected,setSelected]=useState(null),[segment,setSegment]=useState("All"),[tag,setTag]=useState(""),[tagsInput,setTagsInput]=useState("");
  const a=useAction(),dialog=useRef(null);
  useEffect(()=>{if(selected!==null&&dialog.current&&!dialog.current.open)dialog.current.showModal();},[selected,rows]);
- const load=async()=>setRows(await api("/admin/customers"));
+ const load=async()=>setRows(await readAllPages(api,"/admin/customers"));
  useEffect(()=>{a.run(load);},[]);
  const list=rows||[];
  const matches=list.filter(c=>[c.name,c.phone,c.city].some(v=>String(v).toLowerCase().includes(search.trim().toLowerCase()))&&(!city||c.city===city)&&(!tag||c.tags?.includes(tag))&&(segment==="All"||(segment==="New"&&c.orderCount-c.cancelledCount===1)||(segment==="Repeat"&&c.orderCount-c.cancelledCount>1)||(segment==="High value"&&c.nonCancelledOrderValue>=10000)||(segment==="Inactive 90+ days"&&Date.now()-Date.parse(c.lastOrderAt)>=90*86400000)));

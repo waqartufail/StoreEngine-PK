@@ -4,7 +4,14 @@ export async function verify(fetcher=fetch){
  const get=async(path)=>{const r=await fetcher(base+path,{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(r.status,200,path);return r;};
  const health=await (await get("/api/connection-health")).json();
  assert.equal(health.status,"ok");assert.equal(health.environment,"dev");assert.equal(health.initialized,true);
- const directory=await (await get("/api/directory")).json();assert(directory&&typeof directory==="object","Invalid directory response");
+ const directory=await (await get("/api/directory")).json();assert(Array.isArray(directory),"Invalid directory response");
+ const samples=[];
+ for(const shop of directory.slice(0,5)){
+  assert.match(shop.slug,/^[a-z0-9-]+$/);
+  for(const suffix of ["","/revision","/seo"]){const start=performance.now();const response=await get("/api/stores/"+shop.slug+suffix);await response.json();samples.push({route:suffix||"catalog",wallMs:Math.round(performance.now()-start)});}
+ }
+ console.log("DEV storefront latency samples (wall time, not CPU):",JSON.stringify(samples));
+ if(process.env.REQUIRE_PARTITIONS==="1"){const worker=await fetcher("https://storeengine-api-dev.samar4250.workers.dev/health",{signal:AbortSignal.timeout(15000)});assert.equal(worker.status,200);assert.equal(worker.headers.get("X-Buildzy-Storage"),"partitioned","DEV partition migration not activated");assert(directory.length>0,"No active DEV store to verify");}
  const checkFrontend=async(path,marker)=>{
   const html=await (await get(path)).text();
   if(html.includes(marker))return;

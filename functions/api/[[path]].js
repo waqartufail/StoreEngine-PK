@@ -30,7 +30,7 @@ export async function onRequest({request,env}){
    if(!response.ok||data?.status!=="ok"||data.initialized!==true)return jsonError(data?.message||"Worker database is not initialized or healthy.");
    return Response.json({status:"ok",environment,worker:"storeengine-api-"+environment,database:data.database,initialized:true},{headers:{"Cache-Control":"no-store"}});
   }
-  const h=new Headers(response.headers);h.set("Cache-Control","no-store");
+  const h=new Headers(response.headers);if(!/^\/api\/media\/[a-f0-9]{64}$/.test(url.pathname))h.set("Cache-Control","no-store");
   // Do not follow or expose arbitrary redirects from an upstream API.
   if(response.status>=300&&response.status<400)return jsonError("Unexpected API redirect.");
   return new Response(response.body,{status:response.status,headers:h});
