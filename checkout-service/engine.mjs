@@ -345,9 +345,33 @@ function checkout(s, state, b) {
     ...(giftCard?{paymentMethod:"Gift card"}:{}),
     trackingCode: freshId()
   };
+  let journey;try{journey=JSON.parse(s.brand.homepage?.layout||'{}').journey;}catch{}
+  o.orderNumber=formatOrderNumber(o.id,o.createdAt,readJourney(journey).number);
   s.orders.unshift(o);
   return o;
 }
+const journeySteps=["customer","shipping","discounts","payment","review"];
+const stepNames={customer:"Customer information",shipping:"Shipping",discounts:"Promotions & gift cards",payment:"Payment",review:"Review order"};
+const receiptParts=["icon","date","items","summary","address","status","tracking","continue","account"];
+const journeyChoice=(v,options,fallback)=>options.includes(v)?v:fallback;
+function journeyFlow(v={}){
+ const steps=Array.isArray(v.steps)?[...new Set(v.steps.filter(x=>journeySteps.includes(x)&&x!=="review"))]:[];
+ return {entry:journeyChoice(v.entry,["drawer","bag","checkout"],"drawer"),mode:journeyChoice(v.mode,["one","sequential","custom"],"one"),steps:[...steps,...journeySteps.filter(x=>x!=="review"&&!steps.includes(x)),"review"],coupon:v.coupon!==false,gift:v.gift!==false,savedAddress:v.savedAddress!==false,savedPayment:v.savedPayment!==false,signIn:v.signIn!==false};
+}
+function readJourney(raw){
+ let j=raw;try{if(typeof j==="string")j=JSON.parse(j);}catch{j={};}
+ if(!j||typeof j!=="object")j={};
+ const n=j.number||{},c=j.confirmation||{};
+ return {guest:journeyFlow(j.guest||{}),signed:journeyFlow(j.signed||{}),number:{prefix:typeof n.prefix==="string"?n.prefix.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,12):"",separator:journeyChoice(n.separator,["-","/","_",""],"-"),date:journeyChoice(n.date,["none","year","month","day"],"none"),digits:Math.max(1,Math.min(12,Number.isInteger(Number(n.digits))?Number(n.digits):1))},confirmation:{mode:journeyChoice(c.mode,["page","popup","inline"],"page"),heading:typeof c.heading==="string"?c.heading.slice(0,120):"",message:typeof c.message==="string"?c.message.slice(0,1000):"",parts:Object.fromEntries(receiptParts.map(k=>[k,typeof c.parts?.[k]==="boolean"?c.parts[k]:["summary","tracking","continue"].includes(k)]))}};
+}
+function formatOrderNumber(id,date,number){
+ const n=readJourney({number}).number;
+ const d=String(date||"").slice(0,10).replace(/-/g,"");
+ const part=n.date==="year"?d.slice(0,4):n.date==="month"?d.slice(0,6):n.date==="day"?d:"";
+ return [n.prefix,part,String(id).padStart(n.digits,"0")].filter(Boolean).join(n.separator);
+}
+function flowSteps(journeyFlow){return (journeyFlow.mode==="custom"?journeyFlow.steps:journeySteps).filter(k=>k!=="discounts"||journeyFlow.coupon||journeyFlow.gift);}
+
 function publicRoute(state, parts, method, body, verifiedClient = null) {
   const [area, slug, action] = parts;
   if (area === "directory" && method === "GET")
@@ -1204,6 +1228,12 @@ const studioTargets={
  suggestions:["Suggested products",".suggestions"],
  bag:["Shopping bag",".drawer[data-mode=bag]"],
  checkout:["Checkout",".drawer[data-mode=checkout]"],
+  ...Object.fromEntries(["customer","shipping","discounts","payment","review"].map(k=>["journey-"+k,["Checkout "+k,"[data-journey="+k+"]"]])),
+  "customer-portal":["Customer account","[data-section=customer-portal]"],
+  "customer-order":["Customer order detail","[data-section=customer-order]"],
+  "receipt-content":["Confirmation content",".bzJourneyReceipt"],
+  "receipt-number":["Order number",".bzJourneyReceipt .orderNumber"],
+  "receipt-message":["Confirmation message",".bzJourneyReceipt > p:not(.orderNumber)"],
  "header-logo":["Header logo","[data-section=header] .logo"],
  "header-name":["Header store name","[data-section=header] .brand > span"],
  "header-menu":["Header navigation","[data-section=header] .nav"],
@@ -1261,13 +1291,13 @@ const studioBannerTargets=new Set(["header","hero","collections","featured","cat
 const studioCanOrder=k=>/^(hero-|footer-)/.test(k)||/^card-(meta|name|unit|description|promo|variant|buy|share)$/.test(k)||["header-logo","header-name","header-menu","header-search","header-language","header-bag","card-price","card-button"].includes(k);
 const studioCanHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
 function studioTargetFields(k){
- const container=studioContainers.has(k)||/^(block-|page-)/.test(k);
+ const container=studioContainers.has(k)||k.startsWith("journey-")||["customer-portal","customer-order","receipt-content"].includes(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
   if(key==="background")return true;
-  if(key.startsWith("banner"))return studioBannerTargets.has(k)||/^(block-|page-)/.test(k);
+  if(key.startsWith("banner"))return studioBannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
   if(key==="order")return studioCanOrder(k)||k.startsWith("element-");
-  if(key==="visibility")return studioCanHide(k)&&!k.startsWith("page-");
+  if(key==="visibility")return studioCanHide(k)&&!k.startsWith("journey-")&&!["customer-portal","customer-order","receipt-content","receipt-number"].includes(k)&&!k.startsWith("page-");
   if(key==="gap")return container;
   return true;
  });
@@ -1369,6 +1399,7 @@ function readDesign(raw) {
     ])
   ];
   output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
+  output.journey=readJourney(data?.journey);
   return output;
 }
 
@@ -2340,7 +2371,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       ))
         fail("Enter a name and HTTPS URL for each social link.");
       const homepage=b.homepage??s.brand.homepage;
-      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;homepage.layout=JSON.stringify(layout);}}
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");

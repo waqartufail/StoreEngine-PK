@@ -1,3 +1,4 @@
+import {readJourney} from "./checkoutJourney.js";
 import {cleanStudio,cleanPages,cleanSectionContent,cleanPageSection} from "./universalDesign.js";
 export const sectionNames = {
   hero: "Hero banner",
@@ -197,5 +198,6 @@ export function readDesign(raw) {
     ]),
   ];
   output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
+  output.journey=readJourney(data?.journey);
   return output;
 }

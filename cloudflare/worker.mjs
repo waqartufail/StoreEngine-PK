@@ -270,8 +270,8 @@ function cors(requestOrigin, allowedOrigins) {
   return headers;
 }
 function customerOrderView(o,includeItems){
-  return {id:o.id,createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
-    ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null}:{})};
+  return {id:o.id,orderNumber:o.orderNumber||String(o.id),createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
+    ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null,address:o.address,city:o.city,customerName:o.customerName,phone:o.phone,subtotal:o.subtotal,shipping:o.shipping,tax:o.tax,couponDiscount:o.couponDiscount,giftCardAmount:o.giftCardAmount}:{})};
 }
 // Reserve durably before the external POST; ambiguous results never auto-retry.
 async function bookPostEx(env,shopId,orderId){
@@ -518,17 +518,17 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses") {
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/account"||(action==="customer/addresses"&&b.operation!=="list"),d=>{
+    return txn(action==="customer/account"||(["customer/addresses","customer/payments"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(action==="customer/account"){
@@ -542,6 +542,12 @@ async function dispatch(request, env, data, selector=null) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/payments"){
+        if(b.operation==="list")return {method:account.paymentPreference||""};
+        if(b.operation==="remove"){delete account.paymentPreference;return {method:""};}
+        if(b.operation!=="save"||typeof b.method!=="string"||!shop.config.payments.some(p=>p.enabled&&p.name===b.method))fail("Choose an enabled payment method.");
+        account.paymentPreference=b.method;return {method:b.method};
+      }
       if(action==="customer/addresses"){
         const rows=account.addresses||[];
         if(b.operation==="list")return rows;
@@ -621,7 +627,7 @@ async function dispatch(request, env, data, selector=null) {
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
     }
     return Object.fromEntries(
-      ["id", "total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
+      ["id", "orderNumber","createdAt","status","address","city","items","total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "seo" || action === "revision" || action.endsWith("/rating"))) ||
