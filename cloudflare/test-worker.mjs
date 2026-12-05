@@ -782,3 +782,22 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal((await sharedCircuit(a,good,opts)).status,200);
  assert.equal((await sharedCircuit(null,good,opts)).status,200);
 }
+
+{
+ const {readStoreModel,publishStoreModel}=await import("./store-read-model.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ await db.prepare("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'test')").run();
+ const data={stores:[{id:1,name:"Test shop",slug:"test",status:"Active",sessionVersion:1,products:[{image:"large"}],orders:[{id:1}],customerAccounts:[{uid:"private"}]}],customPlans:[]};
+ assert.equal(await readStoreModel(db),null);
+ await publishStoreModel(db,1,data);
+ const model=await readStoreModel(db);
+ assert.equal(model.stores[0].name,"Test shop");
+ assert.equal(model.stores[0].products,undefined);
+ assert.equal(model.stores[0].orders,undefined);
+ assert.equal(model.stores[0].customerAccounts,undefined);
+ await db.prepare("UPDATE workspace_meta SET revision=2 WHERE id=1").run();
+ assert.equal(await readStoreModel(db),null);
+ await publishStoreModel(db,1,data);assert.equal(await readStoreModel(db),null);
+ await publishStoreModel(db,2,data);assert.equal((await readStoreModel(db)).stores.length,1);
+}
