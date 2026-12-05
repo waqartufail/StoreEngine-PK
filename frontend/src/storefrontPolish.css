@@ -178,3 +178,20 @@
 .bzJourneySettingsRow .check input{width:auto;flex:none}
 @media(max-width:1000px){.bzJourneySettingsRow{grid-template-columns:repeat(2,minmax(0,1fr))}.bzJourneySettingsRow .check{min-height:32px}}
 @media(max-width:480px){.bzJourneySettingsRow{grid-template-columns:1fr}}
+
+.bzDesignerStack{display:flex;flex-direction:column;gap:18px;min-width:0}
+.bzDesignerStack>.panel{margin:0;min-width:0}
+.bzDesignerStack .bzEqualTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%}
+.bzDesignerStack .bzEqualTabs button{width:100%;min-width:0}
+.bzDesignerStack .bzTwoActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}
+.bzDesignerStack .bzTwoActions>button:only-child{grid-column:1/-1}
+.bzStudioTools{display:flex;justify-content:flex-end;align-items:center}
+.bzStudioTools button,.bzDesignerTop button,.previewButtons button{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.bzColorInput{position:relative;display:block;min-width:0;width:100%}
+.bzColorInput>input[type=text]{padding-inline-end:48px;width:100%;box-sizing:border-box}
+.bzColorInput>.bzColorDots{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;width:36px;height:30px;min-height:0;padding:0;border:0;background:transparent;box-shadow:none;color:inherit}
+.bzColorInput>.bzNativeColor{position:absolute;inset-inline-end:5px;top:50%;width:1px!important;height:1px!important;opacity:0;pointer-events:none;padding:0;border:0}
+.bzSeparatePreview .designPreview{position:static}
+.bzSeparatePreview .previewButtons{margin-bottom:14px}
+.bzDesignerStack .bzDesignerTop{justify-content:space-between}
+@media(max-width:480px){.bzDesignerStack .bzTwoActions,.bzDesignerStack .bzEqualTabs{gap:8px}.bzDesignerStack .bzEqualTabs button,.bzDesignerStack .bzTwoActions button{font-size:.82rem;padding:9px 6px}}
