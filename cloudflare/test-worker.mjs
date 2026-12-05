@@ -873,3 +873,15 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
  assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");
 }
+
+{
+ const {saveMedia,serveMedia,parseImage}=await import("./media-storage.mjs");
+ const db=new TestD1();
+ const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ3sAAAAASUVORK5CYII=";
+ assert.throws(()=>parseImage("data:image/png;base64,AAAA"));
+ const a=await saveMedia(db,image,"https://storeengine-dev-web.pages.dev");
+ assert.deepEqual(await saveMedia(db,image,"https://storeengine-dev-web.pages.dev"),a);
+ const response=await serveMedia(db,a.url.split("/").at(-1));
+ assert.equal(response.status,200);assert.equal(response.headers.get("Content-Type"),"image/png");assert.deepEqual(new Uint8Array(await response.arrayBuffer()),parseImage(image).bytes);
+ assert.equal((await serveMedia(db,"missing")).status,404);
+}
