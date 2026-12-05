@@ -376,7 +376,7 @@ export default function Store({ slug, productId }) {
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function renderSearch(){
-    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();if(productId){location.assign(link("/store/"+slug)+"?search="+encodeURIComponent(search));}else scrollToCatalog(e);}}>
+    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();if(productId){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
       <Search size={19} aria-hidden="true"/><input type="search" aria-label={t("Search products")} placeholder={t("Search products")+"..."} value={search} maxLength={120} onChange={e=>find(e.target.value)}/>
       <button type="submit" aria-label={t("Search products")}><ArrowRight size={18}/></button>
     </form>;
