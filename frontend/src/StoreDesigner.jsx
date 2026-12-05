@@ -98,7 +98,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
     </div>
   );
 }
-export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer" }) {
+export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer",content }) {
   const [history,setHistory]=useState(()=>({past:[],present:readDesign(brand.homepage?.layout),future:[]}));
   const design=history.present;
   function setDesign(update){setHistory(prev=>{const next=typeof update==="function"?update(prev.present):update;if(JSON.stringify(next)===JSON.stringify(prev.present))return prev;return {past:[...prev.past.slice(-39),prev.present],present:next,future:[]};});}
@@ -107,7 +107,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const journeyMode=mode==="journey",contentMode=Object.hasOwn(contentGroups,mode);
   const [customerKind,setCustomerKind]=useState("guest"),[checkoutPage,setCheckoutPage]=useState("bag");
   const [studioTarget,setStudioTarget]=useState(journeyMode?"bag":contentMode?(mode==="store"?"header":mode):"website");
-  const [group, setGroup] = useState(journeyMode?"journey":contentMode?contentGroups[mode][0]:"studio");
+  const [group, setGroup] = useState(journeyMode?"journey":contentMode?"content":"studio");
   const [modalOpen,setModalOpen]=useState(false);
   const [previewDevice,setPreviewDevice]=useState("Desktop");
   const device=({Desktop:"base",Tablet:"tablet",Mobile:"mobile"})[previewDevice];
@@ -201,19 +201,20 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     });
   }
   return (
-    <div className="bzDesignerStack"><div className={contentMode?"bzDesignerTabFrame":"bzDesignerTabFrame bzHasAttachedTabs"}>
+    <div className="bzDesignerStack"><div className={"bzDesignerTabFrame bzHasAttachedTabs"}>
       {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>{if(group==="order")setGroup("studio");}}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}>Homepage Section Order</button></div>}
       {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
-      <section className="panel adminDesignerLayout" role={contentMode?undefined:"tabpanel"} aria-label={journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
-      <div className="bzDesignerTop"><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div>{contentMode&&<h2>Section design</h2>}{(journeyMode||group==="studio")&&<div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" disabled={!resetTarget} onClick={()=>resetElement(false)}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" disabled={!resetTarget} onClick={()=>resetElement(true)}><Trash2 size={18}/></button></div>}</div>
+      {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
+      <section className="panel adminDesignerLayout" role="tabpanel" aria-label={journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
+      {group!=="content"&&<div className="bzDesignerTop"><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div>{contentMode&&<h2>Section design</h2>}{(journeyMode||group==="studio")&&<div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" disabled={!resetTarget} onClick={()=>resetElement(false)}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" disabled={!resetTarget} onClick={()=>resetElement(true)}><Trash2 size={18}/></button></div>}</div>}
       <div className="designWorkspace bzContextWorkspace">
         <div className="form adminDesignerFields">
-          {journeyMode?<>
+          {group==="content"?<div className="adminGridFull">{content}</div>:journeyMode?<>
           <JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage}/>
           <div className="bzCheckoutTabFrame"><div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Checkout page">{checkoutPages.filter(([id])=>customerKind==="signed"||!id.startsWith("customer-")).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={checkoutPage===id} onClick={()=>{setCheckoutPage(id);setStudioTarget(id);}}>{label}</button>)}</div>
           <section className="bzCheckoutTabPanel" role="tabpanel" aria-label={checkoutPages.find(([id])=>id===checkoutPage)?.[1]}><JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage} part="page"/>
-          <StudioEditor key={checkoutPage} design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope="journey" page={checkoutPage} device={device} externalReset/></section></div></>:group!=="order"?<>{contentMode?<div className="bzDesignerTabs" role="tablist" aria-label="Section design options">{[["studio","Section styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>:Object.keys(design.pages||{}).length+Object.keys(design.blocks).length>0&&<div className="bzDesignerTabs" role="tablist" aria-label="Custom content editors">{[["studio","Design elements"],...Object.entries(design.pages||{}).map(([id,p])=>[id,"Page: "+p.title]),...Object.keys(design.blocks).map(id=>[id,name(id)])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}</>:null}
-          {journeyMode?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"store"} section={mode} device={device} externalReset/>:group === "order" ? (
+          <StudioEditor key={checkoutPage} design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope="journey" page={checkoutPage} device={device} externalReset/></section></div></>:group!=="order"?<>{!contentMode&&Object.keys(design.pages||{}).length+Object.keys(design.blocks).length>0&&<div className="bzDesignerTabs" role="tablist" aria-label="Custom content editors">{[["studio","Design elements"],...Object.entries(design.pages||{}).map(([id,p])=>[id,"Page: "+p.title]),...Object.keys(design.blocks).map(id=>[id,name(id)])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}</>:null}
+          {journeyMode||group==="content"?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"store"} section={mode} device={device} externalReset/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li key={id}>
@@ -324,12 +325,12 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
               ),
             )
           )}
-          {dirty && <small className="adminGridFull">Unsaved design</small>}
+          {group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
           {!journeyMode&&!contentMode&&group!=="order"&&<div className="adminDesignerActions bzTwoActions"><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
           </button></div>}
-          <div className="adminDesignerActions bzTwoActions">
+          {group!=="content"&&<div className="adminDesignerActions bzTwoActions">
           <button
             className="cta"
             type="button"
@@ -355,7 +356,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             }
           >
             Preview default layout
-          </button>}</div>
+          </button>}</div>}
         </div>
       </div></section></div>
       <section className="panel bzSeparatePreview"><Preview
