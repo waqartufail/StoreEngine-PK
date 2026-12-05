@@ -751,3 +751,20 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  const bad=await api("/owner/system-health");assert.equal(bad.code,401);
  const good=await api("/owner/system-health","GET",undefined,owner.data.token);assert.equal(good.code,200);assert.equal(good.data.live.status,"ok");
 }
+
+{
+ const {createCircuit,criticalAlert}=await import("./recovery.mjs");
+ let time=1000,calls=0;
+ const breaker=createCircuit({threshold:2,cooldown:1000,now:()=>time});
+ const fail=async()=>{calls++;return new Response(null,{status:503});};
+ await breaker.run(fail);await breaker.run(fail);
+ assert.equal(breaker.status().state,"open");
+ await breaker.run(fail);assert.equal(calls,2);
+ time+=1001;assert.equal((await breaker.run(async()=>new Response(null,{status:200}))).status,200);
+ assert.equal(breaker.status().state,"closed");
+ assert.equal(criticalAlert({status:"unavailable"},null).severity,"critical");
+ const {rollbackAllowed}=await import("./rollback-plan.mjs");
+ const release={environment:"dev",candidate:"new",current:"new",previous:"old",verifiedPrevious:true,healthyBefore:true,failedAfter:true,compatible:true,enabled:true};
+ assert.equal(rollbackAllowed(release),true);
+ for(const override of [{environment:"qa"},{current:"other"},{compatible:false},{verifiedPrevious:false},{enabled:false}])assert.equal(rollbackAllowed({...release,...override}),false);
+}

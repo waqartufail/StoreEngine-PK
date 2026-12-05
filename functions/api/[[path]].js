@@ -1,4 +1,5 @@
-import {recoverRead} from "../../cloudflare/recovery.mjs";
+import {recoverRead,createCircuit} from "../../cloudflare/recovery.mjs";
+const circuits={dev:createCircuit(),qa:createCircuit()};
 // DEV and QA use a same-origin gateway. Production retains its existing route.
 const testEnvironment = host => host==="storeengine-dev-web.pages.dev"||host.endsWith(".storeengine-dev-web.pages.dev")?"dev":host==="storeengine-qa-web.pages.dev"||host.endsWith(".storeengine-qa-web.pages.dev")?"qa":"";
 const jsonError=(message,status=503)=>Response.json({message},{status,headers:{"Cache-Control":"no-store"}});
@@ -23,7 +24,7 @@ export async function onRequest({request,env}){
  if(health)headers.delete("Authorization");
  try{
   const send=()=>env.API.fetch(new Request(upstream,{method:request.method,headers,...(request.body?{body:request.body,duplex:"half"}:{}),redirect:"manual"}));
-  const response=request.method==="GET"&&!url.pathname.endsWith("/events")?await recoverRead(send,{onRecovery:()=>console.log("Buildzy API read recovered",environment)}):await send();
+  const response=request.method==="GET"&&!url.pathname.endsWith("/events")?await circuits[environment].run(()=>recoverRead(send,{onRecovery:()=>console.log("Buildzy API read recovered",environment)}),{probe:health}):await send();
   if(health){
    const data=await response.json().catch(()=>null);
    if(response.headers.get("X-Buildzy-Environment")!==environment)return jsonError("API binding points to the wrong environment or Worker version. Deploy the matching Worker first.",503);
