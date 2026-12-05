@@ -1,3 +1,4 @@
+import {createOfflineSync,offlineEdit} from "./offlineSync.js";
 export function serviceOrigin() {
   // DEV Pages (including its previews) must never use a production API URL
   // from a stale central-config.js or a copied deployment configuration.
@@ -127,7 +128,7 @@ export function serviceClient(origin, merchant = false) {
   const endpoint=requestOrigin(origin);
   const directory=new URL(".",location.href).pathname;
   const roleKey=role=>"storeengine.session."+directory+"."+origin+"."+role;
-  return async (path, method = "GET", body) => {
+  const request=async (path, method = "GET", body, offlineId, expectedToken) => {
     if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
       return sendPasswordReset(body?.email);
     let verificationToken, loginIdToken;
@@ -149,6 +150,7 @@ export function serviceClient(origin, merchant = false) {
     if (body) headers["Content-Type"] = "application/json";
     if (merchant && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
+    if(offlineId){if(sessionStorage.getItem(key)!==expectedToken)throw Object.assign(Error("Sign in to the original session."),{status:401});headers["X-Buildzy-Offline-Id"]=offlineId;}
     let res;
     try {
       res = await fetch(endpoint + "/api" + path, {
@@ -160,7 +162,7 @@ export function serviceClient(origin, merchant = false) {
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw Error(endpoint!==origin?"Buildzy API connection failed. Check /api/connection-health on this Pages site.":"Checkout service is unreachable. Check the backend connection and try again.");
+      throw Object.assign(Error(endpoint!==origin?"Buildzy API connection failed. Check /api/connection-health on this Pages site.":"Checkout service is unreachable. Check the backend connection and try again."),{network:true});
     }
     const result =
       res.status === 204 ? null : await res.json().catch(() => null);
@@ -177,5 +179,18 @@ export function serviceClient(origin, merchant = false) {
     if (merchant && ["/auth/admin/logout","/auth/owner/logout"].includes(path))
       sessionStorage.removeItem(key);
     return result;
+  };
+  // Only enable on DEV/QA hosted admin sessions with IndexedDB support.
+  if(!merchant||endpoint===origin||typeof indexedDB==="undefined"||typeof window==="undefined")return request;
+  const sync=createOfflineSync({endpoint,getToken:()=>sessionStorage.getItem(roleKey("admin")),send:request,notify:(state)=>window.dispatchEvent(new CustomEvent("buildzy-offline-sync",{detail:state}))});
+  const flush=()=>sync.flush().catch(()=>{});
+  window.addEventListener("online",flush);
+  window.addEventListener("focus",flush);
+  setInterval(flush,15000);
+  window.NW_OFFLINE_SYNC=sync;
+  flush();
+  return async(path,method="GET",body)=>{
+    if(offlineEdit(path,method,body)&&sessionStorage.getItem(roleKey("admin"))){const saved=await sync.save(path,method,body);if(saved)return saved.result;}
+    return request(path,method,body);
   };
 }
