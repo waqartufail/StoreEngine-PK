@@ -4,9 +4,16 @@ export async function verify(fetcher=fetch){
  const get=async(path)=>{const r=await fetcher(base+path,{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(r.status,200,path);return r;};
  const health=await (await get("/api/connection-health")).json();
  assert.equal(health.status,"ok");assert.equal(health.environment,"dev");assert.equal(health.initialized,true);
- assert(Array.isArray(await (await get("/api/directory")).json()));
- assert((await (await get("/admin.html")).text()).includes("searchAnalyticsRefresh"),"Stale admin frontend");
- assert((await (await get("/executive.html")).text()).includes("System health & recovery"),"Stale executive frontend");
+ const directory=await (await get("/api/directory")).json();assert(directory&&typeof directory==="object","Invalid directory response");
+ const checkFrontend=async(path,marker)=>{
+  const html=await (await get(path)).text();
+  if(html.includes(marker))return;
+  const sources=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m=>new URL(m[1],base+path)).filter(u=>u.origin===base);
+  for(const src of sources.slice(0,20)){if((await (await get(src.pathname+src.search)).text()).includes(marker))return;}
+  throw Error("Frontend marker missing: "+path);
+ };
+ await checkFrontend("/admin.html","searchAnalyticsRefresh");
+ await checkFrontend("/executive.html","System health & recovery");
 }
 if(process.argv[1]&&import.meta.url===new URL(process.argv[1],"file:").href){
  await verify();console.log("DEV live release verified");

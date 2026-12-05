@@ -768,3 +768,17 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal(rollbackAllowed(release),true);
  for(const override of [{environment:"qa"},{current:"other"},{compatible:false},{verifiedPrevious:false},{enabled:false}])assert.equal(rollbackAllowed({...release,...override}),false);
 }
+
+{
+ const {sharedCircuit}=await import("./shared-circuit.mjs");
+ const a=new TestD1(),b=new TestD1();let t=1000,calls=0;
+ const opts={now:()=>t,threshold:2,cooldown:1000};
+ const bad=async()=>{calls++;return new Response(null,{status:503});};
+ const good=async()=>new Response(null,{status:200});
+ await sharedCircuit(a,bad,opts);await sharedCircuit(a,bad,opts);
+ assert.equal((await sharedCircuit(a,bad,opts)).status,503);assert.equal(calls,2);
+ assert.equal((await sharedCircuit(b,good,opts)).status,200);
+ t+=1001;assert.equal((await sharedCircuit(a,good,opts)).status,200);
+ assert.equal((await sharedCircuit(a,good,opts)).status,200);
+ assert.equal((await sharedCircuit(null,good,opts)).status,200);
+}
