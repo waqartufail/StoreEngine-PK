@@ -207,3 +207,13 @@
 .bzHasAttachedTabs>.adminDesignerLayout{border:1px solid var(--bz-tab-border);border-radius:0 0 16px 16px;background:var(--bz-tab-panel);position:relative;margin:0;box-sizing:border-box}
 .bzHasAttachedTabs>.bzAttachedTabs>button:focus-visible{outline:2px solid var(--accent,#087b99);outline-offset:-5px}
 @media(max-width:480px){.bzHasAttachedTabs>.bzAttachedTabs>button[role=tab]{font-size:.85rem;padding-inline:6px}}
+
+.bzDesignerStack .bzDesignerTop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.bzDesignerStack .bzDesignerTop>.bzStudioActions{flex-wrap:nowrap}
+.bzCheckoutTabFrame{grid-column:1/-1;min-width:0;width:100%}
+.bzCheckoutAttachedTabs{display:flex;flex-wrap:nowrap;overflow-x:auto;align-items:stretch;gap:0;margin:0;padding:0;position:relative}
+.bzCheckoutAttachedTabs>button[role=tab]{flex:1 0 auto;white-space:nowrap;min-width:0;margin:0;padding:12px 10px;border:1px solid var(--line,#a5c5d0);border-radius:10px 10px 0 0;background:var(--surface-2,var(--surface,#eef8fb));box-shadow:none;transform:none;color:inherit;font-weight:500}
+.bzCheckoutAttachedTabs>button[aria-selected=false]{opacity:.65}
+.bzCheckoutAttachedTabs>button[aria-selected=true]{opacity:1;background:var(--surface,#eef8fb);font-weight:700;border-bottom-color:transparent;box-shadow:inset 0 3px 0 var(--accent,#087b99)}
+.bzCheckoutTabPanel{display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px;border:1px solid var(--line,#a5c5d0);border-top:0;border-radius:0 0 12px 12px;background:var(--surface,#eef8fb)}
+.bzCheckoutAttachedTabs>button:focus-visible{outline:2px solid var(--accent,#087b99);outline-offset:-4px}
