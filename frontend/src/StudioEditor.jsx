@@ -2,10 +2,12 @@ import React,{useState} from "react";
 import {studioTargets,targetFields,cleanStudio,cleanStudioUrl} from "./universalDesign.js";
 import {api} from "./ui";
 import "./storefrontPolish.css";
-export default function StudioEditor({design,change,target,setTarget}){
+export default function StudioEditor({design,change,target,setTarget,scope="store"}){
  const [device,setDevice]=useState("base"),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
- const items={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
- const selected=Object.hasOwn(items,target)?target:"website";
+ const allItems={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
+ const isJourney=id=>["bag","checkout","receipt"].includes(id)||/^(journey-|checkout-|receipt-|customer-)/.test(id);
+ const items=Object.fromEntries(Object.entries(allItems).filter(([id])=>scope==="journey"?isJourney(id):!isJourney(id)));
+ const selected=Object.hasOwn(items,target)?target:Object.keys(items)[0];
  const row=design.studio?.[selected]?.[device]||{};
  const inherited={...design.studio?.[selected]?.base,...(device==="mobile"?design.studio?.[selected]?.tablet:{})};
  function edit(k,v,at=selected,on=device){
@@ -36,7 +38,7 @@ export default function StudioEditor({design,change,target,setTarget}){
  const mode=row.background||inherited.background||"theme";
  const activeFields=fields.filter(([k])=>!["color","color2","image","fit","position","repeat","overlay"].includes(k)||(k==="color"&&["solid","gradient"].includes(mode))||(k==="color2"&&mode==="gradient")||(["image","fit","position","repeat","overlay"].includes(k)&&mode==="image"));
  return <section className="bzStudioEditor">
-  <h3>Universal Design Studio</h3><p>Customize website, pages, sections and individual elements independently. Blank fields inherit the theme or larger device setting.</p>
+  <h3>{scope==="journey"?"Checkout & customer page design":"Universal Design Studio"}</h3><p>Customize {scope==="journey"?"checkout and customer pages":"website, pages, sections and individual elements"} independently. Blank fields inherit the theme or larger device setting.</p>
   <label>Design element<select value={selected} onChange={e=>{setTarget(e.target.value);setMessage("");}}>{Object.entries(items).map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>
   <div className="bzStudioActions" role="group" aria-label="Device settings">{[["base","Desktop / all devices"],["tablet","Tablet"],["mobile","Mobile"]].map(([id,label])=><button key={id} type="button" className="secondary" aria-pressed={device===id} onClick={()=>setDevice(id)}>{label}</button>)}</div>
   <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
