@@ -127,7 +127,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
           </form>
         </div>
       ) : (
-        <section className="panel">
+        <div className="bzContentForm">
 
           <form className={"form "+(tab==="hero"?"adminHeroGrid":"")} onSubmit={(e) => save(e, "brand", brand)}>
             <HomeFields
