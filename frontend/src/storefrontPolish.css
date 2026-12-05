@@ -263,3 +263,28 @@
 .bzVariantSelector .bzVariantButtons button[aria-pressed=true]{background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)}
 .bzVariantSelector .bzVariantButtons button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:600px){#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=row]{grid-template-columns:minmax(0,1fr) auto;gap:5px}#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=row] .bzCardAction{min-width:36px;padding:8px;line-height:1.2}#catalog .grid[data-reserve-variant=true] .bzCardElement[data-element=variant]{--bz-variant-slot:80px}}
+
+
+/* Equal-width catalog tracks: content (including variant controls) must not
+   influence the width of an individual product. Keep intentional shelf modes. */
+#catalog .bzCatalogResults>.grid[data-shelf="grid"]{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-items:stretch;align-items:stretch;
+}
+#catalog .bzCatalogResults>.grid[data-shelf="horizontal"]{
+ grid-template-columns:none;grid-auto-columns:min(80%,17rem);justify-items:stretch;
+}
+#catalog .bzCatalogResults>.grid[data-shelf="vertical"]{
+ grid-template-columns:minmax(0,1fr);justify-items:stretch;
+}
+#catalog .bzCatalogResults>.grid>.bzIndependentCard{
+ width:100%!important;min-width:0!important;max-width:100%!important;justify-self:stretch!important;
+ margin-inline:0!important;box-sizing:border-box;
+}
+#catalog .bzCatalogResults>.grid>.bzIndependentCard>.info{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+#catalog .bzCatalogResults>.grid>.bzIndependentCard .bzVariantSelector{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+#catalog .bzIndependentCard .bzVariantSelector .bzVariantCheck{display:inline-flex;flex-direction:row;align-items:center;gap:6px;max-width:100%;width:auto}
+#catalog .bzIndependentCard .bzVariantSelector .bzVariantCheck input{flex:none}
+#catalog .bzIndependentCard .bzVariantSelector .bzVariantCheck span{min-width:0;overflow-wrap:anywhere}
+#catalog .bzCatalogLayout:is([data-position="left"],[data-position="right"]) .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1050px){#catalog .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))}#catalog .bzCatalogLayout:is([data-position="left"],[data-position="right"]) .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){#catalog .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
