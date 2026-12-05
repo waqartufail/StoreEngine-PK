@@ -1128,6 +1128,8 @@ var designGroups = {
     "Catalog & filters",
     {
       productLayout: ["Product layout", shelves],
+      catalogLazyLoading: ["Lazy loading", {off:"Disabled — show all products",on:"Enabled — load on scroll"}],
+      catalogInitialCount: ["Initial products / next batch", {n12:"12",n5:"5",n8:"8",n16:"16",n20:"20",n24:"24",n30:"30",n40:"40",n50:"50"}],
       searchPosition: ["Product search position", { banner:"Hero banner", header:"Header", catalog:"Catalog heading", hidden:"Hidden" }],
       searchAlign: ["Search alignment", align],
       priceFilter: ["Price filter", { on:"Show", off:"Hide" }],
