@@ -5,10 +5,14 @@ import {studioTargets,targetFields,cleanStudio,cleanStudioUrl} from "./universal
 import {api} from "./ui";
 import "./storefrontPolish.css";
 function ColorInput({label,value,onChange,placeholder,invalid}){const picker=useRef(null);const valid=/^#[0-9a-f]{6}$/i.test(value||"");return <span className="bzColorInput"><input type="text" aria-label={label} value={value||""} placeholder={placeholder||"#ffffff"} maxLength={7} aria-invalid={invalid} onChange={e=>{const v=e.target.value;onChange(/^[0-9a-f]{6}$/i.test(v)?"#"+v:v);}}/><button type="button" className="bzColorDots" title={"Choose "+label} aria-label={"Choose "+label} onClick={()=>{try{picker.current.showPicker();}catch{picker.current.click();}}}><MoreHorizontal size={20}/></button><input ref={picker} type="color" className="bzNativeColor" tabIndex={-1} aria-label={label+" picker"} value={valid?value:/^#[0-9a-f]{6}$/i.test(placeholder||"")?placeholder:"#ffffff"} onChange={e=>onChange(e.target.value)}/></span>;}
-export default function StudioEditor({design,change,target,setTarget,scope="store",section="",page="",device="base"}){
- const [message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
+export function studioItems(design,scope="store",section="",page=""){
  const allItems={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
  const items=Object.fromEntries(Object.entries(allItems).filter(([id])=>scope==="journey"?isCheckoutTarget(id)&&checkoutTarget(id,page):scope==="content"?contentTarget(id,section):!isCheckoutTarget(id)&&!Object.keys(contentGroups).some(k=>contentTarget(id,k))));
+ return items;
+}
+export default function StudioEditor({design,change,target,setTarget,scope="store",section="",page="",device="base",externalReset=false}){
+ const [message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
+ const items=studioItems(design,scope,section,page);
  const selected=Object.hasOwn(items,target)?target:Object.keys(items)[0];
  const row=design.studio?.[selected]?.[device]||{};
  const inherited={...design.studio?.[selected]?.base,...(device==="mobile"?design.studio?.[selected]?.tablet:{})};
@@ -40,8 +44,8 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
  const mode=row.background||inherited.background||"theme";
  const activeFields=fields.filter(([k])=>!["color","color2","image","fit","position","repeat","overlay"].includes(k)||(k==="color"&&["solid","gradient"].includes(mode))||(k==="color2"&&mode==="gradient")||(["image","fit","position","repeat","overlay"].includes(k)&&mode==="image"));
  return <section className="bzStudioEditor">
-  <div className="bzStudioTools"><div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" onClick={()=>reset()}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" onClick={()=>{if(window.confirm("Reset all device settings for this element?"))reset(true);}}><Trash2 size={18}/></button></div></div>
-  <label>Design element<select value={selected} onChange={e=>{setTarget(e.target.value);setMessage("");}}>{Object.entries(items).map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>
+  {!externalReset&&<div className="bzStudioTools"><div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" onClick={()=>reset()}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" onClick={()=>{if(window.confirm("Reset all device settings for this element?"))reset(true);}}><Trash2 size={18}/></button></div></div>}
+  {Object.keys(items).length>1&&<label>Design element<select value={selected} onChange={e=>{setTarget(e.target.value);setMessage("");}}>{Object.entries(items).map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>}
   <small>Editing {device==="base"?"desktop / all devices":device} settings. Blank fields inherit.</small>
   <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
     {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
