@@ -92,7 +92,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}){
     Share:home?.productShareEnabled==="on"&&design.sharePosition!=="hidden"?<ProductShare home={home} slug={slug} product={p} t={t}/>:null
   };
   const order=Object.keys(sections).sort((a,b)=>Number(design["card"+a+"Position"]?.slice(4))-Number(design["card"+b+"Position"]?.slice(4)));
-  return <article className="product bzIndependentCard" data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>
+  return <article className="product bzIndependentCard" data-card-template={design.cardTemplate} data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>
                         <a
                           className="photo"
                           aria-label={"View " + p.name + " details"}
