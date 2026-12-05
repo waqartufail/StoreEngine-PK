@@ -5,6 +5,7 @@ import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
 import {StudioRoot,StudioSection,StudioBanner} from "./StudioSurface";
+import {studioTargets} from "./universalDesign.js";
 import { Description } from "./Description";
 import MarketingPopup from "./MarketingPopup";
 import StoreStatus, { rememberStoreName, rememberStoreLogo } from "./StoreStatus";
@@ -126,8 +127,8 @@ export default function Store({ slug, productId }) {
   const [data, set] = useState(null),
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
-    [drawer, open] = useState(false),
-    [checkout, check] = useState(false),
+    [drawer, open] = useState(()=>/^(bag|checkout)/.test(window.NW_LOCAL?.preview||"")),
+    [checkout, check] = useState(()=>/^checkout/.test(window.NW_LOCAL?.preview||"")),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
   const [historyVersion,setHistoryVersion]=useState(0);
@@ -218,10 +219,7 @@ export default function Store({ slug, productId }) {
   }
   useEffect(() => {
     const focus = window.NW_LOCAL?.preview;
-    if (focus && data)
-      document
-        .querySelector('[data-section="' + focus + '"]')
-        ?.scrollIntoView({ block: "start" });
+    if(focus&&data){const selector=studioTargets[focus]?.[1]||(focus.startsWith("element-")?"[data-studio-element="+focus+"]":"[data-section="+focus+"]");try{document.querySelector(selector)?.scrollIntoView({block:"start"});}catch{}}
   }, [data?.brand.slug]);
   const version = useRef(null),
     seq = useRef(0),
@@ -360,6 +358,9 @@ export default function Store({ slug, productId }) {
   const { brand, shipping } = data;
   const home = brand.homepage || {};
   const design = readDesign(home.layout);
+  const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
+  const customPage=!productId&&wantedPage&&Object.hasOwn(design.pages,wantedPage)&&(design.pages[wantedPage].published||window.NW_LOCAL?.preview)?wantedPage:null;
+  function pageUrl(id){if(window.NW_LOCAL?.preview)return "#";const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("page",id);return url.href;}
   const storeMenu = readStoreMenu(home.menu);
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
   const choices = storeCategories(products);
@@ -488,12 +489,13 @@ export default function Store({ slug, productId }) {
     });
   }
   return (
-    <StudioRoot design={design} page={productId?"product":"home"}>
+    <StudioRoot design={design} page={productId?"product":customPage||"home"}>
       <StudioBanner design={design} target="header"/>
       <Header brand={brand} design={design}>
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
+        {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
         {(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}
         <label className="storeLang">
           <select
@@ -538,7 +540,7 @@ export default function Store({ slug, productId }) {
           add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
         /></StudioSection>
       ) : (
-        design.order.map((id) => {
+        <>{customPage&&<><StudioBanner design={design} target={customPage}/><header className="wrap bzCustomPageHeading"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><h1>{design.pages[customPage].title}</h1></header></>}{design.order.filter(id=>customPage?design.blocks[id]?.page===customPage:!design.blocks[id]||design.blocks[id].page==="home").map((id) => {
           const node=(()=>{switch (id) {
             default: {
               const block = design.blocks[id];
@@ -566,6 +568,7 @@ export default function Store({ slug, productId }) {
                     {block.text && (
                       <Description text={t("home:" + id + ":text", block.text)} />
                     )}
+                    {!!block.content?.length&&<div className="bzCustomContents">{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent">{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
                   </div>
                 </section>
               );
@@ -740,7 +743,7 @@ export default function Store({ slug, productId }) {
               );
           }})();
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
-        })
+        })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
