@@ -1,3 +1,4 @@
+import {sharedCircuit} from "./shared-circuit.mjs";
 import {monitorService,healthHistory,probeDatabase,criticalAlert} from "./recovery.mjs";
 import {recordSearch,searchReport} from "./searchAnalytics.mjs";
 // Cloudflare Workers adapter for checkout-service/engine.mjs.
@@ -622,6 +623,12 @@ async function dispatch(request, env, data) {
 export default {
   async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));},
   async fetch(request, env) {
+    const url=new URL(request.url);
+    const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
+    const eligible=test&&request.method==="GET"&&request.headers.get("X-Buildzy-Expected-Environment")===(env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":"qa")&&url.pathname.startsWith("/api/")&&!url.pathname.endsWith("/events")&&url.pathname!=="/api/owner/system-health";
+    return eligible?sharedCircuit(env.DB,()=>this.handle(request,env)):this.handle(request,env);
+  },
+  async handle(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
     let allowed = frontendOrigins(env);
