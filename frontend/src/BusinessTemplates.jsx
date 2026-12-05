@@ -4,6 +4,7 @@ import { api, Message, useAction } from "./ui";
 import { readDesign } from "./storeDesign";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 import { themes } from "./themes";
+import "./storefrontPolish.css";
 function templatePalette(id){const t=themes.find(x=>x.id===id)||themes.find(x=>x.id==="minimal");return {"--template-a":t.colors[0],"--template-b":t.colors[1],"--template-c":t.colors[2]};}
 
 const price = fee => fee == null ? "Price not published yet" :
@@ -150,6 +151,7 @@ return { html: fillTemplate(previewTemplate, {
 export function MerchantBusinessTemplates({ settings, refresh }) {
   const [data, setData] = useState(null);
   const [previewId, setPreviewId] = useState("");
+  const [tier,setTier]=useState("free");
   const a = useAction();
   const read = async () => setData(await api("/admin/templates"));
   useEffect(() => { a.run(read); }, []);
@@ -166,13 +168,12 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     a.setMessage(action === "Apply" ? item.name + " applied to your store." :
       "Template request sent to Executive for approval.");
   });
-  return <section className="panel">
-    <h2>Business Templates</h2>
+  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{["free","paid"].map(id=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>setTier(id)}>{id==="free"?"Free":"Paid"}</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={tier==="free"?"Free templates":"Paid templates"}>
     <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
     <Message text={a.message}/>
     {!data && !a.message && <p>Loading templates…</p>}
     <div className="businessTemplateGrid">
-      {rows.map(item => {
+      {rows.filter(item=>tier==="free"?item.free:!item.free).map(item => {
         const unlocked = item.free || item.status === "Approved";
         return <article className="businessTemplateCard" key={item.id}>
           <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={templatePalette(item.theme)}>
@@ -201,7 +202,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     </div>
     {previewItem && <TemplatePreviewModal item={previewItem} slug={settings.brand.slug}
       onClose={() => setPreviewId("")}/>}
-  </section>;
+  </section></div>;
 }
 
 const STYLE_OPTIONS = [
