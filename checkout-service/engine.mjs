@@ -1117,6 +1117,25 @@ var designGroups = {
       ]
     }
   ],
+  card: [
+    "Product card — content & layout",
+    {
+      cardSpacing:["Content spacing",{normal:"Comfortable",compact:"Compact",wide:"Spacious"}],
+      cardSurface:["Card style",{glass:"Theme glass",solid:"Solid",outline:"Outline",plain:"Minimal"}],
+      cardPhotoFit:["Photo fit",{contain:"Fit image",cover:"Fill image"}],
+      cardPhotoRatio:["Photo ratio",{"4/3":"Landscape","1/1":"Square","3/4":"Portrait"}],
+      cardVariantMode:["Variant selection",{select:"Dropdown",buttons:"Buttons",detail:"Product details page"}],
+      cardActionStyle:["Add button style",{glass:"Theme glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
+      cardActionLabel:["Add button label",{plus:"Plus icon",text:"Add to bag"}],
+      cardActionWidth:["Purchase layout",{row:"Price and button side by side",stack:"Separate rows"}],
+      ...Object.fromEntries(["Meta","Name","Unit","Description","Promo","Variant","Buy","Share"].flatMap((k,i)=>[
+        ["card"+k+"Align",[k+" alignment",k==="Share"?{original:"Sharing settings",...align}:{left:"Left",center:"Center",right:"Right"}]],
+        ["card"+k+"Size",[k+" text size",{normal:"Medium",small:"Small",large:"Large"}]],
+        ["card"+k+"Position",[k+" placement",Object.fromEntries([i+1,...Array.from({length:8},(_,j)=>j+1).filter(j=>j!==i+1)].map(j=>["slot"+j,"Position "+j]))]],
+        ...(["Meta","Unit","Description","Promo"].includes(k)?[["card"+k+"Visible",[k+" visibility",{on:"Show",off:"Hide"}]]]:[])
+      ])),
+    },
+  ],
   sharing: [
     "Product card & sharing",
     {
