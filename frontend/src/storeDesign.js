@@ -1,3 +1,4 @@
+import {cleanStudio} from "./universalDesign.js";
 export const sectionNames = {
   hero: "Hero banner",
   collections: "Category showcase",
@@ -191,5 +192,6 @@ export function readDesign(raw) {
       ...Object.keys(output.blocks),
     ]),
   ];
+  output.studio=cleanStudio(data?.studio,output.blocks);
   return output;
 }
