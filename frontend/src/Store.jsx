@@ -22,7 +22,8 @@ import SocialIcon from "./SocialIcon";
 import StoreBanner from "./StoreBanner";
 import StoreMenu from "./StoreMenu";
 import { readStoreMenu } from "./menuConfig";
-import { ShoppingBag } from "lucide-react";
+import { ShoppingBag, Search, ArrowRight, RotateCcw } from "lucide-react";
+import "./storefrontPolish.css";
 import TemplateExperience from "./TemplateExperience";
 import ProductPage, { ProductPhoto } from "./ProductPage";
 import { link, logo, scrollToCatalog } from "./navigation";
@@ -102,7 +103,7 @@ export default function Store({ slug, productId }) {
         return "";
       }
     }),
-    [search, find] = useState(""),
+    [search, find] = useState(()=>new URL(location.href).searchParams.get("search")||""),
     [pay, selectPay] = useState(""),
     [receipt, accept] = useState(() => storedReceipt(receiptKey));
   const [offer, setOffer] = useState(() => {
@@ -374,6 +375,12 @@ export default function Store({ slug, productId }) {
   const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
+  function renderSearch(){
+    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();if(productId){location.assign(link("/store/"+slug)+"?search="+encodeURIComponent(search));}else scrollToCatalog(e);}}>
+      <Search size={19} aria-hidden="true"/><input type="search" aria-label={t("Search products")} placeholder={t("Search products")+"..."} value={search} maxLength={120} onChange={e=>find(e.target.value)}/>
+      <button type="submit" aria-label={t("Search products")}><ArrowRight size={18}/></button>
+    </form>;
+  }
   function applyCoupon(code = couponInput) {
     setCouponQuote(null);
     couponAction.run(async()=>{
@@ -435,6 +442,7 @@ export default function Store({ slug, productId }) {
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
+        {(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}
         <label className="storeLang">
           <select
             aria-label={t("Language")}
@@ -523,6 +531,7 @@ export default function Store({ slug, productId }) {
                     <StoreBanner brand={brand} t={t} />
                   </div>
                   <div className="heroText">
+                    {design.searchPosition==="banner"&&renderSearch()}
                     <div className="eyebrow">
                       {copy("heroKicker", brand.name)}
                     </div>
@@ -590,18 +599,14 @@ export default function Store({ slug, productId }) {
                       </div>
                       <h2>{copy("catalogTitle", "Shop essentials")}</h2>
                     </div>
-                    <input
-                      className="search"
-                      aria-label={t("Search products")}
-                      placeholder={t("Search products") + "..."}
-                      value={search}
-                      maxLength={120}
-                      onChange={(e) => find(e.target.value)}
-                    />
+                    {design.searchPosition==="catalog"&&renderSearch()}
+
                   </div>
                   {suggestions.length>0&&<div className="filters" aria-label="Search suggestions">{suggestions.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div>}
-                  <div className="catalogTools">
-                    {design.filterStyle === "select" ? (
+                  <div className="bzCatalogLayout" data-position={design.filterPosition}>
+                  {design.filterPosition!=="hidden"&&<aside className="bzCatalogFilters" aria-label={t("Filters")}>
+                  <div className="bzCategoryTools">
+                    {design.categoryFilter==="off"?null:design.filterStyle === "select" ? (
                       <label>
                         {t("Categories")}{" "}
                         <select
@@ -630,7 +635,7 @@ export default function Store({ slug, productId }) {
                         ))}
                       </div>
                     )}
-                    <label>
+                    {design.sortFilter!=="off"&&<label>
                       {t("Sort by")}{" "}
                       <select
                         aria-label={t("Sort by")}
@@ -649,9 +654,10 @@ export default function Store({ slug, productId }) {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </label>}
                   </div>
-                  <div className="filters"><label>Minimum price<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>Maximum price<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></label><label className="check"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> In stock only</label><button type="button" className="secondary" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}>Clear filters</button></div><p role="status">{filtered.length} products found</p>
+                  <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label>{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div></aside>}
+                  <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
                     {filtered.map((p) => (
@@ -708,8 +714,8 @@ export default function Store({ slug, productId }) {
                            </div>
                            <div className="cardBuy"><strong>{fmt(p.salePrice)}</strong>
                            <button
-                            className="add"
-                            aria-label={"Add " + p.name + " to bag"}
+                            className={p.variants?.length?"add bzChooseOptions":"add"}
+                            aria-label={p.variants?.length?"Choose options for "+p.name:"Add " + p.name + " to bag"}
                             disabled={p.stock <= (bag.items[p.id] || 0)}
                             onClick={() =>
                               p.variants?.length ? location.assign(link("/store/" + slug + "/products/" + p.id)) : change(p.id, (bag.items[p.id] || 0) + 1)
@@ -724,7 +730,7 @@ export default function Store({ slug, productId }) {
                   </div>
                   {!filtered.length && (
                     <p className="muted">{t("No products found.")}</p>
-                  )}
+                  )}</div></div>
                 </main>
               );
             case "story":
