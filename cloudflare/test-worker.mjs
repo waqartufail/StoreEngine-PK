@@ -801,3 +801,26 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  await publishStoreModel(db,1,data);assert.equal(await readStoreModel(db),null);
  await publishStoreModel(db,2,data);assert.equal((await readStoreModel(db)).stores.length,1);
 }
+
+{
+ const {pageRequest,paginate,readEntityPage,publishEntityPage}=await import("./entity-read-model.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ await db.prepare("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'test')").run();
+ const shop={id:1,products:[{id:11},{id:12},{id:13}],orders:[{id:21,phone:"03001234567",createdAt:"2026-01-01",total:100,status:"Pending"}]};
+ const other={id:2,products:[{id:99}],orders:[]};
+ const state={stores:[shop,other]};
+ const p=pageRequest(new URLSearchParams("page=2&limit=1"));
+ assert.deepEqual(paginate(shop.products,p),{items:[{id:12}],total:3,page:2,limit:1});
+ assert.throws(()=>pageRequest(new URLSearchParams("limit=101")));
+ for(const kind of ["products","orders","customers"])await publishEntityPage(db,1,state,shop,kind);
+ await publishEntityPage(db,1,state,other,"products");
+ assert.deepEqual((await readEntityPage(db,1,"products",p)).result,paginate(shop.products,p));
+ assert.equal((await readEntityPage(db,2,"products",{page:1,limit:1})).result.items[0].id,99);
+ assert.equal((await readEntityPage(db,1,"orders",{page:1,limit:1})).result.items[0].id,21);
+ assert.equal((await readEntityPage(db,1,"customers",{page:1,limit:1})).result.total,1);
+ await db.prepare("UPDATE workspace_meta SET revision=2 WHERE id=1").run();
+ assert.equal(await readEntityPage(db,1,"products",p),null);
+ await publishEntityPage(db,1,state,shop,"products");
+ assert.equal(await readEntityPage(db,1,"products",p),null);
+}
