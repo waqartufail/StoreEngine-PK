@@ -1,5 +1,6 @@
 import {discover,recentProducts} from "./discovery.js";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
+import StoreAccountMenu from "./StoreAccountMenu";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
@@ -258,7 +259,7 @@ export default function Store({ slug, productId }) {
               {t("Order number")}
               <strong>#{receipt.id}</strong>
             </p>
-            {receipt.trackingCode&&<div className="panel form"><label>Private tracking code<input readOnly value={receipt.trackingCode}/></label><small>Save this code with your order number to track your order later.</small><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></div>}
+            {receipt.trackingCode&&<div className="panel form"><label>Private tracking code<input readOnly value={receipt.trackingCode}/></label><small>Save this code with your order number to track your order later.</small><button type="button" className="secondary" onClick={()=>setCustomerMode(customerAccount?"tracking":"account")}>{customerAccount?"Track order":"Sign in to track order"}</button></div>}
             <div className="totals">
               <p>
                 {t("Subtotal")}
@@ -431,16 +432,9 @@ export default function Store({ slug, productId }) {
   return (
     <>
       <Header brand={brand} design={design}>
-        {customerEnabled&&<><button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>{customerAccount?"My orders":"My account"}</button><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></>}
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
-        {(!storeMenu.enabled || !storeMenu.items.length) && <a
-          href={productId ? link("/store/" + slug) : "#catalog"}
-          onClick={productId ? undefined : scrollToCatalog}
-        >
-          {t("Shop")}
-        </a>}
         <label className="storeLang">
           <select
             aria-label={t("Language")}
@@ -454,13 +448,14 @@ export default function Store({ slug, productId }) {
             ))}
           </select>
         </label>
+        {customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
         <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={() => open(true)}>
           {storeMenu.bagDisplay !== "text" && <ShoppingBag size={20} aria-hidden="true"/>}
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
       </Header>
-      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount}/>}
+      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}

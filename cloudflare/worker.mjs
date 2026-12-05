@@ -1,3 +1,6 @@
+import {ensureDatabaseIndexes} from "./database-indexes.mjs";
+import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
+import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
 import {sharedCircuit} from "./shared-circuit.mjs";
 import {monitorService,healthHistory,probeDatabase,criticalAlert} from "./recovery.mjs";
 import {recordSearch,searchReport} from "./searchAnalytics.mjs";
@@ -111,7 +114,8 @@ async function transaction(db, write, fn) {
   for (let tries = 0; tries < 5; tries++) {
     const snapshot = await readWorkspace(db);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
-    const next = structuredClone(snapshot.data);
+    // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
+    const next = snapshot.data;
     const result = await fn(next);
     try {
       await writeWorkspace(db, snapshot.revision, next);
@@ -622,13 +626,13 @@ async function dispatch(request, env, data) {
   }
   fail("Unavailable.", 404);
 }
-export default {
-  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));},
+const worker = {
+  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     const url=new URL(request.url);
     const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
     const eligible=test&&request.method==="GET"&&request.headers.get("X-Buildzy-Expected-Environment")===(env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":"qa")&&url.pathname.startsWith("/api/")&&!url.pathname.endsWith("/events")&&url.pathname!=="/api/owner/system-health";
-    return eligible?sharedCircuit(env.DB,()=>this.handle(request,env)):this.handle(request,env);
+    return eligible?sharedCircuit(env.DB,()=>worker.handle(request,env)):worker.handle(request,env);
   },
   async handle(request, env) {
     const url = new URL(request.url);
@@ -656,6 +660,58 @@ export default {
         if (new URL(data.origin).origin !== allowed[0]) fail("The workspace Pages origin does not match.", 400);
         await bootstrapWorkspace(env.DB, data);
         return Response.json({ status: "ok", importedStores: data.stores.length });
+      }
+      if (url.pathname === "/health" && request.method === "GET" && allowed.length) {
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        const headers=cors(origin,allowed);
+        headers.set("X-Buildzy-Environment",deploymentEnvironment);
+        const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
+        return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
+      }
+      if(request.method==="GET"&&allowed.length&&["/api/owner/stores","/api/owner/plans","/api/owner/system-health"].includes(url.pathname)){
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role!=="executive"||session.expires_at<=Date.now())fail("Executive login required.",401);
+        const headers=cors(origin,allowed);
+        if(url.pathname==="/api/owner/system-health"){
+          const live=await probeDatabase(env.DB),history=await healthHistory(env.DB);
+          return Response.json({live,history,alert:criticalAlert(live,history),environment:deploymentEnvironment,checkedAt:new Date().toISOString()},{headers});
+        }
+        let model=await readStoreModel(env.DB);
+        if(!model){
+          const full=await readWorkspace(env.DB);
+          if(!full)fail("StoreEngine backend has not been initialized.",503);
+          await publishStoreModel(env.DB,full.revision,full.data);
+          model=full.data;
+        }
+        const result=executiveRoute(model,["owner",url.pathname.endsWith("/plans")?"plans":"stores"],"GET",{});
+        return Response.json(url.pathname.endsWith("/stores")?await storePresence(env.DB,result,model):result,{headers});
+      }
+      const entityKind=url.pathname.match(/^\/api\/admin\/(products|orders|customers)$/)?.[1];
+      const pagination=request.method==="GET"&&entityKind?pageRequest(url.searchParams):null;
+      if(pagination&&allowed.length){
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role!=="admin"||session.expires_at<Date.now())fail("Please sign in to an active store.",401);
+        // Both projections must match the same authoritative revision.
+        const metadata=await readStoreModel(env.DB);
+        if(metadata){
+          authorized(metadata,session);
+          const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination);
+          const confirmed=await readStoreModel(env.DB);
+          if(cached&&confirmed&&JSON.stringify(metadata)===JSON.stringify(confirmed)){
+            authorized(confirmed,session);
+            const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
+            if(current?.revision===cached.revision)return Response.json(cached.result,{headers:cors(origin,allowed)});
+          }
+        }
+        const full=await readWorkspace(env.DB);
+        if(!full)fail("StoreEngine backend has not been initialized.",503);
+        const shop=authorized(full.data,session);
+        const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
+        await publishStoreModel(env.DB,full.revision,full.data);
+        await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
+        return Response.json(paginate(rows,pagination),{headers:cors(origin,allowed)});
       }
       const snapshot = await readWorkspace(env.DB);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
@@ -697,3 +753,5 @@ export default {
     }
   },
 };
+
+export default worker;

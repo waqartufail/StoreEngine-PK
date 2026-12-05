@@ -164,23 +164,23 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const selectedStore=storeId;
   const account=useProfile("owner");
   const [menuOpen,setMenuOpen]=useState(false);
-  const generation=useRef(0);
+  const generation=useRef(0),polling=useRef(false);
   const [stores, setStores] = useState(null),
     [plans, setPlans] = useState({});
   const a = useAction();
   const [custom,setCustom] = useState([]);
-  const load = async () => {
+  const load = async (includePlans=true) => {
     const ticket=++generation.current;
     const list=await api("/owner/stores");
     if(ticket===generation.current) setStores(list);
-    const plans=await api("/owner/plans");
-    if(ticket===generation.current)setCustom(plans);
+    if(includePlans){const plans=await api("/owner/plans");if(ticket===generation.current)setCustom(plans);}
   };
   useEffect(() => {
-    const update=()=>{if(!document.hidden)load().catch(e=>a.setMessage(e.message));};
-    update();const timer=setInterval(update,5000);window.addEventListener("focus",update);
+    let active=true,failures=0,last=0,first=true;
+    const update=async()=>{if(!active||document.hidden||polling.current||Date.now()-last<Math.min(120000,30000*2**failures))return;polling.current=true;last=Date.now();try{await load(first);first=false;failures=0;}catch(e){failures=Math.min(2,failures+1);if(active)a.setMessage(e.message);}finally{polling.current=false;}};
+    update();const timer=setInterval(update,30000);window.addEventListener("focus",update);
     document.addEventListener("visibilitychange",update);
-    return ()=>{generation.current++;clearInterval(timer);window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};
+    return ()=>{active=false;generation.current++;clearInterval(timer);window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};
   }, []);
   async function decide(s, action) {
     const plan = plans[s.id] || s.requestedPlan || s.plan || "Trial";

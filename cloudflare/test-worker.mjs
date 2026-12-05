@@ -782,3 +782,65 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal((await sharedCircuit(a,good,opts)).status,200);
  assert.equal((await sharedCircuit(null,good,opts)).status,200);
 }
+
+{
+ const {readStoreModel,publishStoreModel}=await import("./store-read-model.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ await db.prepare("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'test')").run();
+ const data={stores:[{id:1,name:"Test shop",slug:"test",status:"Active",sessionVersion:1,products:[{image:"large"}],orders:[{id:1}],customerAccounts:[{uid:"private"}]}],customPlans:[]};
+ assert.equal(await readStoreModel(db),null);
+ await publishStoreModel(db,1,data);
+ const model=await readStoreModel(db);
+ assert.equal(model.stores[0].name,"Test shop");
+ assert.equal(model.stores[0].products,undefined);
+ assert.equal(model.stores[0].orders,undefined);
+ assert.equal(model.stores[0].customerAccounts,undefined);
+ await db.prepare("UPDATE workspace_meta SET revision=2 WHERE id=1").run();
+ assert.equal(await readStoreModel(db),null);
+ await publishStoreModel(db,1,data);assert.equal(await readStoreModel(db),null);
+ await publishStoreModel(db,2,data);assert.equal((await readStoreModel(db)).stores.length,1);
+}
+
+{
+ const {pageRequest,paginate,readEntityPage,publishEntityPage}=await import("./entity-read-model.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ await db.prepare("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'test')").run();
+ const shop={id:1,products:[{id:11},{id:12},{id:13}],orders:[{id:21,phone:"03001234567",createdAt:"2026-01-01",total:100,status:"Pending"}]};
+ const other={id:2,products:[{id:99}],orders:[]};
+ const state={stores:[shop,other]};
+ const p=pageRequest(new URLSearchParams("page=2&limit=1"));
+ assert.deepEqual(paginate(shop.products,p),{items:[{id:12}],total:3,page:2,limit:1});
+ assert.throws(()=>pageRequest(new URLSearchParams("limit=101")));
+ for(const kind of ["products","orders","customers"])await publishEntityPage(db,1,state,shop,kind);
+ await publishEntityPage(db,1,state,other,"products");
+ assert.deepEqual((await readEntityPage(db,1,"products",p)).result,paginate(shop.products,p));
+ assert.equal((await readEntityPage(db,2,"products",{page:1,limit:1})).result.items[0].id,99);
+ assert.equal((await readEntityPage(db,1,"orders",{page:1,limit:1})).result.items[0].id,21);
+ assert.equal((await readEntityPage(db,1,"customers",{page:1,limit:1})).result.total,1);
+ await db.prepare("UPDATE workspace_meta SET revision=2 WHERE id=1").run();
+ assert.equal(await readEntityPage(db,1,"products",p),null);
+ await publishEntityPage(db,1,state,shop,"products");
+ assert.equal(await readEntityPage(db,1,"products",p),null);
+}
+
+{
+ const {ensureDatabaseIndexes,indexDefinitions}=await import("./database-indexes.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ db.db.exec("DROP INDEX auth_sessions_store_role; DROP INDEX admin_presence_store_version;");
+ await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES('index-test','admin',1,2,9999999999999)").run();
+ const first=await ensureDatabaseIndexes(db);
+ assert.equal(first.status,"ok");
+ assert.deepEqual(await ensureDatabaseIndexes(db),first);
+ for(const [name,table,columns] of indexDefinitions){
+  const info=db.db.prepare("PRAGMA index_info("+name+")").all();
+  assert.equal(info.map(row=>row.name).join(","),columns);
+ }
+ assert.equal((await db.prepare("SELECT store_id FROM auth_sessions WHERE token_hash='index-test'").first()).store_id,1);
+ const plan=db.db.prepare("EXPLAIN QUERY PLAN SELECT * FROM auth_sessions WHERE store_id=1 AND role='admin'").all();
+ assert(plan.some(row=>row.detail.includes("auth_sessions_store_role")));
+ const presencePlan=db.db.prepare("EXPLAIN QUERY PLAN SELECT * FROM admin_presence WHERE store_id=1 AND session_version=2").all();
+ assert(presencePlan.some(row=>row.detail.includes("admin_presence_store_version")));
+}
