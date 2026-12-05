@@ -1,3 +1,4 @@
+import { Link2, Check } from "lucide-react";
 import React, { useRef, useState } from "react";
 import paths from "./socialIcons.json";
 import { link } from "./navigation";
@@ -38,7 +39,7 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
   }
   async function copy() {
     try { await navigator.clipboard.writeText(url); say(t("Product link copied.")); }
-    catch { copyBox.current?.focus(); copyBox.current?.select(); say(t("Select and copy the product link.")); }
+    catch { const field=document.createElement("textarea");field.value=url;field.style.cssText="position:fixed;left:-9999px;top:0";document.body.appendChild(field);field.select();try{if(!document.execCommand("copy"))throw Error("Copy unavailable");say(t("Product link copied."));}catch{say(t("Copy unavailable in this browser."));}finally{field.remove();} }
   }
   async function sharePhoto() {
     try {
@@ -57,8 +58,8 @@ export default function ProductShare({ home, slug, product, t = x => x }) {
   function icon(id) { return <svg aria-hidden="true" viewBox="0 0 24 24"><path d={paths[id]} /></svg>; }
   return (
     <div className="productShare" aria-label={t("Share product")}>
-      <span>{t("Share")}</span>
-      <button type="button" className="secondary" onClick={async()=>{try{if(navigator.share)await navigator.share({title:product.name,url});else await navigator.clipboard.writeText(url);say(t("Product link ready."));}catch(e){if(e.name!=="AbortError")say(t("Copy the product link below."));}}}>{t("Share link")}</button><input aria-label="Shareable product URL" readOnly value={url} onFocus={e=>e.target.select()}/>{message&&<small role="status">{message}</small>}
+      <button type="button" className="productShareIcon bzCopyLink" title={t("Copy link")} aria-label={t("Copy link")} onClick={copy}>{message===t("Product link copied.")?<Check size={18}/>:<Link2 size={18}/>}</button>
+      {message&&<small className="bzShareStatus" role="status">{message}</small>}
       {platforms.map(id => {
         const name = sharePlatforms.find(x=>x.id===id).label;
         return id === "instagram" ? (
