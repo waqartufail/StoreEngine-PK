@@ -89,7 +89,7 @@ export const designGroups = {
       cardSurface:["Card style",{glass:"Theme glass",solid:"Solid",outline:"Outline",plain:"Minimal"}],
       cardPhotoFit:["Photo fit",{contain:"Fit image",cover:"Fill image"}],
       cardPhotoRatio:["Photo ratio",{"4/3":"Landscape","1/1":"Square","3/4":"Portrait"}],
-      cardVariantMode:["Variant selection",{select:"Dropdown",buttons:"Buttons",detail:"Product details page"}],
+      cardVariantMode:["Variant selection",{select:"Dropdown",checkbox:"Checkbox style (select one)",buttons:"Buttons",detail:"Product details page"}],
       cardActionStyle:["Add button style",{glass:"Theme glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
       cardActionLabel:["Add button label",{plus:"Plus icon",text:"Add to bag"}],
       cardActionWidth:["Purchase layout",{row:"Price and button side by side",stack:"Separate rows"}],
