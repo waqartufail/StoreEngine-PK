@@ -908,3 +908,41 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal(readDesign('{"cardVariantMode":"invalid"}').cardVariantMode,"select");
  assert.ok(designGroups.card);
 }
+
+{
+ const {readDesign}=await import("../frontend/src/storeDesign.js");
+ const {cleanStudio,studioCss}=await import("../frontend/src/universalDesign.js");
+ const fixture={pages:{"page-test":{title:"Gaming",published:true}},blocks:{"block-test":{title:"New section",visible:true,page:"page-test",content:[{id:"element-test",kind:"image",url:"https://example.com/banner.webp"}]}},studio:{
+   website:{base:{background:"gradient",color:"#000000",color2:"#112233"}},
+   catalog:{base:{background:"image",image:"https://example.com/pattern.png",overlay:35},mobile:{padding:12}},
+   "page-test":{base:{background:"solid",color:"#123456"}},
+   "element-test":{base:{width:80,align:"center"}},
+   "checkout-submit":{base:{visibility:"hide",textColor:"#ffffff"}},
+   "hero-heading":{base:{fontSize:40,order:2}},
+   "unknown-selector":{base:{color:"#ffffff"}},
+   story:{base:{image:"https://example.com/x\"}body{display:none"}}
+ }};
+ const d=readDesign(JSON.stringify(fixture));
+ assert.equal(d.pages["page-test"].title,"Gaming");
+ assert.equal(d.blocks["block-test"].page,"page-test");
+ assert.equal(d.blocks["block-test"].content[0].url,"https://example.com/banner.webp");
+ assert.equal(d.studio.catalog.mobile.padding,12);
+ assert.equal(d.studio["checkout-submit"].base.visibility,undefined);
+ assert.equal(d.studio["unknown-selector"],undefined);
+ assert.equal(d.studio.story,undefined);
+ assert.equal(d.studio["element-test"].base.width,80);
+ const css=studioCss(d.studio,d.blocks,d.pages);
+ assert.ok(css.includes(".bzUniversalStore[data-page=page-test]"));
+ assert.ok(css.includes("max-width:600px"));
+ assert.ok(css.includes("url(\"https://example.com/pattern.png\")"));
+ assert.ok(!css.includes("body{display:none"));
+ assert.ok(css.includes("[data-studio-element=element-test]"));
+ assert.equal(readDesign(JSON.stringify({...d,cardTemplate:"horizontal"})).cardTemplate,"horizontal");
+ const s=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
+ const saved=await api("/admin/brand","PUT",{...s.brand,version:s.version,homepage:{...s.brand.homepage,layout:JSON.stringify(fixture)}},merchant.data.token);
+ assert.equal(saved.code,200);
+ const publicBrand=(await api("/stores/test-store","GET")).data.brand;
+ const publicDesign=readDesign(publicBrand.homepage.layout);
+ assert.deepEqual(publicDesign.studio,d.studio);
+ assert.equal(publicDesign.blocks["block-test"].content.length,1);
+}

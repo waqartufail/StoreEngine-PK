@@ -46,6 +46,12 @@ export function snapshot(view, revision) {
         "promoValue",
         "promoLabel",
         "version",
+        "variants",
+        "variantOptionName",
+        "variantPlaceholder",
+        "productType",
+        "customFields",
+        "bundleItems",
       ]),
     ),
   };

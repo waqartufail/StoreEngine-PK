@@ -1,0 +1,51 @@
+import React,{useState} from "react";
+import {studioTargets,targetFields,cleanStudio,cleanStudioUrl} from "./universalDesign.js";
+import {api} from "./ui";
+import "./storefrontPolish.css";
+export default function StudioEditor({design,change,target,setTarget}){
+ const [device,setDevice]=useState("base"),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
+ const items={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
+ const selected=Object.hasOwn(items,target)?target:"website";
+ const row=design.studio?.[selected]?.[device]||{};
+ const inherited={...design.studio?.[selected]?.base,...(device==="mobile"?design.studio?.[selected]?.tablet:{})};
+ function edit(k,v,at=selected,on=device){
+  change(prev=>{const all={...prev.studio},entry={...all[at]},values={...entry[on]};
+   if(v==="")delete values[k];else values[k]=v;
+   entry[on]=values;all[at]=entry;return {...prev,studio:all};});
+ }
+ function reset(all=false){
+  change(prev=>{const studio={...prev.studio};if(all)delete studio[selected];else {const entry={...studio[selected]};delete entry[device];studio[selected]=entry;}return {...prev,studio};});
+  setMessage("");
+ }
+ async function upload(file,key){
+  if(!file)return;
+  const at=selected,on=device;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1048576){setMessage("Choose a PNG, JPEG or WebP file up to 1 MB.");return;}
+  setUploading(true);setMessage("");
+  try{
+   const image=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(file);});
+   const result=await api("/admin/media","POST",{image});
+   if(!cleanStudioUrl(result?.url))throw Error("The upload did not return an HTTPS image URL.");
+   edit(key,result.url,at,on);
+   if(key==="image")edit("background","image",at,on);
+   setMessage("Image uploaded. Save design to publish.");
+  }catch(e){setMessage(e.message||"Upload unavailable. Use a public HTTPS image URL instead.");}
+  finally{setUploading(false);}
+ }
+ const fields=targetFields(selected).filter(([k])=>device==="base"||!["banner","bannerPosition"].includes(k));
+ const mode=row.background||inherited.background||"theme";
+ const activeFields=fields.filter(([k])=>!["color","color2","image","fit","position","repeat","overlay"].includes(k)||(k==="color"&&["solid","gradient"].includes(mode))||(k==="color2"&&mode==="gradient")||(["image","fit","position","repeat","overlay"].includes(k)&&mode==="image"));
+ return <section className="bzStudioEditor">
+  <h3>Universal Design Studio</h3><p>Customize website, pages, sections and individual elements independently. Blank fields inherit the theme or larger device setting.</p>
+  <label>Design element<select value={selected} onChange={e=>{setTarget(e.target.value);setMessage("");}}>{Object.entries(items).map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>
+  <div className="bzStudioActions" role="group" aria-label="Device settings">{[["base","Desktop / all devices"],["tablet","Tablet"],["mobile","Mobile"]].map(([id,label])=><button key={id} type="button" className="secondary" aria-pressed={device===id} onClick={()=>setDevice(id)}>{label}</button>)}</div>
+  <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
+    {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
+      <input type={type==="number"?"number":"text"} inputMode={type==="number"?"numeric":undefined} min={type==="number"?low:undefined} max={type==="number"?high:undefined} maxLength={type==="url"?2048:type==="color"?7:undefined} placeholder={device!=="base"&&inherited[key]!==undefined?String(inherited[key]):type==="color"?"#ffffff":type==="url"?"https://…":"Inherit"} value={row[key]??""} onChange={e=>edit(key,e.target.value)} aria-invalid={row[key]!==undefined&&row[key]!==""&&!Object.hasOwn(cleanStudio({[selected]:{[device]:{[key]:row[key]}}},design.blocks,design.pages)[selected]?.[device]||{},key)}/>}
+    {type==="color"&&<input type="color" aria-label={label+" picker"} value={/^#[a-f0-9]{6}$/i.test(row[key]||"")?row[key]:"#ffffff"} onChange={e=>edit(key,e.target.value)}/>}
+    {type==="url"&&<input type="file" aria-label={"Upload "+label} accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={e=>{upload(e.target.files?.[0],key);e.target.value="";}}/>}
+   </label>)}</div>
+  {uploading&&<p role="status">Uploading image…</p>}{message&&<p role="status">{message}</p>}
+  <div className="bzStudioActions"><button type="button" className="secondary" onClick={()=>reset()}>Reset this device</button><button type="button" className="secondary" onClick={()=>reset(true)}>Reset selected element</button></div>
+ </section>;
+}

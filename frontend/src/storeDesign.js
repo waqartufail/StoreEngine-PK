@@ -1,3 +1,4 @@
+import {cleanStudio,cleanPages,cleanSectionContent,cleanPageSection} from "./universalDesign.js";
 export const sectionNames = {
   hero: "Hero banner",
   collections: "Category showcase",
@@ -80,6 +81,7 @@ export const designGroups = {
   card: [
     "Product card — content & layout",
     {
+      cardTemplate:["Card template",{classic:"Classic",horizontal:"Horizontal",compact:"Compact",editorial:"Editorial",luxury:"Luxury",quick:"Quick shop"}],
       cardSpacing:["Content spacing",{normal:"Comfortable",compact:"Compact",wide:"Spacious"}],
       cardSurface:["Card style",{glass:"Theme glass",solid:"Solid",outline:"Outline",plain:"Minimal"}],
       cardPhotoFit:["Photo fit",{contain:"Fit image",cover:"Fill image"}],
@@ -159,6 +161,7 @@ export function readDesign(raw) {
           : Object.keys(choices)[0];
     }
   }
+  output.pages=cleanPages(data?.pages);
   output.blocks = {};
   for (const [id, block] of Object.entries(data?.blocks || {})) {
     if (
@@ -177,6 +180,8 @@ export function readDesign(raw) {
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
       align: Object.hasOwn(align, block.align) ? block.align : "left",
       visible: block.visible !== false,
+      page:cleanPageSection(block.page,output.pages),
+      content:cleanSectionContent(block.content),
     };
   }
   const order = Array.isArray(data?.order) ? data.order : [];
@@ -191,5 +196,6 @@ export function readDesign(raw) {
       ...Object.keys(output.blocks),
     ]),
   ];
+  output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
   return output;
 }

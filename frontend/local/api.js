@@ -1,3 +1,4 @@
+import {readDesign} from "../src/storeDesign.js";
 import {merchantDomain,executiveDomain} from "../../checkout-service/domainAddon.mjs";
 import {newExecutive,addExecutive,executiveEmails} from "./executives";
 import {builtInPlans, planExpiry, planPrices} from "../src/planTerms";
@@ -271,6 +272,8 @@ export function route(state, parts, query, method, b, authorizedShop) {
         )
       )
         fail("Enter a name and HTTPS URL for each social link.");
+      const homepage=b.homepage??s.brand.homepage;
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (
         video &&
@@ -287,7 +290,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
         browserTitle: b.browserTitle,
         slug: s.slug,
         banner: b.banner,
-        homepage: b.homepage ?? s.brand.homepage,
+        homepage,
         bannerSlides: b.bannerSlides ?? s.brand.bannerSlides ?? [],
         languages: b.languages ?? s.brand.languages,
         socialLinks: links,
