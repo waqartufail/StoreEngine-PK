@@ -1,6 +1,6 @@
 // Only versioned, non-financial edits are supported. Never persist credentials.
-export const offlineEdit=(path,method,body)=>method==="PUT"&&/^\/admin\/(brand|seo\/(store|\d+))$/.test(path)&&Number.isSafeInteger(body?.version);
-export const transient=e=>e?.network===true||[502,503,504].includes(e?.status);
+export const offlineEdit=(path,method,body)=>method==="PUT"&&/^\/admin\/(brand|marketing|newsletter-rule|products\/\d+|seo\/(store|\d+))$/.test(path)&&Number.isSafeInteger(body?.version);
+export const transient=e=>e?.network===true||[500,502,503,504].includes(e?.status);
 const pendingError=()=>Object.assign(Error("Saved on this device. Changes will sync automatically when the connection returns."),{localPending:true});
 const dbName="buildzy-offline-edits-v1";
 function open(){
@@ -30,14 +30,16 @@ export function createOfflineSync({endpoint,getToken,send,store=storage,scope=sc
   if(busy)return;busy=true;
   try{
    const auth=await current();if(!auth)return;
-   const row=await store.get(auth.key);if(!row||row.blocked)return;
-   if(now()-row.createdAt>86400000){await store.put({...row,blocked:"Saved edit expired; review and save again."});notify("review",row);return;}
+   const record=await store.get(auth.key);if(!record)return;
+   const queue=record.queue||[record];const row=queue[0];if(!row||row.blocked)return;
+   const replace=async(items)=>items.length?store.put({scope:auth.key,queue:items}):store.remove(auth.key);
+   if(now()-row.createdAt>86400000){await replace([{...row,blocked:"Saved edit expired; review and save again."},...queue.slice(1)]);notify("review",row);return;}
    if(getToken()!==auth.token)return;
    try{
     await send(row.path,"PUT",row.body,row.id,auth.token);
-    await store.remove(auth.key);notify("synced",row);
+    await replace(queue.slice(1));notify("synced",row);
    }catch(e){
-    if(!transient(e)){await store.put({...row,blocked:e.message||"Server rejected this edit."});notify("review",row);}
+    if(!transient(e)){await replace([{...row,blocked:e.message||"Server rejected this edit."},...queue.slice(1)]);notify("review",row);}
    }
   }finally{busy=false;}
  }
@@ -47,16 +49,21 @@ export function createOfflineSync({endpoint,getToken,send,store=storage,scope=sc
   busy=true;
   try{
    const existing=await store.get(auth.key);
-   if(existing){if(existing.blocked)throw Error("A saved edit needs review. Discard it before saving another change.");throw pendingError();}
+   const queue=existing?(existing.queue||[existing]):[];
+   if(queue.some(r=>r.blocked))throw Error("A saved edit needs review before adding changes.");
+   if(queue.length>=20)throw Error("Offline queue full. Reconnect before saving more changes.");
+   const group=p=>/^\/admin\/(brand|marketing|newsletter-rule|seo\/store)$/.test(p)?"store":p.replace("/seo/","/products/");
+   if(queue.some(r=>group(r.path)===group(path)))throw Error("An edit for this record is already pending. Wait for sync before editing it again.");
    const row={scope:auth.key,path,body:structuredClone(body),id:id(),createdAt:now()};
    // Persist BEFORE the request, including ambiguous network failures.
-   await store.add(row);
+   if(existing){await store.put({scope:auth.key,queue:[...queue,row]});notify("pending",row);throw pendingError();}
+   await store.add({scope:auth.key,queue:[row]});
    if(getToken()!==auth.token)throw pendingError();
    try{const result=await send(path,method,body,row.id,auth.token);await store.remove(auth.key);return {result};}
    catch(e){if(transient(e)){notify("pending",row);throw pendingError();}await store.remove(auth.key);throw e;}
   }finally{busy=false;}
  }
- async function status(){const auth=await current();return auth?await store.get(auth.key):null;}
+ async function status(){const auth=await current();if(!auth)return null;const record=await store.get(auth.key);if(!record)return null;const queue=record.queue||[record];return {...queue[0],count:queue.length};}
  async function discard(){if(busy)throw Error("Synchronization in progress.");const auth=await current();if(auth){await store.remove(auth.key);notify("discarded");}}
  return {save,flush,status,discard};
 }
