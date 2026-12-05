@@ -1,3 +1,4 @@
+import {googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {saveMedia,serveMedia} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
@@ -176,7 +177,7 @@ async function verifiedFirebaseUser(env, idToken) {
       typeof user.email !== "string" || user.disabled)
     fail("Firebase session is invalid.", 401);
   const testEnvironment = (env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev") || (env.PAGES_ORIGIN === "https://storeengine-qa-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-qa");
-  return { email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
+  return { provider: claims.firebase?.sign_in_provider || "", email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
 }
 // Separate presence metadata avoids rewriting the inventory workspace on every heartbeat.
 // Idempotent creation also supports existing QA/Dev databases without a destructive migration.
@@ -531,6 +532,7 @@ async function dispatch(request, env, data, selector=null) {
     return txn(action==="customer/account"||(["customer/addresses","customer/payments"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
+      if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider))fail("Google sign-in is disabled for this store.",403);
       if(action==="customer/account"){
         shop.customerAccounts??=[];
         let account=shop.customerAccounts.find(c=>c.uid===user.uid);
