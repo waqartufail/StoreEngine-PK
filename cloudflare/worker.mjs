@@ -629,10 +629,7 @@ async function dispatch(request, env, data) {
 const worker = {
   async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
-    const url=new URL(request.url);
-    const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
-    const eligible=test&&request.method==="GET"&&request.headers.get("X-Buildzy-Expected-Environment")===(env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":"qa")&&url.pathname.startsWith("/api/")&&!url.pathname.endsWith("/events")&&url.pathname!=="/api/owner/system-health";
-    return eligible?sharedCircuit(env.DB,()=>worker.handle(request,env)):worker.handle(request,env);
+    return worker.handle(request,env);
   },
   async handle(request, env) {
     const url = new URL(request.url);
