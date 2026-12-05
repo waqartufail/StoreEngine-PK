@@ -1,3 +1,4 @@
+import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
 import {sharedCircuit} from "./shared-circuit.mjs";
 import {monitorService,healthHistory,probeDatabase,criticalAlert} from "./recovery.mjs";
@@ -684,6 +685,32 @@ const worker = {
         }
         const result=executiveRoute(model,["owner",url.pathname.endsWith("/plans")?"plans":"stores"],"GET",{});
         return Response.json(url.pathname.endsWith("/stores")?await storePresence(env.DB,result,model):result,{headers});
+      }
+      const entityKind=url.pathname.match(/^\/api\/admin\/(products|orders|customers)$/)?.[1];
+      const pagination=request.method==="GET"&&entityKind?pageRequest(url.searchParams):null;
+      if(pagination&&allowed.length){
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role!=="admin"||session.expires_at<Date.now())fail("Please sign in to an active store.",401);
+        // Both projections must match the same authoritative revision.
+        const metadata=await readStoreModel(env.DB);
+        if(metadata){
+          authorized(metadata,session);
+          const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination);
+          const confirmed=await readStoreModel(env.DB);
+          if(cached&&confirmed&&JSON.stringify(metadata)===JSON.stringify(confirmed)){
+            authorized(confirmed,session);
+            const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
+            if(current?.revision===cached.revision)return Response.json(cached.result,{headers:cors(origin,allowed)});
+          }
+        }
+        const full=await readWorkspace(env.DB);
+        if(!full)fail("StoreEngine backend has not been initialized.",503);
+        const shop=authorized(full.data,session);
+        const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
+        await publishStoreModel(env.DB,full.revision,full.data);
+        await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
+        return Response.json(paginate(rows,pagination),{headers:cors(origin,allowed)});
       }
       const snapshot = await readWorkspace(env.DB);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
