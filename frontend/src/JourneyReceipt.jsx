@@ -1,5 +1,5 @@
 import React from "react";
-export default function JourneyReceipt({receipt:r,config:c,fmt,t,customerAccount,onAccount,onClose}){
+export default function JourneyReceipt({receipt:r,config:c,fmt,t,customerAccount,onAccount,onSignIn,onClose}){
  const p=c.parts;
  return <section className="panel thankYou bzJourneyReceipt" role="status" data-section="receipt">
  {p.icon&&<span className="bzReceiptSuccess" aria-hidden="true">✓</span>}
@@ -11,7 +11,7 @@ export default function JourneyReceipt({receipt:r,config:c,fmt,t,customerAccount
  {p.address&&<p>{r.address}, {r.city}</p>}
  {p.summary&&<div className="totals">{[["Subtotal",r.subtotal],["Coupon discount",r.couponDiscount],["Newsletter discount",r.newsletterDiscount],["Shipping",r.shipping],["Tax",r.tax],["Total",r.total],["Gift card paid",r.giftCardAmount]].filter(([k,v])=>v!==undefined&&(v!==0||["Total","Subtotal","Shipping"].includes(k))).map(([k,v])=><p key={k}>{t(k)}<b>{fmt(v)}</b></p>)}<p>{t("Payment method")}<b>{r.paymentMethod}</b></p></div>}
  {p.tracking&&r.trackingCode&&<div className="form"><label>Private tracking code<input readOnly value={r.trackingCode}/></label><small>Keep this code private. Tracking reference: {r.id}</small><button type="button" className="secondary" onClick={onAccount}>Track order</button></div>}
- {p.account&&!customerAccount&&<button type="button" className="secondary" onClick={onAccount}>Sign in or create an account</button>}
+ {p.account&&!customerAccount&&<button type="button" className="secondary" onClick={onSignIn}>Sign in or create an account</button>}
  <button type="button" className="cta" onClick={onClose}>{p.continue?t("Continue shopping"):t("Close")}</button>
  </section>;
 }
