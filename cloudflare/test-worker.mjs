@@ -895,3 +895,16 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.throws(()=>parseWranglerResults('[{"success":false}]'));
  assert.throws(()=>parseWranglerResults('[{"success":true}]\n[{"success":true}]'));
 }
+
+{
+ const {readDesign,designGroups}=await import("../frontend/src/storeDesign.js");
+ const d=readDesign();
+ assert.equal(d.cardVariantMode,"select");
+ assert.equal(d.cardActionStyle,"glass");
+ const keys=["Meta","Name","Unit","Description","Promo","Variant","Buy","Share"];
+ assert.equal(new Set(keys.map(k=>d["card"+k+"Position"])).size,8);
+ const saved=readDesign(JSON.stringify({...d,cardVariantMode:"buttons",cardNameAlign:"center",cardSharePosition:"slot1",cardMetaPosition:"slot8",cardActionWidth:"stack"}));
+ assert.equal(saved.cardVariantMode,"buttons");assert.equal(saved.cardNameAlign,"center");assert.equal(saved.cardSharePosition,"slot1");assert.equal(saved.cardMetaPosition,"slot8");assert.equal(saved.cardActionWidth,"stack");
+ assert.equal(readDesign('{"cardVariantMode":"invalid"}').cardVariantMode,"select");
+ assert.ok(designGroups.card);
+}
