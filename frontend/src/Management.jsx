@@ -296,6 +296,15 @@ export function AccountPortal({ role, Dashboard }) {
     catch{setExecutiveTheme(id);}
   }
   useTheme(role==="owner"?{theme:executiveTheme}:session?.brand,role);
+  const [offlineEditStatus,setOfflineEditStatus]=useState(null);
+  useEffect(()=>{
+    if(role!=="admin"||!session||!window.NW_OFFLINE_SYNC)return;
+    let live=true;const sync=window.NW_OFFLINE_SYNC;
+    const read=()=>sync.status().then(row=>{if(live)setOfflineEditStatus(row?{blocked:row.blocked}:null);}).catch(()=>{});
+    const changed=e=>{read();if(e.detail==="synced")load().catch(()=>{});};
+    read();window.addEventListener("buildzy-offline-sync",changed);const timer=setInterval(read,5000);
+    return()=>{live=false;clearInterval(timer);window.removeEventListener("buildzy-offline-sync",changed);};
+  },[role,!!session]);
   const load = async () => {
     const data = await api(
       role === "owner" ? "/owner/stores" : "/admin/settings",
@@ -350,6 +359,7 @@ export function AccountPortal({ role, Dashboard }) {
   return (
     <>
       <Message text={reason} />
+      {role==="admin"&&offlineEditStatus&&<div className="wrap" role="status"><p className="feedback">{offlineEditStatus.blocked?"Saved edit needs review: "+offlineEditStatus.blocked:"Saved on this device · Sync pending"}</p>{offlineEditStatus.blocked&&<button onClick={async()=>{try{await window.NW_OFFLINE_SYNC.discard();await load();}catch(e){explain(e.message);}}}>Discard saved edit</button>}</div>}
       <Dashboard settings={session} refresh={load} logout={logout} {...(role==="owner"?{executiveTheme,chooseExecutiveTheme}:{})} />
     </>
   );

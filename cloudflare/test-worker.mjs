@@ -167,6 +167,17 @@ database.db.exec("UPDATE admin_presence SET last_seen=last_seen-120000 WHERE sto
 assert.equal((await presence()).adminOnline,false);
 assert.equal((await presence()).lastLogoutAt,null);
 assert.equal((await api("/admin/access","GET",undefined,merchant.data.token)).code,204);
+{
+ const settings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
+ const body={version:settings.version,seo:settings.brand.seo||{}};
+ const headers={Origin:env.PAGES_ORIGIN,"X-NW-Request":"portal","Content-Type":"application/json",Authorization:"Bearer "+merchant.data.token,"X-Buildzy-Offline-Id":"12345678-1234-1234-1234-123456789abc"};
+ const replay=payload=>worker.fetch(new Request("https://storeengine-api.test/api/admin/seo/store",{method:"PUT",headers,body:JSON.stringify(payload)}),env);
+ const first=await replay(body);assert.equal(first.status,200);
+ const result=await first.json();const second=await replay(body);assert.equal(second.status,200);assert.deepEqual(await second.json(),result);
+ assert.equal((await api("/admin/settings","GET",undefined,merchant.data.token)).data.version,settings.version+1);
+ assert.equal((await replay({...body,version:settings.version+1})).status,409);
+}
+
 assert.equal((await presence()).adminOnline,true);
 const secondSession=await withUser("merchant-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));
 assert.equal(secondSession.code,200);

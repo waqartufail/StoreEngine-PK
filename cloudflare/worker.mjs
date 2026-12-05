@@ -485,6 +485,20 @@ async function dispatch(request, env, data) {
     }
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
+    const offlineId=request.headers.get("X-Buildzy-Offline-Id");
+    if(offlineId){
+      if(method!=="PUT"||!/^\/admin\/(brand|seo\/(store|\d+))$/.test(api)||!/^[a-f0-9-]{36}$/i.test(offlineId)||!Number.isSafeInteger(b.version))fail("Invalid offline edit.");
+      const payloadHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(api+"\n"+JSON.stringify(b)))),x=>x.toString(16).padStart(2,"0")).join("");
+      return txn(true,d=>{
+        const shop=authorized(d,session);
+        const receipts=(shop.offlineEditReceipts||[]).filter(x=>Date.now()-x.at<7*86400000);
+        const previous=receipts.find(x=>x.id===offlineId);
+        if(previous){if(previous.hash!==payloadHash)fail("Offline edit identifier conflict.",409);return previous.result;}
+        const result=route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);
+        shop.offlineEditReceipts=[...receipts.slice(-99),{id:offlineId,hash:payloadHash,at:Date.now(),result}];
+        return result;
+      });
+    }
     const result=await txn(method !== "GET", (d) =>
       route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
@@ -645,7 +659,7 @@ export default {
         }, { headers });
       }
       if (request.method === "OPTIONS") {
-        headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-NW-Request");
+        headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-NW-Request, X-Buildzy-Offline-Id");
         headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
         return new Response(null, { status: 204, headers });
       }
