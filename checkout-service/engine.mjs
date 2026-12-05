@@ -3,6 +3,7 @@ import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
+import {cleanCustomerAuth} from "./customerAuthDesign.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
 
 // local/platformGoogle.js
@@ -454,7 +455,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   if (action || method !== "GET") fail("Page unavailable.", 404);
   return {
     revision,
-    brand: { ...s.brand, slug },
+    brand: { ...s.brand, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
@@ -2374,7 +2375,8 @@ function route(state, parts, query, method, b, authorizedShop) {
         (x) => !text(x?.label, 48) || !text(x.url, 2048) || !isHttps(x.url)
       ))
         fail("Enter a name and HTTPS URL for each social link.");
-      const homepage=b.homepage??s.brand.homepage;
+      const homepage={...(b.homepage??s.brand.homepage)};
+      if(homepage.customerAuth!==undefined)homepage.customerAuth=cleanCustomerAuth(homepage.customerAuth);
       if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
