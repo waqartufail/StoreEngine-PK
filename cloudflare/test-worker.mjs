@@ -417,6 +417,25 @@ const allTemplates = await api("/owner/templates", "GET", undefined, owner.data.
 assert.equal(allTemplates.code, 200);
 assert.equal(allTemplates.data.catalog.length, 50);
 assert.equal(new Set(allTemplates.data.catalog.map((item) => item.id)).size, 50);
+const {templateArtwork,applyTemplateArtwork,isTemplatePattern,builtInArtworkIds}=await import("../checkout-service/templateArtwork.mjs");
+const {readDesign:readTemplateDesign}=await import("../frontend/src/storeDesign.js");
+assert.deepEqual([...builtInArtworkIds].sort(),allTemplates.data.catalog.map(x=>x.id).sort());
+for(const item of allTemplates.data.catalog){
+ const art=templateArtwork(item);
+ assert.ok(art.hero.startsWith("data:image/svg+xml;base64,"));
+ assert.ok(atob(art.hero.split(",")[1]).startsWith('<svg '));
+ assert.ok(isTemplatePattern(art.background)&&isTemplatePattern(art.header));
+ assert.notEqual(art.background,art.header);
+ assert.equal(art.slides.length,item.experience?.style==="slider"?2:0);
+ const brand=applyTemplateArtwork({name:"Merchant",slug:"merchant",logo:"logo",homepage:{}},item,{...item.layout,studio:{}});
+ assert.equal(brand.name,"Merchant");assert.equal(brand.logo,"logo");assert.equal(brand.slug,"merchant");
+ assert.equal(brand.banner,art.hero);assert.equal(readTemplateDesign(brand.homepage.layout).studio.website.base.image,art.background);
+ assert.equal(readTemplateDesign(brand.homepage.layout).studio.header.base.image,art.header);
+}
+assert.equal(isTemplatePattern("data:image/svg+xml;base64,PHN2Zy8+"),false);
+assert.equal(templateArtwork({industry:"Pet supplies"}).key,"pets");
+assert.notEqual(templateArtwork({id:"pantry"}).hero,templateArtwork({id:"tech"}).hero);
+
 assert.equal((await api("/owner/templates")).code, 401);
 const original = allTemplates.data.catalog.find((item) => item.id === "pantry");
 const paidPantry = { ...original, free: false, name: "Pantry Plus", published: true };
@@ -441,6 +460,11 @@ assert.equal((await api("/admin/templates", "PUT", {
   action: "Apply", id: "pantry", version: originalVersion,
 }, merchant.data.token)).code, 200);
 assert.equal((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.templateExperience.style, "classic");
+const appliedArtwork=(await api("/admin/settings","GET",undefined,merchant.data.token)).data.brand;
+assert.equal(appliedArtwork.banner,templateArtwork(original).hero);
+assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.website.base.image,templateArtwork(original).background);
+assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.header.base.image,templateArtwork(original).header);
+
 assert.equal(readStoreMenu((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.menu).bagDisplay, "both");
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 0);
