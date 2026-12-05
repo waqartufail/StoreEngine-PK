@@ -129,3 +129,16 @@
 .bzStudioFields :is(input,select){width:100%;min-width:0;box-sizing:border-box}
 .bzStudioFields .bzStudioWide{grid-column:1/-1}
 .bzStudioActions{display:flex;flex-wrap:wrap;gap:10px}
+
+#catalog .grid .bzIndependentCard[data-card-template=horizontal]{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);align-items:start}
+#catalog .grid .bzIndependentCard[data-card-template=horizontal]>.photo{height:auto;aspect-ratio:1/1}
+#catalog .grid .bzIndependentCard[data-card-template=compact] .info{padding:.65rem;gap:6px}
+#catalog .grid .bzIndependentCard[data-card-template=compact]>.photo{aspect-ratio:16/9}
+#catalog .grid .bzIndependentCard[data-card-template=editorial] .info{padding:1.25rem;gap:1rem}
+#catalog .grid .bzIndependentCard[data-card-template=editorial]>.photo{aspect-ratio:1/1}
+#catalog .grid .bzIndependentCard[data-card-template=luxury]{border-radius:6px}
+#catalog .grid .bzIndependentCard[data-card-template=luxury]>.photo{aspect-ratio:3/4}
+#catalog .grid .bzIndependentCard[data-card-template=luxury] .cardName{font-family:Georgia,serif;letter-spacing:.025em}
+#catalog .grid .bzIndependentCard[data-card-template=quick] .cardBuy{flex-direction:column;align-items:stretch}
+#catalog .grid .bzIndependentCard[data-card-template=quick] .bzCardAction{width:100%}
+@media(max-width:600px){#catalog .grid .bzIndependentCard[data-card-template=horizontal]{display:flex;flex-direction:column}#catalog .grid .bzIndependentCard[data-card-template=horizontal]>.photo{width:100%}}
