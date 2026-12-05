@@ -1,0 +1,53 @@
+// Run from repository root in an authenticated Codespace. No database reset.
+import {spawnSync} from "node:child_process";
+import {randomUUID} from "node:crypto";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import assert from "node:assert/strict";
+import {partitionSchema,partitionParts} from "./partition-storage.mjs";
+const activate=process.argv.includes("--activate");
+const base=["wrangler","d1","execute","storeengine-dev-db","--remote","--config","cloudflare/wrangler.dev.jsonc","--json"];
+function execute(extra){
+ const result=spawnSync("npx",[...base,...extra],{encoding:"utf8",maxBuffer:32*1024*1024});
+ if(result.status!==0)throw Error("DEV D1 command failed. Check Wrangler authentication/configuration. Private SQL and data not printed.");
+ const parsed=JSON.parse(result.stdout);
+ if(!Array.isArray(parsed)||parsed.some(r=>r.success===false))throw Error("DEV D1 returned an unsuccessful response.");
+ return parsed.flatMap(r=>r.results||[]);
+}
+const query=sql=>execute(["--command",sql]);
+const quote=s=>"'"+String(s).replaceAll("'","''")+"'";
+const split=value=>{const raw=JSON.stringify(value),chunks=[];for(let i=0;i<raw.length;){let end=Math.min(i+16000,raw.length);if(end<raw.length&&/[\uD800-\uDBFF]/.test(raw[end-1]))end--;chunks.push(raw.slice(i,end));i=end;}return chunks;};
+const meta=()=>query("SELECT revision,chunk_count FROM workspace_meta WHERE id=1")[0];
+const before=meta();assert(before&&Number.isSafeInteger(before.revision)&&before.chunk_count>0,"DEV workspace missing");
+const existingTable=query("SELECT name FROM sqlite_master WHERE type='table' AND name='partition_mode'");
+if(existingTable.length&&query("SELECT generation FROM partition_mode WHERE id=1").length)throw Error("Partition mode already active. No migration performed.");
+let chunks=[];
+for(let i=0;i<before.chunk_count;i++){const row=query("SELECT content FROM workspace_chunks WHERE chunk_no="+i)[0];assert.equal(typeof row?.content,"string");chunks.push(row.content);}
+assert.equal(meta().revision,before.revision,"Workspace changed during export; retry.");
+const state=JSON.parse(chunks.join(""));chunks=[];
+assert(Array.isArray(state.stores),"Invalid workspace");
+const parts=partitionParts(state,split);
+console.log(JSON.stringify({mode:activate?"stage-and-activate":"dry-run",environment:"dev",sourceRevision:before.revision,stores:state.stores.length,parts:parts.length,chunks:parts.reduce((n,p)=>n+p.chunks.length,0)}));
+if(!activate)process.exit(0);
+const generation=randomUUID(),dir=mkdtempSync(join(tmpdir(),"buildzy-migration-")),file=join(dir,"migration.sql");
+function runFile(statements){writeFileSync(file,statements.map(x=>x+";").join("\n"),{mode:0o600});execute(["--file",file]);}
+try{
+ runFile(partitionSchema);
+ // Staging is invisible to the Worker until the final single-statement activation.
+ for(const p of parts){
+  const statements=p.chunks.map((content,i)=>"INSERT INTO partition_chunks(generation,scope,chunk_no,content) VALUES("+[quote(generation),quote(p.scope),i,quote(content)].join(",")+")");
+  if(p.summary){const s=p.summary;statements.push("INSERT INTO partition_directory(generation,store_id,summary) VALUES("+[quote(generation),s.id,quote(JSON.stringify(s))].join(",")+")");for(const slug of new Set([s.slug,...(s.slugAliases||[])]))statements.push("INSERT INTO partition_slugs(generation,slug,store_id) VALUES("+[quote(generation),quote(slug),s.id].join(",")+")");}
+  runFile(statements);
+  const rows=query("SELECT chunk_no, length(content) AS size FROM partition_chunks WHERE generation="+quote(generation)+" AND scope="+quote(p.scope)+" ORDER BY chunk_no");
+  assert.equal(rows.length,p.chunks.length);
+  for(let i=0;i<p.chunks.length;i++){const row=query("SELECT content FROM partition_chunks WHERE generation="+quote(generation)+" AND scope="+quote(p.scope)+" AND chunk_no="+i)[0];assert.equal(row?.content,p.chunks[i],"Partition round-trip mismatch");}
+ }
+ assert.equal(query("SELECT COUNT(*) AS n FROM partition_directory WHERE generation="+quote(generation))[0].n,state.stores.length);
+ const expectedSlugs=state.stores.reduce((n,s)=>n+new Set([s.slug,...(s.slugAliases||[])]).size,0);
+ assert.equal(query("SELECT COUNT(*) AS n FROM partition_slugs WHERE generation="+quote(generation))[0].n,expectedSlugs);
+ assert.equal(meta().revision,before.revision,"Workspace changed while staging; no activation.");
+ query("INSERT INTO partition_mode(id,generation) SELECT 1,"+quote(generation)+" WHERE EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision="+before.revision+") AND NOT EXISTS(SELECT 1 FROM partition_mode WHERE id=1)");
+ assert.equal(query("SELECT generation FROM partition_mode WHERE id=1")[0]?.generation,generation,"Activation refused: concurrent changes.");
+ console.log("DEV partition storage activated. Legacy snapshot retained; old writers are blocked. Verify authenticated checkout and store isolation before QA.");
+}finally{rmSync(dir,{recursive:true,force:true});}
