@@ -1,3 +1,4 @@
+import {saveMedia,serveMedia} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
@@ -644,6 +645,18 @@ const worker = {
       const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
       if(expectedEnvironment&&expectedEnvironment!==deploymentEnvironment)fail("API binding points to a different environment.",409);
       if (!env.DB) fail("D1 binding DB is missing.", 503);
+      const mediaId=url.pathname.match(/^\/api\/media\/([a-f0-9]{64})$/)?.[1];
+      if(mediaId&&request.method==="GET")return serveMedia(env.DB,mediaId);
+      if(url.pathname==="/api/admin/media"&&request.method==="POST"){
+        if(!allowed.includes(origin)||request.headers.get("X-NW-Request")!=="portal")fail("Invalid upload origin.",403);
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role!=="admin")fail("Please sign in.",401);
+        const snap=await readWorkspace(env.DB,{summaryOnly:true});
+        if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
+        await throttle(env.DB,"media:"+shop.id,60);
+        const body=await readBody(request,1500000);
+        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
+      }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
         const snapshot=await readWorkspace(env.DB);
