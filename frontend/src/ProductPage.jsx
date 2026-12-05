@@ -1,3 +1,4 @@
+import VariantSelector from "./VariantSelector.jsx";
 import { ProductRating } from "./CustomerFeatures";
 import NetSize from "./NetSize";
 import { categories } from "./categories";
@@ -25,6 +26,7 @@ export function ProductPhoto({ sources, alt, className = "", lazy = false }) {
 export default function ProductPage({
   product: p,
   brand,
+  variantMode="select",
   slug,
   products,
   historyKey,
@@ -100,7 +102,7 @@ export default function ProductPage({
             </p>
           )}
           <h2>{fmt(p.salePrice)}</h2>
-          {p.variants?.length > 0 && <label>{p.variantOptionName?.trim() || "Choose variant"}<select value={variantId} onChange={e=>setVariantId(e.target.value)}><option value="" disabled>{p.variantPlaceholder?.trim() || (p.variantOptionName?.trim() ? "Select "+p.variantOptionName.trim() : "Select an option")}</option>{p.variants.map(v=><option key={v.id} value={v.id} disabled={!v.stock}>{v.label} — {v.stock ? v.stock + " available" : "Out of stock"}</option>)}</select></label>}
+          {p.variants?.length > 0 && <VariantSelector product={p} mode={variantMode==="detail"?"select":variantMode} value={variant?.id||""} onChange={setVariantId} t={t}/>}
           <p>{p.variants?.length && !variant ? (p.variantPlaceholder?.trim() || (p.variantOptionName?.trim() ? "Select "+p.variantOptionName.trim() : "Choose an option")) : available ? available + " " + t("available") : t("Out of stock")}</p>
           <button className="cta" disabled={available <= selectedQuantity || (p.variants?.length > 0 && !variant)} onClick={()=>add(variant?.id)}>
             {t("Add to bag")}
