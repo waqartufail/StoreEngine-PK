@@ -10,7 +10,7 @@ const connection = JSON.parse(
 const preview =
   location.href === "about:srcdoc" &&
   typeof connection.preview === "string" &&
-  /^(header|hero|collections|featured|catalog|story|footer|order|block-[a-z0-9-]{1,80})$/.test(
+  /^[a-z][a-z0-9-]{0,85}$/.test(
     connection.preview,
   ) &&
   connection.preview;
@@ -83,6 +83,7 @@ async function connected(path, method = "GET", body) {
 }
 window.NW_LOCAL = {
   preview,
+  previewProduct:preview&&Number.isSafeInteger(Number(connection.previewProduct))?String(connection.previewProduct):undefined,
   request: preview
     ? async (path, method = "GET") => {
         if (method !== "GET") throw Error("Layout preview is read-only.");
