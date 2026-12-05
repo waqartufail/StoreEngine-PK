@@ -106,3 +106,23 @@ for(const environment of ["dev","qa"]){
 }
 globalThis.location=legacyLocation;
 assert.equal(requestOrigin(serviceOrigin()),serviceOrigin());
+
+const {createOfflineSync,offlineEdit}=await import("../frontend/local/offlineSync.js");
+assert.equal(offlineEdit("/admin/brand","PUT",{version:1}),true);
+assert.equal(offlineEdit("/admin/orders","POST",{version:1}),false);
+assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
+{
+ const rows=new Map();const store={get:async k=>rows.get(k),add:async r=>{assert(!rows.has(r.scope));rows.set(r.scope,r);},put:async r=>rows.set(r.scope,r),remove:async k=>rows.delete(k)};
+ let token="session-one",online=false,conflict=false,attempts=[];
+ const opts={endpoint:"dev",getToken:()=>token,scope:async(e,t)=>e+t,store,id:()=>"stable-id",send:async(path,method,body,id,t)=>{attempts.push({id,t,body});if(!online)throw Object.assign(Error("offline"),{network:true});if(conflict)throw Object.assign(Error("version conflict"),{status:409});return {version:2};}};
+ const sync=createOfflineSync(opts);
+ await assert.rejects(sync.save("/admin/brand","PUT",{version:1,name:"Test"}),/Saved on this device/);
+ assert.equal((await sync.status()).id,"stable-id");
+ token="other-session";await sync.flush();assert.equal(attempts.length,1);
+ token="session-one";online=true;await createOfflineSync(opts).flush();
+ assert.equal(attempts.length,2);assert.deepEqual(attempts[0],attempts[1]);assert.equal(await sync.status(),undefined);
+ online=false;await assert.rejects(sync.save("/admin/seo/store","PUT",{version:2,seo:{title:"Test"}}),/Saved on this device/);
+ online=true;conflict=true;await sync.flush();assert.match((await sync.status()).blocked,/version conflict/);
+ const count=attempts.length;await sync.flush();assert.equal(attempts.length,count);
+ await sync.discard();assert.equal(await sync.status(),undefined);
+}
