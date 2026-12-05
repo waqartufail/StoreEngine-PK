@@ -1,3 +1,4 @@
+import {useProgressiveList} from "./useProgressiveList.js";
 import CustomerPreview from "./CustomerPreview";
 import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
@@ -202,6 +203,10 @@ export default function Store({ slug, productId }) {
   const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
   const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,category,search,inStock,minPrice,maxPrice]);
+  const catalogDesign=useMemo(()=>readDesign(data?.brand?.homepage?.layout),[data?.brand?.homepage?.layout]);
+  const filtered=useMemo(()=>search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort),[search,sort,matches]);
+  const batch=Number(catalogDesign.catalogInitialCount.slice(1))||12;
+  const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",JSON.stringify([slug,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]));
   const lastSearch=useRef("");
   useEffect(()=>{lastSearch.current="";},[slug]);
   useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{lastSearch.current=term;api(path+"/search-analytics","POST",{term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
@@ -395,7 +400,7 @@ export default function Store({ slug, productId }) {
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=flow.gift&&giftQuote&&giftQuote.balance>=total&&total>0;
-  const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
+
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function renderSearch(){
@@ -690,10 +695,11 @@ export default function Store({ slug, productId }) {
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
-                    {filtered.map((p) => (
+                    {filtered.slice(0,progressive.count).map((p) => (
                       <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}}/>
                     ))}
                   </div>
+                  {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
                   {!filtered.length && (
                     <p className="muted">{t("No products found.")}</p>
                   )}</div></div>
