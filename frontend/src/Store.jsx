@@ -435,12 +435,6 @@ export default function Store({ slug, productId }) {
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
-        {(!storeMenu.enabled || !storeMenu.items.length) && <a
-          href={productId ? link("/store/" + slug) : "#catalog"}
-          onClick={productId ? undefined : scrollToCatalog}
-        >
-          {t("Shop")}
-        </a>}
         <label className="storeLang">
           <select
             aria-label={t("Language")}
