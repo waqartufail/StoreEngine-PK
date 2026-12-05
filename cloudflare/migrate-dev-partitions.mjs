@@ -38,7 +38,7 @@ try{
  for(const p of parts){
   const statements=p.chunks.map((content,i)=>"INSERT INTO partition_chunks(generation,scope,chunk_no,content) VALUES("+[quote(generation),quote(p.scope),i,quote(content)].join(",")+")");
   if(p.summary){const s=p.summary;statements.push("INSERT INTO partition_directory(generation,store_id,summary) VALUES("+[quote(generation),s.id,quote(JSON.stringify(s))].join(",")+")");for(const slug of new Set([s.slug,...(s.slugAliases||[])]))statements.push("INSERT INTO partition_slugs(generation,slug,store_id) VALUES("+[quote(generation),quote(slug),s.id].join(",")+")");}
-  runFile(statements);
+  for(let i=0;i<statements.length;i+=20)runFile(statements.slice(i,i+20));
   const rows=query("SELECT chunk_no, length(content) AS size FROM partition_chunks WHERE generation="+quote(generation)+" AND scope="+quote(p.scope)+" ORDER BY chunk_no");
   assert.equal(rows.length,p.chunks.length);
   for(let i=0;i<p.chunks.length;i++){const row=query("SELECT content FROM partition_chunks WHERE generation="+quote(generation)+" AND scope="+quote(p.scope)+" AND chunk_no="+i)[0];assert.equal(row?.content,p.chunks[i],"Partition round-trip mismatch");}
