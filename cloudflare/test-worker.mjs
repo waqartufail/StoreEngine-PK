@@ -885,3 +885,13 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal(response.status,200);assert.equal(response.headers.get("Content-Type"),"image/png");assert.deepEqual(new Uint8Array(await response.arrayBuffer()),parseImage(image).bytes);
  assert.equal((await serveMedia(db,"missing")).status,404);
 }
+
+{
+ const {parseWranglerResults}=await import("./wrangler-json.mjs");
+ const result=[{success:true,results:[{content:"hello ] [ \" world"}]}];
+ assert.deepEqual(parseWranglerResults(JSON.stringify(result)),result);
+ assert.deepEqual(parseWranglerResults("├ Checking if file needs uploading\n│ Upload complete\n"+JSON.stringify(result,null,2)+"\n└ Done"),result);
+ assert.throws(()=>parseWranglerResults("├ Checking if file needs uploading"));
+ assert.throws(()=>parseWranglerResults('[{"success":false}]'));
+ assert.throws(()=>parseWranglerResults('[{"success":true}]\n[{"success":true}]'));
+}
