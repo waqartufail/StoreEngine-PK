@@ -1,0 +1,30 @@
+/* Scoped storefront controls; keep the active theme palette. */
+.bzCatalogSearch{display:flex;align-items:center;gap:10px;width:min(100%,440px);min-width:0;padding:5px 8px 5px 14px;border:1px solid var(--line,#b9cbd3);border-radius:12px;background:var(--surface,#fff);color:var(--ink,#17232d);box-shadow:0 4px 18px #0000000c;box-sizing:border-box}
+.bzCatalogSearch[data-align=left]{margin-inline-end:auto}.bzCatalogSearch[data-align=center]{margin-inline:auto}.bzCatalogSearch[data-align=right]{margin-inline-start:auto}
+.bzCatalogSearch input{min-width:0;flex:1;width:100%;border:0!important;background:transparent!important;color:inherit!important;padding:9px 0!important;box-shadow:none!important;font:inherit}
+.bzCatalogSearch button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0;border:0;border-radius:8px;background:var(--accent,#087b99);color:var(--on-accent,#fff)}
+.heroText .bzCatalogSearch{margin-bottom:20px}.top .nav .bzCatalogSearch{width:clamp(140px,22vw,320px)}
+#catalog[data-filters]{display:block!important}
+#catalog .bzCatalogLayout{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+#catalog .bzCatalogLayout[data-position=left]{grid-template-columns:minmax(190px,240px) minmax(0,1fr)}
+#catalog .bzCatalogLayout[data-position=right]{grid-template-columns:minmax(0,1fr) minmax(190px,240px)}
+#catalog .bzCatalogLayout[data-position=right] .bzCatalogFilters{grid-column:2;grid-row:1}
+#catalog .bzCatalogLayout[data-position=right] .bzCatalogResults{grid-column:1;grid-row:1}
+.bzCatalogFilters{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line,#b9cbd3);border-radius:14px;background:var(--surface,transparent);min-width:0;box-sizing:border-box}
+.bzCategoryTools,.bzPriceTools{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;min-width:0}
+.bzCatalogLayout[data-position=topRight] .bzCategoryTools,.bzCatalogLayout[data-position=topRight] .bzPriceTools{justify-content:flex-end}
+.bzCatalogLayout:is([data-position=left],[data-position=right]) :is(.bzCategoryTools,.bzPriceTools){flex-direction:column;align-items:stretch}
+.bzCatalogFilters label{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:.85rem;font-weight:500;color:inherit}
+.bzCatalogFilters :is(input[type=number],select){width:100%;min-width:0;max-width:100%;height:42px;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line,#b9cbd3);border-radius:9px;background:var(--surface,transparent);color:var(--ink,inherit);font:inherit;appearance:auto}
+.bzCatalogFilters input[type=range]{width:100%;max-width:100%;accent-color:var(--accent,#087b99);margin:2px 0}
+.bzCatalogFilters .bzStockCheck{flex-direction:row;align-items:center;gap:8px;min-height:42px;white-space:nowrap}
+.bzStockCheck input{width:17px;height:17px;accent-color:var(--accent,#087b99);margin:0}
+.bzCatalogFilters .bzClearFilters{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:8px 12px;border:1px solid var(--line,#b9cbd3);border-radius:9px;background:transparent;color:inherit;white-space:nowrap;font-size:.85rem;box-shadow:none}
+.bzCatalogResults{min-width:0}.bzCatalogResults>.grid{min-width:0}
+#catalog .product,#catalog .product .info{min-width:0}
+#catalog .product .cardBuy{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between}
+#catalog .product .cardBuy .bzChooseOptions{width:auto;min-width:0;max-width:100%;height:auto;min-height:40px;border-radius:10px;padding:9px 12px;white-space:normal;font-size:.82rem;line-height:1.2}
+.productShare{display:flex!important;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
+.productShare .productShareIcon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;padding:0;box-sizing:border-box;border:1px solid var(--line,#b9cbd3);border-radius:50%;background:transparent;color:inherit}
+.productShare .bzShareStatus{flex-basis:100%;overflow-wrap:anywhere;font-size:.75rem}
+@media(max-width:760px){#catalog .bzCatalogLayout:is([data-position=left],[data-position=right]){grid-template-columns:minmax(0,1fr)}#catalog .bzCatalogLayout[data-position=right] :is(.bzCatalogFilters,.bzCatalogResults){grid-column:auto;grid-row:auto}.bzCatalogFilters{padding:12px}.bzCatalogSearch{width:100%}.top .nav .bzCatalogSearch{width:min(100%,320px)}}
