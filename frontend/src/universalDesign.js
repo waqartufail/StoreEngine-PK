@@ -127,8 +127,8 @@ function declarations(s,k){
   set("background-image","linear-gradient(rgba(0,0,0,"+overlay+"),rgba(0,0,0,"+overlay+")),url("+JSON.stringify(s.image)+")");
   set("background-size",s.fit||"cover");set("background-position",s.position||"center");set("background-repeat",s.repeat||"no-repeat");
  }
- if(s.width!==undefined)set("width",s.width+"%");
- if(s.maxWidth!==undefined)set("max-width",s.maxWidth+"px");
+ if(s.width!==undefined){set("width",s.width+"%");set("max-width","100%");set("box-sizing","border-box");}
+ if(s.maxWidth!==undefined)set("max-width","min(100%,"+s.maxWidth+"px)");
  if(s.padding!==undefined)set("padding",s.padding+"px");
  if(s.margin!==undefined)set("margin-block",s.margin+"px");
  if(s.gap!==undefined)set("gap",s.gap+"px");
@@ -144,7 +144,7 @@ function declarations(s,k){
  if(s.placement){set("margin-inline-start",s.placement==="left"?"0":"auto");set("margin-inline-end",s.placement==="right"?"0":"auto");}
  if(s.order!==undefined)set("order",s.order);
  if(s.visibility==="hide")set("display","none");
- if(s.visibility==="show")set("display",k==="hero"?"grid":k==="header"?"flex":"revert");
+ if(s.visibility==="show")set("display",["hero","catalog"].includes(k)?"grid":["header","card","header-menu","card-variant","card-buy","card-share","footer-links","footer-social"].includes(k)?"flex":"revert");
  return d.join(";");
 }
 function selector(k){
