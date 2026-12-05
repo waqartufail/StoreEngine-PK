@@ -66,3 +66,50 @@
 .productShare[data-style=minimal] > .productShareIcon{background:transparent!important;border:1px solid transparent!important;box-shadow:none}
 .productShare[data-style] > .productShareIcon:hover{filter:brightness(1.08);outline:1px solid currentColor}
 @media(max-width:560px){#catalog .bzPriceTools .bzPriceField{flex:1 1 115px;width:auto}#catalog .bzCategoryTools>label{flex:1 1 130px}#catalog .bzCatalogLayout:is([data-position=left],[data-position=right]) .bzPriceField{width:100%;flex:0 0 auto}}
+
+/* Intrinsic rows: never reserve a fixed height for a wrapping purchase control.
+   Each content block participates in normal document flow. */
+#catalog .grid .bzIndependentCard .info{display:flex;flex-direction:column;align-items:stretch;gap:var(--bz-card-gap,12px);grid-template-rows:none;min-width:0;flex:1;overflow:visible}
+#catalog .bzIndependentCard[data-card-spacing=compact]{--bz-card-gap:7px}
+#catalog .bzIndependentCard[data-card-spacing=wide]{--bz-card-gap:18px}
+#catalog .bzIndependentCard .bzCardElement{min-width:0;max-width:100%;position:relative;inset:auto;height:auto;flex:none;overflow-wrap:anywhere}
+#catalog .bzIndependentCard .bzCardElement[data-align=left]{text-align:left}
+#catalog .bzIndependentCard .bzCardElement[data-align=center]{text-align:center}
+#catalog .bzIndependentCard .bzCardElement[data-align=right]{text-align:right}
+#catalog .bzIndependentCard .bzCardElement[data-size=small]{--bz-element-font:.8rem}
+#catalog .bzIndependentCard .bzCardElement[data-size=large]{--bz-element-font:1.15rem}
+#catalog .bzIndependentCard .bzCardElement :is(.cardName,.cardDescription,.cardUnit,.meta,.cardPromo,.cardBuy strong,.bzCardVariants){font-size:var(--bz-element-font,inherit)}
+#catalog .bzIndependentCard .cardName{font-size:var(--bz-element-font,1rem)}
+#catalog .bzIndependentCard .cardDescription{height:auto;max-height:none;line-height:1.4;display:block;overflow-wrap:anywhere;font-size:var(--bz-element-font,.85rem)}
+#catalog .bzIndependentCard :is(.cardUnit,.cardPromo,.cardName,.meta){height:auto;max-height:none;white-space:normal;overflow-wrap:anywhere}
+#catalog .bzIndependentCard .cardName a{display:block;overflow-wrap:anywhere}
+#catalog .bzIndependentCard .meta{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+#catalog .bzIndependentCard .bzCardElement[data-align=center] .meta{justify-content:center}
+#catalog .bzIndependentCard .bzCardElement[data-align=right] .meta{justify-content:flex-end}
+#catalog .bzIndependentCard .cardBuy{display:flex;gap:10px;flex-wrap:wrap;min-height:0;height:auto;position:static;align-items:center}
+#catalog .bzIndependentCard .cardBuy[data-action-layout=stack]{flex-direction:column;align-items:stretch}
+#catalog .bzIndependentCard .cardBuy .bzCardAction{position:static;inset:auto;float:none;transform:none;width:auto;min-width:42px;max-width:100%;height:auto;min-height:42px;margin:0;padding:10px 14px;line-height:1.25;white-space:normal;overflow-wrap:anywhere;box-sizing:border-box;border-radius:12px;font-size:var(--bz-element-font,.9rem)}
+#catalog .bzIndependentCard .bzCardElement[data-align=center] .cardBuy{justify-content:center}
+#catalog .bzIndependentCard .bzCardElement[data-align=right] .cardBuy{justify-content:flex-end}
+#catalog .bzIndependentCard .bzCardAction[data-action-style=solid]{background:var(--accent);color:var(--on-accent,#fff)}
+#catalog .bzIndependentCard .bzCardAction[data-action-style=outline]{background:transparent;color:var(--accent);border:1px solid currentColor;box-shadow:none}
+#catalog .bzIndependentCard .bzCardAction[data-action-style=minimal]{background:transparent;color:var(--accent);border:0;box-shadow:none}
+#catalog .bzIndependentCard .bzCardAction:disabled{opacity:.5;cursor:not-allowed}
+#catalog .bzIndependentCard .bzCardVariants{display:flex;flex-direction:column;gap:7px;min-width:0}
+#catalog .bzIndependentCard .bzCardVariants label{display:flex;flex-direction:column;gap:6px;font-size:inherit;min-width:0}
+#catalog .bzIndependentCard .bzCardVariants select{width:100%;min-width:0;max-width:100%;padding:9px 10px;min-height:42px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;box-sizing:border-box}
+#catalog .bzIndependentCard .bzVariantButtons{display:flex;gap:6px;flex-wrap:wrap}
+#catalog .bzIndependentCard .bzVariantButtons button{min-height:36px;max-width:100%;white-space:normal;overflow-wrap:anywhere;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+#catalog .bzIndependentCard .bzVariantButtons button[aria-pressed=true]{border-color:var(--accent);background:var(--accent);color:var(--on-accent,#fff)}
+#catalog .bzIndependentCard .bzCardElement[data-align=center] .bzVariantButtons{justify-content:center}
+#catalog .bzIndependentCard .bzCardElement[data-align=right] .bzVariantButtons{justify-content:flex-end}
+#catalog .bzIndependentCard .productShare{position:static;inset:auto;transform:none;height:auto;margin:0;flex-wrap:wrap;gap:8px}
+#catalog .bzIndependentCard .bzCardElement[data-align=center] .productShare{justify-content:center}
+#catalog .bzIndependentCard .bzCardElement[data-align=right] .productShare{justify-content:flex-end}
+#catalog .bzIndependentCard .bzCardElement[data-align=left] .productShare{justify-content:flex-start}
+#catalog .bzIndependentCard[data-card-surface=solid]{background:var(--surface)}
+#catalog .bzIndependentCard[data-card-surface=outline]{background:transparent;border:1px solid var(--line);box-shadow:none}
+#catalog .bzIndependentCard[data-card-surface=plain]{background:transparent;border-color:transparent;box-shadow:none}
+#catalog .grid:not([data-shelf=vertical]) .bzIndependentCard .photo{aspect-ratio:var(--bz-card-ratio,4/3)}
+#catalog .bzIndependentCard[data-photo-fit=cover] .photo img{object-fit:cover}
+#catalog .bzIndependentCard[data-photo-fit=contain] .photo img{object-fit:contain}
