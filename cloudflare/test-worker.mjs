@@ -738,3 +738,16 @@ assert.equal(cleanAdminBrand({...merchantBrand,logo:"javascript:alert(1)"}).logo
 writeAdminBrand(brandStorage,brandKey,null,"session-a");
 assert.equal(readAdminBrand(brandStorage,brandKey,"session-a"),null);
 console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");
+
+{
+ const {recoverRead,probeDatabase,monitorService,healthHistory}=await import("./recovery.mjs");
+ let calls=0,recovered=0;
+ const response=await recoverRead(async()=>{calls++;return new Response("test",{status:calls<3?503:200});},{wait:async()=>{},onRecovery:n=>{recovered=n;}});
+ assert.equal(response.status,200);assert.equal(calls,3);assert.equal(recovered,2);
+ calls=0;assert.equal((await recoverRead(async()=>{calls++;return new Response(null,{status:403});},{wait:async()=>{}})).status,403);assert.equal(calls,1);
+ assert.equal((await probeDatabase(database)).status,"ok");
+ assert.equal((await probeDatabase(null)).reason,"binding_missing");
+ await monitorService(env);assert.equal((await healthHistory(database)).status,"ok");
+ const bad=await api("/owner/system-health");assert.equal(bad.code,401);
+ const good=await api("/owner/system-health","GET",undefined,owner.data.token);assert.equal(good.code,200);assert.equal(good.data.live.status,"ok");
+}
