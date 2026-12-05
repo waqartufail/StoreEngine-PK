@@ -1117,6 +1117,17 @@ var designGroups = {
       ]
     }
   ],
+  sharing: [
+    "Product card & sharing",
+    {
+      shareStyle:["Icon style",{glass:"Frosted glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
+      shareShape:["Icon shape",{round:"Round",rounded:"Rounded square",square:"Square"}],
+      shareColor:["Icon color",{theme:"Theme color",brand:"Brand colors",mono:"Monochrome"}],
+      shareSize:["Icon size",{medium:"Medium",small:"Small",large:"Large"}],
+      sharePosition:["Share position",{left:"Bottom left",right:"Bottom right",center:"Bottom center",hidden:"Hidden"}],
+      shareCopy:["Copy link",{on:"Show",off:"Hide"}],
+    },
+  ],
   story: [
     "Store story",
     {
