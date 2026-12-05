@@ -288,7 +288,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
                     aria-label={label}
                     value={design[key]}
                     onChange={(e) =>
-                      setDesign({ ...design, [key]: e.target.value })
+                      setDesign(prev=>{const value=e.target.value;const next={...prev,[key]:value};if(/^card(?:Meta|Name|Unit|Description|Promo|Variant|Buy|Share)Position$/.test(key)){const other=Object.keys(prev).find(k=>k!==key&&/^card(?:Meta|Name|Unit|Description|Promo|Variant|Buy|Share)Position$/.test(k)&&prev[k]===value);if(other)next[other]=prev[key];}return next;})
                     }
                   >
                     {Object.entries(choices).map(([v, name]) => (
