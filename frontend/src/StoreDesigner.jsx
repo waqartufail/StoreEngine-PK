@@ -93,14 +93,15 @@ function Preview({ slug, brand, design, group }) {
     </div>
   );
 }
-export default function StoreDesigner({ brand, savedLayout, busy, save }) {
+export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer" }) {
   const [history,setHistory]=useState(()=>({past:[],present:readDesign(brand.homepage?.layout),future:[]}));
   const design=history.present;
   function setDesign(update){setHistory(prev=>{const next=typeof update==="function"?update(prev.present):update;if(JSON.stringify(next)===JSON.stringify(prev.present))return prev;return {past:[...prev.past.slice(-39),prev.present],present:next,future:[]};});}
   function undo(){setHistory(prev=>prev.past.length?{past:prev.past.slice(0,-1),present:prev.past.at(-1),future:[prev.present,...prev.future]}:prev);}
   function redo(){setHistory(prev=>prev.future.length?{past:[...prev.past,prev.present],present:prev.future[0],future:prev.future.slice(1)}:prev);}
-  const [studioTarget,setStudioTarget]=useState("website");
-  const [group, setGroup] = useState("studio");
+  const journeyMode=mode==="journey";
+  const [studioTarget,setStudioTarget]=useState(journeyMode?"checkout":"website");
+  const [group, setGroup] = useState(journeyMode?"journey":"studio");
   const [modalOpen,setModalOpen]=useState(false);
   const modal=useRef(null);
   useEffect(()=>{if(modalOpen&&!modal.current?.open)modal.current?.showModal();},[modalOpen]);
@@ -188,18 +189,18 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
   }
   return (
     <section className="panel adminDesignerLayout">
-      <h2>Store Designer & Universal Design Studio</h2>
+      <h2>{journeyMode?"Checkout & Customer Journey":"Universal Design Studio"}</h2>
       <div className="bzStudioActions"><button type="button" className="secondary" disabled={!history.past.length} onClick={undo}>Undo</button><button type="button" className="secondary" disabled={!history.future.length} onClick={redo}>Redo</button></div>
       <div className="designWorkspace">
         <div className="form adminDesignerFields">
-          <label>
+          {journeyMode?<div className="bzStudioActions adminGridFull"><button type="button" className="secondary" aria-pressed={group==="journey"} onClick={()=>setGroup("journey")}>Flow & confirmation</button><button type="button" className="secondary" aria-pressed={group==="studio"} onClick={()=>setGroup("studio")}>Checkout & customer page design</button></div>:<label>
             Design area
             <select
               aria-label="Design area"
               value={group}
               onChange={(e) => setGroup(e.target.value)}
             >
-              <option value="studio">Universal Design Studio</option><option value="journey">Checkout & Customer Journey Builder</option>
+              <option value="studio">Universal Design Studio</option>
               {Object.entries(designGroups).map(([k, [name]]) => (
                 <option key={k} value={k}>
                   {name}
@@ -213,8 +214,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
               ))}
               <option value="order">Homepage section order</option>
             </select>
-          </label>
-          {group==="journey"?<JourneyEditor design={design} change={setDesign} styleTarget={id=>{setStudioTarget(id);setGroup("studio");}}/>:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget}/>:group === "order" ? (
+          </label>}
+          {group==="journey"?<JourneyEditor design={design} change={setDesign} styleTarget={id=>{setStudioTarget(id);setGroup("studio");}}/>:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={journeyMode?"journey":"store"}/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li key={id}>
@@ -327,9 +328,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
           )}
           {dirty && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
-          <div className="adminDesignerActions"><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
+          <div className="adminDesignerActions">{!journeyMode&&<><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
-          </button>
+          </button></>}
           <button
             className="cta"
             type="button"
@@ -338,7 +339,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
           >
             Save design
           </button>
-          <button
+          {!journeyMode&&<button
             className="secondary"
             type="button"
             disabled={busy}
@@ -355,17 +356,17 @@ export default function StoreDesigner({ brand, savedLayout, busy, save }) {
             }
           >
             Preview default layout
-          </button></div>
+          </button>}</div>
         </div>
         <div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>setModalOpen(true)}>Open preview</button></div>
         <Preview
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={group==="studio"?studioTarget:group}
+          group={group==="studio"?studioTarget:journeyMode?"checkout":group}
         />
       </div>
-      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group="order"/></dialog>}
+      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?(group==="studio"?studioTarget:"checkout"):"order"}/></dialog>}
     </section>
   );
 }
