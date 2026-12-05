@@ -657,6 +657,13 @@ export default {
         await bootstrapWorkspace(env.DB, data);
         return Response.json({ status: "ok", importedStores: data.stores.length });
       }
+      if (url.pathname === "/health" && request.method === "GET" && allowed.length) {
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        const headers=cors(origin,allowed);
+        headers.set("X-Buildzy-Environment",deploymentEnvironment);
+        const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
+        return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
+      }
       const snapshot = await readWorkspace(env.DB);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
       const headers = cors(origin, allowed);
