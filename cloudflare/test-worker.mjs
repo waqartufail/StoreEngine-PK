@@ -824,3 +824,23 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  await publishEntityPage(db,1,state,shop,"products");
  assert.equal(await readEntityPage(db,1,"products",p),null);
 }
+
+{
+ const {ensureDatabaseIndexes,indexDefinitions}=await import("./database-indexes.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ db.db.exec("DROP INDEX auth_sessions_store_role; DROP INDEX admin_presence_store_version;");
+ await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES('index-test','admin',1,2,9999999999999)").run();
+ const first=await ensureDatabaseIndexes(db);
+ assert.equal(first.status,"ok");
+ assert.deepEqual(await ensureDatabaseIndexes(db),first);
+ for(const [name,table,columns] of indexDefinitions){
+  const info=db.db.prepare("PRAGMA index_info("+name+")").all();
+  assert.equal(info.map(row=>row.name).join(","),columns);
+ }
+ assert.equal((await db.prepare("SELECT store_id FROM auth_sessions WHERE token_hash='index-test'").first()).store_id,1);
+ const plan=db.db.prepare("EXPLAIN QUERY PLAN SELECT * FROM auth_sessions WHERE store_id=1 AND role='admin'").all();
+ assert(plan.some(row=>row.detail.includes("auth_sessions_store_role")));
+ const presencePlan=db.db.prepare("EXPLAIN QUERY PLAN SELECT * FROM admin_presence WHERE store_id=1 AND session_version=2").all();
+ assert(presencePlan.some(row=>row.detail.includes("admin_presence_store_version")));
+}
