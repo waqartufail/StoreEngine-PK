@@ -227,3 +227,39 @@
 
 .bzTemplateCategory{display:flex;flex-direction:column;gap:6px;width:min(100%,340px);margin:12px 0 18px}
 .bzProgressiveMore{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 0;min-width:0}
+
+/* Stable variant slot and purchase baseline across mixed product cards. */
+#catalog .grid{align-items:stretch}
+#catalog .grid .bzIndependentCard{align-self:stretch;min-height:0}
+#catalog .grid .bzIndependentCard[data-card-template=horizontal]{align-items:stretch}
+#catalog .grid .bzIndependentCard .info{flex:1 1 auto;align-self:stretch;min-height:0}
+#catalog .grid .bzIndependentCard .bzCardElement[data-element=buy]{margin-block-start:auto}
+#catalog .grid .bzIndependentCard .cardBuy{min-height:42px;align-items:end}
+#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=row]{display:grid;grid-template-columns:minmax(0,1fr) minmax(42px,auto)}
+#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=row] .bzCardAction{max-width:100%;justify-self:end}
+#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=stack],#catalog .grid .bzIndependentCard[data-card-template=quick] .cardBuy{display:flex;flex-direction:column;align-items:stretch}
+#catalog .grid .bzIndependentCard[data-card-template=quick] .bzCardAction{width:100%}
+#catalog .grid .bzIndependentCard .cardName a,#catalog .grid .bzIndependentCard .cardDescription{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#catalog .grid .bzIndependentCard .cardDescription{line-height:1.4}
+#catalog .grid[data-reserve-variant=true] .bzCardElement[data-element=variant]{--bz-variant-slot:76px;min-block-size:var(--bz-variant-slot);block-size:var(--bz-variant-slot)}
+#catalog .grid[data-reserve-variant=true] .bzVariantPlaceholder{block-size:100%}
+.bzVariantSelector{display:flex;flex-direction:column;gap:6px;min-width:0;color:inherit}
+.bzVariantSelector .bzVariantLabel{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;line-height:1.3}
+.bzVariantSelector .bzVariantSelectLabel{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0}
+.bzVariantSelector select{width:100%;min-width:0;max-width:100%;min-height:42px;box-sizing:border-box}
+.bzVariantSelector :is(.bzVariantChecks,.bzVariantButtons){display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px;min-width:0}
+.bzVariantSelector[data-compact=true]{height:100%;gap:5px}
+.bzVariantSelector[data-compact=true] .bzVariantLabel{flex:none}
+.bzVariantSelector[data-compact=true] :is(.bzVariantChecks,.bzVariantButtons){flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:2px}
+.bzUniversalStore .bzVariantSelector .bzVariantCheck{display:inline-flex;flex-direction:row;align-items:center;gap:7px;min-width:0;max-width:100%;padding:5px 8px;margin:0;border:1px solid var(--line);border-radius:7px;cursor:pointer;box-sizing:border-box;line-height:1.25}
+.bzVariantCheck span{min-width:0;overflow-wrap:anywhere}
+.bzUniversalStore .bzVariantCheck input[type=radio]{appearance:none;-webkit-appearance:none;display:grid;place-content:center;flex:0 0 16px;width:16px;height:16px;min-width:16px;padding:0;margin:0;border:1px solid var(--line);border-radius:3px;background:var(--surface);color:var(--on-accent,#fff)}
+.bzVariantCheck input[type=radio]:checked{background:var(--accent);border-color:var(--accent)}
+.bzVariantCheck input[type=radio]:checked:after{content:"";width:8px;height:5px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translateY(-1px)}
+.bzVariantCheck:has(input:checked){border-color:var(--accent)}
+.bzVariantCheck:has(input:disabled){opacity:.55;cursor:not-allowed}
+.bzVariantCheck input:focus-visible,.bzVariantSelector :is(.bzVariantChecks,.bzVariantButtons):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bzVariantSelector .bzVariantButtons button{min-height:32px;max-width:100%;padding:5px 9px;white-space:normal;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
+.bzVariantSelector .bzVariantButtons button[aria-pressed=true]{background:var(--accent);color:var(--on-accent,#fff);border-color:var(--accent)}
+.bzVariantSelector .bzVariantButtons button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=row]{grid-template-columns:minmax(0,1fr) auto;gap:5px}#catalog .grid .bzIndependentCard .cardBuy[data-action-layout=row] .bzCardAction{min-width:36px;padding:8px;line-height:1.2}#catalog .grid[data-reserve-variant=true] .bzCardElement[data-element=variant]{--bz-variant-slot:80px}}
