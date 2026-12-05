@@ -1,0 +1,169 @@
+// Whitelisted, declarative design data. No merchant-supplied CSS or HTML.
+export const studioTargets={
+ website:["Entire website",".bzUniversalStore"],
+ home:["Home page",".bzUniversalStore[data-page=home]"],
+ product:["Product details page",".bzUniversalStore[data-page=product]"],
+ receipt:["Order confirmation",".bzUniversalStore[data-page=receipt]"],
+ header:["Header","[data-section=header]"],
+ hero:["Hero banner","[data-section=hero]"],
+ collections:["Category showcase","[data-section=collections]"],
+ featured:["Featured products","[data-section=featured]"],
+ catalog:["Product listing","[data-section=catalog]"],
+ story:["Store story","[data-section=story]"],
+ newsletter:["Newsletter",".welcomeOffer"],
+ footer:["Footer","[data-section=footer]"],
+ filters:["Catalog filters",".bzCatalogFilters"],
+ card:["Product card",".bzIndependentCard"],
+ gallery:["Product photo gallery",".detailGrid > section:first-child"],
+ details:["Product information",".detailGrid > section.panel"],
+ suggestions:["Suggested products",".suggestions"],
+ bag:["Shopping bag",".drawer[data-mode=bag]"],
+ checkout:["Checkout",".drawer[data-mode=checkout]"],
+ "header-logo":["Header logo","[data-section=header] .logo"],
+ "header-name":["Header store name","[data-section=header] .brand > span"],
+ "header-menu":["Header navigation","[data-section=header] .nav"],
+ "header-search":["Header search","[data-section=header] .bzCatalogSearch"],
+ "header-language":["Language selector","[data-section=header] .storeLang"],
+ "header-bag":["Bag button","[data-section=header] .storeBagButton"],
+ "hero-kicker":["Hero kicker",".heroText > .eyebrow"],
+ "hero-heading":["Hero title",".heroText > h1"],
+ "hero-description":["Hero description",".heroText > p"],
+ "hero-button":["Hero action",".heroText > .cta"],
+ "hero-search":["Hero search",".heroText > .bzCatalogSearch"],
+ "catalog-heading":["Catalog heading","#catalog > .head"],
+ "catalog-search":["Catalog search","#catalog > .head .bzCatalogSearch"],
+ "catalog-results":["Catalog results",".bzCatalogResults"],
+ "card-photo":["Product card image",".bzIndependentCard > .photo"],
+ ...Object.fromEntries(["meta","name","unit","description","promo","variant","buy","share"].map(k=>["card-"+k,["Card "+k,".bzIndependentCard .bzCardElement[data-element="+k+"]"]])),
+ "card-price":["Card price",".bzIndependentCard .cardBuy > strong"],
+ "card-button":["Card purchase button",".bzIndependentCard .bzCardAction"],
+ "footer-name":["Footer store name",".foot .footName"],
+ "footer-message":["Footer message",".foot > p"],
+ "footer-links":["Footer links",".foot nav[aria-label=Categories]"],
+ "footer-social":["Footer social links",".foot nav[aria-label='Social media']"],
+ "product-title":["Product title",".detailGrid .panel > h1"],
+ "product-price":["Product price",".detailGrid .panel > h2"],
+ "product-button":["Product add to bag",".detailGrid .panel > button.cta"],
+ "product-variant":["Product variant",".detailGrid .panel > label"],
+ "checkout-form":["Checkout fields",".drawer[data-mode=checkout] > form"],
+ "checkout-submit":["Place order button",".drawer[data-mode=checkout] form > button.cta"]
+};
+const containers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
+export const studioFields=[
+ ["background","Background type","choice",["theme","solid","gradient","image","video"]],
+ ["color","Background color","color"],["color2","Gradient second color","color"],
+ ["image","Background image HTTPS URL","url"],["video","Background video HTTPS URL (MP4/WebM)","url"],
+ ["fit","Background image fit","choice",["cover","contain","auto"]],
+ ["position","Background position","choice",["center","top","bottom","left","right"]],
+ ["repeat","Background repeat","choice",["no-repeat","repeat"]],
+ ["overlay","Dark overlay %","number",0,90],
+ ["banner","Separate banner image HTTPS URL","url"],["bannerFit","Banner fit","choice",["contain","cover"]],
+ ["bannerHeight","Banner height (px; empty = natural)","number",80,700],
+ ["bannerPosition","Banner placement","choice",["above","below"]],
+ ["width","Width %","number",20,100],["maxWidth","Maximum width (px)","number",240,1920],
+ ["padding","Inner spacing (px)","number",0,100],["margin","Vertical spacing (px)","number",0,100],
+ ["gap","Content gap (px)","number",0,60],["radius","Corner radius (px)","number",0,60],
+ ["borderWidth","Border width (px)","number",0,8],["borderColor","Border color","color"],
+ ["shadow","Shadow","choice",["none","soft","strong"]],
+ ["textColor","Text color","color"],["font","Font family","choice",["system","serif","sans-serif","monospace"]],
+ ["fontSize","Font size (px)","number",10,72],["weight","Font weight","choice",["400","500","600","700","800"]],
+ ["align","Text alignment","choice",["left","center","right"]],
+ ["placement","Horizontal placement","choice",["left","center","right"]],
+ ["order","Content order","number",0,30],
+ ["visibility","Visibility","choice",["show","hide"]]
+];
+const bannerTargets=new Set(["header","hero","collections","featured","catalog","story","newsletter","footer","product","receipt","bag","checkout"]);
+const canOrder=k=>/^(hero-|header-|card-|footer-)/.test(k);
+const canHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
+export function targetFields(k){
+ const container=containers.has(k)||k.startsWith("block-");
+ return studioFields.filter(([key])=>{
+  if(key==="video")return false; // video uses the existing hero-video feature; no unsafe overlay or automatic downloads
+  if(key==="background")return true;
+  if(key.startsWith("banner"))return bannerTargets.has(k)||k.startsWith("block-");
+  if(key==="order")return canOrder(k);
+  if(key==="visibility")return canHide(k);
+  if(key==="gap")return container;
+  return true;
+ });
+}
+export function validStudioTarget(k,blocks={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k));}
+export function cleanStudioUrl(v){
+ if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";
+ try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+export function cleanStudio(raw,blocks={}){
+ const out={};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
+ for(const [k,entry] of Object.entries(raw)){
+  if(!validStudioTarget(k,blocks)||!entry||typeof entry!=="object")continue;
+  const result={};
+  for(const device of ["base","tablet","mobile"]){
+   const row=entry[device];if(!row||typeof row!=="object")continue;
+   const next={};
+   for(const [key,,type,low,high] of targetFields(k)){
+    const v=row[key];if(v===""||v===undefined||v===null)continue;
+    if(type==="choice"&&low.includes(String(v))&&v!=="video")next[key]=String(v);
+    if(type==="color"&&typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))next[key]=v;
+    if(type==="url"){const u=cleanStudioUrl(v);if(u)next[key]=u;}
+    if(type==="number"&&/^\d+$/.test(String(v))&&Number(v)>=low&&Number(v)<=high)next[key]=Number(v);
+   }
+   // Banners are normal-flow images; only base banner content is editable.
+   if(device!=="base")for(const k of ["banner","bannerPosition"])delete next[k];
+   if(Object.keys(next).length)result[device]=next;
+  }
+  if(Object.keys(result).length)out[k]=result;
+ }
+ return out;
+}
+function declarations(s,k){
+ const d=[];
+ const set=(key,value)=>d.push(key+":"+value+"!important");
+ if(s.background==="theme")set("background","revert-layer");
+ if(s.background==="solid")set("background",s.color||"#ffffff");
+ if(s.background==="gradient")set("background","linear-gradient(135deg,"+(s.color||"#ffffff")+","+(s.color2||"#000000")+")");
+ if(s.background==="image"&&s.image){
+  const overlay=(s.overlay??0)/100;
+  set("background-image","linear-gradient(rgba(0,0,0,"+overlay+"),rgba(0,0,0,"+overlay+")),url("+JSON.stringify(s.image)+")");
+  set("background-size",s.fit||"cover");set("background-position",s.position||"center");set("background-repeat",s.repeat||"no-repeat");
+ }
+ if(s.width!==undefined)set("width",s.width+"%");
+ if(s.maxWidth!==undefined)set("max-width",s.maxWidth+"px");
+ if(s.padding!==undefined)set("padding",s.padding+"px");
+ if(s.margin!==undefined)set("margin-block",s.margin+"px");
+ if(s.gap!==undefined)set("gap",s.gap+"px");
+ if(s.radius!==undefined)set("border-radius",s.radius+"px");
+ if(s.borderWidth!==undefined){set("border-width",s.borderWidth+"px");set("border-style",s.borderWidth?"solid":"none");}
+ if(s.borderColor)set("border-color",s.borderColor);
+ if(s.shadow)set("box-shadow",s.shadow==="none"?"none":s.shadow==="soft"?"0 4px 18px #0002":"0 10px 35px #0005");
+ if(s.textColor)set("color",s.textColor);
+ if(s.font)set("font-family",s.font==="system"?"system-ui":s.font);
+ if(s.fontSize!==undefined)set("font-size",s.fontSize+"px");
+ if(s.weight)set("font-weight",s.weight);
+ if(s.align)set("text-align",s.align);
+ if(s.placement){set("margin-inline-start",s.placement==="left"?"0":"auto");set("margin-inline-end",s.placement==="right"?"0":"auto");}
+ if(s.order!==undefined)set("order",s.order);
+ if(s.visibility==="hide")set("display","none");
+ if(s.visibility==="show")set("visibility","visible");
+ return d.join(";");
+}
+function selector(k){
+ if(k==="website"||["home","product","receipt"].includes(k))return studioTargets[k][1];
+ return ".bzUniversalStore "+(studioTargets[k]?.[1]||("[data-section="+k+"]"));
+}
+export function studioCss(raw,blocks={}){
+ const clean=cleanStudio(raw,blocks);
+ const groups={base:[],tablet:[],mobile:[]};
+ for(const [k,entry] of Object.entries(clean)){
+  const base=entry.base||{}, tablet={...base,...entry.tablet}, mobile={...tablet,...entry.mobile};
+  for(const [device,s] of [["base",base],["tablet",tablet],["mobile",mobile]]){
+   if(device!=="base"&&!entry[device])continue;
+   const sel=selector(k),d=declarations(s,k);
+   if(d)groups[device].push(sel+"{"+d+"}");
+   if(s.order!==undefined&&k.startsWith("hero-"))groups[device].push(".bzUniversalStore .heroText{display:flex!important;flex-direction:column!important}");
+   if(s.order!==undefined&&k.startsWith("footer-"))groups[device].push(".bzUniversalStore .foot{display:flex!important;flex-direction:column!important}");
+   if(s.bannerHeight!==undefined||s.bannerFit)groups[device].push(".bzUniversalStore .bzStudioBanner[data-target="+k+"] img{"+(s.bannerHeight!==undefined?"height:"+s.bannerHeight+"px;":"")+(s.bannerFit?"object-fit:"+s.bannerFit+";":"")+"}");
+  }
+ }
+ return groups.base.join("\n")+"\n@media(max-width:1024px){"+groups.tablet.join("\n")+"}\n@media(max-width:600px){"+groups.mobile.join("\n")+"}";
+}
