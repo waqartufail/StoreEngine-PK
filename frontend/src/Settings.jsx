@@ -61,15 +61,16 @@ export default function Settings({ tab, settings, reload, products = [] }) {
   return (
     <>
       <Message text={a.message} />
-      {tab === "designer" ? (
+      {["designer","journey"].includes(tab) ? (
         <StoreDesigner
+          mode={tab}
           savedLayout={settings.brand.homepage?.layout}
           brand={brand}
           busy={a.busy}
           save={(layout) =>
             save(null, "brand", {
-              ...brand,
-              homepage: { ...brand.homepage, layout: JSON.stringify(layout) },
+              ...settings.brand,
+              homepage: { ...settings.brand.homepage, layout: JSON.stringify(layout) },
             })
           }
         />
