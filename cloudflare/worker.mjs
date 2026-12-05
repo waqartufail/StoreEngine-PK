@@ -281,7 +281,7 @@ async function bookPostEx(env,shopId,orderId){
   const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
   return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
- });
+ },{id:shopId});
  let tracking=null;
  try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
  return transaction(env.DB,true,d=>{
@@ -289,7 +289,7 @@ async function bookPostEx(env,shopId,orderId){
   if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
   o.booking=tracking?"Booked":"Review";o.tracking=tracking||"";
   return {booking:o.booking,tracking:o.tracking};
- });
+ },{id:shopId});
 }
 async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
@@ -666,6 +666,7 @@ const worker = {
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
         const headers=cors(origin,allowed);
         headers.set("X-Buildzy-Environment",deploymentEnvironment);
+        headers.set("X-Buildzy-Storage",(await activeGeneration(env.DB))?"partitioned":"legacy");
         const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
         return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
       }
@@ -722,6 +723,7 @@ const worker = {
       else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")){
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
         if(session?.role==="admin")selector={id:session.store_id};
+        else if(request.method==="GET")fail("Please sign in to an active store.",401);
       }else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google"].includes(url.pathname))selector={summaryOnly:true};
       const snapshot = await readWorkspace(env.DB,selector);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
