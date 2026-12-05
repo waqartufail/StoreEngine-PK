@@ -61,6 +61,7 @@ function firebaseToken(uid) {
       iss: "https://securetoken.google.com/" + env.FIREBASE_PROJECT_ID,
       exp: Math.floor(Date.now() / 1000) + 3000,
       sub: uid,
+      firebase:{sign_in_provider:users.get(uid)?.provider||"password"},
     }),
     "test-signature".repeat(12),
   ].join(".");
@@ -559,6 +560,27 @@ const accountPath="/stores/new-shop/customer/account",historyPath="/stores/new-s
 assert.equal((await buyerCall("buyer-unverified",accountPath)).code,403);
 assert.equal((await buyerCall("buyer-1",accountPath)).code,200);
 assert.equal((await buyerCall("buyer-2",accountPath)).code,200);
+const {cleanCustomerAuth,googleCustomerAllowed}=await import("../checkout-service/customerAuthDesign.mjs");
+assert.equal(cleanCustomerAuth({}).googleEnabled,false);
+assert.equal(googleCustomerAllowed({},"google.com"),false);
+assert.equal(googleCustomerAllowed({},"password"),true);
+assert.equal(cleanCustomerAuth({signin:{image:"javascript:alert(1)",background:"red",width:"9999"}}).signin.image,"");
+assert.equal(cleanCustomerAuth({signin:{width:"9999"}}).signin.width,"480");
+users.set("buyer-google",{email:"googlebuyer@example.com",emailVerified:true,provider:"google.com"});
+assert.equal((await buyerCall("buyer-google",accountPath)).code,403);
+const authSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const authDraft={googleEnabled:true,signin:{title:"Welcome shopper",layout:"split",surface:"glass",width:"680",image:"https://example.com/hero.webp"},signup:{title:"Join this shop",surface:"gradient",background:"#112233"}};
+assert.equal((await api("/admin/brand","PUT",{...authSettings.brand,version:authSettings.version,homepage:{...authSettings.brand.homepage,customerAuth:authDraft}},newMerchant.data.token)).code,200);
+const authView=(await api("/stores/new-shop")).data;
+assert.deepEqual(authView.brand.homepage.customerAuth,cleanCustomerAuth(authDraft));
+assert.equal((await buyerCall("buyer-google",accountPath)).code,200);
+assert.equal((await buyerCall("buyer-google",historyPath)).code,200);
+const authLatest=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+assert.equal((await api("/admin/brand","PUT",{...authLatest.brand,version:authLatest.version,homepage:{...authLatest.brand.homepage,customerAuth:{...authDraft,googleEnabled:false}}},newMerchant.data.token)).code,200);
+assert.equal((await buyerCall("buyer-google",accountPath)).code,403);
+assert.equal((await buyerCall("buyer-google",historyPath)).code,403);
+assert.equal((await api("/stores/new-shop")).data.brand.customerGoogleClientId,"");
+assert.equal((await buyerCall("buyer-1",historyPath)).code,200);
 const {readJourney,formatOrderNumber,flowSteps}=await import("../frontend/src/checkoutJourney.js");
 const journeyFixture=readJourney({guest:{entry:"checkout",mode:"custom",steps:["payment","shipping","customer","discounts","review"],coupon:false},signed:{entry:"bag",mode:"sequential"},number:{prefix:"CS",date:"year",digits:6},confirmation:{mode:"popup",heading:"Thanks"}});
 assert.equal(journeyFixture.guest.entry,"checkout");assert.equal(flowSteps(journeyFixture.guest).at(-1),"review");assert.equal(formatOrderNumber(12,"2026-12-06",journeyFixture.number),"CS-2026-000012");
