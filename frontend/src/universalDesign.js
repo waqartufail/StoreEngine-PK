@@ -50,9 +50,9 @@ export const studioTargets={
 };
 const containers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
 export const studioFields=[
- ["background","Background type","choice",["theme","solid","gradient","image","video"]],
+ ["background","Background type","choice",["theme","solid","gradient","image"]],
  ["color","Background color","color"],["color2","Gradient second color","color"],
- ["image","Background image HTTPS URL","url"],["video","Background video HTTPS URL (MP4/WebM)","url"],
+ ["image","Background image HTTPS URL","url"],
  ["fit","Background image fit","choice",["cover","contain","auto"]],
  ["position","Background position","choice",["center","top","bottom","left","right"]],
  ["repeat","Background repeat","choice",["no-repeat","repeat"]],
@@ -73,12 +73,12 @@ export const studioFields=[
  ["visibility","Visibility","choice",["show","hide"]]
 ];
 const bannerTargets=new Set(["header","hero","collections","featured","catalog","story","newsletter","footer","product","receipt","bag","checkout"]);
-const canOrder=k=>/^(hero-|header-|card-|footer-)/.test(k);
+const canOrder=k=>/^(hero-|footer-)/.test(k)||/^card-(meta|name|unit|description|promo|variant|buy|share)$/.test(k)||["header-logo","header-name","header-menu","header-search","header-language","header-bag","card-price","card-button"].includes(k);
 const canHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
 export function targetFields(k){
  const container=containers.has(k)||k.startsWith("block-");
  return studioFields.filter(([key])=>{
-  if(key==="video")return false; // video uses the existing hero-video feature; no unsafe overlay or automatic downloads
+  
   if(key==="background")return true;
   if(key.startsWith("banner"))return bannerTargets.has(k)||k.startsWith("block-");
   if(key==="order")return canOrder(k);
@@ -119,7 +119,7 @@ export function cleanStudio(raw,blocks={}){
 function declarations(s,k){
  const d=[];
  const set=(key,value)=>d.push(key+":"+value+"!important");
- if(s.background==="theme")set("background","revert-layer");
+ if(s.background==="theme")set("background","revert");
  if(s.background==="solid")set("background",s.color||"#ffffff");
  if(s.background==="gradient")set("background","linear-gradient(135deg,"+(s.color||"#ffffff")+","+(s.color2||"#000000")+")");
  if(s.background==="image"&&s.image){
@@ -144,7 +144,7 @@ function declarations(s,k){
  if(s.placement){set("margin-inline-start",s.placement==="left"?"0":"auto");set("margin-inline-end",s.placement==="right"?"0":"auto");}
  if(s.order!==undefined)set("order",s.order);
  if(s.visibility==="hide")set("display","none");
- if(s.visibility==="show")set("visibility","visible");
+ if(s.visibility==="show")set("display",k==="hero"?"grid":k==="header"?"flex":"revert");
  return d.join(";");
 }
 function selector(k){
