@@ -230,7 +230,7 @@ export default function Store({ slug, productId }) {
   }
   useEffect(() => {
     const focus = window.NW_LOCAL?.preview;
-    if(focus&&data){const selector=studioTargets[focus]?.[1]||(focus.startsWith("element-")?"[data-studio-element="+focus+"]":"[data-section="+focus+"]");try{document.querySelector(selector)?.scrollIntoView({block:"start"});}catch{}}
+    if(focus&&data){const selector=studioTargets[focus]?.[1]||(focus.startsWith("element-")?"[data-studio-element="+focus+"]":"[data-section="+focus+"]");try{const target=document.querySelector(selector);if(target){const y=target.getBoundingClientRect().top+window.scrollY;window.scrollTo({top:Math.max(0,y),behavior:"instant"});}}catch{}}
   }, [data?.brand.slug]);
   const version = useRef(null),
     seq = useRef(0),
