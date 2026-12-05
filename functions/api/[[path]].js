@@ -21,7 +21,7 @@ export async function onRequest({request,env}){
  headers.set("X-Buildzy-Expected-Environment",environment);
  if(health)headers.delete("Authorization");
  try{
-  const response=await env.API.fetch(new Request(upstream,{method:request.method,headers,body:request.body,redirect:"manual"}));
+  const response=await env.API.fetch(new Request(upstream,{method:request.method,headers,...(request.body?{body:request.body,duplex:"half"}:{}),redirect:"manual"}));
   if(health){
    const data=await response.json().catch(()=>null);
    if(response.headers.get("X-Buildzy-Environment")!==environment)return jsonError("API binding points to the wrong environment or Worker version. Deploy the matching Worker first.",503);
