@@ -1,3 +1,4 @@
+import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
 import {sharedCircuit} from "./shared-circuit.mjs";
@@ -626,7 +627,7 @@ async function dispatch(request, env, data) {
   fail("Unavailable.", 404);
 }
 const worker = {
-  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));},
+  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     const url=new URL(request.url);
     const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
