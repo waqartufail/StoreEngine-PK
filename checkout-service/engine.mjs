@@ -1861,9 +1861,10 @@ function inventoryMovement(p, before, after, reason, reference = "") {
 }
 function cleanSeo(value){
  const seo=value??{};if(typeof seo!=="object"||Array.isArray(seo))fail("Check SEO settings.");
- const title=seo.title??"",description=seo.description??"",noindex=seo.noindex??false;
+ const title=seo.title??"",description=seo.description??"",noindex=seo.noindex??false,googleVerification=seo.googleVerification??"";
+ if(typeof googleVerification!=="string"||!(/^[A-Za-z0-9_-]{0,128}$/).test(googleVerification))fail("Invalid Google verification token.");
  if(typeof title!=="string"||title.length>120||typeof description!=="string"||description.length>320||typeof noindex!=="boolean")fail("Check SEO title, description and indexing preference.");
- return {title:title.trim(),description:description.trim(),noindex};
+ return {title:title.trim(),description:description.trim(),noindex,...(googleVerification?{googleVerification}:{})};
 }
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;

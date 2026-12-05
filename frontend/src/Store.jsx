@@ -27,7 +27,7 @@ import ProductPage, { ProductPhoto } from "./ProductPage";
 import { link, logo, scrollToCatalog } from "./navigation";
 import { engineFavicon } from "./ui";
 import { useStoreVisit } from "./useStoreVisit";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import {
   Header,
   Field,
@@ -133,9 +133,15 @@ export default function Store({ slug, productId }) {
     document.title=title;
     return()=>{document.title=previousTitle;for(const {node,existing,old} of nodes){if(!existing)node.remove();else if(old===null)node.removeAttribute("content");else node.content=old;}};
   },[data,productId,receipt]);
-  const cfg = visibleLanguages(data?.brand.languages);
+  const cfg = useMemo(()=>visibleLanguages(data?.brand.languages),[data?.brand.languages]);
   const lang = Object.hasOwn(cfg.packs, chosen) ? chosen : cfg.default;
-  const t = translator(lang, cfg);
+  const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
+  const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
+  const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
+  const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,category,search,inStock,minPrice,maxPrice]);
+  const lastSearch=useRef("");
+  useEffect(()=>{lastSearch.current="";},[slug]);
+  useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{lastSearch.current=term;api(path+"/search-analytics","POST",{term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
   const catLabel = (name) => t("category:" + name.toLowerCase(), name);
   const fmt = (n) =>
     lang === "en"
@@ -299,14 +305,6 @@ export default function Store({ slug, productId }) {
   if (!data)
     return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
   const { brand, shipping } = data;
-  const products = data.products.map((p) => ({
-    ...p,
-    ...Object.fromEntries(
-      ["name", "description", "details", "disclosures", "promoLabel"].map(
-        (k) => [k, t("p:" + p.id + ":" + k, p[k] || "")],
-      ),
-    ),
-  }));
   const home = brand.homepage || {};
   const design = readDesign(home.layout);
   const storeMenu = readStoreMenu(home.menu);
@@ -372,9 +370,7 @@ export default function Store({ slug, productId }) {
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
-  const matches=discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)});
   const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
-  const suggestions=search.trim()?discover(products,search).slice(0,5):[];
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function applyCoupon(code = couponInput) {
