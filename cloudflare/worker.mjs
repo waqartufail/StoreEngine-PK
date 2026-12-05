@@ -1,3 +1,4 @@
+import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
@@ -49,7 +50,9 @@ function splitJson(data) {
   if(chunks.length>maxWorkspaceChunks) fail("Workspace exceeds the free-tier D1 atomic-write limit. Export media to external URLs first.",413);
   return chunks;
 }
-async function readWorkspace(db) {
+async function readWorkspace(db,selector=null) {
+  const generation=await activeGeneration(db);
+  if(generation){const snapshot=await readPartition(db,generation,selector);snapshot.scoped=!!selector&&!selector.summaryOnly;return snapshot;}
   // D1 batch reads the metadata and chunks from one transaction snapshot.
   const result = await db.batch([
     db.prepare("SELECT revision,chunk_count FROM workspace_meta WHERE id=1"),
@@ -105,20 +108,21 @@ async function bootstrapWorkspace(db, data) {
     throw e;
   }
 }
-async function transaction(db, write, fn) {
+async function transaction(db, write, fn, selector=null) {
   if (!write) {
-    const snapshot = await readWorkspace(db);
+    const snapshot = await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     return fn(snapshot.data);
   }
   for (let tries = 0; tries < 5; tries++) {
-    const snapshot = await readWorkspace(db);
+    const snapshot = await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
     const next = snapshot.data;
     const result = await fn(next);
     try {
-      await writeWorkspace(db, snapshot.revision, next);
+      if(snapshot.generation)await writePartition(db,snapshot,next,splitJson);
+      else await writeWorkspace(db, snapshot.revision, next);
       return result;
     } catch (e) {
       if (e.status !== 409 || tries === 4) throw e;
@@ -277,7 +281,7 @@ async function bookPostEx(env,shopId,orderId){
   const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
   return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
- });
+ },{id:shopId});
  let tracking=null;
  try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
  return transaction(env.DB,true,d=>{
@@ -285,9 +289,9 @@ async function bookPostEx(env,shopId,orderId){
   if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
   o.booking=tracking?"Booked":"Review";o.tracking=tracking||"";
   return {booking:o.booking,tracking:o.tracking};
- });
+ },{id:shopId});
 }
-async function dispatch(request, env, data) {
+async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
   const b = method === "GET" ? {} : await readBody(request,  path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
@@ -295,7 +299,7 @@ async function dispatch(request, env, data) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const session = await readSession(db, token);
   const state = data;
-  const txn = (write, fn) => write ? transaction(db, true, fn) : fn(state);
+  const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
@@ -662,6 +666,7 @@ const worker = {
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
         const headers=cors(origin,allowed);
         headers.set("X-Buildzy-Environment",deploymentEnvironment);
+        headers.set("X-Buildzy-Storage",(await activeGeneration(env.DB))?"partitioned":"legacy");
         const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
         return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
       }
@@ -676,7 +681,7 @@ const worker = {
         }
         let model=await readStoreModel(env.DB);
         if(!model){
-          const full=await readWorkspace(env.DB);
+          const full=await readWorkspace(env.DB,{summaryOnly:true});
           if(!full)fail("StoreEngine backend has not been initialized.",503);
           await publishStoreModel(env.DB,full.revision,full.data);
           model=full.data;
@@ -702,7 +707,7 @@ const worker = {
             if(current?.revision===cached.revision)return Response.json(cached.result,{headers:cors(origin,allowed)});
           }
         }
-        const full=await readWorkspace(env.DB);
+        const full=await readWorkspace(env.DB,{id:session.store_id});
         if(!full)fail("StoreEngine backend has not been initialized.",503);
         const shop=authorized(full.data,session);
         const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
@@ -710,7 +715,17 @@ const worker = {
         await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
         return Response.json(paginate(rows,pagination),{headers:cors(origin,allowed)});
       }
-      const snapshot = await readWorkspace(env.DB);
+      // Store-scoped requests load only their own business data; other stores are metadata.
+      // Global mutations and custom-domain operations retain the full authoritative path.
+      let selector=null;
+      const storeMatch=url.pathname.match(/^\/api\/stores\/([a-z0-9-]+)(?:\/|$)/);
+      if(storeMatch)selector={slug:storeMatch[1]};
+      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")){
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role==="admin")selector={id:session.store_id};
+        else if(request.method==="GET")fail("Please sign in to an active store.",401);
+      }else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google"].includes(url.pathname))selector={summaryOnly:true};
+      const snapshot = await readWorkspace(env.DB,selector);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
       const headers = cors(origin, allowed);
       if (origin && !allowed.includes(origin)) fail("Unknown Pages origin.", 403);
@@ -733,7 +748,7 @@ const worker = {
       if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal")
         fail("Missing request header.", 403);
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
-      const result = await dispatch(request, env, snapshot.data);
+      const result = await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null);
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });
