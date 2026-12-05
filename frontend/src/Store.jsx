@@ -1,4 +1,5 @@
 import {useProgressiveList} from "./useProgressiveList.js";
+import VariantSelector from "./VariantSelector.jsx";
 import CustomerPreview from "./CustomerPreview";
 import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
@@ -76,7 +77,7 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
-function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}){
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant}){
   const [selected,setSelected]=useState("");
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
@@ -92,12 +93,12 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}){
     Unit:<div className="cardUnit"><NetSize product={p}/></div>,
     Description:<div className="cardDescriptionWrap"><a className="cardDescription" href={detailUrl} aria-label={p.description||t("Product details")}>{p.description}</a></div>,
     Promo:p.promoLabel?<div className="cardPromo"><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></div>:null,
-    Variant:requiresChoice&&!detailMode?<div className="bzCardVariants"><label>{p.variantOptionName||t("Choose option")}{design.cardVariantMode==="select"?<select aria-label={(p.variantOptionName||t("Choose option"))+" — "+p.name} value={variant?.id||""} onChange={e=>setSelected(e.target.value)}><option value="">{p.variantPlaceholder||t("Select an option")}</option>{variants.map(v=><option key={v.id} value={v.id} disabled={v.stock<=0}>{v.label}{v.stock<=0?" — "+t("Out of stock"):""}</option>)}</select>:null}</label>{design.cardVariantMode==="buttons"&&<div className="bzVariantButtons">{variants.map(v=><button key={v.id} type="button" aria-pressed={v.id===selected} disabled={v.stock<=0} onClick={()=>setSelected(v.id)}>{v.label}</button>)}</div>}</div>:null,
+    Variant:requiresChoice&&!detailMode?<VariantSelector product={p} mode={design.cardVariantMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:reserveVariant?<div className="bzVariantPlaceholder" aria-hidden="true"/>:null,
     Buy:<div className="cardBuy" data-action-layout={design.cardActionWidth}><strong>{fmt(p.salePrice)}</strong><button type="button" className="add bzCardAction" data-action-style={design.cardActionStyle} aria-label={detailMode?"Choose options for "+p.name:"Add "+p.name+" to bag"} disabled={disabled} onClick={()=>detailMode?location.assign(detailUrl):change(itemId,(bag.items[itemId]||0)+1)}>{detailMode?t("Choose options"):design.cardActionLabel==="text"?t("Add to bag"):"+"}</button></div>,
     Share:home?.productShareEnabled==="on"&&design.sharePosition!=="hidden"?<ProductShare home={home} slug={slug} product={p} t={t}/>:null
   };
   const order=Object.keys(sections).sort((a,b)=>Number(design["card"+a+"Position"]?.slice(4))-Number(design["card"+b+"Position"]?.slice(4)));
-  return <article className="product bzIndependentCard" data-card-template={design.cardTemplate} data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>
+  return <article className="product bzIndependentCard" data-variant-mode={design.cardVariantMode} data-card-template={design.cardTemplate} data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>
                         <a
                           className="photo"
                           aria-label={"View " + p.name + " details"}
@@ -508,6 +509,7 @@ export default function Store({ slug, productId }) {
           key={productId}
           product={products.find((p) => p.id === Number(productId))}
           brand={brand}
+          variantMode={design.cardVariantMode}
           slug={slug}
           products={products}
           t={t}
@@ -694,9 +696,9 @@ export default function Store({ slug, productId }) {
                   <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label className="bzPriceField">{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label className="bzPriceField">{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div>{design.priceFilter!=="off"&&<div className="bzPriceSlider"><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></div>}</aside>}
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
-                  <div className="grid" data-shelf={design.productLayout}>
+                  <div className="grid" data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
                     {filtered.slice(0,progressive.count).map((p) => (
-                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}}/>
+                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}
                   </div>
                   {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
