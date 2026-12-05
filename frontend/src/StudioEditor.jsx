@@ -1,6 +1,7 @@
 import React,{useState} from "react";
 import {studioTargets,targetFields,cleanStudio,cleanStudioUrl} from "./universalDesign.js";
 import {api} from "./ui";
+import "./storefrontPolish.css";
 export default function StudioEditor({design,change,target,setTarget}){
  const [device,setDevice]=useState("base"),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
  const items={...studioTargets,...Object.fromEntries(Object.entries(design.blocks).map(([id,b])=>[id,[b.title||"Custom section"]]))};
