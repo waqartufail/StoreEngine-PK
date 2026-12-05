@@ -6,6 +6,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import assert from "node:assert/strict";
 import {partitionSchema,partitionParts} from "./partition-storage.mjs";
+import {mediaSchema,parseImage} from "./media-storage.mjs";
+import {createHash} from "node:crypto";
 const activate=process.argv.includes("--activate");
 const base=["wrangler","d1","execute","storeengine-dev-db","--remote","--config","cloudflare/wrangler.dev.jsonc","--json"];
 function execute(extra){
@@ -27,13 +29,31 @@ for(let i=0;i<before.chunk_count;i++){const row=query("SELECT content FROM works
 assert.equal(meta().revision,before.revision,"Workspace changed during export; retry.");
 const state=JSON.parse(chunks.join(""));chunks=[];
 assert(Array.isArray(state.stores),"Invalid workspace");
+const media=new Map();
+function externalize(value,key=""){
+ if(typeof value==="string"&&/^data:image\/(png|jpeg|webp);base64,/.test(value)&&/^(imageUrl|logo|banner|heroImage|image|photo|gallery|images|promoImage|bannerImage)$/i.test(key)){
+  try{const {mime,base64,bytes}=parseImage(value);const id=createHash("sha256").update(bytes).digest("hex");media.set(id,{mime,base64});return "https://storeengine-dev-web.pages.dev/api/media/"+id;}catch{return value;}
+ }
+ if(Array.isArray(value))return value.map(v=>externalize(v,key));
+ if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,externalize(v,k)]));
+ return value;
+}
+// Only known public catalog fields, not customer/order/private documents.
+for(const shop of state.stores){if(shop.brand)shop.brand=externalize(shop.brand);if(shop.products)shop.products=externalize(shop.products);}
 const parts=partitionParts(state,split);
 console.log(JSON.stringify({mode:activate?"stage-and-activate":"dry-run",environment:"dev",sourceRevision:before.revision,stores:state.stores.length,parts:parts.length,chunks:parts.reduce((n,p)=>n+p.chunks.length,0)}));
 if(!activate)process.exit(0);
 const generation=randomUUID(),dir=mkdtempSync(join(tmpdir(),"buildzy-migration-")),file=join(dir,"migration.sql");
 function runFile(statements){writeFileSync(file,statements.map(x=>x+";").join("\n"),{mode:0o600});execute(["--file",file]);}
 try{
- runFile(partitionSchema);
+ runFile([...partitionSchema,mediaSchema]);
+ for(const [id,row] of media){
+  // Bound each SQL literal to avoid D1 maximum statement length.
+  runFile(["INSERT OR IGNORE INTO public_media(id,mime,content) VALUES("+[quote(id),quote(row.mime),quote("")].join(",")+")"]);
+  const current=query("SELECT length(content) AS n FROM public_media WHERE id="+quote(id))[0];
+  if(current.n===0){for(let i=0;i<row.base64.length;i+=16000)runFile(["UPDATE public_media SET content=content||"+quote(row.base64.slice(i,i+16000))+" WHERE id="+quote(id)+" AND length(content)="+i]);}
+  const stored=query("SELECT content FROM public_media WHERE id="+quote(id))[0];assert.equal(stored?.content,row.base64,"Media round-trip mismatch");
+ }
  // Staging is invisible to the Worker until the final single-statement activation.
  for(const p of parts){
   const statements=p.chunks.map((content,i)=>"INSERT INTO partition_chunks(generation,scope,chunk_no,content) VALUES("+[quote(generation),quote(p.scope),i,quote(content)].join(",")+")");
