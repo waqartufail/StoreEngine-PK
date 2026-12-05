@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import worker from "./worker.mjs";
+import {onRequest as pagesApi} from "../functions/api/[[path]].js";
 import { hash, seed, store } from "../checkout-service/engine.mjs";
 import { menuValidationError, readStoreMenu } from "../frontend/src/menuConfig.js";
 import { shippingCents, validCityRates } from "../frontend/src/shippingRates.js";
@@ -109,6 +110,26 @@ const bootstrap = await worker.fetch(new Request("https://storeengine-api.test/i
 }), env);
 assert.equal(bootstrap.status, 200);
 assert.equal((await api("/health")).data.initialized, true);
+// Same-origin DEV gateway must route to DEV and reject cross-environment bindings.
+{
+ const devOrigin="https://storeengine-dev-web.pages.dev";
+ const previewOrigin="https://build-check.storeengine-dev-web.pages.dev";
+ const devEnv={...env,PAGES_ORIGIN:devOrigin,FIREBASE_PROJECT_ID:"buildzy-dev",CUSTOM_DOMAIN_API_HOST:"storeengine-api-dev.samar4250.workers.dev"};
+ const binding={API:{fetch:req=>worker.fetch(req,devEnv)}};
+ const request=(path,options={})=>new Request(previewOrigin+path,options);
+ const call=(path,options={},bindings=binding)=>pagesApi({request:request(path,options),env:bindings});
+ const health=await call("/api/connection-health");assert.equal(health.status,200);assert.equal((await health.json()).environment,"dev");
+ assert.equal((await call("/api/directory")).status,200);
+ assert.equal((await call("/api/connection-health",{},{})).status,503);
+ assert.equal((await call("/api/directory",{headers:{Origin:"https://other.example"}})).status,403);
+ assert.equal((await call("/api/admin/settings")).status,401);
+ const wrong={API:{fetch:req=>worker.fetch(req,env)}};
+ assert.equal((await call("/api/connection-health",{},wrong)).status,503);
+ assert.equal((await call("/api/stores/test-store/search-analytics",{method:"POST",headers:{"Content-Type":"application/json","X-NW-Request":"portal",Origin:previewOrigin},body:JSON.stringify({term:"test",noResults:false})},wrong)).status,409);
+ const mutation=await call("/api/stores/test-store/search-analytics",{method:"POST",headers:{"Content-Type":"application/json","X-NW-Request":"portal",Origin:previewOrigin},body:JSON.stringify({term:"gateway-test",noResults:false})});
+ assert.equal(mutation.status,200);
+ database.db.exec("DELETE FROM search_daily"); // Do not alter later analytics expectations.
+}
 assert.equal((await api("/directory")).data[0].slug, "test-store");
 // Hosting cutover: an already-initialized workspace follows the new exact
 // deployment origin without bootstrap, data import or database changes.

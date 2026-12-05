@@ -609,6 +609,9 @@ export default {
     const origin = request.headers.get("Origin");
     let allowed = frontendOrigins(env);
     try {
+      const expectedEnvironment=request.headers.get("X-Buildzy-Expected-Environment");
+      const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
+      if(expectedEnvironment&&expectedEnvironment!==deploymentEnvironment)fail("API binding points to a different environment.",409);
       if (!env.DB) fail("D1 binding DB is missing.", 503);
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
@@ -633,6 +636,7 @@ export default {
       const headers = cors(origin, allowed);
       if (origin && !allowed.includes(origin)) fail("Unknown Pages origin.", 403);
       if (url.pathname === "/health" && request.method === "GET") {
+        headers.set("X-Buildzy-Environment",deploymentEnvironment);
         const check = await env.DB.prepare("SELECT 1 AS connected").first();
         return Response.json({
           status: check?.connected === 1 ? "ok" : "error",

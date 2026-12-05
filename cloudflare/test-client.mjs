@@ -91,3 +91,18 @@ const loadingHead=logo=>seoHead({origin:"https://shop.example.com",slug:"my-shop
 assert.ok(loadingHead("https://example.com/logo.png?a=1&b=2").includes('name="buildzy-loading-logo" content="https://example.com/logo.png?a=1&amp;b=2"'));
 assert.ok(loadingHead("data:image/png;base64,AAAA").includes('name="buildzy-loading-store" content="my-shop"'));
 assert.ok(!loadingHead("javascript:alert(1)").includes("buildzy-loading-logo"));
+
+// DEV and QA browser requests are same-origin; legacy clients stay unchanged.
+const {requestOrigin}=await import("../frontend/local/checkoutClient.js");
+for(const environment of ["dev","qa"]){
+ globalThis.location=new URL("https://preview.storeengine-"+environment+"-web.pages.dev/admin.html");
+ assert.equal(requestOrigin(serviceOrigin()),location.origin);
+ let requests=0;
+ globalThis.fetch=async(input,options)=>{requests++;assert.equal(String(input),location.origin+"/api/directory");return Response.json([]);};
+ assert.deepEqual(await serviceClient(serviceOrigin())("/directory"),[]);assert.equal(requests,1);
+ globalThis.fetch=async()=>{requests++;throw Error("network unavailable");};
+ await assert.rejects(serviceClient(serviceOrigin())("/stores/test/orders","POST",{}),/connection-health/);
+ assert.equal(requests,2,"Mutations must never be automatically replayed");
+}
+globalThis.location=legacyLocation;
+assert.equal(requestOrigin(serviceOrigin()),serviceOrigin());
