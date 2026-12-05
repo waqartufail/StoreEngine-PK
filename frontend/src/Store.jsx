@@ -322,7 +322,7 @@ export default function Store({ slug, productId }) {
         </main>
         <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt" position="below"/>
         
-      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
+      {customerMode&&<CustomerAccount brand={data?.brand} slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       </StudioRoot>
     );
   if (!data)
@@ -498,7 +498,7 @@ export default function Store({ slug, productId }) {
       </Header>
       <StudioBanner design={design} target="header" position="below"/>
       {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
-      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
+      {customerMode&&<CustomerAccount brand={data?.brand} slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
