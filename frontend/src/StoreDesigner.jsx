@@ -1,3 +1,5 @@
+import {Undo2,Redo2} from "lucide-react";
+import {contentGroups,checkoutPages} from "./designNavigation.js";
 import JourneyEditor from "./JourneyEditor";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
@@ -6,7 +8,7 @@ import StudioEditor from "./StudioEditor";
 import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-function Preview({ slug, brand, design, group }) {
+export function Preview({ slug, brand, design, group, customerKind="guest" }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [device, setDevice] = useState("Desktop"),
@@ -42,16 +44,16 @@ function Preview({ slug, brand, design, group }) {
     if (!source) return "";
     const template = source.template.replace(
       '{"apiOrigin":"","slug":""}',
-      JSON.stringify({ preview: group, previewPage:group.startsWith("page-")?group:Object.values(draft.blocks||{}).find(b=>b.content?.some(v=>v.id===group))?.page||draft.blocks?.[group]?.page, previewProduct: /^(product|gallery|details|suggestions|product-)/.test(group)?source.catalog.products?.[0]?.id:undefined }),
+      JSON.stringify({ preview: group, previewCustomer:customerKind, previewPage:group.startsWith("page-")?group:Object.values(draft.blocks||{}).find(b=>b.content?.some(v=>v.id===group))?.page||draft.blocks?.[group]?.page, previewProduct: /^(product|gallery|details|suggestions|product-)/.test(group)?source.catalog.products?.[0]?.id:undefined }),
     );
     return fillTemplate(template, {
       ...source.catalog,
       brand: {
-        ...source.catalog.brand,
+        ...source.catalog.brand,...brand,
         homepage: { ...brand.homepage, layout: JSON.stringify(draft) },
       },
     });
-  }, [source, brand.homepage, draft, group]);
+  }, [source, brand, draft, group,customerKind]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
@@ -99,9 +101,10 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   function setDesign(update){setHistory(prev=>{const next=typeof update==="function"?update(prev.present):update;if(JSON.stringify(next)===JSON.stringify(prev.present))return prev;return {past:[...prev.past.slice(-39),prev.present],present:next,future:[]};});}
   function undo(){setHistory(prev=>prev.past.length?{past:prev.past.slice(0,-1),present:prev.past.at(-1),future:[prev.present,...prev.future]}:prev);}
   function redo(){setHistory(prev=>prev.future.length?{past:[...prev.past,prev.present],present:prev.future[0],future:prev.future.slice(1)}:prev);}
-  const journeyMode=mode==="journey";
-  const [studioTarget,setStudioTarget]=useState(journeyMode?"checkout":"website");
-  const [group, setGroup] = useState(journeyMode?"journey":"studio");
+  const journeyMode=mode==="journey",contentMode=Object.hasOwn(contentGroups,mode);
+  const [customerKind,setCustomerKind]=useState("guest"),[checkoutPage,setCheckoutPage]=useState("bag");
+  const [studioTarget,setStudioTarget]=useState(journeyMode?"bag":contentMode?(mode==="store"?"header":mode):"website");
+  const [group, setGroup] = useState(journeyMode?"journey":contentMode?contentGroups[mode][0]:"studio");
   const [modalOpen,setModalOpen]=useState(false);
   const modal=useRef(null);
   useEffect(()=>{if(modalOpen&&!modal.current?.open)modal.current?.showModal();},[modalOpen]);
@@ -189,33 +192,15 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   }
   return (
     <section className="panel adminDesignerLayout">
-      <h2>{journeyMode?"Checkout & Customer Journey":"Universal Design Studio"}</h2>
-      <div className="bzStudioActions"><button type="button" className="secondary" disabled={!history.past.length} onClick={undo}>Undo</button><button type="button" className="secondary" disabled={!history.future.length} onClick={redo}>Redo</button></div>
-      <div className="designWorkspace">
+      <div className="bzDesignerTop"><h2>{journeyMode?"Checkout Designer":contentMode?"Section design":"Design Studio"}</h2><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div></div>
+      <div className={"designWorkspace"+(journeyMode||contentMode?" bzContextWorkspace":"")}>
         <div className="form adminDesignerFields">
-          {journeyMode?<div className="bzStudioActions adminGridFull"><button type="button" className="secondary" aria-pressed={group==="journey"} onClick={()=>setGroup("journey")}>Flow & confirmation</button><button type="button" className="secondary" aria-pressed={group==="studio"} onClick={()=>setGroup("studio")}>Checkout & customer page design</button></div>:<label>
-            Design area
-            <select
-              aria-label="Design area"
-              value={group}
-              onChange={(e) => setGroup(e.target.value)}
-            >
-              <option value="studio">Universal Design Studio</option>
-              {Object.entries(designGroups).map(([k, [name]]) => (
-                <option key={k} value={k}>
-                  {name}
-                </option>
-              ))}
-              {Object.entries(design.pages||{}).map(([id,p])=><option key={id} value={id}>Page: {p.title}</option>)}
-              {Object.keys(design.blocks).map((id) => (
-                <option key={id} value={id}>
-                  {name(id)}
-                </option>
-              ))}
-              <option value="order">Homepage section order</option>
-            </select>
-          </label>}
-          {group==="journey"?<JourneyEditor design={design} change={setDesign} styleTarget={id=>{setStudioTarget(id);setGroup("studio");}}/>:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={journeyMode?"journey":"store"}/>:group === "order" ? (
+          {journeyMode?<><div className="bzDesignerTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>
+          <JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage}/>
+          <div className="bzDesignerTabs" role="tablist" aria-label="Checkout page">{checkoutPages.filter(([id])=>customerKind==="signed"||!id.startsWith("customer-")).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={checkoutPage===id} onClick={()=>{setCheckoutPage(id);setStudioTarget(id);}}>{label}</button>)}</div>
+          <JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage} part="page"/>
+          <StudioEditor key={checkoutPage} design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope="journey" page={checkoutPage}/></>:<label>Design area<select aria-label="Design area" value={group} onChange={e=>setGroup(e.target.value)}><option value="studio">{contentMode?"Section styling":"Design Studio"}</option>{Object.entries(designGroups).filter(([k])=>contentMode?contentGroups[mode].includes(k):!Object.values(contentGroups).flat().includes(k)).map(([k,[name]])=><option key={k} value={k}>{name}</option>)}{!contentMode&&<>{Object.entries(design.pages||{}).map(([id,p])=><option key={id} value={id}>Page: {p.title}</option>)}{Object.keys(design.blocks).map(id=><option key={id} value={id}>{name(id)}</option>)}<option value="order">Homepage section order</option></>}</select></label>}
+          {journeyMode?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"store"} section={mode}/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li key={id}>
@@ -328,7 +313,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           )}
           {dirty && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
-          <div className="adminDesignerActions">{!journeyMode&&<><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
+          <div className="adminDesignerActions">{!journeyMode&&!contentMode&&<><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
           </button></>}
           <button
@@ -339,7 +324,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           >
             Save design
           </button>
-          {!journeyMode&&<button
+          {!journeyMode&&!contentMode&&<button
             className="secondary"
             type="button"
             disabled={busy}
@@ -363,10 +348,10 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={group==="studio"?studioTarget:journeyMode?"checkout":group}
+          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind}
         />
       </div>
-      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?(group==="studio"?studioTarget:"checkout"):"order"}/></dialog>}
+      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):"order"} customerKind={customerKind}/></dialog>}
     </section>
   );
 }

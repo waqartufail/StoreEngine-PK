@@ -84,6 +84,7 @@ async function connected(path, method = "GET", body) {
 }
 window.NW_LOCAL = {
   preview,
+  previewCustomer:preview&&connection.previewCustomer==="signed"?"signed":"guest",
   previewPage:preview&&/^page-[a-z0-9-]{1,64}$/.test(connection.previewPage||"")?connection.previewPage:undefined,
   previewProduct:preview&&Number.isSafeInteger(Number(connection.previewProduct))?String(connection.previewProduct):undefined,
   request: preview

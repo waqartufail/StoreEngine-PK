@@ -164,3 +164,17 @@
 .bzReceiptSuccess{display:block;text-align:center;color:#16834c;font-size:2.5rem}
 .bzCustomerOrders{display:grid;gap:12px;min-width:0}
 .bzCustomerOrder{min-width:0;overflow-wrap:anywhere}
+
+.bzDesignerTop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bzDesignerTop h2{margin:0}
+.bzDesignerTop .bzStudioActions{flex-wrap:nowrap}
+.bzContextWorkspace{display:flex!important;flex-direction:column;gap:18px;min-width:0}
+.bzContextWorkspace>.adminDesignerFields{width:100%;min-width:0}
+.bzDesignerTabs{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1;min-width:0}
+.bzDesignerTabs button{min-width:0;white-space:normal;padding:10px 14px}
+.bzDesignerTabs button[aria-selected=true]{border:2px solid var(--accent,#087b99);font-weight:700}
+.bzJourneySettingsRow{display:grid;grid-template-columns:minmax(150px,1fr) minmax(135px,1fr) repeat(3,minmax(0,auto));align-items:end;gap:12px}
+.bzJourneySettingsRow .check{display:flex;flex-direction:row;align-items:center;gap:7px;min-height:40px}
+.bzJourneySettingsRow .check input{width:auto;flex:none}
+@media(max-width:1000px){.bzJourneySettingsRow{grid-template-columns:repeat(2,minmax(0,1fr))}.bzJourneySettingsRow .check{min-height:32px}}
+@media(max-width:480px){.bzJourneySettingsRow{grid-template-columns:1fr}}
