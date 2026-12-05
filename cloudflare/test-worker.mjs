@@ -961,3 +961,15 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.ok(designGroups.card);
 }
 
+
+{
+ const {contentGroups,contentTarget,isCheckoutTarget,checkoutTarget,checkoutPages}=await import("../frontend/src/designNavigation.js");
+ const {studioTargets}=await import("../frontend/src/universalDesign.js");
+ const {designGroups}=await import("../frontend/src/storeDesign.js");
+ for(const id of Object.keys(studioTargets)){
+  const owners=Object.keys(contentGroups).filter(k=>contentTarget(id,k));
+  if(isCheckoutTarget(id))assert.equal(checkoutPages.filter(([p])=>checkoutTarget(id,p)).length,1,"Checkout target must remain reachable: "+id);
+  else assert.ok(owners.length<=1,"Content target must have one owner: "+id);
+ }
+ for(const k of Object.keys(designGroups))assert.equal(Object.values(contentGroups).flat().filter(v=>v===k).length,1,"Legacy design group must remain reachable: "+k);
+}
