@@ -1261,27 +1261,53 @@ const studioBannerTargets=new Set(["header","hero","collections","featured","cat
 const studioCanOrder=k=>/^(hero-|footer-)/.test(k)||/^card-(meta|name|unit|description|promo|variant|buy|share)$/.test(k)||["header-logo","header-name","header-menu","header-search","header-language","header-bag","card-price","card-button"].includes(k);
 const studioCanHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
 function studioTargetFields(k){
- const container=studioContainers.has(k)||k.startsWith("block-");
+ const container=studioContainers.has(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
   if(key==="background")return true;
-  if(key.startsWith("banner"))return studioBannerTargets.has(k)||k.startsWith("block-");
-  if(key==="order")return studioCanOrder(k);
-  if(key==="visibility")return studioCanHide(k);
+  if(key.startsWith("banner"))return studioBannerTargets.has(k)||/^(block-|page-)/.test(k);
+  if(key==="order")return studioCanOrder(k)||k.startsWith("element-");
+  if(key==="visibility")return studioCanHide(k)&&!k.startsWith("page-");
   if(key==="gap")return container;
   return true;
  });
 }
-function validStudioTarget(k,blocks={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k));}
+
+function cleanPages(raw){
+ const out={};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
+ for(const [id,v] of Object.entries(raw).slice(0,25)){
+  if(!/^page-[a-z0-9-]{1,64}$/.test(id)||!v||typeof v!=="object")continue;
+  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false};
+ }
+ return out;
+}
+function cleanSectionContent(raw){
+ if(!Array.isArray(raw))return [];
+ const ids=new Set();
+ return raw.slice(0,30).flatMap(v=>{
+  if(!v||!/^element-[a-z0-9-]{1,80}$/.test(v.id)||ids.has(v.id)||!["text","image","video","button","products"].includes(v.kind))return [];
+  ids.add(v.id);
+  const out={id:v.id,kind:v.kind};
+  if(v.kind==="text")out.text=typeof v.text==="string"?v.text.slice(0,4000):"";
+  if(v.kind==="image"||v.kind==="video"){out.url=cleanStudioUrl(v.url);out.alt=typeof v.alt==="string"?v.alt.slice(0,150):"";}
+  if(v.kind==="button"){out.label=typeof v.label==="string"?v.label.slice(0,80):"";out.url=cleanStudioUrl(v.url);}
+  if(v.kind==="products")out.ids=(typeof v.ids==="string"?v.ids:"").split(",").map(x=>x.trim()).filter(x=>/^\d{1,12}$/.test(x)).slice(0,30).join(",");
+  return [out];
+ });
+}
+function cleanPageSection(v,pages){return typeof v==="string"&&Object.hasOwn(pages,v)?v:"home";}
+
+function validStudioTarget(k,blocks={},pages={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k))||(/^page-[a-z0-9-]{1,64}$/.test(k)&&Object.hasOwn(pages,k))||(/^element-[a-z0-9-]{1,80}$/.test(k)&&Object.values(blocks).some(b=>Array.isArray(b?.content)&&b.content.some(v=>v?.id===k)));}
 function cleanStudioUrl(v){
  if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";
  try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
 }
-function cleanStudio(raw,blocks={}){
+function cleanStudio(raw,blocks={},pages={}){
  const out={};
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
  for(const [k,entry] of Object.entries(raw)){
-  if(!validStudioTarget(k,blocks)||!entry||typeof entry!=="object")continue;
+  if(!validStudioTarget(k,blocks,pages)||!entry||typeof entry!=="object")continue;
   const result={};
   for(const device of ["base","tablet","mobile"]){
    const row=entry[device];if(!row||typeof row!=="object")continue;
@@ -1316,6 +1342,7 @@ function readDesign(raw) {
       output[key] = typeof v === "string" && Object.hasOwn(choices, v) ? v : Object.keys(choices)[0];
     }
   }
+  output.pages=cleanPages(data?.pages);
   output.blocks = {};
   for (const [id, block] of Object.entries(data?.blocks || {})) {
     if (!/^block-[a-z0-9-]{1,80}$/.test(id) || !block || typeof block !== "object")
@@ -1326,7 +1353,9 @@ function readDesign(raw) {
       image: typeof block.image === "string" && /^https:\/\//i.test(block.image) ? block.image : "",
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
       align: Object.hasOwn(align, block.align) ? block.align : "left",
-      visible: block.visible !== false
+      visible: block.visible !== false,
+      page:cleanPageSection(block.page,output.pages),
+      content:cleanSectionContent(block.content)
     };
   }
   const order = Array.isArray(data?.order) ? data.order : [];
@@ -1339,7 +1368,7 @@ function readDesign(raw) {
       ...Object.keys(output.blocks)
     ])
   ];
-  output.studio=cleanStudio(data?.studio,output.blocks);
+  output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
   return output;
 }
 
@@ -2311,7 +2340,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       ))
         fail("Enter a name and HTTPS URL for each social link.");
       const homepage=b.homepage??s.brand.homepage;
-      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")){layout.studio=cleanStudio(layout.studio,layout.blocks||{});homepage.layout=JSON.stringify(layout);}}
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
