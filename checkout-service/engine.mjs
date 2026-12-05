@@ -2,6 +2,7 @@ import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./p
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
+import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
 
 // local/platformGoogle.js
@@ -1332,6 +1333,7 @@ function cleanPageSection(v,pages){return typeof v==="string"&&Object.hasOwn(pag
 
 function validStudioTarget(k,blocks={},pages={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k))||(/^page-[a-z0-9-]{1,64}$/.test(k)&&Object.hasOwn(pages,k))||(/^element-[a-z0-9-]{1,80}$/.test(k)&&Object.values(blocks).some(b=>Array.isArray(b?.content)&&b.content.some(v=>v?.id===k)));}
 function cleanStudioUrl(v){
+ if(isTemplatePattern(v))return v;
  if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";
  try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
 }
@@ -1464,12 +1466,12 @@ function templateBrand(brand, template) {
   };
   const menu = { ...readMenu(homepage.menu), ...template.menu };
   if (!homepage.menu) menu.enabled = true;
-  return { ...brand, theme: template.theme, homepage: {
+  return applyTemplateArtwork({ ...brand, theme: template.theme, homepage: {
     ...homepage,
     layout: JSON.stringify(layout), menu: JSON.stringify(menu),
     templateExperience: template.experience || { style: "classic" },
     ...(template.experience?.style === "slider" ? { slideSeconds: String(template.experience.slideSeconds || 5) } : {})
-  } };
+  } },template,layout);
 }
 
 // local/templateMarket.js
