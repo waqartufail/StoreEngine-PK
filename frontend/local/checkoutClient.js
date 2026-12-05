@@ -118,7 +118,13 @@ export async function sendPasswordReset(email) {
   return { message: "If this email has a Firebase account, you will receive a password reset link." };
 }
 
+export function requestOrigin(origin, hostname=globalThis.location?.hostname||"") {
+  const test=hostname==="storeengine-dev-web.pages.dev"||hostname.endsWith(".storeengine-dev-web.pages.dev")?"dev":hostname==="storeengine-qa-web.pages.dev"||hostname.endsWith(".storeengine-qa-web.pages.dev")?"qa":"";
+  if(test&&origin==="https://storeengine-api-"+test+".samar4250.workers.dev")return globalThis.location.origin;
+  return origin;
+}
 export function serviceClient(origin, merchant = false) {
+  const endpoint=requestOrigin(origin);
   const directory=new URL(".",location.href).pathname;
   const roleKey=role=>"storeengine.session."+directory+"."+origin+"."+role;
   return async (path, method = "GET", body) => {
@@ -145,7 +151,7 @@ export function serviceClient(origin, merchant = false) {
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
     let res;
     try {
-      res = await fetch(origin + "/api" + path, {
+      res = await fetch(endpoint + "/api" + path, {
         method,
         headers,
         cache: "no-store",
@@ -154,7 +160,7 @@ export function serviceClient(origin, merchant = false) {
         body: body ? JSON.stringify(body) : undefined,
       });
     } catch {
-      throw Error("Checkout service is unreachable. Check the backend connection and try again.");
+      throw Error(endpoint!==origin?"Buildzy API connection failed. Check /api/connection-health on this Pages site.":"Checkout service is unreachable. Check the backend connection and try again.");
     }
     const result =
       res.status === 204 ? null : await res.json().catch(() => null);
@@ -162,7 +168,7 @@ export function serviceClient(origin, merchant = false) {
       await sendVerificationEmail(loginIdToken);
     if (!res.ok || (!result && res.status !== 204))
       throw Object.assign(
-        Error(result?.message || "The checkout service is unavailable."),
+        Error(result?.message || (endpoint!==origin ? "Buildzy API returned an invalid response (HTTP "+res.status+"). Check /api/connection-health." : "The checkout service is unavailable.")),
         { status: res.status },
       );
     if (verificationToken) await sendVerificationEmail(verificationToken);
