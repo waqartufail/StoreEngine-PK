@@ -1,3 +1,4 @@
+import {monitorService,healthHistory,probeDatabase} from "./recovery.mjs";
 import {recordSearch,searchReport} from "./searchAnalytics.mjs";
 // Cloudflare Workers adapter for checkout-service/engine.mjs.
 // This is deliberately separate from the existing Codespaces Node server.
@@ -327,6 +328,7 @@ async function dispatch(request, env, data) {
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/system-health"&&method==="GET")return {live:await probeDatabase(env.DB),history:await healthHistory(env.DB),environment:env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production",checkedAt:new Date().toISOString()};
     // Executive sessions use the otherwise unused session_version slot for the verified email.
     // Old executive sessions must sign in again before accessing their personal profile.
     if(api==="/owner/profile" && ["GET","PUT"].includes(method)){
@@ -618,6 +620,7 @@ async function dispatch(request, env, data) {
   fail("Unavailable.", 404);
 }
 export default {
+  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));},
   async fetch(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
