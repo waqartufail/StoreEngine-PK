@@ -81,6 +81,7 @@ export const designGroups = {
   card: [
     "Product card — content & layout",
     {
+      cardTemplate:["Card template",{classic:"Classic",horizontal:"Horizontal",compact:"Compact",editorial:"Editorial",luxury:"Luxury",quick:"Quick shop"}],
       cardSpacing:["Content spacing",{normal:"Comfortable",compact:"Compact",wide:"Spacious"}],
       cardSurface:["Card style",{glass:"Theme glass",solid:"Solid",outline:"Outline",plain:"Minimal"}],
       cardPhotoFit:["Photo fit",{contain:"Fit image",cover:"Fill image"}],
