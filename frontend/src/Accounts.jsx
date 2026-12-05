@@ -1,3 +1,4 @@
+import SystemHealth from "./SystemHealth";
 import {requiresEmailVerification} from "../local/checkoutClient";
 import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
@@ -217,6 +218,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
+    {key:"System Health",label:"System health & recovery",Icon:Settings2},
 
   ];
   return (
@@ -248,6 +250,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
+        {page==="System Health" && <SystemHealth/>}
         {page==="Themes & Appearance" && <section className="panel executiveThemeGallery">
           <div className="businessTemplateStudioHeading"><div><h2>Executive theme gallery</h2><p className="muted">Choose any of the 25 gradient and frosted-glass themes. This changes only your Executive workspace and is remembered in this browser.</p></div>
           <button type="button" className="secondary" onClick={()=>chooseExecutiveTheme(defaultExecutiveTheme)}>Reset to default</button></div>
