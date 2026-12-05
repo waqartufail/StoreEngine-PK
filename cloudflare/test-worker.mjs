@@ -133,6 +133,12 @@ assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).da
 let merchant = await withUser("merchant-1", () =>
   api("/auth/admin/login", "POST", { firebaseIdToken: firebaseToken("merchant-1") }));
 assert.equal(merchant.code, 200);
+assert.equal((await api("/stores/test-store/search-analytics","POST",{term:"Soap",noResults:false})).code,200);
+assert.equal((await api("/stores/test-store/search-analytics","POST",{term:"soap",noResults:true})).code,200);
+assert.equal((await api("/stores/test-store/search-analytics","POST",{term:"private@example.com",noResults:true})).data.recorded,false);
+const searchStats=(await api("/admin/search-analytics?days=7","GET",undefined,merchant.data.token)).data;
+assert.equal(searchStats.total,2);assert.equal(searchStats.misses,1);assert.equal(searchStats.uniqueTerms,1);assert.equal(searchStats.popular[0].term,"soap");
+assert.equal((await api("/admin/search-analytics")).code,401);
 const presence=async()=> (await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.id===1);
 assert.equal((await presence()).adminOnline,true);
 assert.equal((await presence()).lastLogoutAt,null);
