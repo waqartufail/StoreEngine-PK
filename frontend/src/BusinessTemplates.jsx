@@ -1,3 +1,4 @@
+import {useProgressiveList} from "./useProgressiveList.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, Message, useAction } from "./ui";
@@ -151,11 +152,14 @@ return { html: fillTemplate(previewTemplate, {
 export function MerchantBusinessTemplates({ settings, refresh }) {
   const [data, setData] = useState(null);
   const [previewId, setPreviewId] = useState("");
-  const [tier,setTier]=useState("free");
+  const [tier,setTier]=useState("free"),[category,setCategory]=useState("");
   const a = useAction();
   const read = async () => setData(await api("/admin/templates"));
   useEffect(() => { a.run(read); }, []);
   const rows = (data?.rows || []).map(item => ({ ...CATALOG_BY_ID.get(item.id), ...item }));
+  const categories=[...new Set(rows.map(item=>item.industry||"Online store"))].sort((a,b)=>a.localeCompare(b));
+  const filtered=rows.filter(item=>(tier==="free"?item.free:!item.free)&&(!category||(item.industry||"Online store")===category));
+  const progressive=useProgressiveList(filtered.length,5,true,JSON.stringify([tier,category]));
   const previewItem = rows.find(item => item.id === previewId);
   const perform = (item, action) => a.run(async () => {
     if (action === "Apply" && !window.confirm("Apply " + item.name + " to your store? Your current design settings will change, but products and orders stay intact.")) return;
@@ -168,12 +172,13 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     a.setMessage(action === "Apply" ? item.name + " applied to your store." :
       "Template request sent to Executive for approval.");
   });
-  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{["free","paid"].map(id=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>setTier(id)}>{id==="free"?"Free":"Paid"}</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={tier==="free"?"Free templates":"Paid templates"}>
+  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{["free","paid"].map(id=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{id==="free"?"Free":"Paid"}</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={tier==="free"?"Free templates":"Paid templates"}>
     <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
     <Message text={a.message}/>
     {!data && !a.message && <p>Loading templates…</p>}
+    <label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
     <div className="businessTemplateGrid">
-      {rows.filter(item=>tier==="free"?item.free:!item.free).map(item => {
+      {filtered.slice(0,progressive.count).map(item => {
         const unlocked = item.free || item.status === "Approved";
         return <article className="businessTemplateCard" key={item.id}>
           <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={templatePalette(item.theme)}>
@@ -200,6 +205,8 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
         </article>;
       })}
     </div>
+    {data&&!filtered.length&&<p>No templates in this category.</p>}
+    {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>Load more templates</button><small>{progressive.count} / {filtered.length}</small></div>}
     {previewItem && <TemplatePreviewModal item={previewItem} slug={settings.brand.slug}
       onClose={() => setPreviewId("")}/>}
   </section></div>;

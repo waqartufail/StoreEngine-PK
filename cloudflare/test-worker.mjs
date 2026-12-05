@@ -973,3 +973,11 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  }
  for(const k of Object.keys(designGroups))assert.equal(Object.values(contentGroups).flat().filter(v=>v===k).length,1,"Legacy design group must remain reachable: "+k);
 }
+
+{
+ const {readDesign}=await import("../frontend/src/storeDesign.js");
+ assert.equal(readDesign().catalogLazyLoading,"off");
+ assert.equal(readDesign().catalogInitialCount,"n12");
+ assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"n20"})).catalogInitialCount,"n20");
+ assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"invalid"})).catalogInitialCount,"n12");
+}
