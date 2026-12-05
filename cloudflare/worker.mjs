@@ -112,7 +112,8 @@ async function transaction(db, write, fn) {
   for (let tries = 0; tries < 5; tries++) {
     const snapshot = await readWorkspace(db);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
-    const next = structuredClone(snapshot.data);
+    // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
+    const next = snapshot.data;
     const result = await fn(next);
     try {
       await writeWorkspace(db, snapshot.revision, next);
@@ -623,13 +624,13 @@ async function dispatch(request, env, data) {
   }
   fail("Unavailable.", 404);
 }
-export default {
+const worker = {
   async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));},
   async fetch(request, env) {
     const url=new URL(request.url);
     const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
     const eligible=test&&request.method==="GET"&&request.headers.get("X-Buildzy-Expected-Environment")===(env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":"qa")&&url.pathname.startsWith("/api/")&&!url.pathname.endsWith("/events")&&url.pathname!=="/api/owner/system-health";
-    return eligible?sharedCircuit(env.DB,()=>this.handle(request,env)):this.handle(request,env);
+    return eligible?sharedCircuit(env.DB,()=>worker.handle(request,env)):worker.handle(request,env);
   },
   async handle(request, env) {
     const url = new URL(request.url);
@@ -724,3 +725,5 @@ export default {
     }
   },
 };
+
+export default worker;
