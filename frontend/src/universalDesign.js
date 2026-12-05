@@ -19,6 +19,12 @@ export const studioTargets={
  suggestions:["Suggested products",".suggestions"],
  bag:["Shopping bag",".drawer[data-mode=bag]"],
  checkout:["Checkout",".drawer[data-mode=checkout]"],
+  ...Object.fromEntries(["customer","shipping","discounts","payment","review"].map(k=>["journey-"+k,["Checkout "+k,"[data-journey="+k+"]"]])),
+  "customer-portal":["Customer account","[data-section=customer-portal]"],
+  "customer-order":["Customer order detail","[data-section=customer-order]"],
+  "receipt-content":["Confirmation content",".bzJourneyReceipt"],
+  "receipt-number":["Order number",".bzJourneyReceipt .orderNumber"],
+  "receipt-message":["Confirmation message",".bzJourneyReceipt > p:not(.orderNumber)"],
  "header-logo":["Header logo","[data-section=header] .logo"],
  "header-name":["Header store name","[data-section=header] .brand > span"],
  "header-menu":["Header navigation","[data-section=header] .nav"],
@@ -76,13 +82,13 @@ const bannerTargets=new Set(["header","hero","collections","featured","catalog",
 const canOrder=k=>/^(hero-|footer-)/.test(k)||/^card-(meta|name|unit|description|promo|variant|buy|share)$/.test(k)||["header-logo","header-name","header-menu","header-search","header-language","header-bag","card-price","card-button"].includes(k);
 const canHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
 export function targetFields(k){
- const container=containers.has(k)||/^(block-|page-)/.test(k);
+ const container=containers.has(k)||k.startsWith("journey-")||["customer-portal","customer-order","receipt-content"].includes(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
   if(key==="background")return true;
-  if(key.startsWith("banner"))return bannerTargets.has(k)||/^(block-|page-)/.test(k);
+  if(key.startsWith("banner"))return bannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
   if(key==="order")return canOrder(k)||k.startsWith("element-");
-  if(key==="visibility")return canHide(k)&&!k.startsWith("page-");
+  if(key==="visibility")return canHide(k)&&!k.startsWith("journey-")&&!["customer-portal","customer-order","receipt-content","receipt-number"].includes(k)&&!k.startsWith("page-");
   if(key==="gap")return container;
   return true;
  });
