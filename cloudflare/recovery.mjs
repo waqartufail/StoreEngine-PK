@@ -42,3 +42,24 @@ export async function monitorService(env,now=Date.now()){
 export async function healthHistory(db){
  try{return await db.prepare("SELECT status,reason,checked_at,incidents,recoveries FROM service_health WHERE id=1").first();}catch{return null;}
 }
+
+export function createCircuit({threshold=3,cooldown=10000,now=Date.now}={}){
+ let failures=0,until=0,probing=false;
+ return {
+  async run(send,{probe=false}={}){
+   if(until&&now()<until&&!probe)return new Response(JSON.stringify({message:"Service recovering. Please retry shortly."}),{status:503,headers:{"Content-Type":"application/json","Retry-After":"10","Cache-Control":"no-store"}});
+   if(until&&probing)return new Response(JSON.stringify({message:"Recovery probe in progress."}),{status:503,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+   const half=!!until;if(half)probing=true;
+   const failed=()=>{if(++failures>=threshold||half)until=now()+cooldown;};
+   try{const res=await send();if(retryable.has(res.status))failed();else if(res.ok){failures=0;until=0;}else if(half){until=now()+cooldown;}return res;}
+   catch(e){failed();throw e;}finally{if(half)probing=false;}
+  },
+  status(){return {state:until?(now()<until?"open":"half-open"):"closed",failures};}
+ };
+}
+export function criticalAlert(live,history,now=Date.now()){
+ if(live?.status!=="ok")return {severity:"critical",message:"Database health check failed."};
+ if(!history?.checked_at||now-Date.parse(history.checked_at)>15*60000)return {severity:"warning",message:"Scheduled health observation missing or stale."};
+ if(history.status!=="ok")return {severity:"warning",message:"Live service recovered; scheduled confirmation pending."};
+ return {severity:"normal",message:"No active database incident."};
+}
