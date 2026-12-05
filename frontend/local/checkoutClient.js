@@ -171,7 +171,7 @@ export function serviceClient(origin, merchant = false) {
     if (!res.ok || (!result && res.status !== 204))
       throw Object.assign(
         Error(result?.message || (endpoint!==origin ? "Buildzy API returned an invalid response (HTTP "+res.status+"). Check /api/connection-health." : "The checkout service is unavailable.")),
-        { status: res.status },
+        { status: res.status, network: !!offlineId && res.ok && !result },
       );
     if (verificationToken) await sendVerificationEmail(verificationToken);
     if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path))
