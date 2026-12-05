@@ -196,12 +196,14 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     });
   }
   return (
-    <div className="bzDesignerStack"><section className="panel adminDesignerLayout">
+    <div className="bzDesignerStack"><div className={contentMode?"bzDesignerTabFrame":"bzDesignerTabFrame bzHasAttachedTabs"}>
+      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>{if(group==="order")setGroup("studio");}}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}>Homepage Section Order</button></div>}
+      {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
+      <section className="panel adminDesignerLayout" role={contentMode?undefined:"tabpanel"} aria-label={journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
       <div className="bzDesignerTop">{contentMode?<h2>Section design</h2>:<span/>}<div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div></div>
       <div className="designWorkspace bzContextWorkspace">
         <div className="form adminDesignerFields">
-          {!journeyMode&&!contentMode&&<div className="bzDesignerTabs bzEqualTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>{if(group==="order")setGroup("studio");}}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}>Homepage Section Order</button></div>}
-          {journeyMode?<><div className="bzDesignerTabs bzEqualTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>
+          {journeyMode?<>
           <JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage}/>
           <div className="bzDesignerTabs" role="tablist" aria-label="Checkout page">{checkoutPages.filter(([id])=>customerKind==="signed"||!id.startsWith("customer-")).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={checkoutPage===id} onClick={()=>{setCheckoutPage(id);setStudioTarget(id);}}>{label}</button>)}</div>
           <JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage} part="page"/>
@@ -350,7 +352,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             Preview default layout
           </button>}</div>
         </div>
-      </div></section>
+      </div></section></div>
       <section className="panel bzSeparatePreview"><Preview
           slug={brand.slug}
           brand={brand}
