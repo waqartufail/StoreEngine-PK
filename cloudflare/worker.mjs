@@ -1,3 +1,5 @@
+import {saveMedia,serveMedia} from "./media-storage.mjs";
+import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
@@ -49,7 +51,9 @@ function splitJson(data) {
   if(chunks.length>maxWorkspaceChunks) fail("Workspace exceeds the free-tier D1 atomic-write limit. Export media to external URLs first.",413);
   return chunks;
 }
-async function readWorkspace(db) {
+async function readWorkspace(db,selector=null) {
+  const generation=await activeGeneration(db);
+  if(generation){const snapshot=await readPartition(db,generation,selector);snapshot.scoped=!!selector&&!selector.summaryOnly;return snapshot;}
   // D1 batch reads the metadata and chunks from one transaction snapshot.
   const result = await db.batch([
     db.prepare("SELECT revision,chunk_count FROM workspace_meta WHERE id=1"),
@@ -105,20 +109,21 @@ async function bootstrapWorkspace(db, data) {
     throw e;
   }
 }
-async function transaction(db, write, fn) {
+async function transaction(db, write, fn, selector=null) {
   if (!write) {
-    const snapshot = await readWorkspace(db);
+    const snapshot = await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     return fn(snapshot.data);
   }
   for (let tries = 0; tries < 5; tries++) {
-    const snapshot = await readWorkspace(db);
+    const snapshot = await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
     const next = snapshot.data;
     const result = await fn(next);
     try {
-      await writeWorkspace(db, snapshot.revision, next);
+      if(snapshot.generation)await writePartition(db,snapshot,next,splitJson);
+      else await writeWorkspace(db, snapshot.revision, next);
       return result;
     } catch (e) {
       if (e.status !== 409 || tries === 4) throw e;
@@ -265,8 +270,8 @@ function cors(requestOrigin, allowedOrigins) {
   return headers;
 }
 function customerOrderView(o,includeItems){
-  return {id:o.id,createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
-    ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null}:{})};
+  return {id:o.id,orderNumber:o.orderNumber||String(o.id),createdAt:o.createdAt,status:o.status,courier:o.courier,booking:o.booking,tracking:o.tracking,total:o.total,paymentMethod:o.paymentMethod,
+    ...(includeItems?{items:o.items.map(i=>({productName:i.productName,quantity:i.quantity,unitPrice:i.unitPrice})),trackingCode:o.trackingCode||null,address:o.address,city:o.city,customerName:o.customerName,phone:o.phone,subtotal:o.subtotal,shipping:o.shipping,tax:o.tax,couponDiscount:o.couponDiscount,giftCardAmount:o.giftCardAmount}:{})};
 }
 // Reserve durably before the external POST; ambiguous results never auto-retry.
 async function bookPostEx(env,shopId,orderId){
@@ -277,7 +282,7 @@ async function bookPostEx(env,shopId,orderId){
   const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
   return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
- });
+ },{id:shopId});
  let tracking=null;
  try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
  return transaction(env.DB,true,d=>{
@@ -285,9 +290,9 @@ async function bookPostEx(env,shopId,orderId){
   if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
   o.booking=tracking?"Booked":"Review";o.tracking=tracking||"";
   return {booking:o.booking,tracking:o.tracking};
- });
+ },{id:shopId});
 }
-async function dispatch(request, env, data) {
+async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
   const b = method === "GET" ? {} : await readBody(request,  path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
@@ -295,7 +300,7 @@ async function dispatch(request, env, data) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const session = await readSession(db, token);
   const state = data;
-  const txn = (write, fn) => write ? transaction(db, true, fn) : fn(state);
+  const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
@@ -513,17 +518,17 @@ async function dispatch(request, env, data) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses") {
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/account"||(action==="customer/addresses"&&b.operation!=="list"),d=>{
+    return txn(action==="customer/account"||(["customer/addresses","customer/payments"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(action==="customer/account"){
@@ -537,6 +542,12 @@ async function dispatch(request, env, data) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/payments"){
+        if(b.operation==="list")return {method:account.paymentPreference||""};
+        if(b.operation==="remove"){delete account.paymentPreference;return {method:""};}
+        if(b.operation!=="save"||typeof b.method!=="string"||!shop.config.payments.some(p=>p.enabled&&p.name===b.method))fail("Choose an enabled payment method.");
+        account.paymentPreference=b.method;return {method:b.method};
+      }
       if(action==="customer/addresses"){
         const rows=account.addresses||[];
         if(b.operation==="list")return rows;
@@ -616,7 +627,7 @@ async function dispatch(request, env, data) {
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
     }
     return Object.fromEntries(
-      ["id", "total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
+      ["id", "orderNumber","createdAt","status","address","city","items","total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "seo" || action === "revision" || action.endsWith("/rating"))) ||
@@ -629,10 +640,7 @@ async function dispatch(request, env, data) {
 const worker = {
   async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
-    const url=new URL(request.url);
-    const test=env.FIREBASE_PROJECT_ID==="buildzy-dev"||env.FIREBASE_PROJECT_ID==="buildzy-qa";
-    const eligible=test&&request.method==="GET"&&request.headers.get("X-Buildzy-Expected-Environment")===(env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":"qa")&&url.pathname.startsWith("/api/")&&!url.pathname.endsWith("/events")&&url.pathname!=="/api/owner/system-health";
-    return eligible?sharedCircuit(env.DB,()=>worker.handle(request,env)):worker.handle(request,env);
+    return worker.handle(request,env);
   },
   async handle(request, env) {
     const url = new URL(request.url);
@@ -643,6 +651,18 @@ const worker = {
       const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
       if(expectedEnvironment&&expectedEnvironment!==deploymentEnvironment)fail("API binding points to a different environment.",409);
       if (!env.DB) fail("D1 binding DB is missing.", 503);
+      const mediaId=url.pathname.match(/^\/api\/media\/([a-f0-9]{64})$/)?.[1];
+      if(mediaId&&request.method==="GET")return serveMedia(env.DB,mediaId);
+      if(url.pathname==="/api/admin/media"&&request.method==="POST"){
+        if(!allowed.includes(origin)||request.headers.get("X-NW-Request")!=="portal")fail("Invalid upload origin.",403);
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role!=="admin")fail("Please sign in.",401);
+        const snap=await readWorkspace(env.DB,{summaryOnly:true});
+        if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
+        await throttle(env.DB,"media:"+shop.id,60);
+        const body=await readBody(request,1500000);
+        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
+      }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
         const snapshot=await readWorkspace(env.DB);
@@ -665,6 +685,7 @@ const worker = {
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
         const headers=cors(origin,allowed);
         headers.set("X-Buildzy-Environment",deploymentEnvironment);
+        headers.set("X-Buildzy-Storage",(await activeGeneration(env.DB))?"partitioned":"legacy");
         const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
         return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
       }
@@ -679,7 +700,7 @@ const worker = {
         }
         let model=await readStoreModel(env.DB);
         if(!model){
-          const full=await readWorkspace(env.DB);
+          const full=await readWorkspace(env.DB,{summaryOnly:true});
           if(!full)fail("StoreEngine backend has not been initialized.",503);
           await publishStoreModel(env.DB,full.revision,full.data);
           model=full.data;
@@ -705,7 +726,7 @@ const worker = {
             if(current?.revision===cached.revision)return Response.json(cached.result,{headers:cors(origin,allowed)});
           }
         }
-        const full=await readWorkspace(env.DB);
+        const full=await readWorkspace(env.DB,{id:session.store_id});
         if(!full)fail("StoreEngine backend has not been initialized.",503);
         const shop=authorized(full.data,session);
         const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
@@ -713,7 +734,17 @@ const worker = {
         await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
         return Response.json(paginate(rows,pagination),{headers:cors(origin,allowed)});
       }
-      const snapshot = await readWorkspace(env.DB);
+      // Store-scoped requests load only their own business data; other stores are metadata.
+      // Global mutations and custom-domain operations retain the full authoritative path.
+      let selector=null;
+      const storeMatch=url.pathname.match(/^\/api\/stores\/([a-z0-9-]+)(?:\/|$)/);
+      if(storeMatch)selector={slug:storeMatch[1]};
+      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")){
+        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        if(session?.role==="admin")selector={id:session.store_id};
+        else if(request.method==="GET")fail("Please sign in to an active store.",401);
+      }else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google"].includes(url.pathname))selector={summaryOnly:true};
+      const snapshot = await readWorkspace(env.DB,selector);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
       const headers = cors(origin, allowed);
       if (origin && !allowed.includes(origin)) fail("Unknown Pages origin.", 403);
@@ -736,7 +767,7 @@ const worker = {
       if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal")
         fail("Missing request header.", 403);
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
-      const result = await dispatch(request, env, snapshot.data);
+      const result = await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null);
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });

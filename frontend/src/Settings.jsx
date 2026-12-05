@@ -1,4 +1,5 @@
 import StoreDesigner from "./StoreDesigner";
+import {contentGroups} from "./designNavigation.js";
 import StoreMenuEditor from "./StoreMenuEditor";
 import { HomeFields, sections } from "./HomeSections";
 import { GalleryEditor } from "./ProductMedia";
@@ -61,15 +62,16 @@ export default function Settings({ tab, settings, reload, products = [] }) {
   return (
     <>
       <Message text={a.message} />
-      {tab === "designer" ? (
+      {["designer","journey"].includes(tab) ? (
         <StoreDesigner
+          mode={tab}
           savedLayout={settings.brand.homepage?.layout}
           brand={brand}
           busy={a.busy}
           save={(layout) =>
             save(null, "brand", {
-              ...brand,
-              homepage: { ...brand.homepage, layout: JSON.stringify(layout) },
+              ...settings.brand,
+              homepage: { ...settings.brand.homepage, layout: JSON.stringify(layout) },
             })
           }
         />
@@ -83,9 +85,12 @@ export default function Settings({ tab, settings, reload, products = [] }) {
             homepage: { ...brand.homepage, menu: JSON.stringify(menu) },
           })}
         />
-      ) : tab === "store" ? (
-        <section className="panel">
-          <h3>Store branding</h3>
+      ) : Object.hasOwn(contentGroups,tab) ? (
+        <StoreDesigner mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy}
+          save={layout=>{const next={...brand,homepage:{...brand.homepage,layout:JSON.stringify(layout)}};setBrand(next);return save(null,"brand",next);}}
+          content={tab === "store" ? (
+        <div className="bzContentForm">
+
           <form className="form adminBrandGrid" onSubmit={(e) => save(e, "brand", brand)}>
             <Field
               label="Store name"
@@ -120,10 +125,10 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               Save branding
             </button>
           </form>
-        </section>
-      ) : Object.hasOwn(sections, tab) ? (
-        <section className="panel">
-          <h2>{sections[tab][0]}</h2>
+        </div>
+      ) : (
+        <div className="bzContentForm">
+
           <form className={"form "+(tab==="hero"?"adminHeroGrid":"")} onSubmit={(e) => save(e, "brand", brand)}>
             <HomeFields
               tab={tab}
@@ -164,7 +169,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               Save section
             </button>
           </form>
-        </section>
+        </div>)}/>
       ) : tab === "languages" ? (
         <StoreLanguages
           brand={brand}

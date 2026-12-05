@@ -1,9 +1,13 @@
+import {useProgressiveList} from "./useProgressiveList.js";
+import {applyTemplateArtwork,templateArtwork} from "../../checkout-service/templateArtwork.mjs";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, Message, useAction } from "./ui";
 import { readDesign } from "./storeDesign";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 import { themes } from "./themes";
+import "./storefrontPolish.css";
+function artworkPalette(item){const art=templateArtwork(item);return {...templatePalette(item.theme),backgroundImage:"linear-gradient(90deg,#0009,transparent),url("+art.hero+")",backgroundSize:"cover",backgroundPosition:"center"};}
 function templatePalette(id){const t=themes.find(x=>x.id===id)||themes.find(x=>x.id==="minimal");return {"--template-a":t.colors[0],"--template-b":t.colors[1],"--template-c":t.colors[2]};}
 
 const price = fee => fee == null ? "Price not published yet" :
@@ -54,13 +58,13 @@ function previewBrand(brand, item) {
   };
   const menu = { ...readJson(homepage.menu), ...item.menu };
   if (!homepage.menu) menu.enabled = true;
-  return {
+  return applyTemplateArtwork({
     ...brand,
     theme: item.theme,
     homepage: { ...homepage, layout: JSON.stringify(design), menu: JSON.stringify(menu),
       templateExperience: item.experience || { style: "classic" },
       ...(item.experience?.style === "slider" ? { slideSeconds: String(item.experience.slideSeconds || 5) } : {}) },
-  };
+  },item,design);
 }
 
 function TemplatePreviewModal({ item, slug, onClose }) {
@@ -150,13 +154,17 @@ return { html: fillTemplate(previewTemplate, {
 export function MerchantBusinessTemplates({ settings, refresh }) {
   const [data, setData] = useState(null);
   const [previewId, setPreviewId] = useState("");
+  const [tier,setTier]=useState("free"),[category,setCategory]=useState("");
   const a = useAction();
   const read = async () => setData(await api("/admin/templates"));
   useEffect(() => { a.run(read); }, []);
   const rows = (data?.rows || []).map(item => ({ ...CATALOG_BY_ID.get(item.id), ...item }));
+  const categories=[...new Set(rows.map(item=>item.industry||"Online store"))].sort((a,b)=>a.localeCompare(b));
+  const filtered=rows.filter(item=>(tier==="free"?item.free:!item.free)&&(!category||(item.industry||"Online store")===category));
+  const progressive=useProgressiveList(filtered.length,5,true,JSON.stringify([tier,category]));
   const previewItem = rows.find(item => item.id === previewId);
   const perform = (item, action) => a.run(async () => {
-    if (action === "Apply" && !window.confirm("Apply " + item.name + " to your store? Your current design settings will change, but products and orders stay intact.")) return;
+    if (action === "Apply" && !window.confirm("Apply " + item.name + " to your store? Your design, hero images, slides and promotional video will be replaced. Products, orders and store identity stay intact.")) return;
     await api("/admin/templates", "PUT", {
       id: item.id, action,
       ...(action === "Apply" ? { version: settings.version } : { fee: item.fee }),
@@ -166,16 +174,16 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     a.setMessage(action === "Apply" ? item.name + " applied to your store." :
       "Template request sent to Executive for approval.");
   });
-  return <section className="panel">
-    <h2>Business Templates</h2>
+  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{["free","paid"].map(id=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{id==="free"?"Free":"Paid"}</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={tier==="free"?"Free templates":"Paid templates"}>
     <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
     <Message text={a.message}/>
     {!data && !a.message && <p>Loading templates…</p>}
+    <label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
     <div className="businessTemplateGrid">
-      {rows.map(item => {
+      {filtered.slice(0,progressive.count).map(item => {
         const unlocked = item.free || item.status === "Approved";
         return <article className="businessTemplateCard" key={item.id}>
-          <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={templatePalette(item.theme)}>
+          <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={artworkPalette(item)}>
             <span className="businessTemplateWindow"><i/><i/><i/></span>
             <b>{item.name || item.id}</b>
             <small>{item.industry || "Online store"}</small>
@@ -199,9 +207,11 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
         </article>;
       })}
     </div>
+    {data&&!filtered.length&&<p>No templates in this category.</p>}
+    {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>Load more templates</button><small>{progressive.count} / {filtered.length}</small></div>}
     {previewItem && <TemplatePreviewModal item={previewItem} slug={settings.brand.slug}
       onClose={() => setPreviewId("")}/>}
-  </section>;
+  </section></div>;
 }
 
 const STYLE_OPTIONS = [
@@ -278,7 +288,7 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
           </select></label>
         </div>
         <div className="businessTemplateStudioPreview">
-          <div className="businessTemplateArt" data-theme={item.theme} data-style={style} style={templatePalette(item.theme)}>
+          <div className="businessTemplateArt" data-theme={item.theme} data-style={style} style={artworkPalette(item)}>
             <span className="businessTemplateWindow"><i/><i/><i/></span>
             <b>{item.name || "New design"}</b><small>{item.industry || "Business category"}</small>
           </div>
@@ -343,7 +353,7 @@ export function ExecutiveBusinessTemplates() {
     </div>
     <div className="businessTemplateStudioGrid">
       {visible.map(item => <article className="businessTemplateCard" key={item.id}>
-        <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={templatePalette(item.theme)}>
+        <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={artworkPalette(item)}>
           <span className="businessTemplateWindow"><i/><i/><i/></span>
           <b>{item.name}</b><small>{item.experience?.style || "Classic"} · {item.industry}</small>
         </div>

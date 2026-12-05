@@ -1,9 +1,16 @@
+import {useProgressiveList} from "./useProgressiveList.js";
+import VariantSelector from "./VariantSelector.jsx";
+import CustomerPreview from "./CustomerPreview";
+import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
+import JourneyReceipt from "./JourneyReceipt";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import StoreAccountMenu from "./StoreAccountMenu";
 import { freshId } from "./freshId";
 import { NewsletterSignup } from "./CustomerFeatures";
 import { readDesign } from "./storeDesign";
+import {StudioRoot,StudioSection,StudioBanner} from "./StudioSurface";
+import {studioTargets} from "./universalDesign.js";
 import { Description } from "./Description";
 import MarketingPopup from "./MarketingPopup";
 import StoreStatus, { rememberStoreName, rememberStoreLogo } from "./StoreStatus";
@@ -70,6 +77,54 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant}){
+  const [selected,setSelected]=useState("");
+  const variants=p.variants||[];
+  const variant=variants.find(v=>v.id===selected);
+  const itemId=variant?p.id+":"+variant.id:p.id;
+  const available=variant?variant.stock:p.stock;
+  const detailUrl=link("/store/"+slug+"/products/"+p.id);
+  const requiresChoice=variants.length>0;
+  const detailMode=requiresChoice&&design.cardVariantMode==="detail";
+  const disabled=detailMode?p.stock<=0:(requiresChoice&&!variant)||available<=(bag.items[itemId]||0);
+  const sections={
+    Meta:<div className="meta"><span>{categories(p.category).map(catLabel).join(", ")}</span><span>{available?available+" "+t("available"):t("Out of stock")}</span></div>,
+    Name:<h3 className="cardName" title={p.name}><a href={detailUrl}>{p.name}</a></h3>,
+    Unit:<div className="cardUnit"><NetSize product={p}/></div>,
+    Description:<div className="cardDescriptionWrap"><a className="cardDescription" href={detailUrl} aria-label={p.description||t("Product details")}>{p.description}</a></div>,
+    Promo:p.promoLabel?<div className="cardPromo"><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></div>:null,
+    Variant:requiresChoice&&!detailMode?<VariantSelector product={p} mode={design.cardVariantMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:reserveVariant?<div className="bzVariantPlaceholder" aria-hidden="true"/>:null,
+    Buy:<div className="cardBuy" data-action-layout={design.cardActionWidth}><strong>{fmt(p.salePrice)}</strong><button type="button" className="add bzCardAction" data-action-style={design.cardActionStyle} aria-label={detailMode?"Choose options for "+p.name:"Add "+p.name+" to bag"} disabled={disabled} onClick={()=>detailMode?location.assign(detailUrl):change(itemId,(bag.items[itemId]||0)+1)}>{detailMode?t("Choose options"):design.cardActionLabel==="text"?t("Add to bag"):"+"}</button></div>,
+    Share:home?.productShareEnabled==="on"&&design.sharePosition!=="hidden"?<ProductShare home={home} slug={slug} product={p} t={t}/>:null
+  };
+  const order=Object.keys(sections).sort((a,b)=>Number(design["card"+a+"Position"]?.slice(4))-Number(design["card"+b+"Position"]?.slice(4)));
+  return <article className="product bzIndependentCard" data-variant-mode={design.cardVariantMode} data-card-template={design.cardTemplate} data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>
+                        <a
+                          className="photo"
+                          aria-label={"View " + p.name + " details"}
+                          href={link("/store/" + slug + "/products/" + p.id)}
+                        >
+                          <ProductPhoto
+                            sources={[
+                              p.imageUrl,
+                              ...(p.gallery || []),
+                              brand.logo,
+                              logo,
+                            ]}
+                            alt={p.name}
+                            lazy
+                            className={
+                              !p.imageUrl && !p.gallery?.length
+                                ? "placeholder"
+                                : ""
+                            }
+                          />
+                        </a>
+
+    <div className="info">{order.map(k=>sections[k]&&design["card"+k+"Visible"]!=="off"?<div key={k} className="bzCardElement" data-element={k.toLowerCase()} data-align={design["card"+k+"Align"]} data-size={design["card"+k+"Size"]}>{sections[k]}</div>:null)}</div>
+  </article>;
+}
+
 export default function Store({ slug, productId }) {
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
@@ -77,8 +132,9 @@ export default function Store({ slug, productId }) {
   const [data, set] = useState(null),
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
-    [drawer, open] = useState(false),
-    [checkout, check] = useState(false),
+    [drawer, open] = useState(()=>/^(bag|checkout|journey-)/.test(window.NW_LOCAL?.preview||"")),
+    [checkout, check] = useState(()=>/^(checkout|journey-)/.test(window.NW_LOCAL?.preview||"")),
+    [journeyStep,setJourneyStep]=useState(0),[paymentReference,setPaymentReference]=useState(""),[savedPayment,setSavedPayment]=useState(""),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
   const [historyVersion,setHistoryVersion]=useState(0);
@@ -87,10 +143,17 @@ export default function Store({ slug, productId }) {
   const giftAction=useAction(),recoveryAction=useAction();
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  const journey=useMemo(()=>readDesign(data?.brand?.homepage?.layout).journey,[data?.brand?.homepage?.layout]),flow=journey[window.NW_LOCAL?.preview?window.NW_LOCAL.previewCustomer||"guest":customerAccount?"signed":"guest"],steps=flowSteps(flow),step=steps[Math.min(journeyStep,steps.length-1)];
+  const journeyPreview=window.NW_LOCAL?.preview||"";
+  const stepVisible=k=>journeyPreview==="checkout"||journeyPreview==="journey-"+k||(!journeyPreview.startsWith("journey-")&&(flow.mode==="one"||step===k));
+  function beginCheckout(){setJourneyStep(0);check(true);open(true);}
+  function openBag(){if(flow.entry==="checkout")beginCheckout();else{check(false);open(true);}}
+  useEffect(()=>{setJourneyStep(0);setSavedPayment("");if(!customerAccount||!flow.savedPayment)return;let live=true;api(path+"/customer/payments","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live&&r?.method){setSavedPayment(r.method);selectPay(r.method);}}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,flow.savedPayment,path]);
   const customerEnabled=customerAccountsEnabled();
+  const previewCheckout=/^(bag|checkout|journey-)/.test(journeyPreview);
   const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
-  useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path]);
+  useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout&&flow.savedAddress)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path,flow.savedAddress]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
@@ -141,6 +204,10 @@ export default function Store({ slug, productId }) {
   const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
   const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,category,search,inStock,minPrice,maxPrice]);
+  const catalogDesign=useMemo(()=>readDesign(data?.brand?.homepage?.layout),[data?.brand?.homepage?.layout]);
+  const filtered=useMemo(()=>search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort),[search,sort,matches]);
+  const batch=Number(catalogDesign.catalogInitialCount.slice(1))||12;
+  const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",JSON.stringify([slug,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]));
   const lastSearch=useRef("");
   useEffect(()=>{lastSearch.current="";},[slug]);
   useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{lastSearch.current=term;api(path+"/search-analytics","POST",{term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
@@ -169,10 +236,7 @@ export default function Store({ slug, productId }) {
   }
   useEffect(() => {
     const focus = window.NW_LOCAL?.preview;
-    if (focus && data)
-      document
-        .querySelector('[data-section="' + focus + '"]')
-        ?.scrollIntoView({ block: "start" });
+    if(focus&&data){const selector=studioTargets[focus]?.[1]||(focus.startsWith("element-")?"[data-studio-element="+focus+"]":"[data-section="+focus+"]");try{const target=document.querySelector(selector);if(target){const y=target.getBoundingClientRect().top+window.scrollY;window.scrollTo({top:Math.max(0,y),behavior:"instant"});}}catch{}}
   }, [data?.brand.slug]);
   const version = useRef(null),
     seq = useRef(0),
@@ -244,71 +308,35 @@ export default function Store({ slug, productId }) {
   }, [drawer]);
   const [autoQuote,setAutoQuote]=useState(null);
   useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
-  if (receipt)
+  function dismissReceipt(){try{sessionStorage.removeItem(receiptKey);}catch{}receiptUrl(null);accept(null);}
+  if (journeyPreview==="receipt"||(receipt&&journey.confirmation.mode==="page"))
     return (
-      <>
+      <StudioRoot design={readDesign(data?.brand?.homepage?.layout)} page="receipt">
         <Header
           brand={data?.brand}
           design={readDesign(data?.brand?.homepage?.layout)}
         />
+        <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt"/>
         <main className="wrap">
-          <section className="panel thankYou">
-            <span className="eyebrow">{t("ORDER CONFIRMATION")}</span>
-            <h1>{t("Thank you for your order!")}</h1>
-            <p>{t("Your order has been placed.")}</p>
-            <p className="orderNumber">
-              {t("Order number")}
-              <strong>#{receipt.id}</strong>
-            </p>
-            {receipt.trackingCode&&<div className="panel form"><label>Private tracking code<input readOnly value={receipt.trackingCode}/></label><small>Save this code with your order number to track your order later.</small><button type="button" className="secondary" onClick={()=>setCustomerMode(customerAccount?"tracking":"account")}>{customerAccount?"Track order":"Sign in to track order"}</button></div>}
-            <div className="totals">
-              <p>
-                {t("Subtotal")}
-                <b>{fmt(receipt.subtotal)}</b>
-              </p>
-              {receipt.couponDiscount > 0 && <p>{t("Coupon discount")} <b>−{fmt(receipt.couponDiscount)}</b></p>}
-              {receipt.newsletterDiscount > 0 && (
-                <p>
-                  {t("Newsletter discount")}
-                  <b>−{fmt(receipt.newsletterDiscount)}</b>
-                </p>
-              )}
-              <p>
-                {t("Shipping")}
-                <b>{fmt(receipt.shipping)}</b>
-              </p>
-              <p>
-                {t("Total")}
-                <b>{fmt(receipt.total)}</b>
-              </p>
-              {receipt.giftCardAmount>0&&<p>Gift card paid <b>{fmt(receipt.giftCardAmount)}</b></p>}
-              <p>
-                {t("Payment method")}
-                <b>{receipt.paymentMethod}</b>
-              </p>
-            </div>
-            <button
-              className="cta"
-              onClick={() => {
-                try {
-                  sessionStorage.removeItem(receiptKey);
-                } catch {}
-                receiptUrl(null);
-                accept(null);
-              }}
-            >
-              {t("Continue shopping")}
-            </button>
-          </section>
+          <JourneyReceipt receipt={receipt||{id:123,orderNumber:"123",total:1500,subtotal:1300,shipping:200,status:"Pending",paymentMethod:"Cash on delivery"}} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode("tracking")} onSignIn={()=>setCustomerMode("account")} onClose={dismissReceipt}/>
         </main>
-        {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
-      </>
+        <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt" position="below"/>
+        
+      {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
+      </StudioRoot>
     );
   if (!data)
     return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
+  if(["customer-portal","customer-order"].includes(journeyPreview)){
+    const previewDesign=readDesign(data.brand.homepage?.layout);
+    return <StudioRoot design={previewDesign} page="home"><CustomerPreview target={journeyPreview} design={previewDesign} fmt={fmt}/></StudioRoot>;
+  }
   const { brand, shipping } = data;
   const home = brand.homepage || {};
   const design = readDesign(home.layout);
+  const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
+  const customPage=!productId&&wantedPage&&Object.hasOwn(design.pages,wantedPage)&&(design.pages[wantedPage].published||window.NW_LOCAL?.preview)?wantedPage:null;
+  function pageUrl(id){if(window.NW_LOCAL?.preview)return "#";const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("page",id);return url.href;}
   const storeMenu = readStoreMenu(home.menu);
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
   const choices = storeCategories(products);
@@ -327,7 +355,8 @@ export default function Store({ slug, productId }) {
       history.replaceState(history.state, "", categoryUrl(c));
   }
 
-  const items = Object.entries(bag.items).map(([id, qty]) => {
+  const previewBag=previewCheckout&&!Object.keys(bag.items).length&&products.length?{[products[0].variants?.length?products[0].id+":"+products[0].variants[0].id:String(products[0].id)]:1}:bag.items;
+  const items = Object.entries(previewBag).map(([id, qty]) => {
     const [productId, variantId] = id.split(":");
     const product = products.find(p => p.id === Number(productId));
     const variant = product?.variants?.find(v=>v.id===variantId);
@@ -358,7 +387,7 @@ export default function Store({ slug, productId }) {
     : "";
   const rule = data.newsletter;
   const validQuote=q=>q&&q.bagKey===JSON.stringify(bag.items)&&Math.round(q.subtotal*100)===subCents;
-  const appliedCoupon=validQuote(couponQuote)?couponQuote:(!offer&&validQuote(autoQuote)?autoQuote:null);
+  const appliedCoupon=flow.coupon&&validQuote(couponQuote)?couponQuote:(!offer&&validQuote(autoQuote)?autoQuote:null);
   const couponActive=!!appliedCoupon;
   const couponCents = couponActive ? Math.round(appliedCoupon.discount*100) : 0;
   const discount =
@@ -371,8 +400,8 @@ export default function Store({ slug, productId }) {
   const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
-  const giftActive=giftQuote&&giftQuote.balance>=total&&total>0;
-  const filtered=search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort);
+  const giftActive=flow.gift&&giftQuote&&giftQuote.balance>=total&&total>0;
+
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function renderSearch(){
@@ -392,7 +421,9 @@ export default function Store({ slug, productId }) {
   }
   async function place(e) {
     e.preventDefault();
-    const form = Object.fromEntries(new FormData(e.currentTarget));
+    if(window.NW_LOCAL?.preview||flow.mode!=="one"&&step!=="review")return;
+    if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&!paymentReference.trim()))return;
+    const form = {...delivery,city:deliveryCity,paymentReference};
     await a.run(async () => {
       const r = await api(path + "/orders", "POST", {
         ...form,
@@ -411,7 +442,7 @@ export default function Store({ slug, productId }) {
         throw e;
       });
       const summary = {
-        id: r.id,
+        id: r.id,orderNumber:r.orderNumber||String(r.id),createdAt:r.createdAt,status:r.status,items:r.items||items.map(x=>({productName:x.p?.name,quantity:x.qty,unitPrice:x.p?.salePrice})),address:r.address||delivery.address,city:r.city||deliveryCity,
         trackingCode:r.trackingCode,
         giftCardAmount:r.giftCardAmount,
         total: r.total,
@@ -429,7 +460,7 @@ export default function Store({ slug, productId }) {
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
-      setDeliveryCity("");setGiftQuote(null);setGiftInput("");setRecoveryConsent(false);
+      setPaymentReference("");setJourneyStep(0);setDeliveryCity("");setGiftQuote(null);setGiftInput("");setRecoveryConsent(false);
       setCouponQuote(null); setCouponInput("");
       open(false);
       check(false);
@@ -437,11 +468,13 @@ export default function Store({ slug, productId }) {
     });
   }
   return (
-    <>
+    <StudioRoot design={design} page={productId?"product":customPage||"home"}>
+      <StudioBanner design={design} target="header"/>
       <Header brand={brand} design={design}>
         {storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
+        {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
         {(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}
         <label className="storeLang">
           <select
@@ -457,12 +490,14 @@ export default function Store({ slug, productId }) {
           </select>
         </label>
         {customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
-        <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={() => open(true)}>
+        <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={openBag}>
           {storeMenu.bagDisplay !== "text" && <ShoppingBag size={20} aria-hidden="true"/>}
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
       </Header>
+      <StudioBanner design={design} target="header" position="below"/>
+      {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
       {customerMode&&<CustomerAccount slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
@@ -470,10 +505,11 @@ export default function Store({ slug, productId }) {
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
       {productId ? (
-        <ProductPage
+        <StudioSection design={design} target="product"><ProductPage
           key={productId}
           product={products.find((p) => p.id === Number(productId))}
           brand={brand}
+          variantMode={design.cardVariantMode}
           slug={slug}
           products={products}
           t={t}
@@ -483,10 +519,10 @@ export default function Store({ slug, productId }) {
           bag={bag.items}
           quantity={bag.items[productId] || 0}
           add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
-        />
+        /></StudioSection>
       ) : (
-        design.order.map((id) => {
-          switch (id) {
+        <>{customPage&&<><StudioBanner design={design} target={customPage}/><header className="wrap bzCustomPageHeading"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><h1>{design.pages[customPage].title}</h1></header></>}{design.order.filter(id=>customPage?design.blocks[id]?.page===customPage:!design.blocks[id]||design.blocks[id].page==="home").map((id) => {
+          const node=(()=>{switch (id) {
             default: {
               const block = design.blocks[id];
               if (!block?.visible) return null;
@@ -513,6 +549,7 @@ export default function Store({ slug, productId }) {
                     {block.text && (
                       <Description text={t("home:" + id + ":text", block.text)} />
                     )}
+                    {!!block.content?.length&&<div className="bzCustomContents">{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent">{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
                   </div>
                 </section>
               );
@@ -656,78 +693,15 @@ export default function Store({ slug, productId }) {
                       </select>
                     </label>}
                   </div>
-                  <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label>{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div></aside>}
+                  <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label className="bzPriceField">{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label className="bzPriceField">{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div>{design.priceFilter!=="off"&&<div className="bzPriceSlider"><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></div>}</aside>}
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
-                  <div className="grid" data-shelf={design.productLayout}>
-                    {filtered.map((p) => (
-                      <article className="product" key={p.id}>
-                        <a
-                          className="photo"
-                          aria-label={"View " + p.name + " details"}
-                          href={link("/store/" + slug + "/products/" + p.id)}
-                        >
-                          <ProductPhoto
-                            sources={[
-                              p.imageUrl,
-                              ...(p.gallery || []),
-                              brand.logo,
-                              logo,
-                            ]}
-                            alt={p.name}
-                            lazy
-                            className={
-                              !p.imageUrl && !p.gallery?.length
-                                ? "placeholder"
-                                : ""
-                            }
-                          />
-                        </a>
-                        <div className="info">
-                          <div className="meta">
-                            <span>
-                              {categories(p.category).map(catLabel).join(", ")}
-                            </span>
-                            <span>
-                              {p.stock
-                                ? p.stock + " " + t("available")
-                                : t("Out of stock")}
-                            </span>
-                          </div>
-                          <h3 className="cardName" title={p.name}>
-                             <a href={link("/store/" + slug + "/products/" + p.id,
-                              )}
-                            >
-                              {p.name}
-                            </a>
-                          </h3>
-                          <div className="cardUnit"><NetSize product={p} /></div>
-                           <div className="cardDescriptionWrap">
-                             <a className="cardDescription" href={link("/store/" + slug + "/products/" + p.id)}
-                               aria-label={p.description || t("Product details")}>
-                               {p.description}
-                             </a>
-                             {p.description && <span className="cardDescriptionFull" aria-hidden="true">{p.description}</span>}
-                           </div>
-                           <div className="cardPromo" title={p.promoLabel || ""}>
-                             {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
-                           </div>
-                           <div className="cardBuy"><strong>{fmt(p.salePrice)}</strong>
-                           <button
-                            className={p.variants?.length?"add bzChooseOptions":"add"}
-                            aria-label={p.variants?.length?"Choose options for "+p.name:"Add " + p.name + " to bag"}
-                            disabled={p.stock <= (bag.items[p.id] || 0)}
-                            onClick={() =>
-                              p.variants?.length ? location.assign(link("/store/" + slug + "/products/" + p.id)) : change(p.id, (bag.items[p.id] || 0) + 1)
-                            }
-                          >
-                            {p.variants?.length ? "Choose options" : "+"}
-                           </button></div>
-                           <ProductShare home={home} slug={slug} product={p} t={t} />
-                         </div>
-                       </article>
+                  <div className="grid" data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
+                    {filtered.slice(0,progressive.count).map((p) => (
+                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}
                   </div>
+                  {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
                   {!filtered.length && (
                     <p className="muted">{t("No products found.")}</p>
                   )}</div></div>
@@ -749,22 +723,23 @@ export default function Store({ slug, productId }) {
                   </section>
                 )
               );
-          }
-        })
+          }})();
+          return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
+        })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
-      <NewsletterSignup
+      <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
         rule={rule}
         offer={offer}
         claim={claim}
         t={t}
-      />
+      /></StudioSection>
       {((home.footerNameVisible !== "off") ||
          (home.footerMessageVisible !== "off" && home.footerText) ||
          (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
          (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
-       <footer className="foot" data-section="footer">
+       <StudioSection design={design} target="footer"><footer className="foot" data-section="footer">
          {home.footerNameVisible !== "off" && <b className="footName" data-align={design.nameAlign}>{brand.name}</b>}
          {home.footerMessageVisible !== "off" && home.footerText && (
           <p data-align={design.messageAlign}>{copy("footerText", "")}</p>
@@ -804,17 +779,18 @@ export default function Store({ slug, productId }) {
               ))}
           </nav>
         )}
-      </footer>)}
+      </footer></StudioSection>)}
         </div>
       </div>
       {drawer && (
-        <div className="overlay" onClick={() => open(false)}>
+        <div className={flow.entry==="drawer"?"overlay":"bzJourneyPage"} onClick={()=>open(false)}>
           <aside
-            className="drawer"
+            className={"drawer"+(flow.entry==="drawer"?"":" bzJourneyFull")} data-mode={checkout?"checkout":"bag"}
             role="dialog"
             aria-label="Shopping bag"
             onClick={(e) => e.stopPropagation()}
           >
+            <StudioBanner design={design} target={checkout?"checkout":"bag"}/>
             <div className="drawerHead">
               <h2>
                 {t("Your bag")} ({count})
@@ -823,7 +799,7 @@ export default function Store({ slug, productId }) {
                 {t("Close")}
               </button>
             </div>
-            {items.map(({ id, p, qty }) => (
+            {(!checkout||stepVisible("review")||flow.mode==="one")&&items.map(({ id, p, qty }) => (
               <div className="cartItem" key={id}>
                 <div>
                   <b>{p?.name || t("Unavailable product")}</b>
@@ -859,7 +835,7 @@ export default function Store({ slug, productId }) {
               </div>
             ))}
             {!count && <p>{t("Your bag is empty.")}</p>}
-            {data.couponsAvailable && count>0 && <section className="couponBox">
+            {flow.coupon&&(!checkout||stepVisible("discounts"))&&(data.couponsAvailable||previewCheckout) && (count>0||previewCheckout) && <section className="couponBox" data-journey="discounts">
               <label>{t("Coupon code")}<input value={couponInput} maxLength={32} disabled={couponAction.busy} onChange={e=>{setCouponInput(e.target.value.toUpperCase());setCouponQuote(null);}} /></label>
               <button type="button" className="secondary" disabled={couponAction.busy || invalid || !couponInput.trim()} onClick={()=>applyCoupon()}>{t("Apply coupon")}</button>
               {couponActive && <button type="button" className="remove" onClick={()=>{setCouponInput("");setCouponQuote(null);couponAction.setMessage("");}}>{t("Remove coupon")}</button>}
@@ -900,13 +876,19 @@ export default function Store({ slug, productId }) {
               <button
                 className="cta"
                 disabled={!count || invalid}
-                onClick={() => check(true)}
+                onClick={beginCheckout}
               >
                 {t("Checkout")}
               </button>
             )}
             {checkout && (
-              <form className="form" onSubmit={place}>
+              <form className="form bzJourneyForm" noValidate={flow.mode!=="one"} onSubmit={place}>
+                {flow.mode!=="one"&&<nav className="bzJourneySteps" aria-label="Checkout steps">{steps.map((k,i)=><button key={k} type="button" disabled={i>journeyStep} aria-current={i===journeyStep?"step":undefined} onClick={()=>setJourneyStep(i)}>{i+1}. {stepNames[k]}</button>)}</nav>}
+                {!customerAccount&&flow.signIn&&(customerEnabled||previewCheckout)&&stepVisible("customer")&&<button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>Sign in or continue as guest</button>}
+<section data-journey="customer" hidden={!stepVisible("customer")}><StudioBanner design={design} target="journey-customer"/>
+                { [["customerName","Full name"],["phone","Phone number"]].map(([k,l])=><Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>)}
+                <StudioBanner design={design} target="journey-customer" position="below"/></section>
+                <section data-journey="shipping" hidden={!stepVisible("shipping")}><StudioBanner design={design} target="journey-shipping"/>
                 <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (
@@ -916,22 +898,17 @@ export default function Store({ slug, productId }) {
                     )}
                   </p>
                 )}
-                {[
-                  ["customerName", "Full name"],
-                  ["phone", "Phone number"],
-                  ["address", "Delivery address"],
-                ].map(([k, l]) => (
-                  <Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>
-                 ))}
+<Field label={t("Delivery address")} name="address" required value={delivery.address} onChange={e=>setDelivery(d=>({...d,address:e.target.value}))}/>
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
                  {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
-                 {customerEnabled&&<><div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={35} placeholder="XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX"/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.replace(/\s/g,"").toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>}</div><label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
+                 <StudioBanner design={design} target="journey-shipping" position="below"/></section><section data-journey="discounts" hidden={!stepVisible("discounts")}><StudioBanner design={design} target="journey-discounts"/>{(customerEnabled||previewCheckout)&&<>{flow.gift&&<div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={35} placeholder="XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX"/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.replace(/\s/g,"").toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>} </div>}<label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
+                <StudioBanner design={design} target="journey-discounts" position="below"/></section><section data-journey="payment" hidden={!stepVisible("payment")}><StudioBanner design={design} target="journey-payment"/>
                 <Select
                   label={t("Payment method")}
                   values={payments.map((x) => x.name)}
                   value={method?.name || ""}
-                  onChange={(e) => selectPay(e.target.value)}
+                  onChange={(e) => {selectPay(e.target.value);setPaymentReference("");}}
                 />
                 {method && !giftActive && (
                   <div className="paymentInfo">
@@ -946,24 +923,27 @@ export default function Store({ slug, productId }) {
                       <Field
                         key={method.name}
                         label={t("Payment reference")}
-                        name="paymentReference"
+                        name="paymentReference" value={paymentReference} onChange={e=>setPaymentReference(e.target.value)}
                         required
                       />
                     )}
                   </div>
                 )}
-                <button
+                {customerAccount&&flow.savedPayment&&method&&<button type="button" className="secondary" onClick={()=>a.run(async()=>{await api(path+"/customer/payments","POST",{operation:"save",method:method.name,firebaseIdToken:customerAccount.token});setSavedPayment(method.name);})}>{savedPayment===method.name?"Saved payment preference":"Save payment preference"}</button>}
+                <StudioBanner design={design} target="journey-payment" position="below"/></section><section data-journey="review" hidden={!stepVisible("review")}><StudioBanner design={design} target="journey-review"/><p>{delivery.customerName} · {delivery.phone}</p><p>{delivery.address}, {deliveryCity}</p><p>{method?.name} · {fmt(giftActive?0:total)}</p><StudioBanner design={design} target="journey-review" position="below"/></section>
+                {flow.mode!=="one"&&step!=="review"?<div className="bzStudioActions"><button type="button" className="secondary" disabled={!journeyStep} onClick={()=>setJourneyStep(i=>i-1)}>Back</button><button type="button" className="cta" disabled={!count||invalid} onClick={()=>{const form=document.querySelector(".bzJourneyForm");const section=form?.querySelectorAll("[data-journey="+step+"]");for(const el of section||[])for(const field of el.querySelectorAll("input,select,textarea"))if(!field.checkValidity()){field.reportValidity();return;}setJourneyStep(i=>Math.min(i+1,steps.length-1));}}>Continue</button></div>:<button
                   className="cta"
-                  disabled={marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||(!giftActive&&method?.kind!=="cod"&&!paymentReference.trim())||marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
-                </button>
+                </button>}
                 <Message text={a.message} />
               </form>
             )}
+            <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
           </aside>
         </div>
       )}
-    </>
+    </StudioRoot>
   );
 }

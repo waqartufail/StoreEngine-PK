@@ -1,3 +1,5 @@
+import {readJourney} from "./checkoutJourney.js";
+import {cleanStudio,cleanPages,cleanSectionContent,cleanPageSection} from "./universalDesign.js";
 export const sectionNames = {
   hero: "Hero banner",
   collections: "Category showcase",
@@ -61,6 +63,8 @@ export const designGroups = {
     "Catalog & filters",
     {
       productLayout: ["Product layout", shelves],
+      catalogLazyLoading: ["Lazy loading", {off:"Disabled — show all products",on:"Enabled — load on scroll"}],
+      catalogInitialCount: ["Initial products / next batch", {n12:"12",n5:"5",n8:"8",n16:"16",n20:"20",n24:"24",n30:"30",n40:"40",n50:"50"}],
       searchPosition: ["Product search position", { banner:"Hero banner", header:"Header", catalog:"Catalog heading", hidden:"Hidden" }],
       searchAlign: ["Search alignment", align],
       priceFilter: ["Price filter", { on:"Show", off:"Hide" }],
@@ -75,6 +79,37 @@ export const designGroups = {
         "Category filter style",
         { chips: "Buttons", select: "Dropdown" },
       ],
+    },
+  ],
+  card: [
+    "Product card — content & layout",
+    {
+      cardTemplate:["Card template",{classic:"Classic",horizontal:"Horizontal",compact:"Compact",editorial:"Editorial",luxury:"Luxury",quick:"Quick shop"}],
+      cardSpacing:["Content spacing",{normal:"Comfortable",compact:"Compact",wide:"Spacious"}],
+      cardSurface:["Card style",{glass:"Theme glass",solid:"Solid",outline:"Outline",plain:"Minimal"}],
+      cardPhotoFit:["Photo fit",{contain:"Fit image",cover:"Fill image"}],
+      cardPhotoRatio:["Photo ratio",{"4/3":"Landscape","1/1":"Square","3/4":"Portrait"}],
+      cardVariantMode:["Variant selection",{select:"Dropdown",checkbox:"Checkbox style (select one)",buttons:"Buttons",detail:"Product details page"}],
+      cardActionStyle:["Add button style",{glass:"Theme glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
+      cardActionLabel:["Add button label",{plus:"Plus icon",text:"Add to bag"}],
+      cardActionWidth:["Purchase layout",{row:"Price and button side by side",stack:"Separate rows"}],
+      ...Object.fromEntries(["Meta","Name","Unit","Description","Promo","Variant","Buy","Share"].flatMap((k,i)=>[
+        ["card"+k+"Align",[k+" alignment",k==="Share"?{original:"Sharing settings",...align}:{left:"Left",center:"Center",right:"Right"}]],
+        ["card"+k+"Size",[k+" text size",{normal:"Medium",small:"Small",large:"Large"}]],
+        ["card"+k+"Position",[k+" placement",Object.fromEntries([i+1,...Array.from({length:8},(_,j)=>j+1).filter(j=>j!==i+1)].map(j=>["slot"+j,"Position "+j]))]],
+        ...(["Meta","Unit","Description","Promo"].includes(k)?[["card"+k+"Visible",[k+" visibility",{on:"Show",off:"Hide"}]]]:[])
+      ])),
+    },
+  ],
+  sharing: [
+    "Product card & sharing",
+    {
+      shareStyle:["Icon style",{glass:"Frosted glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
+      shareShape:["Icon shape",{round:"Round",rounded:"Rounded square",square:"Square"}],
+      shareColor:["Icon color",{theme:"Theme color",brand:"Brand colors",mono:"Monochrome"}],
+      shareSize:["Icon size",{medium:"Medium",small:"Small",large:"Large"}],
+      sharePosition:["Share position",{left:"Bottom left",right:"Bottom right",center:"Bottom center",hidden:"Hidden"}],
+      shareCopy:["Copy link",{on:"Show",off:"Hide"}],
     },
   ],
   story: [
@@ -129,6 +164,7 @@ export function readDesign(raw) {
           : Object.keys(choices)[0];
     }
   }
+  output.pages=cleanPages(data?.pages);
   output.blocks = {};
   for (const [id, block] of Object.entries(data?.blocks || {})) {
     if (
@@ -147,6 +183,8 @@ export function readDesign(raw) {
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
       align: Object.hasOwn(align, block.align) ? block.align : "left",
       visible: block.visible !== false,
+      page:cleanPageSection(block.page,output.pages),
+      content:cleanSectionContent(block.content),
     };
   }
   const order = Array.isArray(data?.order) ? data.order : [];
@@ -161,5 +199,7 @@ export function readDesign(raw) {
       ...Object.keys(output.blocks),
     ]),
   ];
+  output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
+  output.journey=readJourney(data?.journey);
   return output;
 }

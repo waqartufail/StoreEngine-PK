@@ -210,6 +210,46 @@ const publicMenu = (await api("/stores/test-store","GET")).data.brand.homepage.m
 assert.equal(readStoreMenu(publicMenu).style,"glass");
 assert.equal(readStoreMenu(publicMenu).bagDisplay,"both");
 assert.equal(readStoreMenu(publicMenu).items[2].children.length,2);
+{
+ const {readDesign}=await import("../frontend/src/storeDesign.js");
+ const {cleanStudio,studioCss}=await import("../frontend/src/universalDesign.js");
+ const fixture={pages:{"page-test":{title:"Gaming",published:true}},blocks:{"block-test":{title:"New section",visible:true,page:"page-test",content:[{id:"element-test",kind:"image",url:"https://example.com/banner.webp"}]}},studio:{
+   website:{base:{background:"gradient",color:"#000000",color2:"#112233"}},
+   catalog:{base:{background:"image",image:"https://example.com/pattern.png",overlay:35},mobile:{padding:12}},
+   "page-test":{base:{background:"solid",color:"#123456"}},
+   "element-test":{base:{width:80,align:"center"}},
+   "checkout-submit":{base:{visibility:"hide",textColor:"#ffffff"}},
+   "hero-heading":{base:{fontSize:40,order:2}},
+   "unknown-selector":{base:{color:"#ffffff"}},
+   story:{base:{image:"https://example.com/x\"}body{display:none"}}
+ }};
+ const d=readDesign(JSON.stringify(fixture));
+ assert.equal(d.pages["page-test"].title,"Gaming");
+ assert.equal(d.blocks["block-test"].page,"page-test");
+ assert.equal(d.blocks["block-test"].content[0].url,"https://example.com/banner.webp");
+ assert.equal(d.studio.catalog.mobile.padding,12);
+ assert.equal(d.studio["checkout-submit"].base.visibility,undefined);
+ assert.equal(d.studio["unknown-selector"],undefined);
+ assert.equal(d.studio.story,undefined);
+ assert.equal(d.studio["element-test"].base.width,80);
+ const css=studioCss(d.studio,d.blocks,d.pages);
+ assert.ok(css.includes(".bzUniversalStore[data-page=page-test]"));
+ assert.ok(css.includes("max-width:600px"));
+ assert.ok(css.includes("url(\"https://example.com/pattern.png\")"));
+ assert.ok(!css.includes("body{display:none"));
+ assert.ok(css.includes("[data-studio-element=element-test]"));
+ assert.equal(readDesign(JSON.stringify({...d,cardTemplate:"horizontal"})).cardTemplate,"horizontal");
+ const settingsResponse=await api("/admin/settings","GET",undefined,merchant.data.token);assert.equal(settingsResponse.code,200);const s=settingsResponse.data;
+ const saved=await api("/admin/brand","PUT",{...s.brand,version:s.version,homepage:{...s.brand.homepage,layout:JSON.stringify(fixture)}},merchant.data.token);
+ assert.equal(saved.code,200);
+ const publicBrand=(await api("/stores/test-store","GET")).data.brand;
+ const publicDesign=readDesign(publicBrand.homepage.layout);
+ assert.deepEqual(publicDesign.studio,d.studio);
+ assert.equal(publicDesign.blocks["block-test"].content.length,1);
+ const updated=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
+ assert.equal((await api("/admin/brand","PUT",{...s.brand,version:updated.version},merchant.data.token)).code,200);
+}
+
 // Subscription payments only publish Executive-approved destinations; no card data is handled here.
 // Missing platform infrastructure must block real purchases and hide payment destinations.
 const domainNoMethods = await api("/admin/custom-domains","GET",undefined,merchant.data.token);
@@ -377,6 +417,25 @@ const allTemplates = await api("/owner/templates", "GET", undefined, owner.data.
 assert.equal(allTemplates.code, 200);
 assert.equal(allTemplates.data.catalog.length, 50);
 assert.equal(new Set(allTemplates.data.catalog.map((item) => item.id)).size, 50);
+const {templateArtwork,applyTemplateArtwork,isTemplatePattern,builtInArtworkIds}=await import("../checkout-service/templateArtwork.mjs");
+const {readDesign:readTemplateDesign}=await import("../frontend/src/storeDesign.js");
+assert.deepEqual([...builtInArtworkIds].sort(),allTemplates.data.catalog.map(x=>x.id).sort());
+for(const item of allTemplates.data.catalog){
+ const art=templateArtwork(item);
+ assert.ok(art.hero.startsWith("data:image/svg+xml;base64,"));
+ assert.ok(atob(art.hero.split(",")[1]).startsWith('<svg '));
+ assert.ok(isTemplatePattern(art.background)&&isTemplatePattern(art.header));
+ assert.notEqual(art.background,art.header);
+ assert.equal(art.slides.length,item.experience?.style==="slider"?2:0);
+ const brand=applyTemplateArtwork({name:"Merchant",slug:"merchant",logo:"logo",homepage:{}},item,{...item.layout,studio:{}});
+ assert.equal(brand.name,"Merchant");assert.equal(brand.logo,"logo");assert.equal(brand.slug,"merchant");
+ assert.equal(brand.banner,art.hero);assert.equal(readTemplateDesign(brand.homepage.layout).studio.website.base.image,art.background);
+ assert.equal(readTemplateDesign(brand.homepage.layout).studio.header.base.image,art.header);
+}
+assert.equal(isTemplatePattern("data:image/svg+xml;base64,PHN2Zy8+"),false);
+assert.equal(templateArtwork({industry:"Pet supplies"}).key,"pets");
+assert.notEqual(templateArtwork({id:"pantry"}).hero,templateArtwork({id:"tech"}).hero);
+
 assert.equal((await api("/owner/templates")).code, 401);
 const original = allTemplates.data.catalog.find((item) => item.id === "pantry");
 const paidPantry = { ...original, free: false, name: "Pantry Plus", published: true };
@@ -401,6 +460,18 @@ assert.equal((await api("/admin/templates", "PUT", {
   action: "Apply", id: "pantry", version: originalVersion,
 }, merchant.data.token)).code, 200);
 assert.equal((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.templateExperience.style, "classic");
+const appliedArtwork=(await api("/admin/settings","GET",undefined,merchant.data.token)).data.brand;
+assert.equal(appliedArtwork.banner,templateArtwork(original).hero);
+assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.website.base.image,templateArtwork(original).background);
+assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.header.base.image,templateArtwork(original).header);
+const variantSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
+const variantLayout=JSON.parse(variantSettings.brand.homepage.layout);
+variantLayout.cardVariantMode="checkbox";
+assert.ok([200,204].includes((await api("/admin/brand","PUT",{...variantSettings.brand,version:variantSettings.version,homepage:{...variantSettings.brand.homepage,layout:JSON.stringify(variantLayout)}},merchant.data.token)).code));
+const savedVariantLayout=(await api("/admin/settings","GET",undefined,merchant.data.token)).data.brand.homepage.layout;
+assert.equal(readTemplateDesign(savedVariantLayout).cardVariantMode,"checkbox");
+
+
 assert.equal(readStoreMenu((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.menu).bagDisplay, "both");
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
 assert.equal((await api("/admin/products", "GET", undefined, merchant.data.token)).data[0].stock, 0);
@@ -488,15 +559,27 @@ const accountPath="/stores/new-shop/customer/account",historyPath="/stores/new-s
 assert.equal((await buyerCall("buyer-unverified",accountPath)).code,403);
 assert.equal((await buyerCall("buyer-1",accountPath)).code,200);
 assert.equal((await buyerCall("buyer-2",accountPath)).code,200);
+const {readJourney,formatOrderNumber,flowSteps}=await import("../frontend/src/checkoutJourney.js");
+const journeyFixture=readJourney({guest:{entry:"checkout",mode:"custom",steps:["payment","shipping","customer","discounts","review"],coupon:false},signed:{entry:"bag",mode:"sequential"},number:{prefix:"CS",date:"year",digits:6},confirmation:{mode:"popup",heading:"Thanks"}});
+assert.equal(journeyFixture.guest.entry,"checkout");assert.equal(flowSteps(journeyFixture.guest).at(-1),"review");assert.equal(formatOrderNumber(12,"2026-12-06",journeyFixture.number),"CS-2026-000012");
+const journeySettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const journeyLayout=JSON.parse(journeySettings.brand.homepage?.layout||"{}");journeyLayout.journey=journeyFixture;
+assert.equal((await api("/admin/brand","PUT",{...journeySettings.brand,version:journeySettings.version,homepage:{...journeySettings.brand.homepage,layout:JSON.stringify(journeyLayout)}},newMerchant.data.token)).code,200);
+const paymentPath="/stores/new-shop/customer/payments",preferred=journeySettings.config.payments.find(p=>p.enabled).name;
+assert.equal((await buyerCall("buyer-1",paymentPath,{operation:"save",method:preferred})).code,200);
+assert.equal((await buyerCall("buyer-1",paymentPath,{operation:"list"})).data.method,preferred);
+assert.equal((await buyerCall("buyer-2",paymentPath,{operation:"list"})).data.method,"");
+assert.equal((await buyerCall("buyer-1",paymentPath,{operation:"save",method:"unknown-payment"})).code,400);
+assert.equal((await api(paymentPath,"POST",{operation:"list"})).code,401);
 const cityOrderA = await buyerCall("buyer-1","/stores/new-shop/orders",cityOrder("0134b060-6a4c-413f-906b-22412ce0b111"," LAHORE ",2,350));
-assert.equal(cityOrderA.code,200);assert.equal(cityOrderA.data.shipping,150);
+assert.equal(cityOrderA.code,200);assert.equal(cityOrderA.data.shipping,150);assert.equal(cityOrderA.data.orderNumber,formatOrderNumber(cityOrderA.data.id,cityOrderA.data.createdAt,journeyFixture.number));
 const badCityOrder = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b222","Karachi",1,200));
 assert.equal(badCityOrder.code,409);
 const cityOrderB = await api("/stores/new-shop/orders","POST",cityOrder("0134b060-6a4c-413f-906b-22412ce0b333","Karachi",1,300));
 assert.equal(cityOrderB.code,200);assert.equal(cityOrderB.data.shipping,200);
 const buyerHistory=await buyerCall("buyer-1",historyPath);
 assert.equal(buyerHistory.code,200);
-assert.deepEqual(buyerHistory.data.map(o=>o.id),[cityOrderA.data.id]);
+assert.deepEqual(buyerHistory.data.map(o=>o.id),[cityOrderA.data.id]);assert.equal(buyerHistory.data[0].orderNumber,cityOrderA.data.orderNumber);
 assert.deepEqual((await buyerCall("buyer-2",historyPath)).data,[]);
 assert.equal((await api(historyPath,"POST",{})).code,401);
 assert.ok(cityOrderA.data.trackingCode);
@@ -843,4 +926,92 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert(plan.some(row=>row.detail.includes("auth_sessions_store_role")));
  const presencePlan=db.db.prepare("EXPLAIN QUERY PLAN SELECT * FROM admin_presence WHERE store_id=1 AND session_version=2").all();
  assert(presencePlan.some(row=>row.detail.includes("admin_presence_store_version")));
+}
+
+{
+ const {partitionSchema,partitionParts,readPartition,writePartition,activeGeneration}=await import("./partition-storage.mjs");
+ const db=new TestD1();
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ db.db.exec("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'legacy'); INSERT INTO workspace_chunks VALUES(0,'{}')");
+ const split=x=>[JSON.stringify(x)];
+ const source={origin:"https://storeengine-dev-web.pages.dev",nextStore:3,nextProduct:3,nextOrder:1,stores:[{id:1,slug:"alpha",slugAliases:["old-alpha"],status:"Active",products:[{id:1,stock:2}],orders:[]},{id:2,slug:"beta",status:"Active",products:[{id:2,stock:7}],orders:[]}]};
+ assert.equal(await activeGeneration(db),null);
+ for(const sql of partitionSchema)await db.prepare(sql).run();
+ const gen="test-generation";
+ for(const p of partitionParts(source,split)){
+  for(let i=0;i<p.chunks.length;i++)await db.prepare("INSERT INTO partition_chunks VALUES(?,?,?,?)").bind(gen,p.scope,i,p.chunks[i]).run();
+  if(p.summary){await db.prepare("INSERT INTO partition_directory VALUES(?,?,?)").bind(gen,p.summary.id,JSON.stringify(p.summary)).run();for(const slug of [p.summary.slug,...(p.summary.slugAliases||[])])await db.prepare("INSERT INTO partition_slugs VALUES(?,?,?)").bind(gen,slug,p.summary.id).run();}
+ }
+ await db.prepare("INSERT INTO partition_mode VALUES(1,?)").bind(gen).run();
+ assert.equal(await activeGeneration(db),gen);
+ assert.deepEqual((await readPartition(db,gen)).data,source);
+ const directory=await readPartition(db,gen,{summaryOnly:true});assert.equal(directory.data.stores[0].products,undefined);
+ const a=await readPartition(db,gen,{slug:"old-alpha"});a.scoped=true;
+ assert.deepEqual(a.loadedIds,[1]);assert.equal(a.data.stores[1].products,undefined);
+ const stale=await readPartition(db,gen,{id:1});stale.scoped=true;
+ a.data.stores[0].products[0].stock--;a.data.nextOrder++;
+ await writePartition(db,a,a.data,split);
+ await assert.rejects(()=>writePartition(db,stale,stale.data,split),e=>e.status===409);
+ const after=await readPartition(db,gen);assert.equal(after.data.stores[0].products[0].stock,1);assert.equal(after.data.stores[1].products[0].stock,7);assert.equal(after.data.nextOrder,2);
+ await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
+ assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");
+}
+
+{
+ const {saveMedia,serveMedia,parseImage}=await import("./media-storage.mjs");
+ const db=new TestD1();
+ const image="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ3sAAAAASUVORK5CYII=";
+ assert.throws(()=>parseImage("data:image/png;base64,AAAA"));
+ const a=await saveMedia(db,image,"https://storeengine-dev-web.pages.dev");
+ assert.deepEqual(await saveMedia(db,image,"https://storeengine-dev-web.pages.dev"),a);
+ const response=await serveMedia(db,a.url.split("/").at(-1));
+ assert.equal(response.status,200);assert.equal(response.headers.get("Content-Type"),"image/png");assert.deepEqual(new Uint8Array(await response.arrayBuffer()),parseImage(image).bytes);
+ assert.equal((await serveMedia(db,"missing")).status,404);
+}
+
+{
+ const {parseWranglerResults}=await import("./wrangler-json.mjs");
+ const result=[{success:true,results:[{content:"hello ] [ \" world"}]}];
+ assert.deepEqual(parseWranglerResults(JSON.stringify(result)),result);
+ assert.deepEqual(parseWranglerResults("├ Checking if file needs uploading\n│ Upload complete\n"+JSON.stringify(result,null,2)+"\n└ Done"),result);
+ assert.throws(()=>parseWranglerResults("├ Checking if file needs uploading"));
+ assert.throws(()=>parseWranglerResults('[{"success":false}]'));
+ assert.throws(()=>parseWranglerResults('[{"success":true}]\n[{"success":true}]'));
+}
+
+{
+ const {readDesign,designGroups}=await import("../frontend/src/storeDesign.js");
+ const d=readDesign();
+ assert.equal(d.cardVariantMode,"select");
+ assert.equal(d.cardActionStyle,"glass");
+ const keys=["Meta","Name","Unit","Description","Promo","Variant","Buy","Share"];
+ assert.equal(new Set(keys.map(k=>d["card"+k+"Position"])).size,8);
+ const saved=readDesign(JSON.stringify({...d,cardVariantMode:"buttons",cardNameAlign:"center",cardSharePosition:"slot1",cardMetaPosition:"slot8",cardActionWidth:"stack"}));
+ assert.equal(saved.cardVariantMode,"buttons");assert.equal(saved.cardNameAlign,"center");assert.equal(saved.cardSharePosition,"slot1");assert.equal(saved.cardMetaPosition,"slot8");assert.equal(saved.cardActionWidth,"stack");
+ assert.equal(readDesign('{"cardVariantMode":"invalid"}').cardVariantMode,"select");
+ assert.ok(designGroups.card);
+}
+
+
+{
+ const {contentGroups,contentTarget,isCheckoutTarget,checkoutTarget,checkoutPages}=await import("../frontend/src/designNavigation.js");
+ const {studioTargets}=await import("../frontend/src/universalDesign.js");
+ const {designGroups}=await import("../frontend/src/storeDesign.js");
+ for(const id of Object.keys(studioTargets)){
+  const owners=Object.keys(contentGroups).filter(k=>contentTarget(id,k));
+  if(isCheckoutTarget(id))assert.equal(checkoutPages.filter(([p])=>checkoutTarget(id,p)).length,1,"Checkout target must remain reachable: "+id);
+  else assert.ok(owners.length<=1,"Content target must have one owner: "+id);
+ }
+ for(const k of Object.keys(designGroups))assert.equal(Object.values(contentGroups).flat().filter(v=>v===k).length,1,"Legacy design group must remain reachable: "+k);
+}
+
+{
+ const {readDesign}=await import("../frontend/src/storeDesign.js");
+ assert.equal(readDesign().catalogLazyLoading,"off");
+ for(const mode of ["select","checkbox","buttons","detail"])assert.equal(readDesign(JSON.stringify({cardVariantMode:mode})).cardVariantMode,mode);
+ assert.equal(readDesign(JSON.stringify({cardVariantMode:"invalid"})).cardVariantMode,"select");
+
+ assert.equal(readDesign().catalogInitialCount,"n12");
+ assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"n20"})).catalogInitialCount,"n20");
+ assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"invalid"})).catalogInitialCount,"n12");
 }

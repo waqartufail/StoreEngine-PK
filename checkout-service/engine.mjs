@@ -2,6 +2,7 @@ import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./p
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
+import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
 
 // local/platformGoogle.js
@@ -345,9 +346,33 @@ function checkout(s, state, b) {
     ...(giftCard?{paymentMethod:"Gift card"}:{}),
     trackingCode: freshId()
   };
+  let journey;try{journey=JSON.parse(s.brand.homepage?.layout||'{}').journey;}catch{}
+  o.orderNumber=formatOrderNumber(o.id,o.createdAt,readJourney(journey).number);
   s.orders.unshift(o);
   return o;
 }
+const journeySteps=["customer","shipping","discounts","payment","review"];
+const stepNames={customer:"Customer information",shipping:"Shipping",discounts:"Promotions & gift cards",payment:"Payment",review:"Review order"};
+const receiptParts=["icon","date","items","summary","address","status","tracking","continue","account"];
+const journeyChoice=(v,options,fallback)=>options.includes(v)?v:fallback;
+function journeyFlow(v={}){
+ const steps=Array.isArray(v.steps)?[...new Set(v.steps.filter(x=>journeySteps.includes(x)&&x!=="review"))]:[];
+ return {entry:journeyChoice(v.entry,["drawer","bag","checkout"],"drawer"),mode:journeyChoice(v.mode,["one","sequential","custom"],"one"),steps:[...steps,...journeySteps.filter(x=>x!=="review"&&!steps.includes(x)),"review"],coupon:v.coupon!==false,gift:v.gift!==false,savedAddress:v.savedAddress!==false,savedPayment:v.savedPayment!==false,signIn:v.signIn!==false};
+}
+function readJourney(raw){
+ let j=raw;try{if(typeof j==="string")j=JSON.parse(j);}catch{j={};}
+ if(!j||typeof j!=="object")j={};
+ const n=j.number||{},c=j.confirmation||{};
+ return {guest:journeyFlow(j.guest||{}),signed:journeyFlow(j.signed||{}),number:{prefix:typeof n.prefix==="string"?n.prefix.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,12):"",separator:journeyChoice(n.separator,["-","/","_",""],"-"),date:journeyChoice(n.date,["none","year","month","day"],"none"),digits:Math.max(1,Math.min(12,Number.isInteger(Number(n.digits))?Number(n.digits):1))},confirmation:{mode:journeyChoice(c.mode,["page","popup","inline"],"page"),heading:typeof c.heading==="string"?c.heading.slice(0,120):"",message:typeof c.message==="string"?c.message.slice(0,1000):"",parts:Object.fromEntries(receiptParts.map(k=>[k,typeof c.parts?.[k]==="boolean"?c.parts[k]:["summary","tracking","continue"].includes(k)]))}};
+}
+function formatOrderNumber(id,date,number){
+ const n=readJourney({number}).number;
+ const d=String(date||"").slice(0,10).replace(/-/g,"");
+ const part=n.date==="year"?d.slice(0,4):n.date==="month"?d.slice(0,6):n.date==="day"?d:"";
+ return [n.prefix,part,String(id).padStart(n.digits,"0")].filter(Boolean).join(n.separator);
+}
+function flowSteps(journeyFlow){return (journeyFlow.mode==="custom"?journeyFlow.steps:journeySteps).filter(k=>k!=="discounts"||journeyFlow.coupon||journeyFlow.gift);}
+
 function publicRoute(state, parts, method, body, verifiedClient = null) {
   const [area, slug, action] = parts;
   if (area === "directory" && method === "GET")
@@ -1104,6 +1129,8 @@ var designGroups = {
     "Catalog & filters",
     {
       productLayout: ["Product layout", shelves],
+      catalogLazyLoading: ["Lazy loading", {off:"Disabled — show all products",on:"Enabled — load on scroll"}],
+      catalogInitialCount: ["Initial products / next batch", {n12:"12",n5:"5",n8:"8",n16:"16",n20:"20",n24:"24",n30:"30",n40:"40",n50:"50"}],
       searchPosition: ["Product search position", { banner:"Hero banner", header:"Header", catalog:"Catalog heading", hidden:"Hidden" }],
       searchAlign: ["Search alignment", align],
       priceFilter: ["Price filter", { on:"Show", off:"Hide" }],
@@ -1116,6 +1143,37 @@ var designGroups = {
         { chips: "Buttons", select: "Dropdown" }
       ]
     }
+  ],
+  card: [
+    "Product card — content & layout",
+    {
+      cardTemplate:["Card template",{classic:"Classic",horizontal:"Horizontal",compact:"Compact",editorial:"Editorial",luxury:"Luxury",quick:"Quick shop"}],
+      cardSpacing:["Content spacing",{normal:"Comfortable",compact:"Compact",wide:"Spacious"}],
+      cardSurface:["Card style",{glass:"Theme glass",solid:"Solid",outline:"Outline",plain:"Minimal"}],
+      cardPhotoFit:["Photo fit",{contain:"Fit image",cover:"Fill image"}],
+      cardPhotoRatio:["Photo ratio",{"4/3":"Landscape","1/1":"Square","3/4":"Portrait"}],
+      cardVariantMode:["Variant selection",{select:"Dropdown",checkbox:"Checkbox style (select one)",buttons:"Buttons",detail:"Product details page"}],
+      cardActionStyle:["Add button style",{glass:"Theme glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
+      cardActionLabel:["Add button label",{plus:"Plus icon",text:"Add to bag"}],
+      cardActionWidth:["Purchase layout",{row:"Price and button side by side",stack:"Separate rows"}],
+      ...Object.fromEntries(["Meta","Name","Unit","Description","Promo","Variant","Buy","Share"].flatMap((k,i)=>[
+        ["card"+k+"Align",[k+" alignment",k==="Share"?{original:"Sharing settings",...align}:{left:"Left",center:"Center",right:"Right"}]],
+        ["card"+k+"Size",[k+" text size",{normal:"Medium",small:"Small",large:"Large"}]],
+        ["card"+k+"Position",[k+" placement",Object.fromEntries([i+1,...Array.from({length:8},(_,j)=>j+1).filter(j=>j!==i+1)].map(j=>["slot"+j,"Position "+j]))]],
+        ...(["Meta","Unit","Description","Promo"].includes(k)?[["card"+k+"Visible",[k+" visibility",{on:"Show",off:"Hide"}]]]:[])
+      ])),
+    },
+  ],
+  sharing: [
+    "Product card & sharing",
+    {
+      shareStyle:["Icon style",{glass:"Frosted glass",solid:"Solid",outline:"Outline",minimal:"Minimal"}],
+      shareShape:["Icon shape",{round:"Round",rounded:"Rounded square",square:"Square"}],
+      shareColor:["Icon color",{theme:"Theme color",brand:"Brand colors",mono:"Monochrome"}],
+      shareSize:["Icon size",{medium:"Medium",small:"Small",large:"Large"}],
+      sharePosition:["Share position",{left:"Bottom left",right:"Bottom right",center:"Bottom center",hidden:"Hidden"}],
+      shareCopy:["Copy link",{on:"Show",off:"Hide"}],
+    },
   ],
   story: [
     "Store story",
@@ -1152,6 +1210,158 @@ var designGroups = {
     }
   ]
 };
+// Whitelisted, declarative design data. No merchant-supplied CSS or HTML.
+const studioTargets={
+ website:["Entire website",".bzUniversalStore"],
+ home:["Home page",".bzUniversalStore[data-page=home]"],
+ product:["Product details page",".bzUniversalStore[data-page=product]"],
+ receipt:["Order confirmation",".bzUniversalStore[data-page=receipt]"],
+ header:["Header","[data-section=header]"],
+ hero:["Hero banner","[data-section=hero]"],
+ collections:["Category showcase","[data-section=collections]"],
+ featured:["Featured products","[data-section=featured]"],
+ catalog:["Product listing","[data-section=catalog]"],
+ story:["Store story","[data-section=story]"],
+ newsletter:["Newsletter",".welcomeOffer"],
+ footer:["Footer","[data-section=footer]"],
+ filters:["Catalog filters",".bzCatalogFilters"],
+ card:["Product card",".bzIndependentCard"],
+ gallery:["Product photo gallery",".detailGrid > section:first-child"],
+ details:["Product information",".detailGrid > section.panel"],
+ suggestions:["Suggested products",".suggestions"],
+ bag:["Shopping bag",".drawer[data-mode=bag]"],
+ checkout:["Checkout",".drawer[data-mode=checkout]"],
+  ...Object.fromEntries(["customer","shipping","discounts","payment","review"].map(k=>["journey-"+k,["Checkout "+k,"[data-journey="+k+"]"]])),
+  "customer-portal":["Customer account","[data-section=customer-portal]"],
+  "customer-order":["Customer order detail","[data-section=customer-order]"],
+  "receipt-content":["Confirmation content",".bzJourneyReceipt"],
+  "receipt-number":["Order number",".bzJourneyReceipt .orderNumber"],
+  "receipt-message":["Confirmation message",".bzJourneyReceipt > p:not(.orderNumber)"],
+ "header-logo":["Header logo","[data-section=header] .logo"],
+ "header-name":["Header store name","[data-section=header] .brand > span"],
+ "header-menu":["Header navigation","[data-section=header] .nav"],
+ "header-search":["Header search","[data-section=header] .bzCatalogSearch"],
+ "header-language":["Language selector","[data-section=header] .storeLang"],
+ "header-bag":["Bag button","[data-section=header] .storeBagButton"],
+ "hero-kicker":["Hero kicker",".heroText > .eyebrow"],
+ "hero-heading":["Hero title",".heroText > h1"],
+ "hero-description":["Hero description",".heroText > p"],
+ "hero-button":["Hero action",".heroText > .cta"],
+ "hero-search":["Hero search",".heroText > .bzCatalogSearch"],
+ "catalog-heading":["Catalog heading","#catalog > .head"],
+ "catalog-search":["Catalog search","#catalog > .head .bzCatalogSearch"],
+ "catalog-results":["Catalog results",".bzCatalogResults"],
+ "card-photo":["Product card image",".bzIndependentCard > .photo"],
+ ...Object.fromEntries(["meta","name","unit","description","promo","variant","buy","share"].map(k=>["card-"+k,["Card "+k,".bzIndependentCard .bzCardElement[data-element="+k+"]"]])),
+ "card-price":["Card price",".bzIndependentCard .cardBuy > strong"],
+ "card-button":["Card purchase button",".bzIndependentCard .bzCardAction"],
+ "footer-name":["Footer store name",".foot .footName"],
+ "footer-message":["Footer message",".foot > p"],
+ "footer-links":["Footer links",".foot nav[aria-label=Categories]"],
+ "footer-social":["Footer social links",".foot nav[aria-label='Social media']"],
+ "product-title":["Product title",".detailGrid .panel > h1"],
+ "product-price":["Product price",".detailGrid .panel > h2"],
+ "product-button":["Product add to bag",".detailGrid .panel > button.cta"],
+ "product-variant":["Product variant",".detailGrid .panel > label"],
+ "checkout-form":["Checkout fields",".drawer[data-mode=checkout] > form"],
+ "checkout-submit":["Place order button",".drawer[data-mode=checkout] form > button.cta"]
+};
+const studioContainers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
+const studioFields=[
+ ["background","Background type","choice",["theme","solid","gradient","image"]],
+ ["color","Background color","color"],["color2","Gradient second color","color"],
+ ["image","Background image HTTPS URL","url"],
+ ["fit","Background image fit","choice",["cover","contain","auto"]],
+ ["position","Background position","choice",["center","top","bottom","left","right"]],
+ ["repeat","Background repeat","choice",["no-repeat","repeat"]],
+ ["overlay","Dark overlay %","number",0,90],
+ ["banner","Separate banner image HTTPS URL","url"],["bannerFit","Banner fit","choice",["contain","cover"]],
+ ["bannerHeight","Banner height (px; empty = natural)","number",80,700],
+ ["bannerPosition","Banner placement","choice",["above","below"]],
+ ["width","Width %","number",20,100],["maxWidth","Maximum width (px)","number",240,1920],
+ ["padding","Inner spacing (px)","number",0,100],["margin","Vertical spacing (px)","number",0,100],
+ ["gap","Content gap (px)","number",0,60],["radius","Corner radius (px)","number",0,60],
+ ["borderWidth","Border width (px)","number",0,8],["borderColor","Border color","color"],
+ ["shadow","Shadow","choice",["none","soft","strong"]],
+ ["textColor","Text color","color"],["font","Font family","choice",["system","serif","sans-serif","monospace"]],
+ ["fontSize","Font size (px)","number",10,72],["weight","Font weight","choice",["400","500","600","700","800"]],
+ ["align","Text alignment","choice",["left","center","right"]],
+ ["placement","Horizontal placement","choice",["left","center","right"]],
+ ["order","Content order","number",0,30],
+ ["visibility","Visibility","choice",["show","hide"]]
+];
+const studioBannerTargets=new Set(["header","hero","collections","featured","catalog","story","newsletter","footer","product","receipt","bag","checkout"]);
+const studioCanOrder=k=>/^(hero-|footer-)/.test(k)||/^card-(meta|name|unit|description|promo|variant|buy|share)$/.test(k)||["header-logo","header-name","header-menu","header-search","header-language","header-bag","card-price","card-button"].includes(k);
+const studioCanHide=k=>!["website","home","product","receipt","header","catalog","card","card-photo","card-name","card-buy","card-price","card-button","card-variant","header-bag","details","product-title","product-price","product-button","product-variant","bag","checkout","checkout-form","checkout-submit"].includes(k);
+function studioTargetFields(k){
+ const container=studioContainers.has(k)||k.startsWith("journey-")||["customer-portal","customer-order","receipt-content"].includes(k)||/^(block-|page-)/.test(k);
+ return studioFields.filter(([key])=>{
+  
+  if(key==="background")return true;
+  if(key.startsWith("banner"))return studioBannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
+  if(key==="order")return studioCanOrder(k)||k.startsWith("element-");
+  if(key==="visibility")return studioCanHide(k)&&!k.startsWith("journey-")&&!["customer-portal","customer-order","receipt-content","receipt-number"].includes(k)&&!k.startsWith("page-");
+  if(key==="gap")return container;
+  return true;
+ });
+}
+
+function cleanPages(raw){
+ const out={};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
+ for(const [id,v] of Object.entries(raw).slice(0,25)){
+  if(!/^page-[a-z0-9-]{1,64}$/.test(id)||!v||typeof v!=="object")continue;
+  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false};
+ }
+ return out;
+}
+function cleanSectionContent(raw){
+ if(!Array.isArray(raw))return [];
+ const ids=new Set();
+ return raw.slice(0,30).flatMap(v=>{
+  if(!v||!/^element-[a-z0-9-]{1,80}$/.test(v.id)||ids.has(v.id)||!["text","image","video","button","products"].includes(v.kind))return [];
+  ids.add(v.id);
+  const out={id:v.id,kind:v.kind};
+  if(v.kind==="text")out.text=typeof v.text==="string"?v.text.slice(0,4000):"";
+  if(v.kind==="image"||v.kind==="video"){out.url=cleanStudioUrl(v.url);out.alt=typeof v.alt==="string"?v.alt.slice(0,150):"";}
+  if(v.kind==="button"){out.label=typeof v.label==="string"?v.label.slice(0,80):"";out.url=cleanStudioUrl(v.url);}
+  if(v.kind==="products")out.ids=(typeof v.ids==="string"?v.ids:"").split(",").map(x=>x.trim()).filter(x=>/^\d{1,12}$/.test(x)).slice(0,30).join(",");
+  return [out];
+ });
+}
+function cleanPageSection(v,pages){return typeof v==="string"&&Object.hasOwn(pages,v)?v:"home";}
+
+function validStudioTarget(k,blocks={},pages={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k))||(/^page-[a-z0-9-]{1,64}$/.test(k)&&Object.hasOwn(pages,k))||(/^element-[a-z0-9-]{1,80}$/.test(k)&&Object.values(blocks).some(b=>Array.isArray(b?.content)&&b.content.some(v=>v?.id===k)));}
+function cleanStudioUrl(v){
+ if(isTemplatePattern(v))return v;
+ if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";
+ try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+function cleanStudio(raw,blocks={},pages={}){
+ const out={};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
+ for(const [k,entry] of Object.entries(raw)){
+  if(!validStudioTarget(k,blocks,pages)||!entry||typeof entry!=="object")continue;
+  const result={};
+  for(const device of ["base","tablet","mobile"]){
+   const row=entry[device];if(!row||typeof row!=="object")continue;
+   const next={};
+   for(const [key,,type,low,high] of studioTargetFields(k)){
+    const v=row[key];if(v===""||v===undefined||v===null)continue;
+    if(type==="choice"&&low.includes(String(v))&&v!=="video")next[key]=String(v);
+    if(type==="color"&&typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))next[key]=v;
+    if(type==="url"){const u=cleanStudioUrl(v);if(u)next[key]=u;}
+    if(type==="number"&&/^\d+$/.test(String(v))&&Number(v)>=low&&Number(v)<=high)next[key]=Number(v);
+   }
+   // Banners are normal-flow images; only base banner content is editable.
+   if(device!=="base")for(const k of ["banner","bannerPosition"])delete next[k];
+   if(Object.keys(next).length)result[device]=next;
+  }
+  if(Object.keys(result).length)out[k]=result;
+ }
+ return out;
+}
+
 function readDesign(raw) {
   let data;
   try {
@@ -1166,6 +1376,7 @@ function readDesign(raw) {
       output[key] = typeof v === "string" && Object.hasOwn(choices, v) ? v : Object.keys(choices)[0];
     }
   }
+  output.pages=cleanPages(data?.pages);
   output.blocks = {};
   for (const [id, block] of Object.entries(data?.blocks || {})) {
     if (!/^block-[a-z0-9-]{1,80}$/.test(id) || !block || typeof block !== "object")
@@ -1176,7 +1387,9 @@ function readDesign(raw) {
       image: typeof block.image === "string" && /^https:\/\//i.test(block.image) ? block.image : "",
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
       align: Object.hasOwn(align, block.align) ? block.align : "left",
-      visible: block.visible !== false
+      visible: block.visible !== false,
+      page:cleanPageSection(block.page,output.pages),
+      content:cleanSectionContent(block.content)
     };
   }
   const order = Array.isArray(data?.order) ? data.order : [];
@@ -1189,6 +1402,8 @@ function readDesign(raw) {
       ...Object.keys(output.blocks)
     ])
   ];
+  output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
+  output.journey=readJourney(data?.journey);
   return output;
 }
 
@@ -1251,12 +1466,12 @@ function templateBrand(brand, template) {
   };
   const menu = { ...readMenu(homepage.menu), ...template.menu };
   if (!homepage.menu) menu.enabled = true;
-  return { ...brand, theme: template.theme, homepage: {
+  return applyTemplateArtwork({ ...brand, theme: template.theme, homepage: {
     ...homepage,
     layout: JSON.stringify(layout), menu: JSON.stringify(menu),
     templateExperience: template.experience || { style: "classic" },
     ...(template.experience?.style === "slider" ? { slideSeconds: String(template.experience.slideSeconds || 5) } : {})
-  } };
+  } },template,layout);
 }
 
 // local/templateMarket.js
@@ -1341,7 +1556,7 @@ function merchantTemplates(state, shop, method, b) {
       if (!owned) fail("Executive approval is required for this template.", 409);
       if (b.version !== shop.version) stale();
       const brand = templateBrand(shop.brand, item);
-      if ([brand.homepage.menu, brand.homepage.layout].some((s) => s.length > 12e3)) fail("Shorten the current menu or layout before applying.");
+      if (brand.homepage.menu.length>12e3||brand.homepage.layout.length>48e3) fail("Shorten the current menu or layout before applying.");
       shop.brand = brand;
       shop.lastTemplate = item.id;
       shop.version++;
@@ -2159,6 +2374,8 @@ function route(state, parts, query, method, b, authorizedShop) {
         (x) => !text(x?.label, 48) || !text(x.url, 2048) || !isHttps(x.url)
       ))
         fail("Enter a name and HTTPS URL for each social link.");
+      const homepage=b.homepage??s.brand.homepage;
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
@@ -2169,7 +2386,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         seo:cleanSeo(b.seo??s.brand.seo),
         slug: s.slug,
         banner: b.banner,
-        homepage: b.homepage ?? s.brand.homepage,
+        homepage,
         bannerSlides: b.bannerSlides ?? s.brand.bannerSlides ?? [],
         languages: b.languages ?? s.brand.languages,
         socialLinks: links,

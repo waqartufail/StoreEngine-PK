@@ -131,6 +131,20 @@ export function serviceClient(origin, merchant = false) {
   const request=async (path, method = "GET", body, offlineId, expectedToken) => {
     if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
       return sendPasswordReset(body?.email);
+    // Hosted DEV/QA store uploads are externalized before business mutations.
+    if(merchant&&endpoint!==origin&&method!=="GET"&&path!=="/admin/media"&&/^\/admin\/(?:brand|products(?:\/\d+)?|settings|seo\/store|seo\/\d+)$/.test(path)&&body){
+      const seen=new Map();
+      const convert=async(value,key="")=>{
+        if(typeof value==="string"&&/^data:image\/(png|jpeg|webp);base64,/.test(value)&&/^(imageUrl|logo|banner|heroImage|image|photo|gallery|images|promoImage|bannerImage)$/i.test(key)){
+          if(!seen.has(value))seen.set(value,(await request("/admin/media","POST",{image:value})).url);
+          return seen.get(value);
+        }
+        if(Array.isArray(value)){const out=[];for(const item of value)out.push(await convert(item,key));return out;}
+        if(value&&typeof value==="object"){const out={};for(const [k,v] of Object.entries(value))out[k]=await convert(v,k);return out;}
+        return value;
+      };
+      body=await convert(body);
+    }
     let verificationToken, loginIdToken;
     if (firebaseMode() && method === "POST") {
       if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
