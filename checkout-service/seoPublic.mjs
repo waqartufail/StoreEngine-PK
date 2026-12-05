@@ -2,7 +2,7 @@ export const escapeMarkup=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","
 const plain=v=>String(v||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,320);
 export function pageUrl(origin,slug,productId,custom=false){
  const u=new URL(custom?"/":"/index.html",origin);
- u.searchParams.set("store",slug);
+ if(!custom)u.searchParams.set("store",slug);
  if(productId)u.searchParams.set("product",String(productId));
  return u.href;
 }
@@ -14,6 +14,7 @@ export function seoHead({origin,slug,brand,product,productId,custom=false,privat
  const canonical=pageUrl(origin,slug,productId,custom);
  const meta=(name,value,attr="name")=>'<meta '+attr+'="'+escapeMarkup(name)+'" content="'+escapeMarkup(value)+'">';
  let head='<title>'+escapeMarkup(title)+'</title>'+meta("description",description)+meta("robots",noindex?"noindex,follow":"index,follow");
+ if(brand&&slug&&!privatePage&&!productId&&custom&&/^[A-Za-z0-9_-]{1,128}$/.test(brand.seo?.googleVerification||""))head+=meta("google-site-verification",brand.seo.googleVerification);
  if(brand&&slug){
  const logo=typeof brand.logo==="string"?brand.logo:"";
  if(logo.length<=1500000&&(/^https:\/\//i.test(logo)||/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(logo)))head+=meta("buildzy-loading-store",slug)+meta("buildzy-loading-logo",logo);

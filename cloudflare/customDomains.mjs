@@ -43,7 +43,7 @@ export async function customDomainResponse(request,env,shop,dispatch){
   const base="/api/stores/"+shop.slug;
   const suffix=url.pathname.startsWith(base)?url.pathname.slice(base.length):null;
   const get=request.method==="GET"&&suffix!==null&&(/^(|\/revision|\/products\/\d+\/rating)$/.test(suffix));
-  const post=request.method==="POST"&&suffix!==null&&/^\/(orders|traffic|newsletter|coupon|products\/\d+\/rating)$/.test(suffix);
+  const post=request.method==="POST"&&suffix!==null&&/^\/(orders|traffic|search-analytics|newsletter|coupon|products\/\d+\/rating)$/.test(suffix);
   if(!get&&!post)return json({message:"Store unavailable."},404);
   if(request.headers.get("Origin")&&request.headers.get("Origin")!==url.origin)return json({message:"Invalid origin."},403);
   if(post&&request.headers.get("X-NW-Request")!=="portal")return json({message:"Missing request header."},403);
