@@ -1,4 +1,4 @@
-import {readJourney,flowSteps,stepNames} from "./checkoutJourney.js";
+import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
 import JourneyReceipt from "./JourneyReceipt";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
@@ -301,7 +301,7 @@ export default function Store({ slug, productId }) {
   const [autoQuote,setAutoQuote]=useState(null);
   useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
   function dismissReceipt(){try{sessionStorage.removeItem(receiptKey);}catch{}receiptUrl(null);accept(null);}
-  if ((receipt||journeyPreview==="receipt")&&journey.confirmation.mode==="page")
+  if (journeyPreview==="receipt"||(receipt&&journey.confirmation.mode==="page"))
     return (
       <StudioRoot design={readDesign(data?.brand?.homepage?.layout)} page="receipt">
         <Header
@@ -870,6 +870,9 @@ export default function Store({ slug, productId }) {
               <form className="form bzJourneyForm" noValidate={flow.mode!=="one"} onSubmit={place}>
                 {flow.mode!=="one"&&<nav className="bzJourneySteps" aria-label="Checkout steps">{steps.map((k,i)=><button key={k} type="button" disabled={i>journeyStep} aria-current={i===journeyStep?"step":undefined} onClick={()=>setJourneyStep(i)}>{i+1}. {stepNames[k]}</button>)}</nav>}
                 {!customerAccount&&flow.signIn&&customerEnabled&&stepVisible("customer")&&<button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>Sign in or continue as guest</button>}
+<section data-journey="customer" hidden={!stepVisible("customer")}><StudioBanner design={design} target="journey-customer"/>
+                { [["customerName","Full name"],["phone","Phone number"]].map(([k,l])=><Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>)}
+                <StudioBanner design={design} target="journey-customer" position="below"/></section>
                 <section data-journey="shipping" hidden={!stepVisible("shipping")}><StudioBanner design={design} target="journey-shipping"/>
                 <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
@@ -880,10 +883,7 @@ export default function Store({ slug, productId }) {
                     )}
                   </p>
                 )}
-                </section><section data-journey="customer" hidden={!stepVisible("customer")}><StudioBanner design={design} target="journey-customer"/>
-                { [["customerName","Full name"],["phone","Phone number"]].map(([k,l])=><Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>)}
-                <StudioBanner design={design} target="journey-customer" position="below"/></section>
-                <section data-journey="shipping" hidden={!stepVisible("shipping")}><Field label={t("Delivery address")} name="address" required value={delivery.address} onChange={e=>setDelivery(d=>({...d,address:e.target.value}))}/>
+<Field label={t("Delivery address")} name="address" required value={delivery.address} onChange={e=>setDelivery(d=>({...d,address:e.target.value}))}/>
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
                  {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
