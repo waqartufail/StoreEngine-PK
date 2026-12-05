@@ -1,3 +1,4 @@
+import {publicCatalogCache,catalogFallbackAllowed} from "./publicCatalogCache.js";
 import {discover,recentProducts} from "./discovery.js";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import { freshId } from "./freshId";
@@ -74,6 +75,7 @@ export default function Store({ slug, productId }) {
     receiptKey = key + ".receipt";
   const [data, set] = useState(null),
     [failure, fail] = useState(""),
+    [cachedView,setCachedView]=useState(false),
     [bag, setBag] = useState(() => readBag(key)),
     [drawer, open] = useState(false),
     [checkout, check] = useState(false),
@@ -175,6 +177,8 @@ export default function Store({ slug, productId }) {
   const version = useRef(null),
     seq = useRef(0),
     pending = useRef(false);
+  const cache=()=>publicCatalogCache({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)},window.NW_LOCAL?.scope||location.origin,slug);
+  const cacheEnabled=!!window.NW_LOCAL?.published&&!window.NW_LOCAL?.preview&&!window.NW_LOCAL?.simulated;
   async function load(checkOnly = false) {
     if (checkOnly && pending.current) return;
     pending.current = true;
@@ -190,13 +194,16 @@ export default function Store({ slug, productId }) {
       version.current = fresh.revision ?? null;
       rememberStoreName(slug,fresh.brand.name);
       rememberStoreLogo(slug,fresh.brand.logo);
+      if(cacheEnabled)cache().save(fresh);
+      setCachedView(false);
       set(fresh);
       fail("");
     } catch (e) {
       if (id === seq.current) {
         version.current = null;
-        set(null);
-        fail(e.message);
+        const fallback=cacheEnabled&&catalogFallbackAllowed(e)?cache().read():null;
+        if(fallback){set(fallback);setCachedView(true);fail("");}
+        else{if(cacheEnabled&&!catalogFallbackAllowed(e))cache().clear();set(null);setCachedView(false);fail(e.message);}
       }
     } finally {
       if (id === seq.current) pending.current = false;
@@ -211,12 +218,14 @@ export default function Store({ slug, productId }) {
     document.addEventListener("visibilitychange", update);
     window.addEventListener("pageshow", update);
     window.addEventListener("focus", update);
+    window.addEventListener("online", update);
     return () => {
       seq.current++;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
       window.removeEventListener("pageshow", update);
       window.removeEventListener("focus", update);
+      window.removeEventListener("online", update);
     };
   }, [slug]);
   useEffect(() => {
@@ -384,6 +393,7 @@ export default function Store({ slug, productId }) {
   }
   async function place(e) {
     e.preventDefault();
+    if(cachedView){a.setMessage("Your bag is saved. Checkout will be available when the connection returns.");return;}
     const form = Object.fromEntries(new FormData(e.currentTarget));
     await a.run(async () => {
       const r = await api(path + "/orders", "POST", {
@@ -430,6 +440,7 @@ export default function Store({ slug, productId }) {
   }
   return (
     <>
+      {cachedView&&<p className="feedback" role="status">Showing saved catalog · Checkout resumes when connected.</p>}
       <Header brand={brand} design={design}>
         {customerEnabled&&<><button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>{customerAccount?"My orders":"My account"}</button><button type="button" className="secondary" onClick={()=>setCustomerMode("tracking")}>Track order</button></>}
         {storeMenu.enabled && storeMenu.items.length > 0 ?
@@ -953,7 +964,7 @@ export default function Store({ slug, productId }) {
                 )}
                 <button
                   className="cta"
-                  disabled={marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={cachedView || marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>
