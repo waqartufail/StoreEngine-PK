@@ -487,7 +487,7 @@ async function dispatch(request, env, data) {
       fail("Custom domain purchases are not available until infrastructure is configured.",503);
     const offlineId=request.headers.get("X-Buildzy-Offline-Id");
     if(offlineId){
-      if(method!=="PUT"||!/^\/admin\/(brand|seo\/(store|\d+))$/.test(api)||!/^[a-f0-9-]{36}$/i.test(offlineId)||!Number.isSafeInteger(b.version))fail("Invalid offline edit.");
+      if(method!=="PUT"||!/^\/admin\/(brand|marketing|newsletter-rule|products\/\d+|seo\/(store|\d+))$/.test(api)||!/^[a-f0-9-]{36}$/i.test(offlineId)||!Number.isSafeInteger(b.version))fail("Invalid offline edit.");
       const payloadHash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(api+"\n"+JSON.stringify(b)))),x=>x.toString(16).padStart(2,"0")).join("");
       return txn(true,d=>{
         const shop=authorized(d,session);
