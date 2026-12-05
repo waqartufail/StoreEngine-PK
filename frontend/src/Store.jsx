@@ -656,7 +656,7 @@ export default function Store({ slug, productId }) {
                       </select>
                     </label>}
                   </div>
-                  <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label>{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label>{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div></aside>}
+                  <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label className="bzPriceField">{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label className="bzPriceField">{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div>{design.priceFilter!=="off"&&<div className="bzPriceSlider"><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></div>}</aside>}
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout}>
@@ -707,7 +707,7 @@ export default function Store({ slug, productId }) {
                                aria-label={p.description || t("Product details")}>
                                {p.description}
                              </a>
-                             {p.description && <span className="cardDescriptionFull" aria-hidden="true">{p.description}</span>}
+                             
                            </div>
                            <div className="cardPromo" title={p.promoLabel || ""}>
                              {p.promoLabel && <><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></>}
