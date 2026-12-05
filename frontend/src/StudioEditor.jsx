@@ -1,10 +1,12 @@
 import {contentGroups,contentTarget,isCheckoutTarget,checkoutTarget} from "./designNavigation.js";
-import React,{useState} from "react";
+import {MoreHorizontal,RotateCcw,Trash2} from "lucide-react";
+import React,{useState,useRef} from "react";
 import {studioTargets,targetFields,cleanStudio,cleanStudioUrl} from "./universalDesign.js";
 import {api} from "./ui";
 import "./storefrontPolish.css";
-export default function StudioEditor({design,change,target,setTarget,scope="store",section="",page=""}){
- const [device,setDevice]=useState("base"),[message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
+function ColorInput({label,value,onChange,placeholder,invalid}){const picker=useRef(null);const valid=/^#[0-9a-f]{6}$/i.test(value||"");return <span className="bzColorInput"><input type="text" aria-label={label} value={value||""} placeholder={placeholder||"#ffffff"} maxLength={7} aria-invalid={invalid} onChange={e=>{const v=e.target.value;onChange(/^[0-9a-f]{6}$/i.test(v)?"#"+v:v);}}/><button type="button" className="bzColorDots" title={"Choose "+label} aria-label={"Choose "+label} onClick={()=>{try{picker.current.showPicker();}catch{picker.current.click();}}}><MoreHorizontal size={20}/></button><input ref={picker} type="color" className="bzNativeColor" tabIndex={-1} aria-label={label+" picker"} value={valid?value:/^#[0-9a-f]{6}$/i.test(placeholder||"")?placeholder:"#ffffff"} onChange={e=>onChange(e.target.value)}/></span>;}
+export default function StudioEditor({design,change,target,setTarget,scope="store",section="",page="",device="base"}){
+ const [message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
  const allItems={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
  const items=Object.fromEntries(Object.entries(allItems).filter(([id])=>scope==="journey"?isCheckoutTarget(id)&&checkoutTarget(id,page):scope==="content"?contentTarget(id,section):!isCheckoutTarget(id)&&!Object.keys(contentGroups).some(k=>contentTarget(id,k))));
  const selected=Object.hasOwn(items,target)?target:Object.keys(items)[0];
@@ -38,16 +40,15 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
  const mode=row.background||inherited.background||"theme";
  const activeFields=fields.filter(([k])=>!["color","color2","image","fit","position","repeat","overlay"].includes(k)||(k==="color"&&["solid","gradient"].includes(mode))||(k==="color2"&&mode==="gradient")||(["image","fit","position","repeat","overlay"].includes(k)&&mode==="image"));
  return <section className="bzStudioEditor">
-  <h3>{scope==="journey"?"Page styling":scope==="content"?"Section styling":"Design Studio"}</h3><p>Customize {scope==="journey"?"checkout and customer pages":"website, pages, sections and individual elements"} independently. Blank fields inherit the theme or larger device setting.</p>
+  <div className="bzStudioTools"><div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" onClick={()=>reset()}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" onClick={()=>{if(window.confirm("Reset all device settings for this element?"))reset(true);}}><Trash2 size={18}/></button></div></div>
   <label>Design element<select value={selected} onChange={e=>{setTarget(e.target.value);setMessage("");}}>{Object.entries(items).map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>
-  <div className="bzStudioActions" role="group" aria-label="Device settings">{[["base","Desktop / all devices"],["tablet","Tablet"],["mobile","Mobile"]].map(([id,label])=><button key={id} type="button" className="secondary" aria-pressed={device===id} onClick={()=>setDevice(id)}>{label}</button>)}</div>
+  <small>Editing {device==="base"?"desktop / all devices":device} settings. Blank fields inherit.</small>
   <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
     {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
-      <input type={type==="number"?"number":"text"} inputMode={type==="number"?"numeric":undefined} min={type==="number"?low:undefined} max={type==="number"?high:undefined} maxLength={type==="url"?2048:type==="color"?7:undefined} placeholder={device!=="base"&&inherited[key]!==undefined?String(inherited[key]):type==="color"?"#ffffff":type==="url"?"https://…":"Inherit"} value={row[key]??""} onChange={e=>edit(key,e.target.value)} aria-invalid={row[key]!==undefined&&row[key]!==""&&!Object.hasOwn(cleanStudio({[selected]:{[device]:{[key]:row[key]}}},design.blocks,design.pages)[selected]?.[device]||{},key)}/>}
-    {type==="color"&&<input type="color" aria-label={label+" picker"} value={/^#[a-f0-9]{6}$/i.test(row[key]||"")?row[key]:"#ffffff"} onChange={e=>edit(key,e.target.value)}/>}
+      type==="color"?<ColorInput label={label} value={row[key]} onChange={v=>edit(key,v)} placeholder={device!=="base"?inherited[key]:"#ffffff"} invalid={!!row[key]&&!/^#[0-9a-f]{6}$/i.test(row[key])}/>:<input type={type==="number"?"number":"text"} inputMode={type==="number"?"numeric":undefined} min={type==="number"?low:undefined} max={type==="number"?high:undefined} maxLength={type==="url"?2048:type==="color"?7:undefined} placeholder={device!=="base"&&inherited[key]!==undefined?String(inherited[key]):type==="color"?"#ffffff":type==="url"?"https://…":"Inherit"} value={row[key]??""} onChange={e=>edit(key,e.target.value)} aria-invalid={row[key]!==undefined&&row[key]!==""&&!Object.hasOwn(cleanStudio({[selected]:{[device]:{[key]:row[key]}}},design.blocks,design.pages)[selected]?.[device]||{},key)}/>}
     {type==="url"&&<input type="file" aria-label={"Upload "+label} accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={e=>{upload(e.target.files?.[0],key);e.target.value="";}}/>}
    </label>)}</div>
   {uploading&&<p role="status">Uploading image…</p>}{message&&<p role="status">{message}</p>}
-  <div className="bzStudioActions"><button type="button" className="secondary" onClick={()=>reset()}>Reset this device</button><button type="button" className="secondary" onClick={()=>reset(true)}>Reset selected element</button></div>
+
  </section>;
 }
