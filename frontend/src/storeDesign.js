@@ -61,9 +61,15 @@ export const designGroups = {
     "Catalog & filters",
     {
       productLayout: ["Product layout", shelves],
+      searchPosition: ["Product search position", { banner:"Hero banner", header:"Header", catalog:"Catalog heading", hidden:"Hidden" }],
+      searchAlign: ["Search alignment", align],
+      priceFilter: ["Price filter", { on:"Show", off:"Hide" }],
+      stockFilter: ["Stock filter", { on:"Show", off:"Hide" }],
+      sortFilter: ["Sort options", { on:"Show", off:"Hide" }],
+      categoryFilter: ["Category filter", { on:"Show", off:"Hide" }],
       filterPosition: [
         "Filter position",
-        { top: "Above products", left: "Left sidebar", right: "Right sidebar" },
+        { top: "Above products — left", topRight:"Above products — right", left: "Left sidebar", right: "Right sidebar", hidden:"Hidden" },
       ],
       filterStyle: [
         "Category filter style",
