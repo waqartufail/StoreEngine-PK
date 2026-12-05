@@ -1,4 +1,5 @@
 // Whitelisted, declarative design data. No merchant-supplied CSS or HTML.
+import {isTemplatePattern} from "../../checkout-service/templateArtwork.mjs";
 export const studioTargets={
  website:["Entire website",".bzUniversalStore"],
  home:["Home page",".bzUniversalStore[data-page=home]"],
@@ -121,6 +122,7 @@ export function cleanPageSection(v,pages){return typeof v==="string"&&Object.has
 
 export function validStudioTarget(k,blocks={},pages={}){return Object.hasOwn(studioTargets,k)||(/^block-[a-z0-9-]{1,80}$/.test(k)&&Object.hasOwn(blocks,k))||(/^page-[a-z0-9-]{1,64}$/.test(k)&&Object.hasOwn(pages,k))||(/^element-[a-z0-9-]{1,80}$/.test(k)&&Object.values(blocks).some(b=>Array.isArray(b?.content)&&b.content.some(v=>v?.id===k)));}
 export function cleanStudioUrl(v){
+ if(isTemplatePattern(v))return v;
  if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";
  try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
 }
