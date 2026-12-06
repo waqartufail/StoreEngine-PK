@@ -1394,7 +1394,7 @@ function readDesign(raw) {
       text: typeof block.text === "string" ? block.text : "",
       image: typeof block.image === "string" && /^https:\/\//i.test(block.image) ? block.image : "",
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
-      galleryLayout:["stack","side","grid","slider"].includes(block.galleryLayout)?block.galleryLayout:"stack",
+      galleryLayout:["stack","side","grid","slider","mosaic-left","mosaic-right"].includes(block.galleryLayout)?block.galleryLayout:"stack",
       galleryColumns:["2","3","4","5","6"].includes(String(block.galleryColumns))?String(block.galleryColumns):"3",
       galleryMobile:["1","2","3"].includes(String(block.galleryMobile))?String(block.galleryMobile):"1",
       galleryRatio:["natural","1/1","4/3","3/4","16/9"].includes(block.galleryRatio)?block.galleryRatio:"natural",
