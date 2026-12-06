@@ -476,8 +476,8 @@ export default function Store({ slug, productId }) {
   return (
     <StudioRoot design={design} page={productId?"product":customPage||"home"}>
       <StudioBanner design={design} target="header"/>
-      <AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design}>
-        {advanced.header.layout!=="two-row"&&storeMenu.enabled && storeMenu.items.length > 0 ?
+      <AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+        {advanced.header.layout!=="two-row"&&storeMenu.placement==="top"&&storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
         {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
@@ -501,7 +501,7 @@ export default function Store({ slug, productId }) {
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
-      </Header>{advanced.header.layout==="two-row"&&storeMenu.placement==="top"&&<div className="bzSecondNav"><StoreMenu menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>}</div>
+      </Header></div>
       {searchOpen&&<SearchModal onClose={()=>setSearchOpen(false)}>{renderSearch()}</SearchModal>}{wishOpen&&<WishlistModal products={products} slug={slug} wish={wish} fmt={fmt} onClose={()=>setWishOpen(false)}/>}
       <StudioBanner design={design} target="header" position="below"/>
       {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
@@ -556,7 +556,7 @@ export default function Store({ slug, productId }) {
                     {block.text && (
                       <Description text={t("home:" + id + ":text", block.text)} />
                     )}
-                    {!!block.content?.length&&<div className="bzCustomContents">{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent">{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
+                    {!!block.content?.length&&<div className="bzCustomContents" data-gallery={block.galleryLayout} style={{"--bz-gallery-cols":block.galleryLayout==="side"?"2":block.galleryColumns,"--bz-gallery-mobile":block.galleryMobile,"--bz-gallery-ratio":block.galleryRatio==="natural"?"auto":block.galleryRatio,"--bz-gallery-gap":(block.galleryGap??12)+"px"}}>{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent" data-kind={v.kind}>{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
                   </div>
                 </section>
               );
