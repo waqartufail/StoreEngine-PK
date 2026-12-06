@@ -11,7 +11,8 @@ export function seoHead({origin,slug,brand,product,productId,custom=false,privat
  const noindex=privatePage||!brand||!!(productId&&!product)||!!brand?.seo?.noindex||!!seo?.noindex;
  const title=seo?.title||(record?record.title+" | "+brand.name:product?product.name+" | "+brand.name:brand?.browserTitle||brand?.name||"Buildzy");
  const description=plain(seo?.description||record?.description||product?.description||"");
- const canonical=record?contentPageUrl(origin,slug,kind,recordId,custom):pageUrl(origin,slug,productId,custom);
+ const defaultCanonical=record?contentPageUrl(origin,slug,kind,recordId,custom):pageUrl(origin,slug,productId,custom);
+ const canonical=seo?.canonical||defaultCanonical;
  const meta=(name,value,attr="name")=>'<meta '+attr+'="'+escapeMarkup(name)+'" content="'+escapeMarkup(value)+'">';
  let head='<title>'+escapeMarkup(title)+'</title>'+meta("description",description)+meta("robots",noindex?"noindex,follow":"index,follow");
  if(brand&&slug&&!privatePage&&!productId&&custom&&/^[A-Za-z0-9_-]{1,128}$/.test(brand.seo?.googleVerification||""))head+=meta("google-site-verification",brand.seo.googleVerification);
