@@ -15,6 +15,6 @@ export function cleanCustomerAuth(raw){
 export function googleCustomerAllowed(raw,provider){return provider!=="google.com"||cleanCustomerAuth(raw).googleEnabled;}
 export function authStyle(raw){
  const x=raw;
- const bg=x.surface==="gradient"?"linear-gradient(135deg,"+(x.background||"var(--surface)")+", "+(x.background2||"var(--soft)")+")":x.surface==="glass"?"linear-gradient(135deg,color-mix(in srgb,"+(x.background||"var(--surface)")+" 88%,transparent),color-mix(in srgb,"+(x.background2||"var(--soft)")+" 92%,transparent))":x.surface==="solid"?x.background||"var(--surface)":undefined;
+ const bg=x.surface==="gradient"?"linear-gradient(135deg,"+(x.background||"var(--surface)")+", "+(x.background2||"var(--soft)")+")":x.surface==="glass"?"linear-gradient(135deg,color-mix(in srgb,"+(x.background||"var(--surface)")+" 88%,transparent),color-mix(in srgb,"+(x.background2||"var(--soft)")+" 92%,transparent))":x.background||"var(--surface)";
  return {"--bz-auth-width":x.width+"px","--bz-auth-radius":x.radius+"px","--bz-auth-bg":bg,"--bz-auth-ink":x.textColor||undefined,"--bz-auth-button":x.buttonColor||undefined,"--bz-auth-button-ink":x.buttonTextColor||undefined};
 }
