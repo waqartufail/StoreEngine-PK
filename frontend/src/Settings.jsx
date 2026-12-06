@@ -1,3 +1,4 @@
+import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
 import StoreDesigner from "./StoreDesigner";
 import {contentGroups} from "./designNavigation.js";
 import StoreMenuEditor from "./StoreMenuEditor";
@@ -86,7 +87,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
           })}
         />
       ) : Object.hasOwn(contentGroups,tab) ? (
-        <StoreDesigner mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy}
+        <StoreDesigner extraTabs={tab==="hero"?[["responsiveBanners","Mobile Banners"]]:tab==="collections"?[["categoryDesigner","Category Artwork"]]:tab==="footer"?[["footerDesigner","Footer Designer"]]:[]} renderExtra={mode=><AdvancedStoreDesigner key={mode+settings.brand.slug} embedded mode={mode} settings={settings} products={products} refresh={async()=>{await reload();}}/>} mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy}
           save={layout=>{const next={...brand,homepage:{...brand.homepage,layout:JSON.stringify(layout)}};setBrand(next);return save(null,"brand",next);}}
           content={tab === "store" ? (
         <div className="bzContentForm">
