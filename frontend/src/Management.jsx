@@ -86,7 +86,7 @@ const tabs = {
 const moduleIcons={home:LayoutDashboard,products:Package,sales:ShoppingBag,customers:Users,design:Paintbrush,seo:Search,marketing:Megaphone,shipping:Truck,payments:CreditCard,analytics:BarChart3,domains:Globe,settings:Settings2};
 const menuGroups=adminModules.map(m=>({...m,Icon:moduleIcons[m.id]}));
 const panelIcons={dashboard:LayoutDashboard,plan:ShieldCheck,products:Package,details:FileText,warehouses:Warehouse,orders:ClipboardList,manualOrders:Receipt,customers:Users,designer:Palette,journey:ShoppingBag,customerAuth:LogIn,menu:MenuSquare,store:Globe2,businessTemplates:Layers,hero:Image,collections:Grid3X3,featured:Star,catalog:Grid3X3,story:BookOpen,footer:PanelBottom,languages:Languages,storeSeo:Search,productSeo:Search,promotions:Tags,campaigns:Ticket,newsletter:Mail,campaignReport:ChartLine,abandoned:ShoppingBag,giftCards:Gift,shipping:Truck,markets:Globe,payments:CreditCard,traffic:BarChart3,domainPayment:Lock,domainConfig:Globe,publish:Settings2,profile:UserRound};
-function GlowIcon({Icon=Settings2,size=17}){return <span className="bzAdminGlowIcon" aria-hidden="true"><Icon size={size}/></span>;}
+function PanelArtwork({Icon=Settings2}){return <div className="bzAdminPanelArtwork" aria-hidden="true"><Icon strokeWidth={0.8}/><Icon strokeWidth={0.7}/></div>;}
 export function Admin({ settings, refresh, logout }) {
   const [tab, setTab] = useState(tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
@@ -224,18 +224,18 @@ export function Admin({ settings, refresh, logout }) {
             const selected=visibleItems.includes(id?"orders":tab);
             return <div className="merchantNavGroup" key={groupId}>
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
-                <GlowIcon Icon={Icon}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
+                <Icon size={17}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
               </button>
-              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}><GlowIcon Icon={panelIcons[key]} size={15}/><span>{tabs[key]}</span></button>)}</div>}
+              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}><span>{tabs[key]}</span></button>)}</div>}
             </div>;
           })}
           <div className="merchantNavDivider"/>
 
         </nav>
       </aside>
-      <main className="merchantMain">
+      <main className="merchantMain bzAdminArtworkMain"><PanelArtwork Icon={panelIcons[id?"orders":tab]}/>
         <div className="portalHeaderRow"><WorkspaceRibbon role="admin" section={id?"Order details":tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
-        <h1 className="bzAdminPanelTitle"><GlowIcon Icon={panelIcons[id?"orders":tab]} size={25}/><span>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</span></h1>
+        <h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</h1>
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
