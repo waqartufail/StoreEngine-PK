@@ -1,3 +1,4 @@
+import {discountAmounts,rewardAmount} from "../../checkout-service/growthPolicy.mjs";
 import {useMerchantTracking,merchantEvent} from "./merchantTracking";
 import {useProductDiscovery,DiscoveryCardActions,DiscoveryOverlays,RecentShelf,TogetherShelf} from "./ProductDiscovery";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
@@ -150,7 +151,10 @@ export default function Store({ slug, productId: requestedProduct }) {
   const couponAction = useAction();
   const giftAction=useAction(),recoveryAction=useAction();
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false),[smsConsent,setSmsConsent]=useState(false);
+  const [rewardBalance,setRewardBalance]=useState(0),[requestedPoints,setRequestedPoints]=useState(0);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  useEffect(()=>{let live=true;setRewardBalance(0);setRequestedPoints(0);if(customerAccount&&data?.rewards)api(path+"/customer/rewards","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live)setRewardBalance(r.balance||0);}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,path,data?.rewards?.redeem]);
+  useEffect(()=>{const code=new URLSearchParams(location.search).get("affiliate");if(data?.affiliateEnabled&&/^[A-F0-9]{20}$/.test(code||""))try{sessionStorage.setItem("buildzy.affiliate."+slug,code);}catch{}},[slug,data?.affiliateEnabled]);
   const wish=useWishlist(slug,customerAccount),[wishOpen,setWishOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false);
   const journey=useMemo(()=>readDesign(data?.brand?.homepage?.layout).journey,[data?.brand?.homepage?.layout]),flow=journey[window.NW_LOCAL?.preview?window.NW_LOCAL.previewCustomer||"guest":customerAccount?"signed":"guest"],steps=flowSteps(flow),step=steps[Math.min(journeyStep,steps.length-1)];
   const journeyPreview=window.NW_LOCAL?.preview||"";
@@ -427,12 +431,11 @@ export default function Store({ slug, productId: requestedProduct }) {
   const validQuote=q=>q&&q.bagKey===JSON.stringify(bag.items)&&Math.round(q.subtotal*100)===subCents;
   const appliedCoupon=flow.coupon&&validQuote(couponQuote)?couponQuote:(!offer&&validQuote(autoQuote)?autoQuote:null);
   const couponActive=!!appliedCoupon;
-  const couponCents = couponActive ? Math.round(appliedCoupon.discount*100) : 0;
-  const discount =
-    !couponActive && offer && rule?.enabled && subCents >= Math.round(rule.minimum * 100)
-      ? Math.round((subCents * rule.percent) / 100)
-      : 0;
-  const net=subCents-discount-couponCents;
+  const rawCoupon=couponActive?Math.round(appliedCoupon.discount*100):0;
+  const rawNewsletter=offer&&rule?.enabled&&subCents>=Math.round(rule.minimum*100)?Math.round(subCents*rule.percent/100):0;
+  const combined=discountAmounts(subCents,rawCoupon,rawNewsletter,data.discountPolicy),couponCents=combined.coupon,discount=combined.newsletter;
+  const reward=rewardAmount({subtotal:subCents,coupon:couponCents,newsletter:discount,balance:rewardBalance,requested:requestedPoints,policy:data.discountPolicy,redemption:data.rewards});
+  const net=subCents-discount-couponCents-reward.cents;
   const shipCents=market?(!physicalItems.length||fulfillment==="pickup"||market.freeShipping&&net>=Math.round(market.freeMinimum*100)?0:Math.round(market.base*100)+Math.max(0,Math.ceil((grams-Math.round(market.includedKg*1000))/1000))*Math.round(market.extraKg*100)):legacyShipCents;
   const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
   const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
@@ -472,6 +475,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         ...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),
         expectedTotal: giftActive?0:total,
         ...(giftActive?{giftCardCode:giftQuote.code}:{}),
+        redeemPoints:reward.points,affiliateCode:data.affiliateEnabled?new URLSearchParams(location.search).get("affiliate")||sessionStorage.getItem("buildzy.affiliate."+slug)||"":undefined,
         newsletterCode: discount ? offer : null,
         couponCode: couponActive ? appliedCoupon.code : null,
         items: items.map((x) => ({ productId: x.productId, variantId: x.variantId, quantity: x.qty })),
@@ -486,7 +490,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         total: r.total,
         subtotal: r.subtotal,
         newsletterDiscount: r.newsletterDiscount,
-        couponDiscount: r.couponDiscount, couponCode: r.couponCode,
+        couponDiscount: r.couponDiscount, couponCode: r.couponCode,loyaltyDiscount:r.loyaltyDiscount,loyaltyPoints:r.loyaltyPoints,
         shipping: r.shipping,tax:r.tax,country:r.country,fulfillment:r.fulfillment,
         paymentMethod: r.paymentMethod,
       };
@@ -894,7 +898,8 @@ export default function Store({ slug, productId: requestedProduct }) {
                 <b>{fmt(subCents / 100)}</b>
               </p>
               {couponActive && <p>{t("Coupon discount")} ({appliedCoupon.automatic?"Automatic offer":appliedCoupon.code}) <b>−{fmt(couponCents/100)}</b></p>}
-              {offer && !couponActive && (
+              {reward.cents>0&&<p>Loyalty discount <b>−{fmt(reward.cents/100)}</b></p>}
+              {offer && (!couponActive||discount>0) && (
                 <p>
                   {t("Newsletter discount")}
                   <b>−{fmt(discount / 100)}</b>
@@ -948,7 +953,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                  <Field label={t("Delivery city")} name="city" required maxLength={100}
                    value={deliveryCity} onChange={(e) => setDeliveryCity(e.target.value)} />
                  {cityMode && <div className="shippingCityNote" aria-live="polite">{cityLabel} · {t("Shipping")}: {fmt(shipCents / 100)} · {t("Total")}: {fmt(total)}</div>}
-                 <StudioBanner design={design} target="journey-shipping" position="below"/></section><section data-journey="discounts" hidden={!stepVisible("discounts")}><StudioBanner design={design} target="journey-discounts"/>{(customerEnabled||previewCheckout)&&<>{flow.gift&&<div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={35} placeholder="XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX"/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.replace(/\s/g,"").toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>} </div>}<label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><label className="check"><input type="checkbox" checked={smsConsent} onChange={e=>setSmsConsent(e.target.checked)}/> I also agree to receive one checkout reminder by SMS (use international +country code).</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,smsConsent,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
+                 <StudioBanner design={design} target="journey-shipping" position="below"/></section><section data-journey="discounts" hidden={!stepVisible("discounts")}><StudioBanner design={design} target="journey-discounts"/>{customerAccount&&data.rewards?.redeem&&<section className="couponBox form"><label>Redeem loyalty points (available: {rewardBalance})<input type="number" min="0" max={rewardBalance} step="1" value={requestedPoints} onChange={e=>setRequestedPoints(Math.max(0,Math.floor(Number(e.target.value)||0)))}/></label><small>{reward.points} points applied · {fmt(reward.cents/100)} discount</small></section>}{(customerEnabled||previewCheckout)&&<>{flow.gift&&<div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={35} placeholder="XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX"/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.replace(/\s/g,"").toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>} </div>}<label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><label className="check"><input type="checkbox" checked={smsConsent} onChange={e=>setSmsConsent(e.target.checked)}/> I also agree to receive one checkout reminder by SMS (use international +country code).</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,smsConsent,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
                 <StudioBanner design={design} target="journey-discounts" position="below"/></section><section data-journey="payment" hidden={!stepVisible("payment")}><StudioBanner design={design} target="journey-payment"/>
                 <Select
                   label={t("Payment method")}
