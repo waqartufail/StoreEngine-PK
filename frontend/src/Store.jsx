@@ -198,7 +198,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     const page=pageId?readDesign(data?.brand?.homepage?.layout).pages[pageId]:null;
     const footer=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).footer;
     const policy=policyId&&footer.enabled?footer.links.find(x=>x.kind==="policy"&&x.id===policyId&&x.published):null;
-    const contentKind=params.has("category")?"category":params.has("collection")?"collection":null;const contentParam=contentKind?params.get(contentKind):null;const contentEntry=contentKind?Object.entries(data?.brand?.seo?.contentSeo?.[contentKind]||{}).find(([n,v])=>n===contentParam||v.urlSlug===contentParam||v.slugHistory?.includes(contentParam)):null;const record=product||(page?.published?page:null)||policy||(contentKind?{name:contentEntry?.[0]||contentParam,seo:contentEntry?.[1]}:null);
+    const contentKind=params.has("category")?"category":params.has("collection")?"collection":null;const contentParam=contentKind?params.get(contentKind):null;const contentEntry=contentKind?Object.entries(data?.brand?.seo?.contentSeo?.[contentKind]||{}).find(([n,v])=>n===contentParam||v.urlSlug===contentParam||v.slugHistory?.includes(contentParam)):null;const record=product||(page?.published?page:null)||policy||(data&&contentKind?{name:contentEntry?.[0]||contentParam,seo:contentEntry?.[1]}:null);
     const seo=record?record.seo:data?.brand?.seo;
     const title=record?(seo?.title||(record.name||record.title||record.label)+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
     const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
