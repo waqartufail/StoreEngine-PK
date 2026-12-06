@@ -506,7 +506,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     });
   }
   return (
-    <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder} typography={advanced.typography}>
+    <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder} typography={advanced.typography} animations={advanced.animations}>
       <div className="bzShoppingSurface" hidden={drawer&&checkout} inert={drawer&&checkout?true:undefined}>
       <StudioBanner design={design} target="header"/>
       <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
