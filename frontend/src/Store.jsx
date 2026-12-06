@@ -215,7 +215,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   },[data,productId,receipt]);
   useEffect(()=>{const id=data?.brand?.seo?.analyticsId;if(!/^G-[A-Z0-9]{4,20}$/.test(id||"")||window.NW_LOCAL?.preview)return;const consent=()=>analyticsAllowed(slug,true);const activate=()=>{if(!consent()){window["ga-disable-"+id]=true;return;}window["ga-disable-"+id]=false;if(!window.dataLayer)window.dataLayer=[];window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};if(!document.querySelector("script[data-buildzy-ga]")){const tag=document.createElement("script");tag.async=true;tag.dataset.buildzyGa=id;tag.src="https://www.googletagmanager.com/gtag/js?id="+encodeURIComponent(id);document.head.appendChild(tag);window.gtag("js",new Date());}if(window.__buildzyGaPage!==location.href+"|"+id){window.__buildzyGaPage=location.href+"|"+id;window.gtag("config",id,{send_page_view:true,allow_google_signals:false,allow_ad_personalization_signals:false});}};activate();window.addEventListener("buildzy-consent",activate);return()=>window.removeEventListener("buildzy-consent",activate);},[slug,data?.brand?.seo?.analyticsId,productId]);
   const cfg = useMemo(()=>visibleLanguages(data?.brand.languages),[data?.brand.languages]);
-  const lang = Object.hasOwn(cfg.packs, chosen) ? chosen : cfg.default;
+  const requestedLang=new URLSearchParams(location.search).get("lang");
+  const lang = window.NW_LOCAL?.preview&&Object.hasOwn(cfg.packs,chosen)?chosen:requestedLang&&Object.hasOwn(cfg.packs,requestedLang)?requestedLang:cfg.default;
   const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
   const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
@@ -246,6 +247,8 @@ export default function Store({ slug, productId: requestedProduct }) {
     };
   }, [lang]);
   function setLanguage(value) {
+    if(!Object.hasOwn(cfg.packs,value))return;
+    if(!window.NW_LOCAL?.preview){const u=new URL(location.href);if(value===cfg.default)u.searchParams.delete("lang");else u.searchParams.set("lang",value);location.assign(u.href);return;}
     chooseLang(value);
     try {
       localStorage.setItem(key + ".language", value);
