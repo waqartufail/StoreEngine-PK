@@ -224,7 +224,7 @@ export default function Store({ slug, productId }) {
   const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",JSON.stringify([slug,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]));
   const lastSearch=useRef("");
   useEffect(()=>{lastSearch.current="";},[slug]);
-  useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled)||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{lastSearch.current=term;api(path+"/search-analytics","POST",{term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
+  useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled)||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{if(!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled))return;lastSearch.current=term;api(path+"/search-analytics","POST",{analyticsConsent:analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled),term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
   const catLabel = (name) => t("category:" + name.toLowerCase(), name);
   const fmt = (n) =>
     lang === "en"
