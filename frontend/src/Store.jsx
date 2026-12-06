@@ -477,9 +477,9 @@ export default function Store({ slug, productId }) {
     <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder}>
       <div className="bzShoppingSurface" hidden={drawer&&checkout} inert={drawer&&checkout?true:undefined}>
       <StudioBanner design={design} target="header"/>
-      <AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+      <AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu pages={design.pages} customPage={!!customPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
         {(advanced.header.layout!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
-          <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
+          <StoreMenu pages={design.pages} customPage={!!customPage} menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
         {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
         {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}><Search size={20}/></button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>setWishOpen(true)}><Heart size={20}/></button>}
@@ -507,7 +507,7 @@ export default function Store({ slug, productId }) {
       <StudioBanner design={design} target="header" position="below"/>
       {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
-        {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
+        {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu pages={design.pages} customPage={!!customPage} menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
