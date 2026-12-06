@@ -98,7 +98,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
     </div>
   );
 }
-export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer",content }) {
+export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer",content,extraTabs=[],renderExtra }) {
   const [history,setHistory]=useState(()=>({past:[],present:readDesign(brand.homepage?.layout),future:[]}));
   const design=history.present;
   function setDesign(update){setHistory(prev=>{const next=typeof update==="function"?update(prev.present):update;if(JSON.stringify(next)===JSON.stringify(prev.present))return prev;return {past:[...prev.past.slice(-39),prev.present],present:next,future:[]};});}
@@ -132,13 +132,14 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   function moveContent(i,step){const content=[...block.content];[content[i],content[i+step]]=[content[i+step],content[i]];updateBlock("content",content);}
   function removeContent(i){const id=block.content[i].id;setDesign(prev=>{const studio={...prev.studio};delete studio[id];return {...prev,studio,blocks:{...prev.blocks,[group]:{...prev.blocks[group],content:prev.blocks[group].content.filter((_,n)=>n!==i)}}};});}
   function addBlock() {
+    const title=window.prompt("Name your new section","New section");if(!title?.trim())return;
     const id = "block-" + crypto.getRandomValues(new Uint32Array(2)).join("-");
     setDesign((prev) => ({
       ...prev,
       blocks: {
         ...prev.blocks,
         [id]: {
-          title: "New section",
+          title: title.trim().slice(0,100),
           text: "",
           image: "",
           layout: "vertical",
@@ -161,6 +162,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     }));
   }
   function removeBlock() {
+    if(!window.confirm("Delete this custom section? Save design to publish the change."))return;
     const blocks = { ...design.blocks };
     delete blocks[group];
     const studio={...design.studio};delete studio[group];for(const v of design.blocks[group]?.content||[])delete studio[v.id];
@@ -204,8 +206,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     <div className="bzDesignerStack"><div className={"bzDesignerTabFrame bzHasAttachedTabs"}>
       {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>{if(group==="order")setGroup("studio");}}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}>Homepage Section Order</button></div>}
       {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
-      {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
+      {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]]),...extraTabs].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
       <section className="panel adminDesignerLayout" role="tabpanel" aria-label={contentMode?mode+" "+group:journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
+      {extraTabs.some(([id])=>id===group)?<><h2>{extraTabs.find(([id])=>id===group)[1]}</h2>{renderExtra(group)}</>:<>
       {group!=="content"&&<div className="bzDesignerTop"><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div>{contentMode&&<h2>Section design</h2>}{(journeyMode||group==="studio")&&<div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" disabled={!resetTarget} onClick={()=>resetElement(false)}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" disabled={!resetTarget} onClick={()=>resetElement(true)}><Trash2 size={18}/></button></div>}</div>}
       <div className="designWorkspace bzContextWorkspace">
         <div className="form adminDesignerFields">
@@ -364,7 +367,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             Preview default layout
           </button>}</div>}
         </div>
-      </div></section></div>
+      </div></></section></div>
       <section className="panel bzSeparatePreview"><Preview
           slug={brand.slug}
           brand={brand}
