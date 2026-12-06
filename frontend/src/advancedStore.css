@@ -79,3 +79,6 @@
 .bzUniversalStore .bzShoppingSurface{width:100%;max-width:100%;min-width:0;overflow-x:clip;}
 .bzUniversalStore .bzAnnouncement{width:100%;max-width:100%;}
 }
+
+@media (min-width:701px) and (max-width:1024px){.bzExtraCollection .bzCollectionGrid{grid-template-columns:repeat(var(--bz-tablet-cols,3),minmax(0,1fr))}}
+@media(max-width:700px){.bzExtraCollection .bzCollectionGrid{grid-template-columns:repeat(var(--bz-mobile-cols,2),minmax(0,1fr))}}
