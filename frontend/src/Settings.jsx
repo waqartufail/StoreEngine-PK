@@ -1,3 +1,4 @@
+import {readDesign} from "./storeDesign";
 import {ImageUrlField} from "./AdminDesignFields";
 import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
 import StoreDesigner from "./StoreDesigner";
@@ -80,6 +81,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : tab === "menu" ? (
         <StoreMenuEditor
           savedMenu={settings.brand.homepage?.menu}
+          pages={readDesign(settings.brand.homepage?.layout).pages}
           headerLayout={settings.brand.homepage?.advancedStore?.header?.layout}
           products={products}
           busy={a.busy}
