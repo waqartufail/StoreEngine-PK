@@ -26,3 +26,27 @@
 .bzUniversalStore .bzAdvancedHeader>.top:has(.bzSecondNav):has(.storeLang){display:flex;flex-wrap:wrap}
 .bzUniversalStore .bzAdvancedHeader>.top[data-logo-align=right]:not(:has(.bzSecondNav)){flex-direction:row-reverse}
 @media(max-width:850px){.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]{display:flex}.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{flex-wrap:nowrap}}
+
+/* Use intrinsic header widths, never split the available space into two equal
+   tracks: the navigation contains controls whose combined width varies. */
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav)):has(.storeLang){display:flex;flex-wrap:nowrap;gap:clamp(10px,1.4vw,24px);justify-content:space-between}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.brand{flex:0 0 auto;max-width:25%;margin:0}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{display:flex;flex:1 1 auto;min-width:0;max-width:none;gap:clamp(8px,1vw,18px);justify-content:flex-end;align-items:center}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>*{flex:0 0 auto;min-width:0;margin-inline:0}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]{flex:1 1 auto;width:auto;min-width:max-content}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang{width:auto;max-width:140px;flex:0 0 auto}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang select{width:auto;max-width:140px;min-width:65px}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.bzCatalogSearch{flex:0 1 220px;min-width:90px}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu .shopMenuLinks{gap:clamp(5px,.8vw,14px)}
+@media(max-width:1250px){.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]{min-width:0;flex:0 0 auto}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]>.shopMenuToggle{display:flex}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]>.shopMenuLinks:not([data-open=true]){display:none}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]>.shopMenuLinks[data-open=true]{display:flex;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;padding:14px;background:var(--surface);z-index:30;box-shadow:0 8px 18px #0002}}
+@media(max-width:650px){.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{flex-wrap:wrap;gap:6px}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang,.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang select{max-width:75px}}
+/* The global .grid .product .info rule has fixed rows. Explicitly remove those
+   tracks for collection cards and keep the variant in normal document flow. */
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard>.info{display:flex;flex-direction:column;grid-template-rows:none;align-items:stretch;align-content:normal;gap:10px;height:auto;min-height:0;overflow:visible}
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement{display:block;position:relative;inset:auto;flex:0 0 auto;height:auto;min-height:0;max-height:none;overflow:visible}
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement[data-element=variant]{min-height:76px;height:auto}
+.bzUniversalStore .bzExtraCollection .bzVariantSelector[data-compact=true]{height:auto;min-height:0}
+.bzUniversalStore .bzExtraCollection .bzVariantSelector select{height:auto;min-height:42px;position:static;width:100%;box-sizing:border-box}
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement[data-element=buy]{margin-top:auto}
+.bzUniversalStore[data-dropdown-border=none] select{border:0!important;box-shadow:none!important;outline-offset:3px}
+.bzUniversalStore[data-dropdown-border=none] select:focus-visible{outline:2px solid var(--accent)!important}
