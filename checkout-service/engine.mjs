@@ -2280,6 +2280,17 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
+  if(section==="design-recovery"&&["GET","PUT"].includes(method)){
+    const current=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
+    if(method==="GET")return current;
+    if(b.revision!==current.revision)stale();
+    const layout=v=>{const raw=JSON.stringify(v);if(!v||typeof v!=="object"||Array.isArray(v)||raw.length>48000)fail("Invalid recovery layout.");return readDesign(raw);};
+    const draft=b.draft?{at:new Date().toISOString(),layout:layout(b.draft.layout)}:null;
+    if(!Array.isArray(b.library)||b.library.length>20)fail("Invalid section library.");
+    const library=b.library.map(x=>{if(typeof x.id!=="string"||x.id.length>80||typeof x.title!=="string"||x.title.length>100)fail("Invalid section library entry.");const l=layout(x.layout);const ids=Object.keys(l.blocks);if(ids.length!==1)fail("A reusable section must contain exactly one section.");return {id:x.id,title:x.title,layout:{blocks:l.blocks,studio:l.studio,order:ids}};});
+    if(JSON.stringify({draft,library}).length>300000)fail("Design recovery storage limit exceeded. Remove unused sections.");
+    s.designRecovery={...current,revision:current.revision+1,draft,library};return s.designRecovery;
+  }
   if(section==="seo"&&method==="PUT"){
     if(arg==="store"){if(s.version!==b.version)stale();s.brand.seo=cleanSeo(b.seo);return {version:++s.version};}
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
@@ -2394,6 +2405,13 @@ function route(state, parts, query, method, b, authorizedShop) {
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
+      const oldLayout=s.brand.homepage?.layout||"{}";
+      if(homepage.layout!==undefined&&JSON.stringify(readDesign(oldLayout))!==JSON.stringify(readDesign(homepage.layout))){
+        const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
+        const versions=[{at:new Date().toISOString(),layout:readDesign(oldLayout)},...(recovery.versions||[])].slice(0,10);
+        while(JSON.stringify(versions).length>300000&&versions.length>1)versions.pop();
+        s.designRecovery={...recovery,revision:recovery.revision+1,versions};
+      }
       s.name = b.name.trim();
       s.brand = {
         name: s.name,
