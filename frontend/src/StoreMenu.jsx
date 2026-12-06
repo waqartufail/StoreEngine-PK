@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { link } from "./navigation";
 
-export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false }) {
+export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[] }) {
   const [expanded, setExpanded] = useState(false);
   if (!menu.enabled || !menu.items.length) return null;
   const home = link("/store/" + slug);
@@ -37,14 +37,14 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
     const href = destination(item);
     return href ? <a key={key} className="shopMenuLink" href={href}
       {...(item.kind === "external" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      onClick={e => navigate(item, e)}>{t(item.label, item.label)}</a> : null;
+      onClick={e => navigate(item, e)}>{mega&&item.kind==="category"&&categoryArt.find(x=>x.category===item.value)?.image&&<img src={categoryArt.find(x=>x.category===item.value).image} alt="" loading="lazy"/>}{t(item.label, item.label)}</a> : null;
   }
   function renderItem(item, index) {
     if (item.kind !== "group") return renderLink(item, index);
     if (!item.children?.length) return null;
     return <details className="shopMenuGroup" key={index}>
       <summary>{t(item.label, item.label)} <span aria-hidden="true">⌄</span></summary>
-      <div className="shopMenuDropdown">
+      <div className="shopMenuDropdown" data-mega={mega}>
         {item.children.map((child, childIndex) => renderLink(child, childIndex))}
       </div>
     </details>;
