@@ -79,15 +79,16 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : tab === "menu" ? (
         <StoreMenuEditor
           savedMenu={settings.brand.homepage?.menu}
+          headerLayout={settings.brand.homepage?.advancedStore?.header?.layout}
           products={products}
           busy={a.busy}
-          save={menu => save(null, "brand", {
+          save={(menu,rowLayout) => save(null, "brand", {
             ...brand,
-            homepage: { ...brand.homepage, menu: JSON.stringify(menu) },
+            homepage: { ...brand.homepage, menu: JSON.stringify(menu),advancedStore:{...brand.homepage?.advancedStore,header:{...brand.homepage?.advancedStore?.header,layout:rowLayout}} },
           })}
         />
       ) : Object.hasOwn(contentGroups,tab) ? (
-        <StoreDesigner extraTabs={tab==="hero"?[["responsiveBanners","Mobile Banners"]]:tab==="collections"?[["categoryDesigner","Category Artwork"]]:tab==="footer"?[["footerDesigner","Footer Designer"]]:[]} renderExtra={mode=><AdvancedStoreDesigner key={mode+settings.brand.slug} embedded mode={mode} settings={settings} products={products} refresh={async()=>{await reload();}}/>} mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy}
+        <StoreDesigner extraTabs={tab==="hero"?[["responsiveBanners","Mobile Banners"]]:tab==="collections"?[["categoryDesigner","Category Artwork"]]:tab==="footer"?[["footerDesigner","Footer Designer"]]:[]} renderExtra={mode=><AdvancedStoreDesigner key={mode+settings.brand.slug} embedded mode={mode} settings={settings} products={products} refresh={async()=>{await reload();const fresh=await api("/admin/settings");setBrand(fresh.brand);}}/>} mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy}
           save={layout=>{const next={...brand,homepage:{...brand.homepage,layout:JSON.stringify(layout)}};setBrand(next);return save(null,"brand",next);}}
           content={tab === "store" ? (
         <div className="bzContentForm">
