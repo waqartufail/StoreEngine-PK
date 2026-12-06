@@ -7,7 +7,7 @@ export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
  const platform=/^(?:[a-z0-9-]+\.)?(?:storeengine-dev-web|storeengine-qa-web|storeenginepk)\.pages\.dev$/.test(u.hostname);
  const lookup=async(q)=>api(env,u,"/domain-route?"+new URLSearchParams(q));
- const redirect=(host,slug)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","collection","order","page","policy","wishlist"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));return Response.redirect(target.href,302);};
+ const redirect=(host,slug)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","collection","order","page","policy","wishlist","blog","lang"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));return Response.redirect(target.href,302);};
  if(!platform){
   if(u.pathname.startsWith("/.well-known/acme-challenge/"))return next();
   if(!env.API)return new Response("Store unavailable",{status:503,headers});
@@ -38,7 +38,7 @@ export async function onRequest(ctx){
    if(!template.ok||!html.includes(marker))throw Error("Template unavailable");
    html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment}).replace(/</g,"\\\\u003c"));
    const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);const id=u.searchParams.get("product"),product=resolveProduct(d,id),status=id&&!product||missingPage(u,d)?404:200;
-   return new Response(replaceHead(html,seoHead({origin:u.origin,slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
+   return new Response(replaceHead(html,seoHead({origin:u.origin,language:u.searchParams.get("lang"),slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch{return new Response("Store unavailable",{status:503,headers});}
  }
  const oldSlug=u.searchParams.get("store")||u.pathname.match(/^\/store\/([a-z0-9-]+)\/?$/)?.[1];
@@ -65,5 +65,5 @@ export async function onRequest(ctx){
  else if(slug||id)status=404;
  const h=new Headers(response.headers);h.set("Cache-Control","no-store");h.delete("Content-Length");h.delete("ETag");
  if(status!==200||!brand||u.searchParams.has("order"))h.set("X-Robots-Tag","noindex");
- return new Response(replaceHead(await response.text(),seoHead({origin:u.origin,slug:slug||"",brand,product,productId:id,...contentRecord,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:h});
+ return new Response(replaceHead(await response.text(),seoHead({origin:u.origin,language:u.searchParams.get("lang"),slug:slug||"",brand,product,productId:id,...contentRecord,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:h});
 }
