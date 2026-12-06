@@ -1,4 +1,4 @@
-import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap} from "../checkout-service/seoPublic.mjs";
+import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect} from "../checkout-service/seoPublic.mjs";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok)throw Object.assign(Error("Store unavailable"),{status:r.status});return r.json();}
 const missingPage=(u,d)=>{const p=u.searchParams.get("page"),q=u.searchParams.get("policy");return !!(p&&!d.pages?.includes(p)||q&&!d.policies?.includes(q));};
@@ -7,7 +7,7 @@ export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
  const platform=/^(?:[a-z0-9-]+\.)?(?:storeengine-dev-web|storeengine-qa-web|storeenginepk)\.pages\.dev$/.test(u.hostname);
  const lookup=async(q)=>api(env,u,"/domain-route?"+new URLSearchParams(q));
- const redirect=(host,slug)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","order","page","policy","wishlist"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));return Response.redirect(target.href,302);};
+ const redirect=(host,slug)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","collection","order","page","policy","wishlist"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));return Response.redirect(target.href,302);};
  if(!platform){
   if(u.pathname.startsWith("/.well-known/acme-challenge/"))return next();
   if(!env.API)return new Response("Store unavailable",{status:503,headers});
@@ -35,7 +35,7 @@ export async function onRequest(ctx){
    let html=await template.text();const marker='{"apiOrigin":"","slug":""}';
    if(!template.ok||!html.includes(marker))throw Error("Template unavailable");
    html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment}).replace(/</g,"\\\\u003c"));
-   const id=u.searchParams.get("product"),product=id?d.products.find(p=>String(p.id)===id):null,status=id&&!product||missingPage(u,d)?404:200;
+   const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);const id=u.searchParams.get("product"),product=resolveProduct(d,id),status=id&&!product||missingPage(u,d)?404:200;
    return new Response(replaceHead(html,seoHead({origin:u.origin,slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch{return new Response("Store unavailable",{status:503,headers});}
  }
@@ -59,7 +59,7 @@ export async function onRequest(ctx){
  }
  const response=await next();if(!response.headers.get("Content-Type")?.includes("text/html"))return response;
  let brand,product,contentRecord={};let status=response.status;
- if(valid(slug)&&(!id||/^\d+$/.test(id))){try{const d=await api(env,u,"/stores/"+slug+"/seo");brand=d.brand;contentRecord=pageRecord(u,d);product=id?d.products.find(p=>String(p.id)===id):null;if(id&&!product||missingPage(u,d))status=404;}catch(e){status=e.status===404?404:503;}}
+ if(valid(slug)&&(!id||/^[a-z0-9-]{1,100}$/.test(id))){try{const d=await api(env,u,"/stores/"+slug+"/seo");const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);brand=d.brand;contentRecord=pageRecord(u,d);product=resolveProduct(d,id);if(id&&!product||missingPage(u,d))status=404;}catch(e){status=e.status===404?404:503;}}
  else if(slug||id)status=404;
  const h=new Headers(response.headers);h.set("Cache-Control","no-store");h.delete("Content-Length");h.delete("ETag");
  if(status!==200||!brand||u.searchParams.has("order"))h.set("X-Robots-Tag","noindex");
