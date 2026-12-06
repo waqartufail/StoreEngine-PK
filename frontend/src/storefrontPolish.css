@@ -310,3 +310,18 @@
 .bzCustomContents[data-gallery]>.bzCustomContent[data-kind=image]>img{display:block;width:100%;max-width:100%;aspect-ratio:var(--bz-gallery-ratio,auto);height:auto;object-fit:cover}
 @media(max-width:700px){.bzCustomContents:is([data-gallery=side],[data-gallery=grid]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}.bzCustomContents[data-gallery=slider]{grid-auto-columns:calc((100% - var(--bz-gallery-gap,12px)*(var(--bz-gallery-mobile,1) - 1))/var(--bz-gallery-mobile,1))}}
 .merchantBlock[data-story=horizontal]:not(:has(>img)){display:block}.merchantBlock .bzCustomContents[data-gallery] img{margin:0;max-height:none}.merchantBlock .bzCustomContents[data-gallery] .bzCustomContent{min-width:0;overflow:hidden}
+
+/* Mosaic groups: first image spans both rows, next two share its height.
+   Extra images continue on ordinary rows. Non-image content stays full width. */
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]){grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto;align-items:stretch}
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right])>.bzCustomContent:not([data-kind=image]){grid-column:1/-1}
+@media(min-width:701px){
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>[data-gallery-image="0"]{grid-row:span 2;aspect-ratio:1/1}
+.bzCustomContents[data-gallery=mosaic-left]:has(>[data-gallery-image="2"])>[data-gallery-image="0"]{grid-column:1}
+.bzCustomContents[data-gallery=mosaic-right]:has(>[data-gallery-image="2"])>[data-gallery-image="0"]{grid-column:2}
+.bzCustomContents[data-gallery=mosaic-left]:has(>[data-gallery-image="2"])>:is([data-gallery-image="1"],[data-gallery-image="2"]){grid-column:2;aspect-ratio:2/1}
+.bzCustomContents[data-gallery=mosaic-right]:has(>[data-gallery-image="2"])>:is([data-gallery-image="1"],[data-gallery-image="2"]){grid-column:1;aspect-ratio:2/1}
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>:is([data-gallery-image="0"],[data-gallery-image="1"],[data-gallery-image="2"]){position:relative;min-height:0}
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>:is([data-gallery-image="0"],[data-gallery-image="1"],[data-gallery-image="2"])>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;aspect-ratio:auto}
+}
+@media(max-width:700px){.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}}
