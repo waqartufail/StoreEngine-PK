@@ -309,3 +309,4 @@
 .bzCustomContents[data-gallery]>.bzCustomContent{min-width:0}
 .bzCustomContents[data-gallery]>.bzCustomContent[data-kind=image]>img{display:block;width:100%;max-width:100%;aspect-ratio:var(--bz-gallery-ratio,auto);height:auto;object-fit:cover}
 @media(max-width:700px){.bzCustomContents:is([data-gallery=side],[data-gallery=grid]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}.bzCustomContents[data-gallery=slider]{grid-auto-columns:calc((100% - var(--bz-gallery-gap,12px)*(var(--bz-gallery-mobile,1) - 1))/var(--bz-gallery-mobile,1))}}
+.merchantBlock[data-story=horizontal]:not(:has(>img)){display:block}.merchantBlock .bzCustomContents[data-gallery] img{margin:0;max-height:none}.merchantBlock .bzCustomContents[data-gallery] .bzCustomContent{min-width:0;overflow:hidden}
