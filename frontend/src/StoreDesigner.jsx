@@ -1,3 +1,4 @@
+import {readRecovery,writeRecovery,duplicateSection,moveSection} from "./designRecovery";
 import {ImageUrlField} from "./AdminDesignFields";
 import {Undo2,Redo2,Monitor,Tablet,Smartphone,Maximize2,RotateCcw,Trash2} from "lucide-react";
 import {contentGroups,checkoutPages} from "./designNavigation.js";
@@ -125,6 +126,17 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const name = (id) =>
     sectionNames[id] || design.blocks[id]?.title || "Untitled section";
   const [notice, setNotice] = useState("");
+  const [recovery,setRecovery]=useState(()=>readRecovery(brand.slug));
+  const dragId=useRef(null);
+  function recover(change){try{setRecovery(writeRecovery(brand.slug,change));return true;}catch{setNotice("Browser storage is full or unavailable. Export a backup instead.");return false;}}
+  function draftSave(){if(recover(old=>({...old,draft:{at:new Date().toISOString(),layout:design}})))setNotice("Draft saved in this browser. Live store unchanged.");}
+  function restoreLayout(layout){if(!layout||!window.confirm("Load this snapshot into the editor? Live store remains unchanged until Save design."))return;setDesign(readDesign(JSON.stringify(layout)));setGroup("studio");}
+  function copySection(){const id="block-"+crypto.randomUUID();setDesign(prev=>duplicateSection(prev,group,id));setGroup(id);}
+  function copyPage(){const id="page-"+crypto.randomUUID();setDesign(prev=>{let next={...prev,pages:{...prev.pages,[id]:{...prev.pages[group],title:(prev.pages[group].title+" copy").slice(0,100),published:false,nav:false}}};if(prev.studio[group])next.studio={...prev.studio,[id]:structuredClone(prev.studio[group])};for(const [key,b] of Object.entries(prev.blocks))if(b.page===group)next=duplicateSection(next,key,"block-"+crypto.randomUUID(),id);return next;});setGroup(id);}
+  function saveSection(){if(recover(old=>({...old,library:[{id:crypto.randomUUID(),title:name(group),layout:{blocks:{[group]:design.blocks[group]},studio:design.studio,order:[group]}} ,...old.library].slice(0,20)})))setNotice("Section saved to this browser library.");}
+  function insertSection(item){const oldId=item.layout.order[0],newId="block-"+crypto.randomUUID();setDesign(prev=>{const cloned=duplicateSection({...item.layout},oldId,newId,"home");const b=cloned.blocks[newId];const studio={...prev.studio};for(const id of [newId,...b.content.map(v=>v.id)])if(cloned.studio[id])studio[id]=cloned.studio[id];return {...prev,studio,blocks:{...prev.blocks,[newId]:b},order:[...prev.order,newId]};});setGroup(newId);}
+  function exportLayout(){const url=URL.createObjectURL(new Blob([JSON.stringify(design,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=brand.slug+"-design.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+
   const [uploading,setUploading]=useState(false);
   function addPage(){const id="page-"+crypto.getRandomValues(new Uint32Array(2)).join("-");setDesign(prev=>({...prev,pages:{...prev.pages,[id]:{title:"New page",published:false,nav:true}}}));setGroup(id);}
   function editPage(key,value){setDesign(prev=>({...prev,pages:{...prev.pages,[group]:{...prev.pages[group],[key]:value}}}));}
@@ -198,6 +210,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
       return;
     }
     setNotice("");
+    const previous=readDesign(savedLayout);if(JSON.stringify(previous)!==JSON.stringify(normalized)){if(!recover(old=>({...old,versions:[{at:new Date().toISOString(),layout:previous},...old.versions].slice(0,10)})))return;}
     save(normalized);
   }
   function move(i, step) {
@@ -226,7 +239,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           {journeyMode||group==="content"?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"store"} section={mode} device={device} externalReset/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
-                <li key={id}>
+                <li key={id} draggable onDragStart={e=>{dragId.current=id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=dragId.current;dragId.current=null;setDesign(prev=>({...prev,order:moveSection(prev.order,from,id)}));}} onDragEnd={()=>{dragId.current=null;}}>
                   <span>{name(id)}</span>
                   {[-1, 1].map((step) => (
                     <button
@@ -244,7 +257,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                 </li>
               ))}
             </ol>
-          ) : design.pages?.[group] ? (<><label>Page title<input value={design.pages[group].title} maxLength={100} onChange={e=>editPage("title",e.target.value)}/></label><label className="check"><input type="checkbox" checked={design.pages[group].published} onChange={e=>editPage("published",e.target.checked)}/>Publish page</label><label className="check"><input type="checkbox" checked={design.pages[group].nav} onChange={e=>editPage("nav",e.target.checked)}/>Show in storefront navigation</label><div className="bzStudioActions"><button type="button" className="secondary" onClick={addBlock}>Add section to this page</button><button type="button" className="remove" onClick={removePage}>Remove page (sections retained hidden)</button></div><p>Page ID: {group}</p></>) : block ? (
+          ) : design.pages?.[group] ? (<><label>Page title<input value={design.pages[group].title} maxLength={100} onChange={e=>editPage("title",e.target.value)}/></label><label className="check"><input type="checkbox" checked={design.pages[group].published} onChange={e=>editPage("published",e.target.checked)}/>Publish page</label><label className="check"><input type="checkbox" checked={design.pages[group].nav} onChange={e=>editPage("nav",e.target.checked)}/>Show in storefront navigation</label><div className="bzStudioActions"><button type="button" className="secondary" onClick={addBlock}>Add section to this page</button><button type="button" className="secondary" disabled={Object.keys(design.pages).length>=25} onClick={copyPage}>Duplicate page</button><button type="button" className="remove" onClick={removePage}>Remove page (sections retained hidden)</button></div><p>Page ID: {group}</p></>) : block ? (
             <>
               <label>Page<select value={block.page||"home"} onChange={e=>updateBlock("page",e.target.value)}><option value="home">Home page</option>{Object.entries(design.pages||{}).map(([id,p])=><option key={id} value={id}>{p.title}</option>)}</select></label>
               <label>
@@ -304,7 +317,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
 <label>Mobile columns<select value={block.galleryMobile||"1"} onChange={e=>updateBlock("galleryMobile",e.target.value)}>{["1","2","3"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Image ratio<select value={block.galleryRatio||"natural"} onChange={e=>updateBlock("galleryRatio",e.target.value)}>{[["natural","Original"],["1/1","Square"],["4/3","Landscape"],["3/4","Portrait"],["16/9","Wide"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
 <label>Content gap (px)<input type="number" min="0" max="60" value={block.galleryGap??12} onChange={e=>updateBlock("galleryGap",Math.max(0,Math.min(60,Number(e.target.value))))}/></label></div><div className="bzStudioActions">{["text","image","video","button","products"].map(k=><button key={k} type="button" className="secondary" onClick={()=>addContent(k)} disabled={(block.content||[]).length>=30}>Add {k}</button>)}</div>{(block.content||[]).map((v,i)=><fieldset key={v.id} className="bzStudioFields"><legend>{i+1}. {v.kind}</legend>{v.kind==="text"?<label className="bzStudioWide">Text<textarea rows={3} value={v.text||""} onChange={e=>editContent(i,"text",e.target.value)}/></label>:v.kind==="products"?<label className="bzStudioWide">Product IDs (comma separated, blank = latest)<input value={v.ids||""} onChange={e=>editContent(i,"ids",e.target.value)}/></label>:<>{v.kind==="image"?<ImageUrlField label="Image HTTPS URL" value={v.url} onChange={url=>editContent(i,"url",url)} onError={setNotice} onBusy={setUploading} disabled={uploading}/>:<label className="bzStudioWide">HTTPS URL<input value={v.url||""} onChange={e=>editContent(i,"url",e.target.value)}/></label>}<label>{v.kind==="button"?"Button label":"Alternative text"}<input value={v.kind==="button"?v.label||"":v.alt||""} onChange={e=>editContent(i,v.kind==="button"?"label":"alt",e.target.value)}/></label></>}<div className="bzStudioActions bzStudioWide"><button type="button" disabled={!i} onClick={()=>moveContent(i,-1)}>↑</button><button type="button" disabled={i===block.content.length-1} onClick={()=>moveContent(i,1)}>↓</button><button type="button" onClick={()=>{setStudioTarget(v.id);setGroup("studio");}}>Style block</button><button type="button" className="remove" onClick={()=>removeContent(i)}>Remove</button></div></fieldset>)}</div>
-              <button className="remove" type="button" onClick={removeBlock}>
+              <div className="bzStudioActions"><button type="button" className="secondary" onClick={copySection}>Duplicate section</button><button type="button" className="secondary" onClick={saveSection}>Save to reusable sections</button></div><button className="remove" type="button" onClick={removeBlock}>
                 Delete section
               </button>
             </>
@@ -330,6 +343,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
               ),
             )
           )}
+          {!journeyMode&&!contentMode&&<details className="adminGridFull bzDesignRecovery"><summary>Drafts, backups & reusable sections (this browser)</summary><div className="bzStudioActions"><button type="button" onClick={draftSave}>Save draft</button><button type="button" disabled={!recovery.draft} onClick={()=>restoreLayout(recovery.draft?.layout)}>Load draft</button><button type="button" onClick={exportLayout}>Export design</button></div><h3>Previous published layout snapshots</h3>{recovery.versions.map((v,i)=><div key={i} className="bzStudioActions"><span>{new Date(v.at).toLocaleString()}</span><button type="button" onClick={()=>restoreLayout(v.layout)}>Restore to editor</button></div>)}<h3>Reusable sections</h3>{recovery.library.map(item=><div key={item.id} className="bzStudioActions"><span>{item.title}</span><button type="button" onClick={()=>insertSection(item)}>Insert section</button><button type="button" className="remove" onClick={()=>recover(old=>({...old,library:old.library.filter(x=>x.id!==item.id)}))}>Remove</button></div>)}<small>Recovery snapshots are stored on this device only. Export a backup before changing browsers.</small></details>}
           {group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
           {!journeyMode&&!contentMode&&group!=="order"&&<div className="adminDesignerActions bzTwoActions"><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
