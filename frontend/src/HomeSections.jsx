@@ -74,7 +74,7 @@ export function HomeFields({ tab, home, update, products }) {
         />
       ))}
       {tab === "footer" && (
-        <fieldset>
+        <fieldset className="bzAdminChoices">
           <legend>Footer sections</legend>
           {[["footerNameVisible","Store name"],["footerMessageVisible","Footer message"],["footerCategoriesVisible","Categories"],["footerSocialVisible","Social profile links"]].map(([key,label]) => (
             <label className="check" key={key}><input type="checkbox" checked={home[key] !== "off"}
@@ -88,14 +88,14 @@ export function HomeFields({ tab, home, update, products }) {
           <label className="check"><input type="checkbox" checked={home.productShareEnabled === "on"}
             onChange={e => update("productShareEnabled", e.target.checked ? "on" : "off")} />Enable product sharing</label>
           <p className="muted">Choose which buttons appear below product cards and on product detail pages. Instagram uses the device share sheet or copy-link fallback.</p>
-          {sharePlatforms.map(({id,label}) => (
+          <div className="bzAdminChoices">{sharePlatforms.map(({id,label}) => (
             <label className="check" key={id}><input type="checkbox" disabled={home.productShareEnabled !== "on"}
               checked={readSharePlatforms(home.productSharePlatforms).includes(id)}
               onChange={e => {
                 const selected = readSharePlatforms(home.productSharePlatforms);
                 update("productSharePlatforms", (e.target.checked ? [...selected,id] : selected.filter(x=>x!==id)).join(","));
               }} />{label}</label>
-          ))}
+          ))}</div>
         </fieldset>
       )}
       {tab === "hero" && (
@@ -115,7 +115,7 @@ export function HomeFields({ tab, home, update, products }) {
           <p className="muted">
             Leave the selection empty to feature the newest four products.
           </p>
-          {products.map((p) => (
+          <div className="bzAdminChoices">{products.map((p) => (
             <label className="check" key={p.id}>
               <input
                 type="checkbox"
@@ -132,7 +132,7 @@ export function HomeFields({ tab, home, update, products }) {
               />
               {p.name}
             </label>
-          ))}
+          ))}</div>
         </fieldset>
       )}
     </>
