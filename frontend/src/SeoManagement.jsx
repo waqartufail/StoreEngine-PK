@@ -1,3 +1,4 @@
+import SeoAudit from "./SeoAudit";
 import React,{useState} from "react";
 import SeoFields from "./SeoFields";
 import {api,Message,useAction} from "./ui";
@@ -11,6 +12,6 @@ function Editor({mode,settings,product,products=[],refresh,reloadProducts}){
 export default function SeoManagement({mode,settings,products,refresh,reloadProducts}){
  const [id,setId]=useState("");
  const product=products.find(p=>String(p.id)===id)||products[0];
- if(mode==="storeSeo")return <><Editor mode={mode} settings={settings} products={products} refresh={refresh}/><SearchAnalytics settings={settings}/></>;
+ if(mode==="storeSeo")return <><Editor mode={mode} settings={settings} products={products} refresh={refresh}/><SeoAudit settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/><SearchAnalytics settings={settings}/></>;
  return <><section className="panel form"><label>Choose product<select value={product?.id||""} onChange={e=>setId(e.target.value)}>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{!product&&<p>No products available.</p>}</section>{product&&<Editor key={product.id} mode={mode} settings={settings} product={product} reloadProducts={reloadProducts}/>}</>;
 }
