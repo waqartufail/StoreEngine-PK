@@ -67,6 +67,6 @@ export async function customDomainResponse(request,env,shop,dispatch){
  const policy=shop.brand.homepage?.advancedStore?.footer;
  const missing=!!(id&&!product||pageId&&!pages[pageId]?.published||policyId&&(!policy?.enabled||!policy.links?.some(x=>x.kind==="policy"&&x.id===policyId&&x.published)));
  const status=missing?404:200;
- html=replaceHead(html,seoHead({origin:url.origin,slug:shop.slug,brand:d.brand,product,productId:id,...pageRecord(url,d),custom:true,privatePage:url.searchParams.has("order")||status!==200}));
+ html=replaceHead(html,seoHead({origin:url.origin,language:url.searchParams.get("lang"),slug:shop.slug,brand:d.brand,product,productId:id,...pageRecord(url,d),custom:true,privatePage:url.searchParams.has("order")||status!==200}));
  return new Response(html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
 }
