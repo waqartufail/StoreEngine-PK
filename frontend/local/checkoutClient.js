@@ -168,7 +168,7 @@ export function serviceClient(origin, merchant = false) {
     }
     const role=/^\/(?:auth\/)?owner(?:\/|$)/.test(path) ? "owner" : "admin";
     const key=roleKey(role);
-    const headers = method === "GET" ? {} : { "X-NW-Request": "portal" };
+    const headers = method === "GET" && path!=="/admin/media" ? {} : { "X-NW-Request": "portal" };
     if (body) headers["Content-Type"] = "application/json";
     if (merchant && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);

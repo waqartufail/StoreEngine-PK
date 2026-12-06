@@ -1,3 +1,6 @@
+import DesignSchedule from "./DesignSchedule";
+import CookieConsentSettings from "./CookieConsentSettings";
+import MobileLayoutTesting from "./MobileLayoutTesting";
 import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
 import {HeaderDesignTabs} from "./AdminDesignTabs";
 import CustomerAuthDesigner from "./CustomerAuthDesigner";
@@ -61,7 +64,7 @@ const tabs = {
   newsletter: "Newsletter & Offers",
   campaignReport: "Campaign Performance",
   storeSeo: "Store SEO",
-  productSeo: "Product SEO",
+  productSeo: "Product SEO",categorySeo:"Category SEO",collectionSeo:"Collection SEO",technicalSeo:"Technical SEO",redirectSeo:"Redirect Manager",robotsSeo:"Robots.txt",analyticsSeo:"Analytics Integration",tagManager:"Google Tag Manager",keywordTracking:"Keyword Tracking",cookieConsent:"Cookie Consent",bulkSeo:"Bulk SEO",searchConsole:"Search Console",performanceSeo:"Performance",healthSeo:"SEO Health",blogSeo:"Blog Management",
   traffic: "Traffic report",
   plan: "Active plan",
   businessTemplates: "Business Templates",
@@ -74,8 +77,8 @@ const tabs = {
   designer: "Design Studio",
   journey: "Checkout Designer",
   customerAuth: "Sign In / Sign Up Designer",
-  announcement:"Announcement Bar",headerDesigner:"Header Designer",categoryDesigner:"Category Artwork",collectionDesigner:"Collection Designer",responsiveBanners:"Mobile Banners",wishlistDesigner:"Wishlist Designer",footerDesigner:"Footer Designer",
-  menu: "Store menu setup",
+  announcement:"Announcement Bar",headerDesigner:"Header Designer",categoryDesigner:"Category Artwork",collectionDesigner:"Collection Designer",responsiveBanners:"Mobile Banners",productDiscovery:"Product Discovery",wishlistDesigner:"Wishlist Designer",siteAppearance:"Typography & Error Page",sectionAnimations:"Section Animations",designSchedule:"Scheduled Publishing",mobileTesting:"Automated Mobile Testing",footerDesigner:"Footer Designer",
+  menu: "Menu Designer",
   hero: "Hero banner",
   collections: "Category showcase",
   featured: "Featured products",
@@ -145,7 +148,7 @@ export function Admin({ settings, refresh, logout }) {
       (window.NW_LOCAL?.checkoutOrigin && ["orders", "products"].includes(tab))
     )
       return;
-    if (["products", "promotions", "details", "featured", "menu", "productSeo", "storeSeo"].includes(tab))
+    if (["products", "promotions", "details", "featured", "menu", "productSeo", "storeSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"].includes(tab))
       reloadProducts().catch((e) => a.setMessage(e.message));
     if (tab === "orders") reloadOrders().catch((e) => a.setMessage(e.message));
   }, [tab, id]);
@@ -242,7 +245,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","footerDesigner"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
+            {["storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","productDiscovery","footerDesigner","siteAppearance","sectionAnimations"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab==="designSchedule"?<DesignSchedule key={settings.brand.slug}/>:tab==="mobileTesting"?<MobileLayoutTesting key={settings.brand.slug} settings={settings}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "cookieConsent" ? <section className="panel form"><h2>Cookie Consent</h2><CookieConsentSettings key={settings.brand.slug} brand={settings.brand} onSaved={refresh}/></section> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

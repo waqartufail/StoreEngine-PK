@@ -1,5 +1,8 @@
+import {uploadFont,serveFont} from "./storeFonts.mjs";
+import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
+import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
-import {saveMedia,serveMedia} from "./media-storage.mjs";
+import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
@@ -453,6 +456,10 @@ async function dispatch(request, env, data, selector=null) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/fonts"&&method==="POST")return uploadFont(env,authorized(state,session),b);
+    if(api==="/admin/design-schedule"&&["GET","POST"].includes(method))return scheduleAction(db,authorized(state,session),method,b);
+    if(api==="/admin/search-console"&&["GET","POST"].includes(method))return searchConsole(env,authorized(state,session),method,b);
+    if(api==="/admin/design-recovery"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>route(d,["admin","design-recovery"],url.searchParams,method,b,authorized(d,session)));
     if(api==="/admin/search-analytics"&&method==="GET")return searchReport(db,authorized(state,session),url.searchParams.get("days")==="7"?7:30);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
@@ -519,17 +526,17 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
-  if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments") {
+  if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/account"||(["customer/addresses","customer/payments"].includes(action)&&b.operation!=="list"),d=>{
+    return txn(action==="customer/account"||(["customer/addresses","customer/payments","customer/wishlist"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider))fail("Google sign-in is disabled for this store.",403);
@@ -544,6 +551,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/wishlist"){const ids=(account.wishlist||[]).filter(id=>shop.products.some(p=>p.id===id&&p.published!==false));if(b.operation==="list")return {ids};if(!["add","remove"].includes(b.operation)||!Number.isSafeInteger(b.id))fail("Invalid wishlist operation.");if(b.operation==="add"&&!shop.products.some(p=>p.id===b.id&&p.published!==false))fail("Product unavailable.",404);account.wishlist=b.operation==="add"?[...new Set([...ids,b.id])].slice(-200):ids.filter(id=>id!==b.id);return {ids:account.wishlist};}
       if(action==="customer/payments"){
         if(b.operation==="list")return {method:account.paymentPreference||""};
         if(b.operation==="remove"){delete account.paymentPreference;return {method:""};}
@@ -594,7 +602,7 @@ async function dispatch(request, env, data, selector=null) {
     });
   }
   if (action === "traffic" && method === "POST")
-    return publicApi(api, method, { id: b.id });
+    return publicApi(api, method, { id: b.id,analyticsConsent:b.analyticsConsent===true });
   if (action === "events" && method === "GET")
     return { sse: true };
   if(action==="coupon"&&method==="POST"){
@@ -642,7 +650,7 @@ async function dispatch(request, env, data, selector=null) {
   fail("Unavailable.", 404);
 }
 const worker = {
-  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
+  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     return worker.handle(request,env);
   },
@@ -655,17 +663,20 @@ const worker = {
       const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
       if(expectedEnvironment&&expectedEnvironment!==deploymentEnvironment)fail("API binding points to a different environment.",409);
       if (!env.DB) fail("D1 binding DB is missing.", 503);
+      const fontMatch=url.pathname.match(/^\/api\/fonts\/([a-zA-Z0-9_-]+)\/([a-f0-9]{64})$/);if(fontMatch&&request.method==="GET")return serveFont(env.DB,fontMatch[1],fontMatch[2]);
       const mediaId=url.pathname.match(/^\/api\/media\/([a-f0-9]{64})$/)?.[1];
       if(mediaId&&request.method==="GET")return serveMedia(env.DB,mediaId);
-      if(url.pathname==="/api/admin/media"&&request.method==="POST"){
+      if(url.pathname==="/api/admin/media"&&["GET","POST","DELETE"].includes(request.method)){
         if(!allowed.includes(origin)||request.headers.get("X-NW-Request")!=="portal")fail("Invalid upload origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
         if(session?.role!=="admin")fail("Please sign in.",401);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
+        if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
+        if(request.method==="DELETE")return Response.json(await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||""),{headers:cors(origin,allowed)});
         await throttle(env.DB,"media:"+shop.id,60);
         const body=await readBody(request,1500000);
-        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
+        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name),{headers:cors(origin,allowed)});
       }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){

@@ -1,3 +1,4 @@
+import {optimizeDesignImage} from "./designImage";
 import React, { useEffect, useRef, useState } from "react";
 import { Field, Message } from "./ui";
 
@@ -46,38 +47,7 @@ function loadImage(source) {
     img.src = source;
   });
 }
-async function uploadedPhoto(file) {
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 16 * 1024 * 1024
-  )
-    throw Error("Choose a PNG, JPEG or WebP photo up to 16 MB.");
-  const tmp = URL.createObjectURL(file);
-  try {
-    const img = await loadImage(tmp);
-    // Keep smaller originals intact, and resize larger camera photos for portable store exports.
-    if (file.size <= 1024 * 1024)
-      return await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(Error("Could not read the image."));
-        r.readAsDataURL(file);
-      });
-    const scale = Math.min(1, 1440 / Math.max(img.width, img.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.85, 0.7, 0.55, 0.4]) {
-      const out = canvas.toDataURL("image/webp", quality);
-      if (out.length <= 1398104) return out;
-    }
-    throw Error("Please select a smaller photo.");
-  } finally {
-    URL.revokeObjectURL(tmp);
-  }
-}
+async function uploadedPhoto(file){return optimizeDesignImage(file);}
 export function CoverPhoto({ value = "", onChange, onBusy }) {
   const [message, say] = useState(""),
     [working, busy] = useState(false);

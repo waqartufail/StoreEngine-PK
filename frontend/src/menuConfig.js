@@ -19,6 +19,7 @@ export const menuDestinations = {
   catalog: "All products",
   category: "Category",
   product: "Product detail",
+  page: "Custom page",
   external: "External HTTPS website",
   group: "Dropdown group",
 };
@@ -71,7 +72,7 @@ export function menuValidationError(menu) {
       catch { /* Invalid destination. */ }
       if (!safe) return "External menu links must use a valid HTTPS URL without embedded credentials.";
     }
-    if (["category", "product"].includes(item.kind) && !item.value)
+    if (["category", "product", "page"].includes(item.kind) && !item.value)
       return "Choose a category or product for each matching menu link.";
     if (item.kind === "group" && !item.children?.length)
       return "Dropdown groups need at least one submenu item.";

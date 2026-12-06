@@ -1,3 +1,4 @@
+import {readDesign} from "./storeDesign";
 import {ImageUrlField} from "./AdminDesignFields";
 import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
 import StoreDesigner from "./StoreDesigner";
@@ -80,6 +81,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
       ) : tab === "menu" ? (
         <StoreMenuEditor
           savedMenu={settings.brand.homepage?.menu}
+          pages={readDesign(settings.brand.homepage?.layout).pages}
           headerLayout={settings.brand.homepage?.advancedStore?.header?.layout}
           products={products}
           busy={a.busy}
@@ -110,7 +112,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               onChange={(e) => patchBrand("browserTitle", e.target.value)}
             />
 
-            <ImageUrlField label="Store logo URL" value={brand.logo?.startsWith("data:")?"":brand.logo} onChange={v=>patchBrand("logo",v)} onError={a.setMessage} onBusy={setSlideBusy} disabled={slideBusy}/>{brand.logo&&<img className="mediaPreview" src={brand.logo} alt="Store logo preview"/>}
+            <div className="bzStudioWide bzBrandMediaRow"><ImageUrlField label="Store logo URL" value={brand.logo?.startsWith("data:")?"":brand.logo} onChange={v=>patchBrand("logo",v)} onError={a.setMessage} onBusy={setSlideBusy} disabled={slideBusy}/>{brand.logo&&<img className="mediaPreview" src={brand.logo} alt="Store logo preview"/>}</div>
             <a
               href={
                 (target && pagesStoreUrl(target, brand.slug)) ||
@@ -141,7 +143,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
             />
             {tab === "hero" && (
               <>
-                <ImageUrlField label="Store banner URL" value={brand.banner?.startsWith("data:")?"":brand.banner} onChange={v=>patchBrand("banner",v)} onError={a.setMessage} onBusy={setSlideBusy} disabled={slideBusy}/>{brand.banner&&<img className="mediaPreview" src={brand.banner} alt="Store banner preview"/>}
+                <div className="bzStudioWide bzBrandMediaRow"><ImageUrlField label="Store banner URL" value={brand.banner?.startsWith("data:")?"":brand.banner} onChange={v=>patchBrand("banner",v)} onError={a.setMessage} onBusy={setSlideBusy} disabled={slideBusy}/>{brand.banner&&<img className="mediaPreview" src={brand.banner} alt="Store banner preview"/>}</div>
                 <GalleryEditor
                   banners
                   photos={brand.bannerSlides || []}

@@ -1,14 +1,15 @@
 import React, { useState } from "react";
 import { link } from "./navigation";
 
-export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[] }) {
+export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[],pages={},customPage=false }) {
   const [expanded, setExpanded] = useState(false);
   if (!menu.enabled || !menu.items.length) return null;
   const home = link("/store/" + slug);
 
   function destination(item) {
     if (item.kind === "home") return home;
-    if (item.kind === "catalog") return productId ? home + "#catalog" : "#catalog";
+    if(item.kind==="page"&&pages[item.value]?.published){const u=new URL(home,location.href);u.searchParams.set("page",item.value);return u.href;}
+    if (item.kind === "catalog") return productId||customPage ? home + "#catalog" : "#catalog";
     if (item.kind === "category") return categoryUrl(item.value);
     if (item.kind === "product" && /^\d+$/.test(item.value))
       return link("/store/" + slug + "/products/" + item.value);
@@ -20,12 +21,12 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
   }
 
   function navigate(item, e) {
-    if (item.kind === "category" && !productId && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    if (item.kind === "category" && !productId&&!customPage && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       onCategory(item.value);
       document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
     }
-    if (item.kind === "catalog" && !productId) {
+    if (item.kind === "catalog" && !productId&&!customPage) {
       e.preventDefault();
       onCategory("");
       document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });

@@ -381,8 +381,8 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
   if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
-  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,seo:s.brand.seo},products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
-  if (action === "traffic" && method === "POST") return recordVisit(s, body.id);
+  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,languages:s.brand.languages,seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{blog:Object.fromEntries((s.brand.seo?.blog||[]).filter(x=>x.published).map(x=>[x.slug,{title:x.title,description:x.body.slice(0,320),seo:x.seo}])),category:Object.fromEntries([...new Set(s.products.filter(visibleProduct).flatMap(p=>categories(p.category)))].map(name=>[name,{title:name,seo:s.brand.seo?.contentSeo?.category?.[name]}])),collection:Object.fromEntries(cleanAdvancedStore(s.brand.homepage?.advancedStore).collections.filter(x=>x.enabled).map(x=>[x.title,{title:x.title,description:x.description,seo:s.brand.seo?.contentSeo?.collection?.[x.title]}])),page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
+  if (action === "traffic" && method === "POST") return s.brand.homepage?.advancedStore?.consent?.enabled&&body.analyticsConsent!==true?{recorded:false}:recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
     const email = String(body.email || "").trim().toLowerCase();
@@ -462,7 +462,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   if (action || method !== "GET") fail("Page unavailable.", 404);
   return {
     revision,
-    brand: { ...s.brand, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
+    brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
@@ -1319,7 +1319,7 @@ function cleanPages(raw){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
  for(const [id,v] of Object.entries(raw).slice(0,25)){
   if(!/^page-[a-z0-9-]{1,64}$/.test(id)||!v||typeof v!=="object")continue;
-  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false};
+  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false,seo:{title:typeof v.seo?.title==="string"?v.seo.title.slice(0,120):"",description:typeof v.seo?.description==="string"?v.seo.description.slice(0,320):"",noindex:v.seo?.noindex===true}};
  }
  return out;
 }
@@ -2095,7 +2095,13 @@ function cleanSeo(value){
  const title=seo.title??"",description=seo.description??"",noindex=seo.noindex??false,googleVerification=seo.googleVerification??"";
  if(typeof googleVerification!=="string"||!(/^[A-Za-z0-9_-]{0,128}$/).test(googleVerification))fail("Invalid Google verification token.");
  if(typeof title!=="string"||title.length>120||typeof description!=="string"||description.length>320||typeof noindex!=="boolean")fail("Check SEO title, description and indexing preference.");
- return {title:title.trim(),description:description.trim(),noindex,...(googleVerification?{googleVerification}:{})};
+ const socialImage=seo.socialImage??"",socialTitle=seo.socialTitle??"",socialDescription=seo.socialDescription??"";
+ if(typeof socialImage!=="string"||socialImage.length>2048||typeof socialTitle!=="string"||socialTitle.length>120||typeof socialDescription!=="string"||socialDescription.length>320)fail("Check social sharing metadata.");
+ if(socialImage){try{const u=new URL(socialImage);if(u.protocol!=="https:"||u.username||u.password)throw Error();}catch{fail("Use a public HTTPS social image URL.");}}
+ const canonical=seo.canonical??"",urlSlug=seo.urlSlug??"",imageAlt=seo.imageAlt??"";
+ if(typeof canonical!=="string"||canonical.length>2048||typeof urlSlug!=="string"||!/^[a-z0-9-]{0,100}$/.test(urlSlug)||/^\d+$/.test(urlSlug)||typeof imageAlt!=="string"||imageAlt.length>250)fail("Check canonical, URL slug and image ALT text.");
+ if(canonical){try{const u=new URL(canonical);if(u.protocol!=="https:"||u.username||u.password||u.hash)throw Error();}catch{fail("Canonical must be an HTTPS URL without a fragment.");}}
+ return {title:title.trim(),description:description.trim(),noindex,canonical,urlSlug,imageAlt,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
 }
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;
@@ -2176,7 +2182,7 @@ function product(s, state, id, b, method, query) {
     id: id || state.nextProduct++,
     netQuantity: b.netUnit != null ? b.netQuantity ?? null : s.products[index]?.netQuantity ?? null,
     netUnit: b.netUnit ?? s.products[index]?.netUnit ?? "",
-    seo:cleanSeo(b.seo??previous?.seo),
+    seo:{...cleanSeo(b.seo??previous?.seo),urlSlug:previous?.seo?.urlSlug||"",slugHistory:previous?.seo?.slugHistory||[]},
     name: b.name.trim(),
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
@@ -2280,10 +2286,21 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (area !== "admin") fail("Page unavailable.", 404);
   const renewal = ["settings", "access", "plans"].includes(section) && (method === "GET" || section === "plans" && method === "PUT");
   const s = authorizedShop ?? admin(state, renewal);
+  if(section==="design-recovery"&&["GET","PUT"].includes(method)){
+    const current=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
+    if(method==="GET")return current;
+    if(b.revision!==current.revision)stale();
+    const layout=v=>{const raw=JSON.stringify(v);if(!v||typeof v!=="object"||Array.isArray(v)||raw.length>48000)fail("Invalid recovery layout.");return readDesign(raw);};
+    const draft=b.draft?{at:new Date().toISOString(),layout:layout(b.draft.layout)}:null;
+    if(!Array.isArray(b.library)||b.library.length>20)fail("Invalid section library.");
+    const library=b.library.map(x=>{if(typeof x.id!=="string"||x.id.length>80||typeof x.title!=="string"||x.title.length>100)fail("Invalid section library entry.");const l=layout(x.layout);const ids=Object.keys(l.blocks);if(ids.length!==1)fail("A reusable section must contain exactly one section.");return {id:x.id,title:x.title,layout:{blocks:l.blocks,studio:l.studio,order:ids}};});
+    if(JSON.stringify({draft,library}).length>300000)fail("Design recovery storage limit exceeded. Remove unused sections.");
+    s.designRecovery={...current,revision:current.revision+1,draft,library};return s.designRecovery;
+  }
   if(section==="seo"&&method==="PUT"){
-    if(arg==="store"){if(s.version!==b.version)stale();s.brand.seo=cleanSeo(b.seo);return {version:++s.version};}
+    if(arg==="store"){if(s.version!==b.version)stale();const next=cleanSeo(b.seo);const prior=s.brand.seo||{};next.redirects=prior.redirects||[];if(b.seo.redirects!==undefined){if(!Array.isArray(b.seo.redirects)||b.seo.redirects.length>200)fail("Maximum 200 redirects.");const seen=new Set();next.redirects=b.seo.redirects.map(row=>{const from=row?.from,to=row?.to;if(typeof from!=="string"||typeof to!=="string"||from.length>500||to.length>500||!from.startsWith("/")||!to.startsWith("/")||from.startsWith("//")||to.startsWith("//")||/[\\#\r\n]/.test(from+to)||from===to||seen.has(from))fail("Use unique relative paths for redirects.");const a=new URL(from,"https://store.invalid"),z=new URL(to,"https://store.invalid");if(a.origin!==z.origin||!["/","/index.html","/store.html"].includes(z.pathname)||/^\/(api|admin|owner|executive|assets)(\/|\.|$)/.test(a.pathname))fail("Redirect destination must be a storefront page.");seen.add(from);return {from:a.pathname+a.search,to:z.pathname+z.search};});if(next.redirects.some(row=>next.redirects.some(other=>other.from===row.to)))fail("Redirect chains and loops are not allowed.");}next.robotsRules=prior.robotsRules||"";if(b.seo.robotsRules!==undefined){if(typeof b.seo.robotsRules!=="string"||b.seo.robotsRules.length>4000||b.seo.robotsRules.split("\n").some(line=>line.trim()&&!/^(?:Allow|Disallow):\s*\/[^\r\n]*$/i.test(line.trim())))fail("Use Allow or Disallow rules, one per line.");next.robotsRules=b.seo.robotsRules;}next.searchConsoleClientId=prior.searchConsoleClientId||"";if(b.seo.searchConsoleClientId!==undefined){const id=b.seo.searchConsoleClientId;if(typeof id!=="string"||id.length>250||!/^(?:[A-Za-z0-9_-]+\.apps\.googleusercontent\.com)?$/.test(id))fail("Invalid Google OAuth web client ID.");next.searchConsoleClientId=id;}next.gtmId=prior.gtmId||"";next.gtmMode=prior.gtmMode||"off";if(b.seo.gtmId!==undefined){if(typeof b.seo.gtmId!=="string"||!/^(?:GTM-[A-Z0-9]{4,20})?$/.test(b.seo.gtmId))fail("Invalid Google Tag Manager container ID.");next.gtmId=b.seo.gtmId;}if(b.seo.gtmMode!==undefined){if(!["off","analytics"].includes(b.seo.gtmMode))fail("Invalid Tag Manager mode.");next.gtmMode=b.seo.gtmMode;}if(!next.gtmId)next.gtmMode="off";next.analyticsId=prior.analyticsId||"";if(b.seo.analyticsId!==undefined){if(typeof b.seo.analyticsId!=="string"||!/^(?:G-[A-Z0-9]{4,20})?$/.test(b.seo.analyticsId))fail("Invalid GA4 measurement ID.");next.analyticsId=b.seo.analyticsId;}next.blog=prior.blog||[];if(b.seo.blog!==undefined){if(!Array.isArray(b.seo.blog)||b.seo.blog.length>40)fail("Maximum 40 blog articles.");const seen=new Set();next.blog=b.seo.blog.map(v=>{if(!v||typeof v.slug!=="string"||!/^[a-z0-9-]{1,100}$/.test(v.slug)||seen.has(v.slug)||typeof v.title!=="string"||!v.title.trim()||v.title.length>120||typeof v.body!=="string"||v.body.length>12000)fail("Check article title, unique slug and content.");seen.add(v.slug);return {slug:v.slug,title:v.title.trim(),body:v.body,published:v.published===true,seo:cleanSeo(v.seo)};});}next.contentSeo=prior.contentSeo||{};next.sitemapExcluded=prior.sitemapExcluded||[];if(b.seo.contentSeo!==undefined){const input=b.seo.contentSeo;if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid content SEO.");const out={};for(const kind of ["category","collection"]){const entries=Object.entries(input[kind]||{});if(entries.length>200)fail("Too many SEO records.");const reserved=new Set();out[kind]=Object.fromEntries(entries.map(([id,value])=>{if(!id||id.length>180||["__proto__","constructor","prototype"].includes(id))fail("Invalid content identifier.");const v=cleanSeo(value);const old=prior.contentSeo?.[kind]?.[id];v.slugHistory=[...new Set([...(old?.slugHistory||[]),old?.urlSlug].filter(x=>x&&x!==v.urlSlug))].slice(-30);for(const slug of [v.urlSlug,...v.slugHistory].filter(Boolean)){if(reserved.has(slug))fail("Duplicate content URL slug.",409);reserved.add(slug);}return [id,v];}));}next.contentSeo=out;}if(b.seo.sitemapExcluded!==undefined){if(!Array.isArray(b.seo.sitemapExcluded)||b.seo.sitemapExcluded.length>1000||b.seo.sitemapExcluded.some(x=>typeof x!=="string"||x.length>240))fail("Invalid sitemap exclusions.");next.sitemapExcluded=[...new Set(b.seo.sitemapExcluded)];}s.brand.seo=next;return {version:++s.version};}
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
-    const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();p.seo=cleanSeo(b.seo);return {version:++p.version};
+    const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();const nextSeo=cleanSeo(b.seo);if(nextSeo.urlSlug&&s.products.some(x=>x.id!==p.id&&(x.seo?.urlSlug===nextSeo.urlSlug||x.seo?.slugHistory?.includes(nextSeo.urlSlug))))fail("Product URL slug already reserved.",409);nextSeo.slugHistory=[...new Set([...(p.seo?.slugHistory||[]),p.seo?.urlSlug].filter(x=>x&&x!==nextSeo.urlSlug))].slice(-30);p.seo=nextSeo;return {version:++p.version};
   }
   if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
   if (section === "templates") return merchantTemplates(state, s, method, b);
@@ -2394,11 +2411,18 @@ function route(state, parts, query, method, b, authorizedShop) {
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
+      const oldLayout=s.brand.homepage?.layout||"{}";
+      if(homepage.layout!==undefined&&JSON.stringify(readDesign(oldLayout))!==JSON.stringify(readDesign(homepage.layout))){
+        const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
+        const versions=[{at:new Date().toISOString(),layout:readDesign(oldLayout)},...(recovery.versions||[])].slice(0,10);
+        while(JSON.stringify(versions).length>300000&&versions.length>1)versions.pop();
+        s.designRecovery={...recovery,revision:recovery.revision+1,versions};
+      }
       s.name = b.name.trim();
       s.brand = {
         name: s.name,
         browserTitle: b.browserTitle,
-        seo:cleanSeo(b.seo??s.brand.seo),
+        seo:{...cleanSeo(b.seo??s.brand.seo),contentSeo:s.brand.seo?.contentSeo||{},sitemapExcluded:s.brand.seo?.sitemapExcluded||[],redirects:s.brand.seo?.redirects||[],robotsRules:s.brand.seo?.robotsRules||"",analyticsId:s.brand.seo?.analyticsId||"",gtmId:s.brand.seo?.gtmId||"",gtmMode:s.brand.seo?.gtmMode||"off",searchConsoleClientId:s.brand.seo?.searchConsoleClientId||"",blog:s.brand.seo?.blog||[]},
         slug: s.slug,
         banner: b.banner,
         homepage,

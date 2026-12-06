@@ -43,7 +43,7 @@ function App() {
     return <StoreStatus mode="unavailable" slug={slug}/>;
   if (!slug || (path === "/store" && !window.NW_LOCAL.published)) return <Directory />;
   const sharedProduct = new URLSearchParams(location.search).get("product");
-  const productId = !mismatch && (match?.[2] || (!path && (fixed || explicit === slug) && /^\d+$/.test(sharedProduct || "") ? sharedProduct : undefined));
+  const productId = !mismatch && (match?.[2] || (!path && (fixed || explicit === slug) && /^[a-z0-9-]{1,100}$/.test(sharedProduct || "") ? sharedProduct : undefined));
   return <Store key={slug} slug={slug} productId={window.NW_LOCAL.previewProduct || productId || undefined} />;
 }
 createRoot(document.getElementById("root")).render(<App />);

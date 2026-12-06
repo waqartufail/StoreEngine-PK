@@ -79,3 +79,11 @@
 .bzUniversalStore .bzShoppingSurface{width:100%;max-width:100%;min-width:0;overflow-x:clip;}
 .bzUniversalStore .bzAnnouncement{width:100%;max-width:100%;}
 }
+
+@media (min-width:701px) and (max-width:1024px){.bzExtraCollection .bzCollectionGrid{grid-template-columns:repeat(var(--bz-tablet-cols,3),minmax(0,1fr))}}
+@media(max-width:700px){.bzExtraCollection .bzCollectionGrid{grid-template-columns:repeat(var(--bz-mobile-cols,2),minmax(0,1fr))}}
+.bzConsentBanner{position:fixed;inset:auto 16px 16px;z-index:100;max-width:680px;margin:auto;padding:18px;border-radius:12px;box-shadow:0 6px 36px #0004}.bzConsentBanner .actions{display:flex;flex-wrap:wrap;gap:12px}.bzConsentManage{position:relative;font-size:.75rem;margin:8px}.bzMissingPage{min-height:45vh;display:grid;justify-items:center;align-content:center;gap:16px;text-align:center}.bzMissingPage img{max-width:min(100%,480px);max-height:320px;object-fit:contain}
+
+.bzImageUrlField:has(.bzImageCrop){flex-wrap:wrap}.bzImageUrlField .bzImageCrop{flex-basis:100%;grid-column:1/-1;width:100%;font-size:.8rem}.bzImageCrop label{margin-block:6px}
+
+.bzCropPreview{width:min(100%,420px);max-height:320px;background:#8882;overflow:hidden;margin-block:10px}.bzCropPreview img{display:block;width:100%;height:100%;max-height:320px}.bzMediaGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px}.bzMediaGrid button{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}.bzMediaGrid img{width:100%;aspect-ratio:1;object-fit:contain}.bzImageUrlField>label{flex:1;min-width:0}

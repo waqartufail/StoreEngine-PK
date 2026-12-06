@@ -1,3 +1,4 @@
+import {optimizeDesignImage} from "./designImage";
 import {ColorInput} from "./AdminDesignFields";
 import {contentGroups,contentTarget,isCheckoutTarget,checkoutTarget} from "./designNavigation.js";
 import {MoreHorizontal,RotateCcw,Trash2} from "lucide-react";
@@ -31,11 +32,11 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
  async function upload(file,key){
   if(!file)return;
   const at=selected,on=device;
-  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>1048576){setMessage("Choose a PNG, JPEG or WebP file up to 1 MB.");return;}
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>16*1024*1024){setMessage("Choose a PNG, JPEG or WebP file up to 16 MiB.");return;}
   setUploading(true);setMessage("");
   try{
-   const image=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(file);});
-   const result=await api("/admin/media","POST",{image});
+   const image=await optimizeDesignImage(file);
+   const result=await api("/admin/media","POST",{image,name:file.name});
    if(!cleanStudioUrl(result?.url))throw Error("The upload did not return an HTTPS image URL.");
    edit(key,result.url,at,on);
    if(key==="image")edit("background","image",at,on);

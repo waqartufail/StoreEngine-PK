@@ -383,3 +383,70 @@
 .merchantMain .bzPolicyImageRow .bzImageUrlField input[type=url]{width:100%;box-sizing:border-box}
 @media(max-width:850px){.merchantMain .bzBannerSlideControls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.merchantMain .bzBannerSlideControls>button{grid-column:1/-1}}
 @media(max-width:600px){.merchantMain .bzBannerSlideControls{grid-template-columns:minmax(0,1fr)}}
+
+.merchantMain .bzDesignRecovery .bzStudioActions{align-items:center;gap:8px;margin-block:8px}
+.merchantMain .bzDesignRecovery .bzStudioActions>button,.merchantMain .bzDesignRecovery input[type=file]{min-height:30px;height:auto;padding:5px 11px;font-size:12px;line-height:1.25;width:auto;flex:0 0 auto}
+.merchantMain .bzDesignRecovery .bzStudioActions>label{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}
+.merchantMain .bzContentImageRow .bzImageUrlField{display:grid;grid-template-columns:minmax(0,2fr) auto auto minmax(0,1fr);align-items:end;gap:12px;width:100%}
+.merchantMain .bzContentImageRow .bzImageUrlField>button{height:40px;min-height:40px;white-space:nowrap;margin:0;padding:8px 12px;display:inline-flex;align-items:center;gap:6px}
+.merchantMain .bzPolicyImageRow .bzImageUrlField{grid-template-columns:minmax(0,1fr) auto auto}
+.bzImageDialog{width:min(780px,calc(100vw - 32px));max-height:88dvh;overflow:auto;box-sizing:border-box;padding:20px;border-radius:16px;border:1px solid var(--line,#8885);background:var(--panel,#fff);color:var(--text,#222);box-shadow:0 20px 70px #0005}
+.bzImageDialog::backdrop{background:#0006;backdrop-filter:blur(5px)}
+.bzImageDialogHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.bzImageDialogHeading h3{margin:0}
+.bzImageDialogHeading button{min-height:32px;width:32px;padding:4px;font-size:22px}
+.bzImageDialog .bzCropPreview{width:min(100%,520px);max-height:none;margin:12px auto}
+.bzImageDialog .bzCropPreview img{max-height:none;width:100%;height:100%;display:block}
+.bzImageDialog .bzCropPreview:not([style*="aspect-ratio"]) img{max-height:48dvh;object-fit:contain}
+.bzImageDialog .bzStudioActions{justify-content:flex-end;gap:12px;margin-top:16px}
+.bzDragHandle{display:inline-flex;align-items:center;gap:5px;cursor:grab;font-size:12px;font-weight:600;color:var(--accent);padding:6px 8px;border:1px dashed currentColor;border-radius:6px}
+.bzDragOrderRow{cursor:grab}
+@media(max-width:850px){.merchantMain .bzContentImageRow .bzImageUrlField{grid-template-columns:minmax(0,1fr) auto auto}.merchantMain .bzContentImageRow .bzImageAlt{grid-column:1/-1}}
+@media(max-width:500px){.merchantMain .bzContentImageRow .bzImageUrlField,.merchantMain .bzPolicyImageRow .bzImageUrlField{grid-template-columns:1fr 1fr}.merchantMain .bzContentImageRow .bzImageUrlField>label:first-child,.merchantMain .bzPolicyImageRow .bzImageUrlField>label:first-child{grid-column:1/-1}}
+
+.bzMobileTestRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.bzMobileTestRows article{border:1px solid var(--line,#8885);border-radius:10px;padding:14px;display:grid;gap:6px}.bzMobileTestRows article p{font-size:12px;margin:0;overflow-wrap:anywhere}
+
+/* Image controls must not consume a single narrow form grid track. */
+.merchantMain :is(.adminHeroGrid,.adminBrandGrid)>.bzBrandMediaRow{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,180px);gap:16px;align-items:center}
+.merchantMain .bzBrandMediaRow>.mediaPreview{width:100%;max-width:180px;max-height:100px;object-fit:contain;margin:0;justify-self:end}
+.merchantMain .bzImageUrlField{container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:end;width:100%;min-width:0;max-width:100%}
+.merchantMain .bzImageUrlField>label{display:flex;flex-direction:column;gap:6px;min-width:0;overflow-wrap:normal;word-break:normal}
+.merchantMain .bzImageUrlField>label>input{width:100%;min-width:0;box-sizing:border-box}
+.merchantMain .bzImageUrlField>button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;height:36px;min-width:0;width:auto;margin:0;padding:6px 10px;white-space:nowrap;font-size:12px;line-height:1}
+.merchantMain .bzImageUrlField>button svg{flex:none}
+.merchantMain .bzSectionMediaRow{grid-column:1/-1}
+.merchantMain .bzContentImageRow .bzImageUrlField.bzImageWithAlt{grid-template-columns:minmax(0,2fr) auto auto minmax(0,1fr)}
+.merchantMain .bzAdvancedFields>.bzImageUrlField{grid-column:1/-1}
+@container (max-width:420px){.bzImageUrlField>label:first-child{grid-column:1/-1}.bzImageUrlField>button{justify-self:start}}
+@media(max-width:850px){.merchantMain .bzContentImageRow .bzImageUrlField.bzImageWithAlt{grid-template-columns:minmax(0,1fr) auto auto}.merchantMain .bzImageWithAlt>.bzImageAlt{grid-column:1/-1}}
+@media(max-width:600px){.merchantMain :is(.adminHeroGrid,.adminBrandGrid)>.bzBrandMediaRow{grid-template-columns:minmax(0,1fr)}.merchantMain .bzBrandMediaRow>.mediaPreview{justify-self:start}.merchantMain .bzImageUrlField,.merchantMain .bzContentImageRow .bzImageUrlField.bzImageWithAlt{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzImageUrlField>label:first-child{grid-column:1/-1}}
+/* Compact dialog, independently sized preview, and persistent action footer. */
+.merchantMain dialog.bzCropDialog{--bz-crop-height:min(40vh,270px);width:min(880px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);padding:16px;box-sizing:border-box;overflow:auto}
+.bzCropDialog .bzImageDialogHeading{margin-bottom:10px}
+.bzCropDialog .bzCropBody{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:center}
+.bzCropDialog .bzCropStage{display:grid;place-items:center;min-width:0;min-height:0;background:#8881;border-radius:8px;padding:8px;box-sizing:border-box}
+.bzCropDialog .bzCropPreview{margin:0;max-height:var(--bz-crop-height);overflow:hidden}
+.bzCropDialog .bzCropPreview img{display:block;width:100%;height:100%;max-height:var(--bz-crop-height)}
+.bzCropDialog .bzCropPreview:not([style*="aspect-ratio"]) img{height:auto;max-height:var(--bz-crop-height);object-fit:contain}
+.bzCropDialog .bzCropSettings{display:grid;gap:12px;min-width:0}
+.bzCropDialog .bzCropSettings label{display:flex;flex-direction:column;gap:5px;font-size:13px;margin:0;min-width:0}
+.bzCropDialog .bzCropSettings select{height:36px;min-height:36px;padding:5px 10px;font-size:13px;width:100%;box-sizing:border-box}
+.bzCropDialog .bzCropSettings input[type=range]{height:20px;min-height:20px;padding:0;margin:0;accent-color:var(--accent);width:100%}
+.bzCropDialog>.bzStudioActions{position:sticky;bottom:0;background:var(--panel,#fff);padding:10px 0 0;margin-top:12px;gap:10px;justify-content:flex-end}
+.bzCropDialog>.bzStudioActions>button{min-height:34px;height:auto;padding:7px 12px;font-size:13px;line-height:1.2}
+@media(max-width:680px){.bzCropDialog .bzCropBody{grid-template-columns:minmax(0,1fr);gap:10px}.merchantMain dialog.bzCropDialog{--bz-crop-height:min(28vh,180px);padding:12px}}
+
+/* Custom section editor: explicit full-width rows and aligned actions. */
+.merchantMain .bzCustomSectionSettings{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;width:100%}
+.merchantMain .bzCustomSectionSettings .bzCustomSectionVisible{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;margin:0;width:max-content;max-width:100%}
+.merchantMain .bzCustomSectionVisible input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}
+.merchantMain .bzCustomSectionMainRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.merchantMain .bzCustomSectionMainRow>label,.merchantMain .bzCustomSectionText{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
+.merchantMain .bzCustomSectionText>textarea{width:100%;box-sizing:border-box;resize:vertical}
+.merchantMain .bzStudioFields.bzCustomGalleryRow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end}
+.merchantMain .bzCustomGalleryRow>label{min-width:0}
+.merchantMain .bzCustomSectionActions{display:flex;align-items:center;gap:12px;width:100%;flex-wrap:wrap;margin-top:8px}
+.merchantMain .bzCustomSectionActions>button{width:auto;flex:0 0 auto;margin:0;min-height:36px;padding:7px 14px}
+.merchantMain .bzCustomSectionActions>button.remove{margin-inline-start:auto}
+@media(max-width:1050px){.merchantMain .bzCustomSectionMainRow{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzStudioFields.bzCustomGalleryRow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.merchantMain .bzCustomSectionMainRow{grid-template-columns:minmax(0,1fr)}.merchantMain .bzStudioFields.bzCustomGalleryRow{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzCustomSectionActions>button{max-width:100%;white-space:normal}}

@@ -1,5 +1,7 @@
+import {useMerchantTracking,merchantEvent} from "./merchantTracking";
+import {useProductDiscovery,DiscoveryCardActions,DiscoveryOverlays,RecentShelf,TogetherShelf} from "./ProductDiscovery";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
-import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,AdvancedFooter} from "./AdvancedStore";
+import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,AdvancedFooter,PolicyPage,WishlistPage,wishlistUrl,MissingPage,ConsentBanner,analyticsAllowed} from "./AdvancedStore";
 import {Heart} from "lucide-react";
 import {useProgressiveList} from "./useProgressiveList.js";
 import VariantSelector from "./VariantSelector.jsx";
@@ -80,7 +82,7 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
-function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish}){
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery}){
   const [selected,setSelected]=useState("");
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
@@ -114,7 +116,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
                               brand.logo,
                               logo,
                             ]}
-                            alt={p.name}
+                            alt={p.seo?.imageAlt||p.name}
                             lazy
                             className={
                               !p.imageUrl && !p.gallery?.length
@@ -124,12 +126,13 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
                           />
                         </a>
 
+    <DiscoveryCardActions p={p} d={discovery}/>
     {wish&&<WishButton product={p} wish={wish}/>}
     <div className="info">{order.map(k=>sections[k]&&design["card"+k+"Visible"]!=="off"?<div key={k} className="bzCardElement" data-element={k.toLowerCase()} data-align={design["card"+k+"Align"]} data-size={design["card"+k+"Size"]}>{sections[k]}</div>:null)}</div>
   </article>;
 }
 
-export default function Store({ slug, productId }) {
+export default function Store({ slug, productId: requestedProduct }) {
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
     receiptKey = key + ".receipt";
@@ -141,18 +144,22 @@ export default function Store({ slug, productId }) {
     [journeyStep,setJourneyStep]=useState(0),[paymentReference,setPaymentReference]=useState(""),[savedPayment,setSavedPayment]=useState(""),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const productId=requestedProduct?(String(data?.products?.find(p=>String(p.id)===String(requestedProduct)||p.seo?.urlSlug===requestedProduct||p.seo?.slugHistory?.includes(requestedProduct))?.id||requestedProduct)):undefined;
   const [historyVersion,setHistoryVersion]=useState(0);
   const [inStock,setInStock]=useState(false),[minPrice,setMinPrice]=useState(""),[maxPrice,setMaxPrice]=useState("");
   const couponAction = useAction();
   const giftAction=useAction(),recoveryAction=useAction();
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
-  const wish=useWishlist(slug),[wishOpen,setWishOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false);
+  const wish=useWishlist(slug,customerAccount),[wishOpen,setWishOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false);
   const journey=useMemo(()=>readDesign(data?.brand?.homepage?.layout).journey,[data?.brand?.homepage?.layout]),flow=journey[window.NW_LOCAL?.preview?window.NW_LOCAL.previewCustomer||"guest":customerAccount?"signed":"guest"],steps=flowSteps(flow),step=steps[Math.min(journeyStep,steps.length-1)];
   const journeyPreview=window.NW_LOCAL?.preview||"";
   const stepVisible=k=>journeyPreview==="checkout"||journeyPreview==="journey-"+k||(!journeyPreview.startsWith("journey-")&&(flow.mode==="one"||step===k));
-  function beginCheckout(){setJourneyStep(0);check(true);open(true);}
-  function openBag(){if(flow.entry==="checkout")beginCheckout();else{check(false);open(true);}}
+  function analyticsEvent(name,details={}){merchantEvent(data?.brand?.seo,analyticsAllowed,slug,!!window.NW_LOCAL?.preview,name,details);}
+  function analyticsItem(id,quantity){const [productId,variantId]=String(id).split(":");const p=data?.products?.find(x=>String(x.id)===productId);if(!p)return null;return {item_id:productId,item_name:p.name,item_category:p.category||"",...(variantId?{item_variant:variantId}:{}),price:Number(p.salePrice)||0,quantity};}
+  function analyticsItems(){return Object.entries(bag.items).map(([id,q])=>analyticsItem(id,q)).filter(Boolean);}
+  function beginCheckout(){const items=analyticsItems();analyticsEvent("begin_checkout",{currency:"PKR",value:items.reduce((n,x)=>n+x.price*x.quantity,0),items});setJourneyStep(0);check(true);open(true);}
+  function openBag(){if(flow.entry==="checkout")beginCheckout();else{analyticsEvent("view_cart",{currency:"PKR",items:analyticsItems()});check(false);open(true);}}
   useEffect(()=>{setJourneyStep(0);setSavedPayment("");if(!customerAccount||!flow.savedPayment)return;let live=true;api(path+"/customer/payments","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live&&r?.method){setSavedPayment(r.method);selectPay(r.method);}}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,flow.savedPayment,path]);
   const customerEnabled=customerAccountsEnabled();
   const previewCheckout=/^(bag|checkout|journey-)/.test(journeyPreview);
@@ -193,29 +200,44 @@ export default function Store({ slug, productId }) {
   useEffect(()=>{
     const previousTitle=document.title;
     const product=productId?data?.products?.find(p=>p.id===Number(productId)):null;
-    const seo=product?product.seo:data?.brand?.seo;
-    const title=product?(seo?.title||product.name+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
+    const params=new URLSearchParams(location.search),pageId=params.get("page"),policyId=params.get("policy");
+    const page=pageId?readDesign(data?.brand?.homepage?.layout).pages[pageId]:null;
+    const footer=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).footer;
+    const policy=policyId&&footer.enabled?footer.links.find(x=>x.kind==="policy"&&x.id===policyId&&x.published):null;
+    const contentKind=params.has("category")?"category":params.has("collection")?"collection":null;const contentParam=contentKind?params.get(contentKind):null;const contentEntry=contentKind?Object.entries(data?.brand?.seo?.contentSeo?.[contentKind]||{}).find(([n,v])=>n===contentParam||v.urlSlug===contentParam||v.slugHistory?.includes(contentParam)):null;const blog=data?.brand?.seo?.blog?.find(x=>x.slug===params.get("blog")&&x.published);const record=product||blog||(page?.published?page:null)||policy||(data&&contentKind?{name:contentEntry?.[0]||contentParam,seo:contentEntry?.[1]}:null);
+    const seo=record?record.seo:data?.brand?.seo;
+    const title=record?(seo?.title||(record.name||record.title||record.label)+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
     const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
     const nodes=[];
-    for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
+    for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||pageId&&!page?.published||policyId&&!policy||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
       let node=document.head.querySelector(`meta[name="${name}"]`);const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.name=name;document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
+    }
+    for(const [property,content] of [["og:title",seo?.socialTitle||title],["og:description",seo?.socialDescription||description],["og:image",seo?.socialImage||product?.imageUrl||data?.brand?.logo||""]]){
+      if(!content)continue;
+      let node=document.head.querySelector('meta[property="'+property+'"]');const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.setAttribute("property",property);document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
     }
     document.title=title;
     return()=>{document.title=previousTitle;for(const {node,existing,old} of nodes){if(!existing)node.remove();else if(old===null)node.removeAttribute("content");else node.content=old;}};
   },[data,productId,receipt]);
+  useMerchantTracking({slug,seo:data?.brand?.seo,allowed:analyticsAllowed,preview:!!window.NW_LOCAL?.preview,productId});
+  const trackedItem=useRef("");useEffect(()=>{const p=data?.products?.find(x=>String(x.id)===String(productId));if(!p||!analyticsAllowed(slug,true)||!window.dataLayer)return;const k=slug+":"+p.id;if(trackedItem.current===k)return;trackedItem.current=k;analyticsEvent("view_item",{currency:"PKR",value:Number(p.salePrice)||0,items:[analyticsItem(p.id,1)].filter(Boolean)});},[data,productId,slug]);
   const cfg = useMemo(()=>visibleLanguages(data?.brand.languages),[data?.brand.languages]);
-  const lang = Object.hasOwn(cfg.packs, chosen) ? chosen : cfg.default;
+  const requestedLang=new URLSearchParams(location.search).get("lang");
+  const lang = window.NW_LOCAL?.preview&&Object.hasOwn(cfg.packs,chosen)?chosen:requestedLang&&Object.hasOwn(cfg.packs,requestedLang)?requestedLang:cfg.default;
   const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
   const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
+  const discoveryConfig=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).discovery;
+  const productDiscovery=useProductDiscovery(slug,discoveryConfig,productId,products,bag,setBag,freshId,x=>{const item=analyticsItem(x.variantId?x.productId+":"+x.variantId:x.productId,x.quantity);if(item)analyticsEvent("add_to_cart",{currency:"PKR",value:item.price*item.quantity,items:[item]});});
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
-  const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,category,search,inStock,minPrice,maxPrice]);
+  const effectiveCategory=Object.entries(data?.brand?.seo?.contentSeo?.category||{}).find(([name,v])=>name===category||v.urlSlug===category||v.slugHistory?.includes(category))?.[0]||category;
+  const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,effectiveCategory)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,effectiveCategory,search,inStock,minPrice,maxPrice]);
   const catalogDesign=useMemo(()=>readDesign(data?.brand?.homepage?.layout),[data?.brand?.homepage?.layout]);
   const filtered=useMemo(()=>search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort),[search,sort,matches]);
   const batch=Number(catalogDesign.catalogInitialCount.slice(1))||12;
   const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",JSON.stringify([slug,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]));
   const lastSearch=useRef("");
   useEffect(()=>{lastSearch.current="";},[slug]);
-  useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{lastSearch.current=term;api(path+"/search-analytics","POST",{term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
+  useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled)||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{if(!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled))return;lastSearch.current=term;api(path+"/search-analytics","POST",{analyticsConsent:analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled),term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
   const catLabel = (name) => t("category:" + name.toLowerCase(), name);
   const fmt = (n) =>
     lang === "en"
@@ -234,6 +256,8 @@ export default function Store({ slug, productId }) {
     };
   }, [lang]);
   function setLanguage(value) {
+    if(!Object.hasOwn(cfg.packs,value))return;
+    if(!window.NW_LOCAL?.preview){const u=new URL(location.href);if(value===cfg.default)u.searchParams.delete("lang");else u.searchParams.set("lang",value);location.assign(u.href);return;}
     chooseLang(value);
     try {
       localStorage.setItem(key + ".language", value);
@@ -296,6 +320,7 @@ export default function Store({ slug, productId }) {
     } catch {}
   }, [bag, key]);
   function change(id, qty) {
+    const delta=qty-(bag.items[id]||0),item=analyticsItem(id,Math.abs(delta));if(delta&&item)analyticsEvent(delta>0?"add_to_cart":"remove_from_cart",{currency:"PKR",value:item.price*item.quantity,items:[item]});
     setBag((b) => {
       const items = { ...b.items };
       if (qty <= 0) delete items[id];
@@ -340,9 +365,16 @@ export default function Store({ slug, productId }) {
   const home = brand.homepage || {};
   const advanced=cleanAdvancedStore(home.advancedStore);
   const design = readDesign(home.layout);
+  const blogParam=new URLSearchParams(location.search).get("blog");const articles=brand.seo?.blog||[];const article=articles.find(x=>x.slug===blogParam&&x.published);function blogUrl(id){const u=new URL(link("/store/"+slug),location.href);u.searchParams.set("blog",id);return u.href;}
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
+  const collectionParam=new URLSearchParams(location.search).get("collection");
+  const collectionName=Object.entries(brand.seo?.contentSeo?.collection||{}).find(([n,v])=>n===collectionParam||v.urlSlug===collectionParam||v.slugHistory?.includes(collectionParam))?.[0]||collectionParam;
+  const selectedCollection=collectionParam?advanced.collections.find(c=>c.enabled&&c.title===collectionName):null;
   const customPage=!productId&&wantedPage&&Object.hasOwn(design.pages,wantedPage)&&(design.pages[wantedPage].published||window.NW_LOCAL?.preview)?wantedPage:null;
   function pageUrl(id){if(window.NW_LOCAL?.preview)return "#";const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("page",id);return url.href;}
+  const policyId=new URLSearchParams(location.search).get("policy");
+  const wishPage=!productId&&advanced.wishlist.enabled&&new URLSearchParams(location.search).get("wishlist")==="1";
+  const policy=!productId&&policyId&&advanced.footer.enabled?advanced.footer.links.find(x=>x.kind==="policy"&&x.published&&x.id===policyId):null;
   const storeMenu = readStoreMenu(home.menu);
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
   const choices = storeCategories(products);
@@ -351,7 +383,7 @@ export default function Store({ slug, productId }) {
       link("/store/" + slug),
       window.NW_LOCAL?.preview ? "https://preview.invalid/" : location.href,
     );
-    if (c) u.searchParams.set("category", c);
+    if (c) u.searchParams.set("category", brand.seo?.contentSeo?.category?.[c]?.urlSlug||c);
     else u.searchParams.delete("category");
     return u.href;
   }
@@ -463,6 +495,7 @@ export default function Store({ slug, productId }) {
         receiptUrl(r.id);
       } catch {}
       if (r.newsletterDiscount > 0) claim("");
+      analyticsEvent("purchase",{transaction_id:String(r.id),value:Number(r.total)||0,currency:country==="PK"?"PKR":market?.currency||"PKR",shipping:Number(r.shipping)||0,tax:Number(r.tax)||0,items:analyticsItems()});
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
@@ -474,15 +507,15 @@ export default function Store({ slug, productId }) {
     });
   }
   return (
-    <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder}>
+    <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder} typography={advanced.typography} animations={advanced.animations}>
       <div className="bzShoppingSurface" hidden={drawer&&checkout} inert={drawer&&checkout?true:undefined}>
       <StudioBanner design={design} target="header"/>
-      <AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
         {(advanced.header.layout!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
-          <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
+          <StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
-        {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
-        {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}><Search size={20}/></button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>setWishOpen(true)}><Heart size={20}/></button>}
+        {articles.length>0&&<a href={blogUrl("all")}>Blog</a>}{Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
+        {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}><Search size={20}/></button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>advanced.wishlist.page?location.assign(wishlistUrl(slug)):setWishOpen(true)}><Heart size={20}/></button>}
         <label className="storeLang">
           <select
             aria-label={t("Language")}
@@ -507,11 +540,11 @@ export default function Store({ slug, productId }) {
       <StudioBanner design={design} target="header" position="below"/>
       {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
-        {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu menu={storeMenu} slug={slug} productId={productId}
+        {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
-      {productId ? (
+      {blogParam==="all"?<main className="wrap"><h1>Blog</h1>{articles.map(x=><article key={x.slug}><h2><a href={blogUrl(x.slug)}>{x.title}</a></h2><p>{x.seo?.description||x.body.slice(0,180)}</p></article>)}</main>:article?<main className="wrap"><a href={blogUrl("all")}>Back to blog</a><h1>{article.title}</h1><div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{article.body}</div></main>:blogParam?<MissingPage config={advanced.notFound} slug={slug}/>:wishPage?<WishlistPage products={products} slug={slug} wish={wish} fmt={fmt}/>:policy?<PolicyPage policy={policy} slug={slug}/>:((policyId&&!policy)||(wantedPage&&!customPage)||(collectionParam&&!selectedCollection)||productId&&!products.some(p=>p.id===Number(productId)))?<MissingPage config={advanced.notFound} slug={slug}/>:productId ? (
         <StudioSection design={design} target="product"><ProductPage
           key={productId}
           product={products.find((p) => p.id === Number(productId))}
@@ -527,7 +560,7 @@ export default function Store({ slug, productId }) {
           quantity={bag.items[productId] || 0}
           add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
         /></StudioSection>
-      ) : (
+      ) : selectedCollection ? (<main className="wrap"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><CollectionShelves collections={[selectedCollection]} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></main>) : (
         <>{customPage&&<><StudioBanner design={design} target={customPage}/><header className="wrap bzCustomPageHeading"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><h1>{design.pages[customPage].title}</h1></header></>}{design.order.filter(id=>customPage?design.blocks[id]?.page===customPage:!design.blocks[id]||design.blocks[id].page==="home").map((id) => {
           const node=(()=>{switch (id) {
             default: {
@@ -556,7 +589,7 @@ export default function Store({ slug, productId }) {
                     {block.text && (
                       <Description text={t("home:" + id + ":text", block.text)} />
                     )}
-                    {!!block.content?.length&&<div className="bzCustomContents" data-gallery={block.galleryLayout} style={{"--bz-gallery-cols":block.galleryLayout==="side"?"2":block.galleryColumns,"--bz-gallery-mobile":block.galleryMobile,"--bz-gallery-ratio":block.galleryRatio==="natural"?"auto":block.galleryRatio,"--bz-gallery-gap":(block.galleryGap??12)+"px"}}>{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent" data-kind={v.kind} data-gallery-image={v.kind==="image"?block.content.filter(x=>x.kind==="image").findIndex(x=>x.id===v.id):undefined}>{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
+                    {!!block.content?.length&&<div className="bzCustomContents" data-gallery={block.galleryLayout} style={{"--bz-gallery-cols":block.galleryLayout==="side"?"2":block.galleryColumns,"--bz-gallery-mobile":block.galleryMobile,"--bz-gallery-ratio":block.galleryRatio==="natural"?"auto":block.galleryRatio,"--bz-gallery-gap":(block.galleryGap??12)+"px"}}>{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent" data-kind={v.kind} data-gallery-image={v.kind==="image"?block.content.filter(x=>x.kind==="image").findIndex(x=>x.id===v.id):undefined}>{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.seo?.imageAlt||p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
                   </div>
                 </section>
               );
@@ -656,7 +689,7 @@ export default function Store({ slug, productId }) {
                         {t("Categories")}{" "}
                         <select
                           aria-label={t("Categories")}
-                          value={category}
+                          value={effectiveCategory}
                           onChange={(e) => pickCategory(e.target.value)}
                         >
                           {["", ...choices].map((c) => (
@@ -706,7 +739,7 @@ export default function Store({ slug, productId }) {
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
                     {filtered.slice(0,progressive.count).map((p) => (
-                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
+                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}
                   </div>
                   {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
@@ -735,7 +768,9 @@ export default function Store({ slug, productId }) {
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
-      {!productId&&!customPage&&<CollectionShelves collections={advanced.collections} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
+      {!blogParam&&!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
+      {!blogParam&&!policyId&&!wishPage&&!wantedPage&&<><TogetherShelf d={productDiscovery} {...{products,productId,fmt,t}} bag={bag.items}/><RecentShelf d={productDiscovery} {...{products,productId}} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></>}
+      <DiscoveryOverlays d={productDiscovery} {...{products,slug,fmt,t}} bag={bag.items}/>
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
