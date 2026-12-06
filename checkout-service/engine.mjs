@@ -381,8 +381,8 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
   if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
-  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,seo:s.brand.seo},products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
-  if (action === "traffic" && method === "POST") return recordVisit(s, body.id);
+  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,seo:s.brand.seo},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
+  if (action === "traffic" && method === "POST") return s.brand.homepage?.advancedStore?.consent?.enabled&&body.analyticsConsent!==true?{recorded:false}:recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
     const email = String(body.email || "").trim().toLowerCase();
