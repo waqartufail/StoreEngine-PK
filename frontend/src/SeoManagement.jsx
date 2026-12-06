@@ -1,3 +1,4 @@
+import SeoP1Tools from "./SeoP1Tools";
 import {ContentSeo,TechnicalSeo} from "./SeoContentTools";
 import SeoAudit from "./SeoAudit";
 import React,{useState} from "react";
@@ -14,6 +15,7 @@ export default function SeoManagement({mode,settings,products,refresh,reloadProd
  const [id,setId]=useState("");
  const product=products.find(p=>String(p.id)===id)||products[0];
  if(mode==="categorySeo"||mode==="collectionSeo")return <ContentSeo kind={mode==="categorySeo"?"category":"collection"} {...{settings,products,refresh,storeUrl}}/>;
+ if(["redirectSeo","robotsSeo","analyticsSeo","bulkSeo","searchConsole","performanceSeo","healthSeo"].includes(mode))return <SeoP1Tools {...{mode,settings,products,refresh,reloadProducts,storeUrl}}/>;
  if(mode==="technicalSeo")return <TechnicalSeo {...{settings,products,refresh,storeUrl}}/>;
  if(mode==="storeSeo")return <><Editor mode={mode} settings={settings} products={products} refresh={refresh}/><SeoAudit settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/><SearchAnalytics settings={settings}/></>;
  return <><section className="panel form"><label>Choose product<select value={product?.id||""} onChange={e=>setId(e.target.value)}>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{!product&&<p>No products available.</p>}</section>{product&&<Editor key={product.id} mode={mode} settings={settings} product={product} reloadProducts={reloadProducts}/>}</>;
