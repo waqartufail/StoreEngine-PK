@@ -87,3 +87,22 @@ html:has(.customerAccountDialog[data-auth=true][open]),body:has(.customerAccount
 .bzAuthAppearance[data-surface=glass]{background:color-mix(in srgb,var(--bz-auth-bg,var(--surface)) 84%,transparent);background:var(--bz-auth-bg,var(--surface));backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
 .bzAuthPreviewStage{background:linear-gradient(135deg,color-mix(in srgb,var(--soft) 70%,#34465b),color-mix(in srgb,var(--surface) 65%,#34465b))}
 @media(max-width:480px){.bzAuthAppearance .bzAuthContent{padding-inline:16px}.bzAuthAppearance .bzAuthHeading h2{font-size:1.35rem}.bzAuthAppearance .form{gap:8px}}
+
+/* Shared modal and preview: a centered/banner form fills its single column.
+   Only split artwork layouts may divide the available width. */
+.bzAuthAppearance>.bzAuthContent{box-sizing:border-box;width:100%;max-width:100%;min-width:0;align-self:stretch;justify-self:stretch}
+.bzAuthAppearance:is([data-layout=center],[data-layout=banner]){display:flex;flex-direction:column;align-items:stretch}
+.bzAuthAppearance>.bzAuthContent>.form{width:100%;max-width:none;min-width:0;box-sizing:border-box;align-items:stretch;grid-template-columns:none}
+.bzAuthAppearance>.bzAuthContent>.form>:is(label,button){width:100%;max-width:none;min-width:0;box-sizing:border-box;align-self:stretch}
+.bzAuthAppearance .bzAuthHeading>img{display:block;width:min(150px,65%);height:76px;max-height:76px;object-fit:contain;border-radius:0}
+.bzAuthAppearance[data-align=center] .bzAuthHeading{text-align:center;align-items:center}
+.bzAuthAppearance .bzAuthHeading h2{font-size:clamp(1.3rem,3vw,1.65rem);line-height:1.25}
+.bzAuthAppearance .bzAuthContent{padding:32px 24px 22px}
+.bzAuthAppearance:not(:has(.bzAuthArtwork)) .bzAuthContent{padding-top:34px}
+.bzAuthAppearance .bzAuthHeading{margin-bottom:16px}
+.bzAuthAppearance .form label{text-align:start}
+.bzAuthAppearance .form input{min-height:40px}
+.bzAuthAppearance .form button{min-height:40px}
+.bzAuthAppearance[data-layout=split]>.bzAuthContent{align-self:center}
+@media(max-width:600px){.bzAuthAppearance[data-layout=split]:has(.bzAuthArtwork){display:flex;flex-direction:column}.bzAuthAppearance .bzAuthContent{padding-inline:16px}}
+.bzAuthPreviewStage[data-device=mobile] .bzAuthAppearance[data-layout=split]:has(.bzAuthArtwork){display:flex;flex-direction:column}
