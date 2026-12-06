@@ -381,7 +381,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
   if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
-  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,seo:s.brand.seo},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
+  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,seo:s.brand.seo},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{category:Object.fromEntries([...new Set(s.products.filter(visibleProduct).flatMap(p=>categories(p.category)))].map(name=>[name,{title:name,seo:s.brand.seo?.contentSeo?.category?.[name]}])),collection:Object.fromEntries(cleanAdvancedStore(s.brand.homepage?.advancedStore).collections.filter(x=>x.enabled).map(x=>[x.title,{title:x.title,description:x.description,seo:s.brand.seo?.contentSeo?.collection?.[x.title]}])),page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
   if (action === "traffic" && method === "POST") return s.brand.homepage?.advancedStore?.consent?.enabled&&body.analyticsConsent!==true?{recorded:false}:recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
@@ -2182,7 +2182,7 @@ function product(s, state, id, b, method, query) {
     id: id || state.nextProduct++,
     netQuantity: b.netUnit != null ? b.netQuantity ?? null : s.products[index]?.netQuantity ?? null,
     netUnit: b.netUnit ?? s.products[index]?.netUnit ?? "",
-    seo:cleanSeo(b.seo??previous?.seo),
+    seo:{...cleanSeo(b.seo??previous?.seo),urlSlug:previous?.seo?.urlSlug||"",slugHistory:previous?.seo?.slugHistory||[]},
     name: b.name.trim(),
     category: categories(b.category).join(", "),
     salePrice: sale / 100,
@@ -2298,7 +2298,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     s.designRecovery={...current,revision:current.revision+1,draft,library};return s.designRecovery;
   }
   if(section==="seo"&&method==="PUT"){
-    if(arg==="store"){if(s.version!==b.version)stale();s.brand.seo=cleanSeo(b.seo);return {version:++s.version};}
+    if(arg==="store"){if(s.version!==b.version)stale();const next=cleanSeo(b.seo);const prior=s.brand.seo||{};next.contentSeo=prior.contentSeo||{};next.sitemapExcluded=prior.sitemapExcluded||[];if(b.seo.contentSeo!==undefined){const input=b.seo.contentSeo;if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid content SEO.");const out={};for(const kind of ["category","collection"]){const entries=Object.entries(input[kind]||{});if(entries.length>200)fail("Too many SEO records.");const reserved=new Set();out[kind]=Object.fromEntries(entries.map(([id,value])=>{if(!id||id.length>180||["__proto__","constructor","prototype"].includes(id))fail("Invalid content identifier.");const v=cleanSeo(value);const old=prior.contentSeo?.[kind]?.[id];v.slugHistory=[...new Set([...(old?.slugHistory||[]),old?.urlSlug].filter(x=>x&&x!==v.urlSlug))].slice(-30);for(const slug of [v.urlSlug,...v.slugHistory].filter(Boolean)){if(reserved.has(slug))fail("Duplicate content URL slug.",409);reserved.add(slug);}return [id,v];}));}next.contentSeo=out;}if(b.seo.sitemapExcluded!==undefined){if(!Array.isArray(b.seo.sitemapExcluded)||b.seo.sitemapExcluded.length>1000||b.seo.sitemapExcluded.some(x=>typeof x!=="string"||x.length>240))fail("Invalid sitemap exclusions.");next.sitemapExcluded=[...new Set(b.seo.sitemapExcluded)];}s.brand.seo=next;return {version:++s.version};}
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
     const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();const nextSeo=cleanSeo(b.seo);if(nextSeo.urlSlug&&s.products.some(x=>x.id!==p.id&&(x.seo?.urlSlug===nextSeo.urlSlug||x.seo?.slugHistory?.includes(nextSeo.urlSlug))))fail("Product URL slug already reserved.",409);nextSeo.slugHistory=[...new Set([...(p.seo?.slugHistory||[]),p.seo?.urlSlug].filter(x=>x&&x!==nextSeo.urlSlug))].slice(-30);p.seo=nextSeo;return {version:++p.version};
   }
@@ -2422,7 +2422,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.brand = {
         name: s.name,
         browserTitle: b.browserTitle,
-        seo:cleanSeo(b.seo??s.brand.seo),
+        seo:{...cleanSeo(b.seo??s.brand.seo),contentSeo:s.brand.seo?.contentSeo||{},sitemapExcluded:s.brand.seo?.sitemapExcluded||[]},
         slug: s.slug,
         banner: b.banner,
         homepage,
