@@ -2098,7 +2098,10 @@ function cleanSeo(value){
  const socialImage=seo.socialImage??"",socialTitle=seo.socialTitle??"",socialDescription=seo.socialDescription??"";
  if(typeof socialImage!=="string"||socialImage.length>2048||typeof socialTitle!=="string"||socialTitle.length>120||typeof socialDescription!=="string"||socialDescription.length>320)fail("Check social sharing metadata.");
  if(socialImage){try{const u=new URL(socialImage);if(u.protocol!=="https:"||u.username||u.password)throw Error();}catch{fail("Use a public HTTPS social image URL.");}}
- return {title:title.trim(),description:description.trim(),noindex,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
+ const canonical=seo.canonical??"",urlSlug=seo.urlSlug??"",imageAlt=seo.imageAlt??"";
+ if(typeof canonical!=="string"||canonical.length>2048||typeof urlSlug!=="string"||!/^[a-z0-9-]{0,100}$/.test(urlSlug)||typeof imageAlt!=="string"||imageAlt.length>250)fail("Check canonical, URL slug and image ALT text.");
+ if(canonical){try{const u=new URL(canonical);if(u.protocol!=="https:"||u.username||u.password||u.hash)throw Error();}catch{fail("Canonical must be an HTTPS URL without a fragment.");}}
+ return {title:title.trim(),description:description.trim(),noindex,canonical,urlSlug,imageAlt,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
 }
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;
@@ -2297,7 +2300,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   if(section==="seo"&&method==="PUT"){
     if(arg==="store"){if(s.version!==b.version)stale();s.brand.seo=cleanSeo(b.seo);return {version:++s.version};}
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
-    const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();p.seo=cleanSeo(b.seo);return {version:++p.version};
+    const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();const nextSeo=cleanSeo(b.seo);if(nextSeo.urlSlug&&s.products.some(x=>x.id!==p.id&&(x.seo?.urlSlug===nextSeo.urlSlug||x.seo?.slugHistory?.includes(nextSeo.urlSlug))))fail("Product URL slug already reserved.",409);nextSeo.slugHistory=[...new Set([...(p.seo?.slugHistory||[]),p.seo?.urlSlug].filter(x=>x&&x!==nextSeo.urlSlug))].slice(-30);p.seo=nextSeo;return {version:++p.version};
   }
   if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
   if (section === "templates") return merchantTemplates(state, s, method, b);
