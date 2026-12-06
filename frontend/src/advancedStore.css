@@ -69,3 +69,13 @@
 .bzUniversalStore .bzAdvancedHeader .shopMenuLinks[data-open=true]{max-width:100vw;box-sizing:border-box}
 }
 @media(max-width:420px){.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle{font-size:0!important}.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle span{font-size:20px}.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{max-width:23%!important}.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeLang select{width:64px!important}}
+
+/* Mobile viewport safety: keep header controls on a dedicated full-width row when needed. */
+@media(max-width:600px){
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang){display:grid!important;grid-template-columns:minmax(0,1fr)!important;justify-items:center!important;height:auto!important;min-height:0!important;}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{max-width:100%!important;width:auto!important;justify-self:center!important;}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.nav{width:100%!important;max-width:100%!important;justify-content:center!important;flex-wrap:wrap!important;}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]{min-width:0!important;max-width:100%!important;}
+.bzUniversalStore .bzShoppingSurface{width:100%;max-width:100%;min-width:0;overflow-x:clip;}
+.bzUniversalStore .bzAnnouncement{width:100%;max-width:100%;}
+}
