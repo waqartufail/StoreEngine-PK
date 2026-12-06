@@ -242,7 +242,7 @@ export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
         {banners ? "Banner slider images" : "Gallery photos"} ({photos.length}
         /8)
       </legend>
-      <div className="bzGalleryControls"><Field
+      <div className={"bzGalleryControls"+(banners?" bzBannerSlideControls":"")}><Field
         label={banners ? "Upload banner slides" : "Upload gallery photos"}
         type="file"
         multiple
@@ -276,7 +276,7 @@ export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
           })
         }
       >
-        {banners ? "Add banner slide URL" : "Add URL to gallery"}
+        {banners ? "Add banner slide" : "Add URL to gallery"}
       </button></div>
       <Message text={working ? "Preparing gallery…" : message} />
       <div className="galleryEdit">
