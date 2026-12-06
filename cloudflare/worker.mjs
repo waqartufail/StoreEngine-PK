@@ -1,3 +1,4 @@
+import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
@@ -453,6 +454,7 @@ async function dispatch(request, env, data, selector=null) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/search-console"&&["GET","POST"].includes(method))return searchConsole(env,authorized(state,session),method,b);
     if(api==="/admin/design-recovery"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>route(d,["admin","design-recovery"],url.searchParams,method,b,authorized(d,session)));
     if(api==="/admin/search-analytics"&&method==="GET")return searchReport(db,authorized(state,session),url.searchParams.get("days")==="7"?7:30);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
