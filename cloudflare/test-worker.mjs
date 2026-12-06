@@ -587,6 +587,13 @@ assert.deepEqual((await api("/stores/new-shop")).data.brand.homepage.advancedSto
 assert.equal((await api("/stores/new-shop/newsletter","POST",{plain:true,email:"plain@example.com",consent:false})).code,400);
 assert.equal((await api("/stores/new-shop/newsletter","POST",{plain:true,email:"plain@example.com",consent:true})).data.subscribed,true);
 assert.equal((await api("/stores/new-shop/newsletter","POST",{plain:true,email:"plain@example.com",consent:true})).data.subscribed,true);
+const gallerySettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const galleryLayout=JSON.parse(gallerySettings.brand.homepage?.layout||"{}");
+galleryLayout.blocks={...galleryLayout.blocks,"block-gallery-test":{title:"Gallery",layout:"vertical",galleryLayout:"side",galleryColumns:"4",galleryMobile:"2",galleryRatio:"16/9",galleryGap:18,content:[{id:"element-gallery-test",kind:"image",url:"https://example.com/story.png"}]}};
+galleryLayout.studio=galleryLayout.studio||{};
+assert.equal((await api("/admin/brand","PUT",{...gallerySettings.brand,version:gallerySettings.version,homepage:{...gallerySettings.brand.homepage,layout:JSON.stringify(galleryLayout)}},newMerchant.data.token)).code,200);
+const savedGallery=JSON.parse((await api("/stores/new-shop")).data.brand.homepage.layout).blocks["block-gallery-test"];
+assert.equal(savedGallery.galleryLayout,"side");assert.equal(savedGallery.galleryMobile,"2");assert.equal(savedGallery.galleryRatio,"16/9");assert.equal(savedGallery.galleryGap,18);
 const authSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
 const authDraft={googleEnabled:true,signin:{title:"Welcome shopper",layout:"split",surface:"glass",width:"680",image:"https://example.com/hero.webp"},signup:{title:"Join this shop",surface:"gradient",background:"#112233"}};
 assert.equal((await api("/admin/brand","PUT",{...authSettings.brand,version:authSettings.version,homepage:{...authSettings.brand.homepage,customerAuth:authDraft}},newMerchant.data.token)).code,200);
