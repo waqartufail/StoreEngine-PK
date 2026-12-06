@@ -65,3 +65,25 @@
 
 .bzAuthDesignWorkspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px;align-items:start}.bzAuthPreviewColumn{position:sticky;top:16px;min-width:0}.bzAuthDesignWorkspace>.form{min-width:0}.bzAuthPreviewColumn>.actions{margin-bottom:12px}
 @media(max-width:1100px){.bzAuthDesignWorkspace{grid-template-columns:minmax(0,1fr)}.bzAuthPreviewColumn{position:static}}
+
+/* Authentication is a content-sized native modal, not a page section. */
+.bzUniversalStore .customerAccountDialog[data-auth=true]{position:fixed;inset:0;margin:auto!important;padding:0!important;display:none;width:min(var(--bz-auth-dialog-width,480px),calc(100vw - 28px))!important;max-width:calc(100vw - 28px)!important;min-width:0!important;height:fit-content!important;min-height:0!important;max-height:calc(100dvh - 28px)!important;overflow:auto;box-sizing:border-box;background:transparent!important;border:0!important;border-radius:var(--bz-auth-dialog-radius,16px);box-shadow:0 20px 80px #0005;overscroll-behavior:contain;}
+.bzUniversalStore .customerAccountDialog[data-auth=true][open]{display:block}
+.customerAccountDialog[data-auth=true]::backdrop{background:rgba(15,23,42,.46);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+html:has(.customerAccountDialog[data-auth=true][open]),body:has(.customerAccountDialog[data-auth=true][open]){overflow:hidden}
+.bzAuthAppearance{position:relative;height:auto;min-height:0;isolation:isolate}
+.customerAccountDialog[data-auth=true] .bzAuthAppearance{width:100%;max-width:none;margin:0}
+.bzAuthClose{position:absolute;inset-block-start:10px;inset-inline-end:10px;z-index:4;display:grid;place-items:center;width:34px;height:34px;min-width:34px;min-height:34px;margin:0!important;padding:0!important;border:1px solid color-mix(in srgb,var(--bz-auth-ink,var(--ink)) 20%,transparent);border-radius:50%;background:color-mix(in srgb,var(--surface,#fff) 80%,transparent);color:var(--ink,#17232d);box-shadow:0 2px 9px #0001;backdrop-filter:blur(10px);cursor:pointer}
+.bzAuthClose:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bzAuthAppearance[data-preview=true] .bzAuthClose:disabled{opacity:1;cursor:default}
+.bzAuthAppearance .bzAuthContent{padding:20px 22px;min-height:0;align-self:start}
+.bzAuthAppearance:not(:has(.bzAuthArtwork)) .bzAuthContent,.bzAuthAppearance[data-layout=split] .bzAuthContent{padding-top:42px}
+.bzAuthAppearance .bzAuthHeading{gap:5px;margin-bottom:12px}
+.bzAuthAppearance .bzAuthHeading>img,.bzAuthAppearance .bzAuthSymbol{width:44px;height:44px}
+.bzAuthAppearance .form{gap:9px;margin:0}
+.bzAuthAppearance .form label{gap:4px;margin:0}
+.bzAuthAppearance .form button{min-height:38px}
+.bzAuthAppearance .feedback{margin:0 0 10px;overflow-wrap:anywhere}
+.bzAuthAppearance[data-surface=glass]{background:color-mix(in srgb,var(--bz-auth-bg,var(--surface)) 84%,transparent);background:var(--bz-auth-bg,var(--surface));backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.bzAuthPreviewStage{background:linear-gradient(135deg,color-mix(in srgb,var(--soft) 70%,#34465b),color-mix(in srgb,var(--surface) 65%,#34465b))}
+@media(max-width:480px){.bzAuthAppearance .bzAuthContent{padding-inline:16px}.bzAuthAppearance .bzAuthHeading h2{font-size:1.35rem}.bzAuthAppearance .form{gap:8px}}
