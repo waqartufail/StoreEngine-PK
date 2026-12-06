@@ -213,6 +213,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     document.title=title;
     return()=>{document.title=previousTitle;for(const {node,existing,old} of nodes){if(!existing)node.remove();else if(old===null)node.removeAttribute("content");else node.content=old;}};
   },[data,productId,receipt]);
+  useEffect(()=>{const id=data?.brand?.seo?.analyticsId;if(!/^G-[A-Z0-9]{4,20}$/.test(id||"")||window.NW_LOCAL?.preview)return;const consent=()=>analyticsAllowed(slug,true);const activate=()=>{if(!consent()){window["ga-disable-"+id]=true;return;}window["ga-disable-"+id]=false;if(!window.dataLayer)window.dataLayer=[];window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};if(!document.querySelector("script[data-buildzy-ga]")){const tag=document.createElement("script");tag.async=true;tag.dataset.buildzyGa=id;tag.src="https://www.googletagmanager.com/gtag/js?id="+encodeURIComponent(id);document.head.appendChild(tag);window.gtag("js",new Date());}if(window.__buildzyGaPage!==location.href+"|"+id){window.__buildzyGaPage=location.href+"|"+id;window.gtag("config",id,{send_page_view:true,allow_google_signals:false,allow_ad_personalization_signals:false});}};activate();window.addEventListener("buildzy-consent",activate);return()=>window.removeEventListener("buildzy-consent",activate);},[slug,data?.brand?.seo?.analyticsId,productId]);
   const cfg = useMemo(()=>visibleLanguages(data?.brand.languages),[data?.brand.languages]);
   const lang = Object.hasOwn(cfg.packs, chosen) ? chosen : cfg.default;
   const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
@@ -480,6 +481,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         receiptUrl(r.id);
       } catch {}
       if (r.newsletterDiscount > 0) claim("");
+      if(analyticsAllowed(slug,true)&&window.gtag&&data?.brand?.seo?.analyticsId){window.gtag("event","purchase",{send_to:data.brand.seo.analyticsId,transaction_id:String(r.id),value:Number(r.total)||0,currency:country==="PK"?"PKR":market?.currency||"PKR"});}
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
