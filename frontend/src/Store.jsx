@@ -193,11 +193,16 @@ export default function Store({ slug, productId }) {
   useEffect(()=>{
     const previousTitle=document.title;
     const product=productId?data?.products?.find(p=>p.id===Number(productId)):null;
-    const seo=product?product.seo:data?.brand?.seo;
-    const title=product?(seo?.title||product.name+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
+    const params=new URLSearchParams(location.search),pageId=params.get("page"),policyId=params.get("policy");
+    const page=pageId?readDesign(data?.brand?.homepage?.layout).pages[pageId]:null;
+    const footer=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).footer;
+    const policy=policyId&&footer.enabled?footer.links.find(x=>x.kind==="policy"&&x.id===policyId&&x.published):null;
+    const record=product||(page?.published?page:null)||policy;
+    const seo=record?record.seo:data?.brand?.seo;
+    const title=record?(seo?.title||(record.name||record.title||record.label)+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
     const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
     const nodes=[];
-    for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
+    for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||pageId&&!page?.published||policyId&&!policy||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
       let node=document.head.querySelector(`meta[name="${name}"]`);const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.name=name;document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
     }
     document.title=title;
