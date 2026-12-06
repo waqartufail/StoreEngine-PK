@@ -43,7 +43,7 @@ export async function customDomainResponse(request,env,shop,dispatch){
   const base="/api/stores/"+shop.slug;
   const suffix=url.pathname.startsWith(base)?url.pathname.slice(base.length):null;
   const get=request.method==="GET"&&suffix!==null&&(/^(|\/revision|\/products\/\d+\/rating)$/.test(suffix));
-  const post=request.method==="POST"&&suffix!==null&&/^\/(orders|traffic|search-analytics|newsletter|coupon|products\/\d+\/rating)$/.test(suffix);
+  const post=request.method==="POST"&&suffix!==null&&/^\/(orders|traffic|search-analytics|newsletter|coupon|customer\\/account|customer\\/history|customer\\/addresses|customer\\/payments|customer\\/wishlist|products\/\d+\/rating)$/.test(suffix);
   if(!get&&!post)return json({message:"Store unavailable."},404);
   if(request.headers.get("Origin")&&request.headers.get("Origin")!==url.origin)return json({message:"Invalid origin."},403);
   if(post&&request.headers.get("X-NW-Request")!=="portal")return json({message:"Missing request header."},403);
@@ -62,7 +62,11 @@ export async function customDomainResponse(request,env,shop,dispatch){
  if(!html.includes(marker))fail("Storefront template is incompatible.",503);
  html=html.replace(marker,()=>JSON.stringify({apiOrigin:url.origin,slug:shop.slug,customDomain:true}).replace(/</g,"\\u003c"));
  const d=await seoCatalog(),id=url.searchParams.get("product"),product=id?d.products.find(p=>String(p.id)===id):null;
- const status=id&&!product?404:200;
+ let pages={};try{pages=JSON.parse(shop.brand.homepage?.layout||"{}").pages||{};}catch{}
+ const pageId=url.searchParams.get("page"),policyId=url.searchParams.get("policy");
+ const policy=shop.brand.homepage?.advancedStore?.footer;
+ const missing=!!(id&&!product||pageId&&!pages[pageId]?.published||policyId&&(!policy?.enabled||!policy.links?.some(x=>x.kind==="policy"&&x.id===policyId&&x.published)));
+ const status=missing?404:200;
  html=replaceHead(html,seoHead({origin:url.origin,slug:shop.slug,brand:d.brand,product,productId:id,custom:true,privatePage:url.searchParams.has("order")||status!==200}));
  return new Response(html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
 }
