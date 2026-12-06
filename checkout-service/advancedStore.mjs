@@ -8,6 +8,7 @@ export function cleanAdvancedStore(raw={}){
  const a=raw?.announcement||{},h=raw?.header||{},c=raw?.categories||{},f=raw?.footer||{},w=raw?.wishlist||{},b=raw?.banners||{};
  return {
  announcement:{enabled:a.enabled===true,motion:pick(a.motion,["static","scroll"],"static"),background:col(a.background,"#24462d"),color:col(a.color,"#ffffff"),messages:rows(a.messages,8).map(x=>({text:str(x?.text,240),url:safeStoreUrl(x?.url)})).filter(x=>x.text)},
+ dropdownBorder:pick(raw?.dropdownBorder,["theme","none"],"theme"),
  header:{layout:pick(h.layout,["inline","two-row"],"inline"),search:pick(h.search,["existing","popup","hidden"],"existing"),mega:h.mega===true,sticky:h.sticky===true},
  categories:{enabled:c.enabled===true,columns:pick(String(c.columns),["2","3","4","5","6"],"3"),mobile:pick(String(c.mobile),["1","2","3"],"2"),ratio:pick(c.ratio,["1/1","4/3","3/4"],"1/1"),items:rows(c.items,40).map(x=>({category:str(x?.category,120),title:str(x?.title),description:str(x?.description,300),image:safeStoreUrl(x?.image),button:str(x?.button,60)})).filter(x=>x.category)},
  collections:rows(raw?.collections,8).map(x=>({title:str(x?.title),description:str(x?.description,300),category:str(x?.category,120),ids:rows(x?.ids,30).map(Number).filter(Number.isSafeInteger),columns:pick(String(x?.columns),["2","3","4","5","6"],"4"),enabled:x?.enabled!==false})).filter(x=>x.title),
