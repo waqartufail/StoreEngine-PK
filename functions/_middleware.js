@@ -20,7 +20,7 @@ export async function onRequest(ctx){
   if(u.pathname.startsWith("/api/")){
    const suffix=u.pathname.startsWith(base)?u.pathname.slice(base.length):"!";
    const get=request.method==="GET"&&/^(|\/revision|\/products\/\d+\/rating)$/.test(suffix);
-   const post=request.method==="POST"&&/^\/(orders|traffic|search-analytics|newsletter|coupon|gift-card|tracking|abandoned|customer\/(account|history|addresses|payments|wishlist)|products\/\d+\/rating)$/.test(suffix);
+   const post=request.method==="POST"&&/^\/(orders|traffic|search-analytics|newsletter|coupon|gift-card|tracking|abandoned|customer\/(account|history|addresses|payments|wishlist|rewards)|products\/\d+\/rating)$/.test(suffix);
    if(!get&&!post||request.headers.get("Origin")&&request.headers.get("Origin")!==u.origin||post&&request.headers.get("X-NW-Request")!=="portal")return new Response("Store unavailable",{status:403,headers});
    const h=new Headers(request.headers);h.delete("Cookie");h.delete("Authorization");h.delete("Origin");
    return env.API.fetch(new Request(request,{headers:h}));
