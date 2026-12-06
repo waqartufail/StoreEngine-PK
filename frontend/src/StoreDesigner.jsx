@@ -361,7 +361,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             Preview default layout
           </button>}</div>}
         </div>
-      </div></></section></div>
+      </div></>}</section></div>
       <section className="panel bzSeparatePreview"><Preview
           slug={brand.slug}
           brand={brand}
