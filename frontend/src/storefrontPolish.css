@@ -288,3 +288,24 @@
 #catalog .bzCatalogLayout:is([data-position="left"],[data-position="right"]) .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:1050px){#catalog .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))}#catalog .bzCatalogLayout:is([data-position="left"],[data-position="right"]) .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){#catalog .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Compact desktop filter toolbar; preserve explicit sidebar modes. */
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]){gap:10px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight])>.bzCatalogFilters{display:flex;flex-direction:row;align-items:flex-end;flex-wrap:nowrap;gap:8px;padding:8px 10px;overflow-x:auto;min-height:0}
+#catalog .bzCatalogLayout[data-position=topRight]>.bzCatalogFilters{justify-content:safe flex-end}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCategoryTools,#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzPriceTools{display:contents}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCatalogFilters label{flex:0 1 150px;min-width:110px;gap:3px;font-size:.78rem}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCatalogFilters .bzPriceField{flex:0 1 100px;width:100px;min-width:80px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCatalogFilters :is(select,input[type=number],.bzClearFilters,.bzStockCheck){height:36px;min-height:36px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzPriceSlider{flex:0 0 90px;width:90px;align-self:flex-end;height:36px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzClearFilters{flex:none}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCategoryTools .filters{flex:0 0 auto;flex-wrap:nowrap;min-height:36px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCategoryTools .filters button{min-height:36px;white-space:nowrap}
+#catalog .bzCatalogResults>p[role=status]{margin:4px 0 8px}
+.bzCustomContents[data-gallery]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--bz-gallery-gap,12px);min-width:0}
+.bzCustomContents:is([data-gallery=side],[data-gallery=grid]){grid-template-columns:repeat(var(--bz-gallery-cols,3),minmax(0,1fr))}
+.bzCustomContents:is([data-gallery=side],[data-gallery=grid])>.bzCustomContent:not([data-kind=image]){grid-column:1/-1}
+.bzCustomContents[data-gallery=slider]{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:calc((100% - var(--bz-gallery-gap,12px)*(var(--bz-gallery-cols,3) - 1))/var(--bz-gallery-cols,3));overflow-x:auto;scroll-snap-type:x mandatory}
+.bzCustomContents[data-gallery=slider]>.bzCustomContent{scroll-snap-align:start}
+.bzCustomContents[data-gallery]>.bzCustomContent{min-width:0}
+.bzCustomContents[data-gallery]>.bzCustomContent[data-kind=image]>img{display:block;width:100%;max-width:100%;aspect-ratio:var(--bz-gallery-ratio,auto);height:auto;object-fit:cover}
+@media(max-width:700px){.bzCustomContents:is([data-gallery=side],[data-gallery=grid]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}.bzCustomContents[data-gallery=slider]{grid-auto-columns:calc((100% - var(--bz-gallery-gap,12px)*(var(--bz-gallery-mobile,1) - 1))/var(--bz-gallery-mobile,1))}}
