@@ -164,16 +164,18 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     }));
   }
   function removeBlock() {
-    if(!window.confirm("Delete this custom section? Save design to publish the change."))return;
-    const blocks = { ...design.blocks };
-    delete blocks[group];
-    const studio={...design.studio};delete studio[group];for(const v of design.blocks[group]?.content||[])delete studio[v.id];
-    setDesign({
-      ...design,
-      blocks,studio,
-      order: design.order.filter((id) => id !== group),
+    if(!Object.hasOwn(design.blocks,group)||!window.confirm("Delete only section: "+name(group)+"? Its content will be removed. Other sections will remain. Use Undo before saving if needed."))return;
+    const sectionId=group;
+    setDesign(prev=>{
+      if(!Object.hasOwn(prev.blocks,sectionId))return prev;
+      const blocks={...prev.blocks},studio={...prev.studio};
+      const removed=blocks[sectionId];
+      delete blocks[sectionId];delete studio[sectionId];
+      const retainedIds=new Set(Object.values(blocks).flatMap(b=>(b.content||[]).map(v=>v.id)));
+      for(const v of removed.content||[])if(!retainedIds.has(v.id))delete studio[v.id];
+      return {...prev,blocks,studio,order:prev.order.filter(id=>id!==sectionId)};
     });
-    setGroup("studio");
+    setStudioTarget("website");setGroup("studio");
   }
   function submit() {
     if(uploading)return;
@@ -212,7 +214,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
       {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]]),...extraTabs].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
       <section className="panel adminDesignerLayout" role="tabpanel" aria-label={contentMode?mode+" "+group:journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
       {extraTabs.some(([id])=>id===group)?<><h2>{extraTabs.find(([id])=>id===group)[1]}</h2>{renderExtra(group)}</>:<>
-      {group!=="content"&&<div className="bzDesignerTop"><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div>{contentMode&&<h2>Section design</h2>}{(journeyMode||group==="studio")&&<div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" disabled={!resetTarget} onClick={()=>resetElement(false)}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" disabled={!resetTarget} onClick={()=>resetElement(true)}><Trash2 size={18}/></button></div>}</div>}
+      {group!=="content"&&<div className="bzDesignerTop"><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div>{contentMode&&<h2>Section design</h2>}{(journeyMode||group==="studio")&&<div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" disabled={!resetTarget} onClick={()=>resetElement(false)}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element styling (does not delete content)" aria-label="Reset selected element styling" disabled={!resetTarget} onClick={()=>resetElement(true)}><Trash2 size={18}/></button></div>}</div>}
       <div className="designWorkspace bzContextWorkspace">
         <div className="form adminDesignerFields">
           {contentMode&&<div className="adminGridFull" hidden={group!=="content"}>{content}</div>}
