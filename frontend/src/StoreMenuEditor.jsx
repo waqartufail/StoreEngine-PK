@@ -5,7 +5,7 @@ import {
   menuPlacements, menuStyles, menuValidationError, readStoreMenu,
 } from "./menuConfig";
 
-export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline" }) {
+export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline", pages={} }) {
   const [menu, setMenu] = useState(() => readStoreMenu(savedMenu));
   const [notice, setNotice] = useState("");
   const [rowLayout,setRowLayout]=useState(headerLayout);
@@ -42,8 +42,8 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
     const nested = parent !== null;
     const options = nested ? Object.fromEntries(Object.entries(menuDestinations).filter(([kind]) => kind !== "group")) : menuDestinations;
     const choices = item.kind === "category" ? categories.map(name => [name, name]) :
-      item.kind === "product" ? products.map(product => [String(product.id), product.name]) : [];
-    if (["category", "product"].includes(item.kind) && item.value && !choices.some(([value]) => value === item.value))
+      item.kind === "product" ? products.map(product => [String(product.id), product.name]) : item.kind==="page"?Object.entries(pages).filter(([,p])=>p.published).map(([id,p])=>[id,p.title]):[];
+    if (["category", "product", "page"].includes(item.kind) && item.value && !choices.some(([value]) => value === item.value))
       choices.unshift([item.value, item.value + " (saved)"]);
     return <fieldset className="menuEditorRow" key={(nested ? "sub-" + parent : "root") + "-" + index}>
       <legend>{nested ? "Submenu item" : item.kind === "group" ? "Dropdown group" : "Menu link"} {index + 1}</legend>
@@ -51,7 +51,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
         <label>Display name<input maxLength={60} value={item.label} onChange={e => change(parent, index, { label: e.target.value })} placeholder="Menu label"/></label>
         {select("Opens", options, item.kind, kind => change(parent, index, { ...blankMenuItem(kind), label: item.label }))}
         {item.kind === "external" ? <label>Website URL (HTTPS)<input type="url" maxLength={2048} value={item.value} placeholder="https://example.com" onChange={e => change(parent, index, { value: e.target.value })}/></label>
-          : ["category", "product"].includes(item.kind) ? <label>{item.kind === "category" ? "Category" : "Product"}
+          : ["category", "product", "page"].includes(item.kind) ? <label>{item.kind === "category" ? "Category" : item.kind==="page"?"Custom page":"Product"}
             <select value={item.value} onChange={e => change(parent, index, { value: e.target.value })}>
               <option value="">Choose {item.kind}</option>
               {choices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
