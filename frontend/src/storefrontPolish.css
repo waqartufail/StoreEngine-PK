@@ -435,3 +435,18 @@
 .bzCropDialog>.bzStudioActions{position:sticky;bottom:0;background:var(--panel,#fff);padding:10px 0 0;margin-top:12px;gap:10px;justify-content:flex-end}
 .bzCropDialog>.bzStudioActions>button{min-height:34px;height:auto;padding:7px 12px;font-size:13px;line-height:1.2}
 @media(max-width:680px){.bzCropDialog .bzCropBody{grid-template-columns:minmax(0,1fr);gap:10px}.merchantMain dialog.bzCropDialog{--bz-crop-height:min(28vh,180px);padding:12px}}
+
+/* Custom section editor: explicit full-width rows and aligned actions. */
+.merchantMain .bzCustomSectionSettings{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;width:100%}
+.merchantMain .bzCustomSectionSettings .bzCustomSectionVisible{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;margin:0;width:max-content;max-width:100%}
+.merchantMain .bzCustomSectionVisible input[type=checkbox]{width:18px;height:18px;margin:0;flex:none}
+.merchantMain .bzCustomSectionMainRow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.merchantMain .bzCustomSectionMainRow>label,.merchantMain .bzCustomSectionText{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
+.merchantMain .bzCustomSectionText>textarea{width:100%;box-sizing:border-box;resize:vertical}
+.merchantMain .bzStudioFields.bzCustomGalleryRow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:end}
+.merchantMain .bzCustomGalleryRow>label{min-width:0}
+.merchantMain .bzCustomSectionActions{display:flex;align-items:center;gap:12px;width:100%;flex-wrap:wrap;margin-top:8px}
+.merchantMain .bzCustomSectionActions>button{width:auto;flex:0 0 auto;margin:0;min-height:36px;padding:7px 14px}
+.merchantMain .bzCustomSectionActions>button.remove{margin-inline-start:auto}
+@media(max-width:1050px){.merchantMain .bzCustomSectionMainRow{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzStudioFields.bzCustomGalleryRow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.merchantMain .bzCustomSectionMainRow{grid-template-columns:minmax(0,1fr)}.merchantMain .bzStudioFields.bzCustomGalleryRow{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzCustomSectionActions>button{max-width:100%;white-space:normal}}
