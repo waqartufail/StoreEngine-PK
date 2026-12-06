@@ -300,7 +300,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                 Show on storefront
               </label>
               <div className="bzStudioEditor"><h3>Content blocks</h3><div className="bzStudioFields">
-<label>Gallery layout<select value={block.galleryLayout||"stack"} onChange={e=>updateBlock("galleryLayout",e.target.value)}>{[["stack","Stacked"],["side","Side by side"],["grid","Grid"],["slider","Slider"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+<label>Gallery layout<select value={block.galleryLayout||"stack"} onChange={e=>updateBlock("galleryLayout",e.target.value)}>{[["stack","Stacked"],["side","Side by side"],["grid","Grid"],["slider","Slider"],["mosaic-left","Mosaic — large left + two right"],["mosaic-right","Mosaic — large right + two left"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
 <label>Desktop columns<select value={block.galleryColumns||"3"} onChange={e=>updateBlock("galleryColumns",e.target.value)}>{["2","3","4","5","6"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Mobile columns<select value={block.galleryMobile||"1"} onChange={e=>updateBlock("galleryMobile",e.target.value)}>{["1","2","3"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Image ratio<select value={block.galleryRatio||"natural"} onChange={e=>updateBlock("galleryRatio",e.target.value)}>{[["natural","Original"],["1/1","Square"],["4/3","Landscape"],["3/4","Portrait"],["16/9","Wide"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
