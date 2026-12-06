@@ -114,7 +114,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
                               brand.logo,
                               logo,
                             ]}
-                            alt={p.name}
+                            alt={p.seo?.imageAlt||p.name}
                             lazy
                             className={
                               !p.imageUrl && !p.gallery?.length
@@ -568,7 +568,7 @@ export default function Store({ slug, productId }) {
                     {block.text && (
                       <Description text={t("home:" + id + ":text", block.text)} />
                     )}
-                    {!!block.content?.length&&<div className="bzCustomContents" data-gallery={block.galleryLayout} style={{"--bz-gallery-cols":block.galleryLayout==="side"?"2":block.galleryColumns,"--bz-gallery-mobile":block.galleryMobile,"--bz-gallery-ratio":block.galleryRatio==="natural"?"auto":block.galleryRatio,"--bz-gallery-gap":(block.galleryGap??12)+"px"}}>{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent" data-kind={v.kind} data-gallery-image={v.kind==="image"?block.content.filter(x=>x.kind==="image").findIndex(x=>x.id===v.id):undefined}>{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
+                    {!!block.content?.length&&<div className="bzCustomContents" data-gallery={block.galleryLayout} style={{"--bz-gallery-cols":block.galleryLayout==="side"?"2":block.galleryColumns,"--bz-gallery-mobile":block.galleryMobile,"--bz-gallery-ratio":block.galleryRatio==="natural"?"auto":block.galleryRatio,"--bz-gallery-gap":(block.galleryGap??12)+"px"}}>{block.content.map(v=><div key={v.id} data-studio-element={v.id} className="bzCustomContent" data-kind={v.kind} data-gallery-image={v.kind==="image"?block.content.filter(x=>x.kind==="image").findIndex(x=>x.id===v.id):undefined}>{v.kind==="text"?<Description text={v.text}/>:v.kind==="image"&&v.url?<img src={v.url} alt={v.alt||""} loading="lazy" referrerPolicy="no-referrer"/>:v.kind==="video"&&v.url?<video src={v.url} controls preload="metadata" aria-label={v.alt||"Store video"}/>:v.kind==="button"&&v.url?<a className="cta" href={v.url} rel="noopener noreferrer">{v.label||"Explore"}</a>:v.kind==="products"?<div className="bzCustomProducts">{(v.ids?products.filter(p=>v.ids.split(",").includes(String(p.id))):products.slice(0,8)).map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}><ProductPhoto sources={[p.imageUrl,...(p.gallery||[]),brand.logo]} alt={p.seo?.imageAlt||p.name} lazy/><strong>{p.name}</strong><span>{fmt(p.salePrice)}</span></a>)}</div>:null}</div>)}</div>}
                   </div>
                 </section>
               );
