@@ -325,3 +325,14 @@
 .bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>:is([data-gallery-image="0"],[data-gallery-image="1"],[data-gallery-image="2"])>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;aspect-ratio:auto}
 }
 @media(max-width:700px){.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}}
+/* Checkout is a dedicated shopping journey, not a storefront overlay. */
+.bzUniversalStore .bzShoppingSurface[hidden]{display:none!important}
+.bzUniversalStore .bzJourneyPage{width:100%;max-width:100%;overscroll-behavior:contain}
+.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{width:min(100%,780px);min-width:0;min-height:0;height:auto;max-height:none;overflow:visible}
+.bzUniversalStore .bzJourneyForm>[data-journey][hidden]{display:none!important}
+.bzUniversalStore .bzJourneyReceipt .bzReceiptActions{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.bzUniversalStore .bzJourneyReceipt .bzReceiptActions>button,.bzUniversalStore .bzJourneyReceipt .bzReceiptTrack{width:100%;margin:0!important;min-height:44px;box-sizing:border-box}
+.bzUniversalStore .bzJourneyReceipt .form{margin-bottom:12px}
+.bzUniversalStore .bzJourneyReceipt .form input{min-width:0;max-width:100%;text-overflow:ellipsis}
+.bzUniversalStore .bzJourneyReceipt{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+@media(max-width:760px){.bzUniversalStore{width:100%;max-width:100%;min-width:0}.bzUniversalStore .bzShoppingSurface :is(.storeMenuFrame,.storeMenuContent,.hero,.bannerStage,.homeBand,.wrap){min-width:0;max-width:100%;box-sizing:border-box}.bzUniversalStore .bzJourneyPage{padding:8px}.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{padding:14px}.bzUniversalStore .bzJourneyReceipt h1{font-size:clamp(1.5rem,6vw,2.2rem)}}
