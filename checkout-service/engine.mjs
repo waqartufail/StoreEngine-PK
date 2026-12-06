@@ -3,6 +3,7 @@ import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
+import {cleanAdvancedStore} from "./advancedStore.mjs";
 import {cleanCustomerAuth} from "./customerAuthDesign.mjs";
 import { findStoreBySlug, slugAvailable, validStoreSlug } from "./storeSlugs.mjs";
 
@@ -385,13 +386,19 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
     const email = String(body.email || "").trim().toLowerCase();
+    if(body.plain===true){
+      const footer=cleanAdvancedStore(s.brand.homepage?.advancedStore).footer;
+      if(!footer.enabled||!footer.newsletter||body.consent!==true||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)fail("Enter a valid email and consent.");
+      s.subscribers??=[];if(!s.subscribers.some(x=>x.email===email))s.subscribers.push({email,joined:new Date().toISOString(),used:false,code:""});
+      return {subscribed:true};
+    }
     if (!rule?.enabled || body.consent !== true || (verifiedClient || rule.googleOnly) && verifiedClient !== rule.googleClientId || body.credential || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
       fail(
         "Use a valid email with consent and the sign-in method selected by this store."
       );
     s.subscribers ??= [];
     const prior = s.subscribers.find((x) => x.email === email);
-    if (prior && (!verifiedClient || prior.used))
+    if (prior && prior.code && (!verifiedClient || prior.used))
       fail("A welcome offer is unavailable for this address.");
     const code = freshId();
     if (prior) prior.code = code;
@@ -2376,6 +2383,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       ))
         fail("Enter a name and HTTPS URL for each social link.");
       const homepage={...(b.homepage??s.brand.homepage)};
+      if(homepage.advancedStore!==undefined)homepage.advancedStore=cleanAdvancedStore(homepage.advancedStore);
       if(homepage.customerAuth!==undefined)homepage.customerAuth=cleanCustomerAuth(homepage.customerAuth);
       if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
