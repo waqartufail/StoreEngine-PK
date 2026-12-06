@@ -371,3 +371,15 @@
 .merchantMain .bzAuthDesigner .bzAuthColorField{min-width:0}
 @media(max-width:900px){.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:minmax(0,1fr)}}
+
+/* Full-width media rows with independent controls. */
+.merchantMain .bzBannerSlideControls{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.6fr) max-content;gap:12px;align-items:end;width:100%;grid-column:1/-1;box-sizing:border-box}
+.merchantMain .bzBannerSlideControls>label{min-width:0;width:100%}
+.merchantMain .bzBannerSlideControls>button{margin:0;white-space:nowrap;min-height:40px}
+.merchantMain .bzBannerSlideControls input{min-width:0;max-width:100%;box-sizing:border-box}
+.merchantMain .bzPolicyImageRow{width:100%;grid-column:1/-1;min-width:0}
+.merchantMain .bzPolicyImageRow .bzImageUrlField{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;width:100%}
+.merchantMain .bzPolicyImageRow .bzImageUrlField>button{margin:0;min-width:44px}
+.merchantMain .bzPolicyImageRow .bzImageUrlField input[type=url]{width:100%;box-sizing:border-box}
+@media(max-width:850px){.merchantMain .bzBannerSlideControls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.merchantMain .bzBannerSlideControls>button{grid-column:1/-1}}
+@media(max-width:600px){.merchantMain .bzBannerSlideControls{grid-template-columns:minmax(0,1fr)}}
