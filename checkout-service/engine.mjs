@@ -1319,7 +1319,7 @@ function cleanPages(raw){
  if(!raw||typeof raw!=="object"||Array.isArray(raw))return out;
  for(const [id,v] of Object.entries(raw).slice(0,25)){
   if(!/^page-[a-z0-9-]{1,64}$/.test(id)||!v||typeof v!=="object")continue;
-  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false};
+  out[id]={title:typeof v.title==="string"?v.title.slice(0,100):"New page",published:v.published===true,nav:v.nav!==false,seo:{title:typeof v.seo?.title==="string"?v.seo.title.slice(0,120):"",description:typeof v.seo?.description==="string"?v.seo.description.slice(0,320):"",noindex:v.seo?.noindex===true}};
  }
  return out;
 }
