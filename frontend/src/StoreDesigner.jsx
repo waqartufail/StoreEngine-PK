@@ -1,4 +1,3 @@
-import CookieConsentSettings from "./CookieConsentSettings";
 import "./customSectionEditor.css";
 import {readRecovery,writeRecovery,duplicateSection,moveSection} from "./designRecovery";
 import {ImageUrlField} from "./AdminDesignFields";
@@ -130,7 +129,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const resetTarget=Object.hasOwn(resetItems,studioTarget)?studioTarget:Object.keys(resetItems)[0];
   function resetElement(all){if(!resetTarget)return;if(all&&!window.confirm("Reset all device settings for this element?"))return;setDesign(prev=>{const studio={...prev.studio};if(all)delete studio[resetTarget];else{const entry={...studio[resetTarget]};delete entry[device];studio[resetTarget]=entry;}return {...prev,studio};});}
 
-  useEffect(()=>{if(!journeyMode&&!contentMode&&group!=="studio"&&group!=="cookie-consent"&&group!=="order"&&!design.pages?.[group]&&!design.blocks?.[group])setGroup("studio");},[group,design.pages,design.blocks,journeyMode,contentMode]);
+  useEffect(()=>{if(!journeyMode&&!contentMode&&group!=="studio"&&group!=="order"&&!design.pages?.[group]&&!design.blocks?.[group])setGroup("studio");},[group,design.pages,design.blocks,journeyMode,contentMode]);
   const name = (id) =>
     sectionNames[id] || design.blocks[id]?.title || "Untitled section";
   const [notice, setNotice] = useState("");
@@ -233,11 +232,11 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   }
   return (
     <div className="bzDesignerStack"><div className={"bzDesignerTabFrame bzHasAttachedTabs"}>
-      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"&&group!=="cookie-consent"} onClick={()=>setGroup("studio")}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button><button type="button" role="tab" aria-selected={group==="cookie-consent"} onClick={()=>setGroup("cookie-consent")}>Cookie Consent</button></div>}
+      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>setGroup("studio")}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button></div>}
       {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
       {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]]),...extraTabs].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
       <section className="panel adminDesignerLayout" role="tabpanel" aria-label={contentMode?mode+" "+group:journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
-      {group==="cookie-consent"?<><h2>Cookie Consent</h2><CookieConsentSettings brand={brand}/></>:extraTabs.some(([id])=>id===group)?<><h2>{extraTabs.find(([id])=>id===group)[1]}</h2>{renderExtra(group)}</>:<>
+      {extraTabs.some(([id])=>id===group)?<><h2>{extraTabs.find(([id])=>id===group)[1]}</h2>{renderExtra(group)}</>:<>
       {group!=="content"&&<div className="bzDesignerTop"><div className="bzStudioActions"><button type="button" className="secondary" title="Undo" aria-label="Undo" disabled={!history.past.length} onClick={undo}><Undo2 size={18}/></button><button type="button" className="secondary" title="Redo" aria-label="Redo" disabled={!history.future.length} onClick={redo}><Redo2 size={18}/></button></div>{contentMode&&<h2>Section design</h2>}{(journeyMode||group==="studio")&&<div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" disabled={!resetTarget} onClick={()=>resetElement(false)}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element styling (does not delete content)" aria-label="Reset selected element styling" disabled={!resetTarget} onClick={()=>resetElement(true)}><Trash2 size={18}/></button></div>}</div>}
       <div className="designWorkspace bzContextWorkspace">
         <div className="form adminDesignerFields">
