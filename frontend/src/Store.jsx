@@ -198,7 +198,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     const page=pageId?readDesign(data?.brand?.homepage?.layout).pages[pageId]:null;
     const footer=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).footer;
     const policy=policyId&&footer.enabled?footer.links.find(x=>x.kind==="policy"&&x.id===policyId&&x.published):null;
-    const contentKind=params.has("category")?"category":params.has("collection")?"collection":null;const contentParam=contentKind?params.get(contentKind):null;const contentEntry=contentKind?Object.entries(data?.brand?.seo?.contentSeo?.[contentKind]||{}).find(([n,v])=>n===contentParam||v.urlSlug===contentParam||v.slugHistory?.includes(contentParam)):null;const record=product||(page?.published?page:null)||policy||(data&&contentKind?{name:contentEntry?.[0]||contentParam,seo:contentEntry?.[1]}:null);
+    const contentKind=params.has("category")?"category":params.has("collection")?"collection":null;const contentParam=contentKind?params.get(contentKind):null;const contentEntry=contentKind?Object.entries(data?.brand?.seo?.contentSeo?.[contentKind]||{}).find(([n,v])=>n===contentParam||v.urlSlug===contentParam||v.slugHistory?.includes(contentParam)):null;const blog=data?.brand?.seo?.blog?.find(x=>x.slug===params.get("blog")&&x.published);const record=product||blog||(page?.published?page:null)||policy||(data&&contentKind?{name:contentEntry?.[0]||contentParam,seo:contentEntry?.[1]}:null);
     const seo=record?record.seo:data?.brand?.seo;
     const title=record?(seo?.title||(record.name||record.title||record.label)+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
     const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
@@ -352,6 +352,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const home = brand.homepage || {};
   const advanced=cleanAdvancedStore(home.advancedStore);
   const design = readDesign(home.layout);
+  const blogParam=new URLSearchParams(location.search).get("blog");const articles=brand.seo?.blog||[];const article=articles.find(x=>x.slug===blogParam&&x.published);function blogUrl(id){const u=new URL(link("/store/"+slug),location.href);u.searchParams.set("blog",id);return u.href;}
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
   const collectionParam=new URLSearchParams(location.search).get("collection");
   const collectionName=Object.entries(brand.seo?.contentSeo?.collection||{}).find(([n,v])=>n===collectionParam||v.urlSlug===collectionParam||v.slugHistory?.includes(collectionParam))?.[0]||collectionParam;
@@ -500,7 +501,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         {(advanced.header.layout!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
-        {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
+        {articles.length>0&&<a href={blogUrl("all")}>Blog</a>}{Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
         {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}><Search size={20}/></button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>advanced.wishlist.page?location.assign(wishlistUrl(slug)):setWishOpen(true)}><Heart size={20}/></button>}
         <label className="storeLang">
           <select
@@ -530,7 +531,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
-      {wishPage?<WishlistPage products={products} slug={slug} wish={wish} fmt={fmt}/>:policy?<PolicyPage policy={policy} slug={slug}/>:((policyId&&!policy)||(wantedPage&&!customPage)||(collectionParam&&!selectedCollection)||productId&&!products.some(p=>p.id===Number(productId)))?<MissingPage config={advanced.notFound} slug={slug}/>:productId ? (
+      {blogParam==="all"?<main className="wrap"><h1>Blog</h1>{articles.map(x=><article key={x.slug}><h2><a href={blogUrl(x.slug)}>{x.title}</a></h2><p>{x.seo?.description||x.body.slice(0,180)}</p></article>)}</main>:article?<main className="wrap"><a href={blogUrl("all")}>Back to blog</a><h1>{article.title}</h1><div style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{article.body}</div></main>:blogParam?<MissingPage config={advanced.notFound} slug={slug}/>:wishPage?<WishlistPage products={products} slug={slug} wish={wish} fmt={fmt}/>:policy?<PolicyPage policy={policy} slug={slug}/>:((policyId&&!policy)||(wantedPage&&!customPage)||(collectionParam&&!selectedCollection)||productId&&!products.some(p=>p.id===Number(productId)))?<MissingPage config={advanced.notFound} slug={slug}/>:productId ? (
         <StudioSection design={design} target="product"><ProductPage
           key={productId}
           product={products.find((p) => p.id === Number(productId))}
@@ -754,7 +755,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
-      {!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
+      {!blogParam&&!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
