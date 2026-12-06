@@ -11,7 +11,7 @@ function wrap(value,max=85){
 const recipient=o=>"To: Mr/Miss "+String(o.customerName||"");
 const origin=(o,config)=>o.shippedCity||o.shipFromCity||(o.fulfillment==="pickup"?"Local pickup":config?.shipping?.homeCity?config.shipping.homeCity:"Not recorded");
 const destination=o=>[o.address,o.city].filter(Boolean).join(", ");
-const totals=o=>[["Subtotal",cash(o.subtotal)],["Discount",cash((o.couponDiscount||0)+(o.newsletterDiscount||0))],["Shipping",cash(o.shipping)],...(Number(o.tax)?[["Tax",cash(o.tax)]]:[]),["Total",cash(o.total)],...(Number(o.giftCardAmount)?[["Gift card paid",cash(o.giftCardAmount)],["Balance due",cash(Math.max(0,o.total-o.giftCardAmount))]]:[]),...(o.refunds?.length?[["Recorded refunds",cash(o.refunds.reduce((n,r)=>n+r.amount,0))]]:[])];
+export const totals=o=>[["Subtotal",cash(o.subtotal)],["Coupon / newsletter discount",cash(Number(o.couponDiscount||0)+Number(o.newsletterDiscount||0))],...(Number(o.loyaltyDiscount)?[["Loyalty discount",cash(o.loyaltyDiscount)],["Points redeemed",String(o.loyaltyPoints||0)]]:[]),["Shipping",cash(o.shipping)],...(Number(o.tax)?[["Tax",cash(o.tax)]]:[]),["Total",cash(o.total)],...(Number(o.giftCardAmount)?[["Gift card paid",cash(o.giftCardAmount)],["Balance due",cash(Math.max(0,o.total-o.giftCardAmount))]]:[]),...(o.refunds?.length?[["Recorded refunds",cash(o.refunds.reduce((n,r)=>n+r.amount,0))]]:[])];
 export function invoicePdf(order,brand,config){
  const pages=[];let commands=[],y=790;
  const txt=(v,x,yy,size=11)=>commands.push("BT /F1 "+size+" Tf 1 0 0 1 "+x+" "+yy+" Tm ("+literal(v)+") Tj ET");
