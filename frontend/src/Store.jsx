@@ -129,7 +129,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
   </article>;
 }
 
-export default function Store({ slug, productId }) {
+export default function Store({ slug, productId: requestedProduct }) {
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
     receiptKey = key + ".receipt";
@@ -141,6 +141,7 @@ export default function Store({ slug, productId }) {
     [journeyStep,setJourneyStep]=useState(0),[paymentReference,setPaymentReference]=useState(""),[savedPayment,setSavedPayment]=useState(""),
     [deliveryCity, setDeliveryCity] = useState(""),
     [couponInput,setCouponInput] = useState(""), [couponQuote,setCouponQuote] = useState(null);
+  const productId=requestedProduct?(String(data?.products?.find(p=>String(p.id)===String(requestedProduct)||p.seo?.urlSlug===requestedProduct||p.seo?.slugHistory?.includes(requestedProduct))?.id||requestedProduct)):undefined;
   const [historyVersion,setHistoryVersion]=useState(0);
   const [inStock,setInStock]=useState(false),[minPrice,setMinPrice]=useState(""),[maxPrice,setMaxPrice]=useState("");
   const couponAction = useAction();
@@ -217,7 +218,8 @@ export default function Store({ slug, productId }) {
   const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
   const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
-  const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,category)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,category,search,inStock,minPrice,maxPrice]);
+  const effectiveCategory=Object.entries(data?.brand?.seo?.contentSeo?.category||{}).find(([name,v])=>name===category||v.urlSlug===category||v.slugHistory?.includes(category))?.[0]||category;
+  const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,effectiveCategory)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,effectiveCategory,search,inStock,minPrice,maxPrice]);
   const catalogDesign=useMemo(()=>readDesign(data?.brand?.homepage?.layout),[data?.brand?.homepage?.layout]);
   const filtered=useMemo(()=>search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort),[search,sort,matches]);
   const batch=Number(catalogDesign.catalogInitialCount.slice(1))||12;
@@ -363,7 +365,7 @@ export default function Store({ slug, productId }) {
       link("/store/" + slug),
       window.NW_LOCAL?.preview ? "https://preview.invalid/" : location.href,
     );
-    if (c) u.searchParams.set("category", c);
+    if (c) u.searchParams.set("category", brand.seo?.contentSeo?.category?.[c]?.urlSlug||c);
     else u.searchParams.delete("category");
     return u.href;
   }
