@@ -5,7 +5,7 @@ import "./customerAuth.css";
 export function AuthAppearance({config,brand,mode,children,preview=false}){
  const Icon=mode==="signup"?UserRoundPlus:UserRound;
  return <div className="bzAuthAppearance" data-layout={config.layout} data-surface={config.surface} data-align={config.align} data-preview={preview?"true":"false"} style={authStyle(config)}>
-  {config.image&&<div className="bzAuthArtwork"><img src={config.image} alt="" referrerPolicy="no-referrer"/></div>}
+  {(config.image||config.layout!=="center")&&<div className="bzAuthArtwork" data-placeholder={config.image?"false":"true"}>{config.image?<img src={config.image} alt="" referrerPolicy="no-referrer"/>:<Icon size={70} aria-hidden="true"/>}</div>}
   <div className="bzAuthContent">
    <div className="bzAuthHeading">{config.showLogo&&(brand?.logo?<img src={brand.logo} alt={brand.name||"Store"}/>:<span className="bzAuthSymbol"><Icon size={26}/></span>)}<h2>{config.title}</h2>{config.subtitle&&<p>{config.subtitle}</p>}</div>
    {children}
