@@ -1,3 +1,4 @@
+import {TagManager,KeywordTracking} from "./SeoP2Tools";
 import SeoBlog from "./SeoBlog";
 import SeoP1Tools from "./SeoP1Tools";
 import {ContentSeo,TechnicalSeo} from "./SeoContentTools";
@@ -15,6 +16,8 @@ function Editor({mode,settings,product,products=[],refresh,reloadProducts}){
 export default function SeoManagement({mode,settings,products,refresh,reloadProducts,storeUrl}){
  const [id,setId]=useState("");
  const product=products.find(p=>String(p.id)===id)||products[0];
+ if(mode==="tagManager")return <TagManager {...{settings,refresh,storeUrl}}/>;
+ if(mode==="keywordTracking")return <KeywordTracking/>;
  if(mode==="categorySeo"||mode==="collectionSeo")return <ContentSeo kind={mode==="categorySeo"?"category":"collection"} {...{settings,products,refresh,storeUrl}}/>;
  if(["redirectSeo","robotsSeo","analyticsSeo","bulkSeo","searchConsole","performanceSeo","healthSeo"].includes(mode))return <SeoP1Tools {...{mode,settings,products,refresh,reloadProducts,storeUrl}}/>;
  if(mode==="blogSeo")return <SeoBlog {...{settings,refresh,storeUrl}}/>;
