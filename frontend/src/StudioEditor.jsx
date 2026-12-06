@@ -14,6 +14,9 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
  const [message,setMessage]=useState(""),[uploading,setUploading]=useState(false);
  const items=studioItems(design,scope,section,page);
  const selected=Object.hasOwn(items,target)?target:Object.keys(items)[0];
+ const customIds=new Set(Object.entries(design.blocks||{}).flatMap(([id,b])=>[id,...(b.content||[]).map(v=>v.id)]));
+ const mainItems=Object.entries(items).filter(([id])=>!customIds.has(id));
+ const customItems=Object.entries(items).filter(([id])=>customIds.has(id));
  const row=design.studio?.[selected]?.[device]||{};
  const inherited={...design.studio?.[selected]?.base,...(device==="mobile"?design.studio?.[selected]?.tablet:{})};
  function edit(k,v,at=selected,on=device){
@@ -45,8 +48,9 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
  const activeFields=fields.filter(([k])=>!["color","color2","image","fit","position","repeat","overlay"].includes(k)||(k==="color"&&["solid","gradient"].includes(mode))||(k==="color2"&&mode==="gradient")||(["image","fit","position","repeat","overlay"].includes(k)&&mode==="image"));
  return <section className="bzStudioEditor">
   {!externalReset&&<div className="bzStudioTools"><div className="bzStudioActions"><button type="button" className="secondary" title="Reset this device" aria-label="Reset this device" onClick={()=>reset()}><RotateCcw size={18}/></button><button type="button" className="secondary" title="Reset selected element" aria-label="Reset selected element" onClick={()=>{if(window.confirm("Reset all device settings for this element?"))reset(true);}}><Trash2 size={18}/></button></div></div>}
-  <div className="bzElementTabFrame">{Object.keys(items).length>1&&<div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Design elements">{Object.entries(items).map(([id,[name]])=><button key={id} type="button" role="tab" aria-selected={selected===id} onClick={()=>{setTarget(id);setMessage("");}}>{name}</button>)}</div>}<div className={Object.keys(items).length>1?"bzCheckoutTabPanel":"bzSingleElementPanel"} role="tabpanel" aria-label={items[selected]?.[0]}>
+  <div className="bzElementTabFrame">{mainItems.length>1&&<div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Design elements">{mainItems.map(([id,[name]])=><button key={id} type="button" role="tab" aria-selected={selected===id} onClick={()=>{setTarget(id);setMessage("");}}>{name}</button>)}</div>}<div className={Object.keys(items).length>1?"bzCheckoutTabPanel":"bzSingleElementPanel"} role="tabpanel" aria-label={items[selected]?.[0]}>
 
+  {customItems.length>0&&<label>Custom section / content styling<select value={customIds.has(selected)?selected:""} onChange={e=>{if(e.target.value)setTarget(e.target.value);else setTarget(mainItems[0]?.[0]);setMessage("");}}><option value="">Select custom section or content</option>{customItems.map(([id,[name]])=><option key={id} value={id}>{name}</option>)}</select></label>}
   <small>Editing {device==="base"?"desktop / all devices":device} settings. Blank fields inherit.</small>
   <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide bzAdjacentImage":""}>{label}
     {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
