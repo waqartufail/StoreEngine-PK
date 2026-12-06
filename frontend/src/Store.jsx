@@ -1,3 +1,4 @@
+import {useProductDiscovery,DiscoveryCardActions,DiscoveryOverlays,RecentShelf,TogetherShelf} from "./ProductDiscovery";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
 import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,AdvancedFooter,PolicyPage,WishlistPage,wishlistUrl,MissingPage,ConsentBanner,analyticsAllowed} from "./AdvancedStore";
 import {Heart} from "lucide-react";
@@ -80,7 +81,7 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
-function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish}){
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery}){
   const [selected,setSelected]=useState("");
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
@@ -124,6 +125,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
                           />
                         </a>
 
+    <DiscoveryCardActions p={p} d={discovery}/>
     {wish&&<WishButton product={p} wish={wish}/>}
     <div className="info">{order.map(k=>sections[k]&&design["card"+k+"Visible"]!=="off"?<div key={k} className="bzCardElement" data-element={k.toLowerCase()} data-align={design["card"+k+"Align"]} data-size={design["card"+k+"Size"]}>{sections[k]}</div>:null)}</div>
   </article>;
@@ -223,6 +225,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const lang = window.NW_LOCAL?.preview&&Object.hasOwn(cfg.packs,chosen)?chosen:requestedLang&&Object.hasOwn(cfg.packs,requestedLang)?requestedLang:cfg.default;
   const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
   const products = useMemo(()=>(data?.products||[]).map(p=>({...p,...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t]);
+  const discoveryConfig=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).discovery;
+  const productDiscovery=useProductDiscovery(slug,discoveryConfig,productId,products,bag,setBag,freshId,x=>{const item=analyticsItem(x.variantId?x.productId+":"+x.variantId:x.productId,x.quantity);if(item)analyticsEvent("add_to_cart",{currency:"PKR",value:item.price*item.quantity,items:[item]});});
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
   const effectiveCategory=Object.entries(data?.brand?.seo?.contentSeo?.category||{}).find(([name,v])=>name===category||v.urlSlug===category||v.slugHistory?.includes(category))?.[0]||category;
   const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,effectiveCategory)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,effectiveCategory,search,inStock,minPrice,maxPrice]);
@@ -555,7 +559,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           quantity={bag.items[productId] || 0}
           add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
         /></StudioSection>
-      ) : selectedCollection ? (<main className="wrap"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><CollectionShelves collections={[selectedCollection]} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></main>) : (
+      ) : selectedCollection ? (<main className="wrap"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><CollectionShelves collections={[selectedCollection]} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></main>) : (
         <>{customPage&&<><StudioBanner design={design} target={customPage}/><header className="wrap bzCustomPageHeading"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><h1>{design.pages[customPage].title}</h1></header></>}{design.order.filter(id=>customPage?design.blocks[id]?.page===customPage:!design.blocks[id]||design.blocks[id].page==="home").map((id) => {
           const node=(()=>{switch (id) {
             default: {
@@ -734,7 +738,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
                     {filtered.slice(0,progressive.count).map((p) => (
-                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
+                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}
                   </div>
                   {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
@@ -763,7 +767,9 @@ export default function Store({ slug, productId: requestedProduct }) {
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
-      {!blogParam&&!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
+      {!blogParam&&!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
+      {!blogParam&&!policyId&&!wishPage&&!wantedPage&&<><TogetherShelf d={productDiscovery} {...{products,productId,fmt,t}} bag={bag.items}/><RecentShelf d={productDiscovery} {...{products,productId}} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></>}
+      <DiscoveryOverlays d={productDiscovery} {...{products,slug,fmt,t}} bag={bag.items}/>
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
