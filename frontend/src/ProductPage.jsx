@@ -67,7 +67,7 @@ export default function ProductPage({
           <div className="detailPhoto">
             <ProductPhoto
               sources={[photos[index], ...photos, brand.logo, logo]}
-              alt={p.name}
+              alt={p.seo?.imageAlt||p.name}
             />
           </div>
           {photos.length > 1 && (
@@ -79,7 +79,7 @@ export default function ProductPage({
                   aria-pressed={index === i}
                   onClick={() => choose(i)}
                 >
-                  <ProductPhoto sources={[src]} alt={"Photo " + (i + 1)} />
+                  <ProductPhoto sources={[src]} alt={(p.seo?.imageAlt||p.name)+" — Photo "+(i+1)} />
                 </button>
               ))}
             </div>
