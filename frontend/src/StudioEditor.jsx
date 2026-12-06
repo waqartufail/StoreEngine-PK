@@ -1,10 +1,10 @@
+import {ColorInput} from "./AdminDesignFields";
 import {contentGroups,contentTarget,isCheckoutTarget,checkoutTarget} from "./designNavigation.js";
 import {MoreHorizontal,RotateCcw,Trash2} from "lucide-react";
 import React,{useState,useRef} from "react";
 import {studioTargets,targetFields,cleanStudio,cleanStudioUrl} from "./universalDesign.js";
 import {api} from "./ui";
 import "./storefrontPolish.css";
-function ColorInput({label,value,onChange,placeholder,invalid}){const picker=useRef(null);const valid=/^#[0-9a-f]{6}$/i.test(value||"");return <span className="bzColorInput"><input type="text" aria-label={label} value={value||""} placeholder={placeholder||"#ffffff"} maxLength={7} aria-invalid={invalid} onChange={e=>{const v=e.target.value;onChange(/^[0-9a-f]{6}$/i.test(v)?"#"+v:v);}}/><button type="button" className="bzColorDots" title={"Choose "+label} aria-label={"Choose "+label} onClick={()=>{try{picker.current.showPicker();}catch{picker.current.click();}}}><MoreHorizontal size={20}/></button><input ref={picker} type="color" className="bzNativeColor" tabIndex={-1} aria-label={label+" picker"} value={valid?value:/^#[0-9a-f]{6}$/i.test(placeholder||"")?placeholder:"#ffffff"} onChange={e=>onChange(e.target.value)}/></span>;}
 export function studioItems(design,scope="store",section="",page=""){
  const allItems={...studioTargets,...Object.fromEntries(Object.entries(design.pages||{}).map(([id,p])=>[id,["Page: "+p.title]])),...Object.fromEntries(Object.entries(design.blocks).flatMap(([id,b])=>[[id,[b.title||"Custom section"]],...(b.content||[]).map(v=>[v.id,[(b.title||"Section")+" / "+v.kind]])]))};
  const items=Object.fromEntries(Object.entries(allItems).filter(([id])=>scope==="journey"?isCheckoutTarget(id)&&checkoutTarget(id,page):scope==="content"?contentTarget(id,section):!isCheckoutTarget(id)&&!Object.keys(contentGroups).some(k=>contentTarget(id,k))));
@@ -48,7 +48,7 @@ export default function StudioEditor({design,change,target,setTarget,scope="stor
   <div className="bzElementTabFrame">{Object.keys(items).length>1&&<div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Design elements">{Object.entries(items).map(([id,[name]])=><button key={id} type="button" role="tab" aria-selected={selected===id} onClick={()=>{setTarget(id);setMessage("");}}>{name}</button>)}</div>}<div className={Object.keys(items).length>1?"bzCheckoutTabPanel":"bzSingleElementPanel"} role="tabpanel" aria-label={items[selected]?.[0]}>
 
   <small>Editing {device==="base"?"desktop / all devices":device} settings. Blank fields inherit.</small>
-  <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide":""}>{label}
+  <div className="bzStudioFields">{activeFields.map(([key,label,type,low,high])=><label key={key} className={type==="url"?"bzStudioWide bzAdjacentImage":""}>{label}
     {type==="choice"?<select value={row[key]??""} onChange={e=>edit(key,e.target.value)}><option value="">Inherit{device!=="base"&&inherited[key]!==undefined?" ("+inherited[key]+")":""}</option>{low.map(v=><option key={v} value={v}>{v}</option>)}</select>:
       type==="color"?<ColorInput label={label} value={row[key]} onChange={v=>edit(key,v)} placeholder={device!=="base"?inherited[key]:"#ffffff"} invalid={!!row[key]&&!/^#[0-9a-f]{6}$/i.test(row[key])}/>:<input type={type==="number"?"number":"text"} inputMode={type==="number"?"numeric":undefined} min={type==="number"?low:undefined} max={type==="number"?high:undefined} maxLength={type==="url"?2048:type==="color"?7:undefined} placeholder={device!=="base"&&inherited[key]!==undefined?String(inherited[key]):type==="color"?"#ffffff":type==="url"?"https://…":"Inherit"} value={row[key]??""} onChange={e=>edit(key,e.target.value)} aria-invalid={row[key]!==undefined&&row[key]!==""&&!Object.hasOwn(cleanStudio({[selected]:{[device]:{[key]:row[key]}}},design.blocks,design.pages)[selected]?.[device]||{},key)}/>}
     {type==="url"&&<input type="file" aria-label={"Upload "+label} accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={e=>{upload(e.target.files?.[0],key);e.target.value="";}}/>}
