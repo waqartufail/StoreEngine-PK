@@ -6,13 +6,13 @@ export function pageUrl(origin,slug,productId,custom=false){
  if(productId)u.searchParams.set("product",String(productId));
  return u.href;
 }
-export function seoHead({origin,slug,brand,product,productId,custom=false,privatePage=false,record,kind,recordId}){
+export function seoHead({origin,slug,brand,product,productId,custom=false,privatePage=false,record,kind,recordId,language}){
  const seo=record?record.seo:product?product.seo:brand?.seo;
  const noindex=privatePage||!brand||!!(productId&&!product)||!!brand?.seo?.noindex||!!seo?.noindex;
  const title=seo?.title||(record?record.title+" | "+brand.name:product?product.name+" | "+brand.name:brand?.browserTitle||brand?.name||"Buildzy");
  const description=plain(seo?.description||record?.description||product?.description||"");
  const defaultCanonical=record?contentPageUrl(origin,slug,kind,kind==="blog"?recordId:record.seo?.urlSlug||recordId,custom):pageUrl(origin,slug,product?.seo?.urlSlug||productId,custom);
- const canonical=seo?.canonical||defaultCanonical;
+ const langs=Object.keys(brand?.languages?.packs||{en:{}}).filter(x=>/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(x));if(!langs.includes("en"))langs.push("en");const defaultLang=langs.includes(brand?.languages?.default)?brand.languages.default:"en";const activeLang=langs.includes(language)?language:defaultLang;const localized=(code)=>{const u=new URL(defaultCanonical);if(code!==defaultLang)u.searchParams.set("lang",code);return u.href;};const canonical=seo?.canonical||localized(activeLang);
  const meta=(name,value,attr="name")=>'<meta '+attr+'="'+escapeMarkup(name)+'" content="'+escapeMarkup(value)+'">';
  let head='<title>'+escapeMarkup(title)+'</title>'+meta("description",description)+meta("robots",noindex?"noindex,follow":"index,follow");
  if(brand&&slug&&!privatePage&&!productId&&custom&&/^[A-Za-z0-9_-]{1,128}$/.test(brand.seo?.googleVerification||""))head+=meta("google-site-verification",brand.seo.googleVerification);
@@ -24,6 +24,7 @@ export function seoHead({origin,slug,brand,product,productId,custom=false,privat
  head+='<link rel="canonical" href="'+escapeMarkup(canonical)+'">'+meta("og:title",seo?.socialTitle||title,"property")+meta("og:description",seo?.socialDescription||description,"property")+meta("og:url",canonical,"property")+meta("og:type",product?"product":"website","property");
  const socialImage=seo?.socialImage||product?.imageUrl||brand.logo;if(/^https:\/\//i.test(socialImage||""))head+=meta("og:image",socialImage,"property");
  head+=meta("twitter:card","summary_large_image");
+ if(!noindex&&!seo?.canonical&&langs.length>1){for(const code of langs)head+='<link rel="alternate" hreflang="'+escapeMarkup(code)+'" href="'+escapeMarkup(localized(code))+'">';head+='<link rel="alternate" hreflang="x-default" href="'+escapeMarkup(localized(defaultLang))+'">';}
  if(product&&!noindex){
  const data={"@context":"https://schema.org","@type":"Product",name:product.name,description,url:canonical,offers:{"@type":"Offer",price:Number(product.salePrice),priceCurrency:"PKR",availability:"https://schema.org/"+(product.stock>0?"InStock":"OutOfStock"),url:canonical}};
  if(product.sku)data.sku=product.sku;
