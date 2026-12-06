@@ -524,7 +524,7 @@ async function dispatch(request, env, data, selector=null) {
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
-  if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
+  if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
@@ -596,7 +596,7 @@ async function dispatch(request, env, data, selector=null) {
     });
   }
   if (action === "traffic" && method === "POST")
-    return publicApi(api, method, { id: b.id });
+    return publicApi(api, method, { id: b.id,analyticsConsent:b.analyticsConsent===true });
   if (action === "events" && method === "GET")
     return { sse: true };
   if(action==="coupon"&&method==="POST"){
