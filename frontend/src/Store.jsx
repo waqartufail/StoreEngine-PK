@@ -205,6 +205,10 @@ export default function Store({ slug, productId }) {
     for(const [name,content] of [["description",description],["robots",!data||receipt||productId&&!product||pageId&&!page?.published||policyId&&!policy||data.brand?.seo?.noindex||seo?.noindex?"noindex,follow":"index,follow"]]){
       let node=document.head.querySelector(`meta[name="${name}"]`);const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.name=name;document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
     }
+    for(const [property,content] of [["og:title",seo?.socialTitle||title],["og:description",seo?.socialDescription||description],["og:image",seo?.socialImage||product?.imageUrl||data?.brand?.logo||""]]){
+      if(!content)continue;
+      let node=document.head.querySelector('meta[property="'+property+'"]');const existing=!!node;const old=node?.getAttribute("content");if(!node){node=document.createElement("meta");node.setAttribute("property",property);document.head.appendChild(node);}node.content=content;nodes.push({node,existing,old});
+    }
     document.title=title;
     return()=>{document.title=previousTitle;for(const {node,existing,old} of nodes){if(!existing)node.remove();else if(old===null)node.removeAttribute("content");else node.content=old;}};
   },[data,productId,receipt]);
