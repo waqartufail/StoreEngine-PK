@@ -1,4 +1,4 @@
-import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect} from "../checkout-service/seoPublic.mjs";
+import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect,robotsText} from "../checkout-service/seoPublic.mjs";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok)throw Object.assign(Error("Store unavailable"),{status:r.status});return r.json();}
 const missingPage=(u,d)=>{const p=u.searchParams.get("page"),q=u.searchParams.get("policy");return !!(p&&!d.pages?.includes(p)||q&&!d.policies?.includes(q));};
@@ -26,10 +26,12 @@ export async function onRequest(ctx){
    return env.API.fetch(new Request(request,{headers:h}));
   }
   if(request.method!=="GET")return new Response("Unavailable",{status:405,headers});
-  if(u.pathname==="/robots.txt")return new Response("User-agent: *\\nDisallow: /api/\\nSitemap: "+u.origin+"/sitemap.xml\\n",{headers:{...headers,"Content-Type":"text/plain"}});
-  if(!page&&u.pathname!=="/sitemap.xml")return new Response("Not found",{status:404,headers});
+  
   try{
    const d=await api(env,u,"/stores/"+route.slug+"/seo");
+   if(u.pathname==="/robots.txt")return new Response(robotsText(u.origin,d.brand.seo),{headers:{...headers,"Content-Type":"text/plain; charset=utf-8"}});
+   const manual=seoRedirect(u,d);if(manual)return Response.redirect(manual,301);
+   if(!page&&u.pathname!=="/sitemap.xml")return new Response("Not found",{status:404,headers});
    if(u.pathname==="/sitemap.xml")return new Response(sitemapXml(catalogSitemap(u.origin,route.slug,d,true)),{headers:{...headers,"Content-Type":"application/xml"}});
    const template=await env.ASSETS.fetch(new Request(new URL("/domain-storefront.html",u.origin)));
    let html=await template.text();const marker='{"apiOrigin":"","slug":""}';
