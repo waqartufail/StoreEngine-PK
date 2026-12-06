@@ -2099,7 +2099,7 @@ function cleanSeo(value){
  if(typeof socialImage!=="string"||socialImage.length>2048||typeof socialTitle!=="string"||socialTitle.length>120||typeof socialDescription!=="string"||socialDescription.length>320)fail("Check social sharing metadata.");
  if(socialImage){try{const u=new URL(socialImage);if(u.protocol!=="https:"||u.username||u.password)throw Error();}catch{fail("Use a public HTTPS social image URL.");}}
  const canonical=seo.canonical??"",urlSlug=seo.urlSlug??"",imageAlt=seo.imageAlt??"";
- if(typeof canonical!=="string"||canonical.length>2048||typeof urlSlug!=="string"||!/^[a-z0-9-]{0,100}$/.test(urlSlug)||typeof imageAlt!=="string"||imageAlt.length>250)fail("Check canonical, URL slug and image ALT text.");
+ if(typeof canonical!=="string"||canonical.length>2048||typeof urlSlug!=="string"||!/^[a-z0-9-]{0,100}$/.test(urlSlug)||/^\d+$/.test(urlSlug)||typeof imageAlt!=="string"||imageAlt.length>250)fail("Check canonical, URL slug and image ALT text.");
  if(canonical){try{const u=new URL(canonical);if(u.protocol!=="https:"||u.username||u.password||u.hash)throw Error();}catch{fail("Canonical must be an HTTPS URL without a fragment.");}}
  return {title:title.trim(),description:description.trim(),noindex,canonical,urlSlug,imageAlt,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
 }
