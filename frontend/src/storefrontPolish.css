@@ -355,3 +355,19 @@
 .bzPolicyImage{display:block;max-width:100%;height:auto;border-radius:8px;margin-block:12px}
 @media(max-width:1200px){.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid),.bzGalleryControls{grid-template-columns:minmax(0,1fr)}}
+
+/* Consistent Admin panel typography and borderless file controls. */
+.merchantMain input[type="file"]{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;min-width:0}
+.merchantMain input[type="file"]::file-selector-button{border:0!important;box-shadow:none!important}
+.merchantMain input[type="file"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.merchantMain .panel :is(h2,h3,h4),.merchantMain .panel legend{font-family:inherit;font-size:1.05rem;font-weight:650;line-height:1.4;letter-spacing:normal;color:var(--ink);text-align:start;align-self:start;justify-self:start;margin-block:0 12px}
+.merchantMain .panel legend{padding-inline:6px;margin-block:0}
+.merchantMain .panel .bzDesignerTop{align-items:center}
+.merchantMain .panel .bzDesignerTop h2{margin:0;align-self:center;flex:1;text-align:start}
+.merchantMain .panel .bzStudioEditor>h3{margin-block:0 12px}
+.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.merchantMain .bzAuthDesigner .bzAuthDesignWorkspace{grid-template-columns:minmax(0,1fr)}
+.merchantMain .bzAuthDesigner .bzAuthPreviewColumn{position:static}
+.merchantMain .bzAuthDesigner .bzAuthColorField{min-width:0}
+@media(max-width:900px){.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:minmax(0,1fr)}}
