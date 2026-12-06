@@ -10,13 +10,14 @@ import StudioEditor,{studioItems} from "./StudioEditor";
 import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen }) {
+export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [localDevice, setLocalDevice] = useState("Desktop"),
     [width, setWidth] = useState(0);
   const device=controlledDevice||localDevice,setDevice=onDevice||setLocalDevice;
-  const frame = useRef(null);
+  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false); const nonce=useRef(crypto.randomUUID());
+  useEffect(()=>{if(!canvasEdit||!onReorder)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-reorder"||e.data?.nonce!==nonce.current)return;const {from,to}=e.data;if(typeof from==="string"&&typeof to==="string")onReorder(from,to);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[canvasEdit,onReorder]);
   useEffect(() => {
     let active = true;
     Promise.all([storefrontTemplate(), api("/stores/" + slug)])
@@ -49,14 +50,17 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
       '{"apiOrigin":"","slug":""}',
       JSON.stringify({ preview: group, previewCustomer:customerKind, previewNoScroll:true, previewPage:group.startsWith("page-")?group:Object.values(draft.blocks||{}).find(b=>b.content?.some(v=>v.id===group))?.page||draft.blocks?.[group]?.page, previewProduct: /^(product|gallery|details|suggestions|product-)/.test(group)?source.catalog.products?.[0]?.id:undefined }),
     );
-    return fillTemplate(template, {
+    const rendered=fillTemplate(template, {
       ...source.catalog,
       brand: {
         ...source.catalog.brand,...brand,
         homepage: { ...brand.homepage, layout: JSON.stringify(draft) },
       },
     });
-  }, [source, brand, draft, group,customerKind]);
+    if(!canvasEdit)return rendered;
+    const script="<script>(()=>{let from=null;const selector='[data-section]';function section(n){return n instanceof Element?n.closest(selector):null}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.section;if(!"+JSON.stringify(draft.order)+".includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const n=section(e.target);if(!n?.draggable)return;from=n.dataset.section;e.dataTransfer.setData('text/plain',from);});document.addEventListener('dragover',e=>{if(from&&section(e.target)?.draggable)e.preventDefault();});document.addEventListener('drop',e=>{const n=section(e.target);if(!from||!n?.draggable)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:n.dataset.section},'*');from=null;});document.addEventListener('dragend',()=>from=null);})();<"+"/script>";
+    return rendered.replace("</body>",script+"</body>");
+  }, [source, brand, draft, group,customerKind,canvasEdit]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
@@ -74,6 +78,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
             <Icon size={19}/>
           </button>
         ))}
+        {onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>setCanvasEdit(v=>!v)}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
         {onOpen&&<button type="button" className="secondary" onClick={onOpen}><Maximize2 size={16}/> Open preview</button>}
       </div>
       <Message text={error} />
@@ -84,6 +89,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
       >
         {html && (
           <iframe
+            ref={iframe}
             title="Store layout preview"
             sandbox="allow-scripts"
             tabIndex={-1}
@@ -385,7 +391,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onOpen={()=>setModalOpen(true)}
+          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined} onOpen={()=>setModalOpen(true)}
         /></section>
       {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice}/></dialog>}
     </div>
