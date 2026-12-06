@@ -50,3 +50,22 @@
 .bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement[data-element=buy]{margin-top:auto}
 .bzUniversalStore[data-dropdown-border=none] select{border:0!important;box-shadow:none!important;outline-offset:3px}
 .bzUniversalStore[data-dropdown-border=none] select:focus-visible{outline:2px solid var(--accent)!important}
+/* Responsive header: all controls fit within the viewport, without clipping page content. */
+.bzUniversalStore .bzShoppingSurface{min-width:0;max-width:100%;box-sizing:border-box}
+.bzUniversalStore .bzAdvancedHeader{width:100%;max-width:100%;box-sizing:border-box}
+@media(max-width:760px){
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang){display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center;justify-content:space-between!important;width:100%!important;max-width:100%!important;min-width:0!important;padding:8px 10px!important;gap:8px!important;box-sizing:border-box;position:relative}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{flex:0 1 auto!important;max-width:26%!important;min-width:0!important;margin:0!important;overflow:hidden;justify-content:center}
+.bzUniversalStore .bzAdvancedHeader>.top>.brand .logo{max-width:100%!important;width:auto!important;height:48px!important;object-fit:contain}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.nav{flex:1 1 0!important;max-width:100%!important;min-width:0!important;display:flex!important;flex-wrap:wrap!important;justify-content:flex-end!important;gap:5px!important;white-space:normal!important;margin:0!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>*{flex:0 0 auto!important;min-width:0!important;max-width:100%;margin:0!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav :is(.bzHeaderIcon,.storeAccountTrigger,.storeBagButton,.shopMenuToggle){min-width:32px!important;min-height:34px!important;width:auto!important;padding:5px!important;gap:3px!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav :is(.bzHeaderIcon,.storeAccountTrigger,.storeBagButton,.shopMenuToggle) svg{width:19px!important;height:19px!important;flex:none}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeAccountTrigger>span{display:none}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeLang select{width:70px!important;min-width:0!important;max-width:100%!important;padding:4px!important;font-size:.75rem!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle{font-size:.75rem!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.bzCatalogSearch{flex:1 1 100%!important;width:100%!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.bzSecondNav{flex:0 0 100%!important;min-width:0}
+.bzUniversalStore .bzAdvancedHeader .shopMenuLinks[data-open=true]{max-width:100vw;box-sizing:border-box}
+}
+@media(max-width:420px){.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle{font-size:0!important}.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle span{font-size:20px}.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{max-width:23%!important}.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeLang select{width:64px!important}}
