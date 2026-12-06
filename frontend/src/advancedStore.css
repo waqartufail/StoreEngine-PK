@@ -18,3 +18,11 @@
 .bzExtraCollection .bzCardAction[data-action-style=solid]{background:var(--accent);color:var(--on-accent,#fff)}.bzExtraCollection .bzCardAction[data-action-style=outline]{background:transparent;color:var(--accent);border:1px solid currentColor}.bzExtraCollection .bzCardAction[data-action-style=minimal]{background:transparent;color:var(--accent);border:0}
 .bzExtraCollection .bzIndependentCard>.photo{width:100%;aspect-ratio:var(--bz-card-ratio,1/1);height:auto}.bzExtraCollection .bzIndependentCard>.photo img{width:100%;height:100%;object-fit:contain}
 .bzExtraCollection .bzIndependentCard[data-photo-fit=cover]>.photo img{object-fit:cover}
+/* Override the older centered-logo grid which forced navigation below the logo. */
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav)):has(.storeLang){display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);justify-items:stretch}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]>.brand{justify-self:end;max-width:100%;width:auto}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]>.nav{justify-self:stretch;justify-content:flex-end;min-width:0;flex-wrap:nowrap}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.bzSecondNav):has(.storeLang){display:flex;flex-wrap:wrap}
+.bzUniversalStore .bzAdvancedHeader>.top[data-logo-align=right]:not(:has(.bzSecondNav)){flex-direction:row-reverse}
+@media(max-width:850px){.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]{display:flex}.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{flex-wrap:nowrap}}
