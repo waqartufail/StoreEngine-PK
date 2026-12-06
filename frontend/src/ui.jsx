@@ -102,14 +102,14 @@ export function useTheme(brand,role) {
     if (!favicon.parentNode) document.head.appendChild(favicon);
   }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug,role]);
 }
-export function Header({ brand, children, design }) {
+export function Header({ brand, children, design, menuRow }) {
   return (
     <header className="top" data-section={design && "header"} data-logo-align={design?.logoAlign}>
       <div className="brand" data-logo-text={design?.logoText}>
         <img className="logo" src={brand?.logo || engineFavicon} data-shape={design?.logoShape} data-size={design?.logoSize} alt={design?.logoText==="hidden" ? brand?.name : ""} />
         <span>{brand?.name || "E-Com Store Engine"}</span>
       </div>
-      <nav className="nav">{children}</nav>
+      <nav className="nav">{children}</nav>{menuRow}
     </header>
   );
 }
