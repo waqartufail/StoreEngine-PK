@@ -1,4 +1,4 @@
-import {adminGrowth,customerGrowth} from "./growth.mjs";
+import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth} from "./growth.mjs";
 import {marketingAction,queueRecovery,runMarketing} from "./marketingAutomation.mjs";
 import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
@@ -458,6 +458,7 @@ async function dispatch(request, env, data, selector=null) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
     if(api==="/admin/marketing-automation"&&["GET","POST"].includes(method))return marketingAction(env,authorized(state,session),method,b);
     if(api==="/admin/fonts"&&method==="POST")return uploadFont(env,authorized(state,session),b);
@@ -555,7 +556,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
-      if(action==="customer/rewards")return customerGrowth(shop,account,b);
+      if(action==="customer/rewards")return b.operation?.startsWith("affiliate:")?customerAffiliate(shop,account,{...b,operation:b.operation.slice(10)}):customerGrowth(shop,account,b);
       if(action==="customer/wishlist"){const ids=(account.wishlist||[]).filter(id=>shop.products.some(p=>p.id===id&&p.published!==false));if(b.operation==="list")return {ids};if(!["add","remove"].includes(b.operation)||!Number.isSafeInteger(b.id))fail("Invalid wishlist operation.");if(b.operation==="add"&&!shop.products.some(p=>p.id===b.id&&p.published!==false))fail("Product unavailable.",404);account.wishlist=b.operation==="add"?[...new Set([...ids,b.id])].slice(-200):ids.filter(id=>id!==b.id);return {ids:account.wishlist};}
       if(action==="customer/payments"){
         if(b.operation==="list")return {method:account.paymentPreference||""};
@@ -619,7 +620,7 @@ async function dispatch(request, env, data, selector=null) {
     await throttle(db, "orders:" + slug, 180);
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
-       "country", "fulfillment", "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "requestId", "items"].map((key) => [key, b[key]]));
+       "country", "fulfillment", "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "redeemPoints", "affiliateCode", "requestId", "items"].map((key) => [key, b[key]]));
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");
@@ -635,14 +636,14 @@ async function dispatch(request, env, data, selector=null) {
       const prior=shop.orders.find(o=>o.requestId===order.requestId);
       if(prior&&(prior.customerUid||null)!==(customer?.uid||null))fail("Order request unavailable.",409);
       // Use the existing transactional checkout rather than duplicating inventory logic.
-      return customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});
+      if(order.redeemPoints)reconcileGrowth(shop);return customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});
     });
     const merchant=bySlug(state,slug);
     if(merchant?.autoPostEx&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
     }
     return Object.fromEntries(
-      ["id", "orderNumber","createdAt","status","address","city","items","total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "paymentMethod", "trackingCode", "giftCardAmount"]
+      ["id", "orderNumber","createdAt","status","address","city","items","total", "shipping", "tax", "country", "fulfillment", "subtotal", "newsletterDiscount", "couponDiscount", "couponCode", "loyaltyDiscount", "loyaltyPoints", "paymentMethod", "trackingCode", "giftCardAmount"]
         .map((key) => [key, placed[key]]));
   }
   if ((method === "GET" && (!action || action === "seo" || action === "revision" || action.endsWith("/rating"))) ||
