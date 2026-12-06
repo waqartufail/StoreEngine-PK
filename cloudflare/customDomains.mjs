@@ -1,4 +1,4 @@
-import {pageUrl,seoHead,sitemapXml,replaceHead} from "../checkout-service/seoPublic.mjs";
+import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap} from "../checkout-service/seoPublic.mjs";
 // All settings are deployment-specific. Never put a Cloudflare token in frontend code.
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 export function domainSetupStatus(env){
@@ -53,7 +53,7 @@ export async function customDomainResponse(request,env,shop,dispatch){
  }
  if(request.method==="GET"&&url.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /api/\nSitemap: "+url.origin+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store"}});
  const seoCatalog=async()=>dispatch(new Request(new URL("/api/stores/"+shop.slug+"/seo",url.origin)));
- if(request.method==="GET"&&url.pathname==="/sitemap.xml"){const d=await seoCatalog();const urls=d.brand.seo?.noindex?[]:[pageUrl(url.origin,shop.slug,null,true),...d.products.filter(p=>!p.seo?.noindex).map(p=>pageUrl(url.origin,shop.slug,p.id,true))];return new Response(sitemapXml(urls.slice(0,50000)),{headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"no-store"}});}
+ if(request.method==="GET"&&url.pathname==="/sitemap.xml"){const d=await seoCatalog();const urls=catalogSitemap(url.origin,shop.slug,d,true);return new Response(sitemapXml(urls.slice(0,50000)),{headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"no-store"}});}
  if(request.method!=="GET"||!["/","/index.html","/store.html"].includes(url.pathname))return new Response("Not found.",{status:404,headers:{"Cache-Control":"no-store"}});
  const response=await fetch(env.CUSTOM_DOMAIN_TEMPLATE_URL,{redirect:"error"});
  if(!response.ok)fail("Storefront template unavailable.",503);
@@ -67,6 +67,6 @@ export async function customDomainResponse(request,env,shop,dispatch){
  const policy=shop.brand.homepage?.advancedStore?.footer;
  const missing=!!(id&&!product||pageId&&!pages[pageId]?.published||policyId&&(!policy?.enabled||!policy.links?.some(x=>x.kind==="policy"&&x.id===policyId&&x.published)));
  const status=missing?404:200;
- html=replaceHead(html,seoHead({origin:url.origin,slug:shop.slug,brand:d.brand,product,productId:id,custom:true,privatePage:url.searchParams.has("order")||status!==200}));
+ html=replaceHead(html,seoHead({origin:url.origin,slug:shop.slug,brand:d.brand,product,productId:id,...pageRecord(url,d),custom:true,privatePage:url.searchParams.has("order")||status!==200}));
  return new Response(html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
 }
