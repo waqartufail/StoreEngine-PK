@@ -2095,7 +2095,10 @@ function cleanSeo(value){
  const title=seo.title??"",description=seo.description??"",noindex=seo.noindex??false,googleVerification=seo.googleVerification??"";
  if(typeof googleVerification!=="string"||!(/^[A-Za-z0-9_-]{0,128}$/).test(googleVerification))fail("Invalid Google verification token.");
  if(typeof title!=="string"||title.length>120||typeof description!=="string"||description.length>320||typeof noindex!=="boolean")fail("Check SEO title, description and indexing preference.");
- return {title:title.trim(),description:description.trim(),noindex,...(googleVerification?{googleVerification}:{})};
+ const socialImage=seo.socialImage??"",socialTitle=seo.socialTitle??"",socialDescription=seo.socialDescription??"";
+ if(typeof socialImage!=="string"||socialImage.length>2048||typeof socialTitle!=="string"||socialTitle.length>120||typeof socialDescription!=="string"||socialDescription.length>320)fail("Check social sharing metadata.");
+ if(socialImage){try{const u=new URL(socialImage);if(u.protocol!=="https:"||u.username||u.password)throw Error();}catch{fail("Use a public HTTPS social image URL.");}}
+ return {title:title.trim(),description:description.trim(),noindex,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
 }
 function product(s, state, id, b, method, query) {
   if (!id && method === "GET") return s.products;
