@@ -1,0 +1,9 @@
+/* Explicit editor-only rules; imported from the editor so they are included in the Admin bundle. */
+.bzCustomSectionSettings .bzCustomSectionVisible{display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;margin:0!important}
+.bzCustomSectionVisible input[type=checkbox]{width:18px!important;height:18px!important;margin:0!important;flex:none}
+.bzCustomSectionMainRow>label,.bzCustomSectionText{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bzCustomSectionText textarea{width:100%;box-sizing:border-box}
+.bzCustomSectionActions>button{width:auto!important;flex:0 0 auto!important;margin:0;min-height:36px}
+.bzCustomSectionActions>button.remove{margin-left:auto!important}
+@media(max-width:1050px){.bzCustomSectionMainRow{grid-template-columns:repeat(2,minmax(0,1fr))!important}.bzCustomGalleryRow{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:600px){.bzCustomSectionMainRow{grid-template-columns:minmax(0,1fr)!important}.bzCustomGalleryRow{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
