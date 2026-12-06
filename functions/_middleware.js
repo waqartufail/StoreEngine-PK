@@ -1,4 +1,4 @@
-import {pageUrl,seoHead,sitemapXml,replaceHead} from "../checkout-service/seoPublic.mjs";
+import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap} from "../checkout-service/seoPublic.mjs";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok)throw Object.assign(Error("Store unavailable"),{status:r.status});return r.json();}
 const missingPage=(u,d)=>{const p=u.searchParams.get("page"),q=u.searchParams.get("policy");return !!(p&&!d.pages?.includes(p)||q&&!d.policies?.includes(q));};
@@ -30,13 +30,13 @@ export async function onRequest(ctx){
   if(!page&&u.pathname!=="/sitemap.xml")return new Response("Not found",{status:404,headers});
   try{
    const d=await api(env,u,"/stores/"+route.slug+"/seo");
-   if(u.pathname==="/sitemap.xml")return new Response(sitemapXml(d.brand.seo?.noindex?[]:[pageUrl(u.origin,route.slug,null,true),...d.products.filter(p=>!p.seo?.noindex).map(p=>pageUrl(u.origin,route.slug,p.id,true))]),{headers:{...headers,"Content-Type":"application/xml"}});
+   if(u.pathname==="/sitemap.xml")return new Response(sitemapXml(catalogSitemap(u.origin,route.slug,d,true)),{headers:{...headers,"Content-Type":"application/xml"}});
    const template=await env.ASSETS.fetch(new Request(new URL("/domain-storefront.html",u.origin)));
    let html=await template.text();const marker='{"apiOrigin":"","slug":""}';
    if(!template.ok||!html.includes(marker))throw Error("Template unavailable");
    html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment}).replace(/</g,"\\\\u003c"));
    const id=u.searchParams.get("product"),product=id?d.products.find(p=>String(p.id)===id):null,status=id&&!product||missingPage(u,d)?404:200;
-   return new Response(replaceHead(html,seoHead({origin:u.origin,slug:route.slug,brand:d.brand,product,productId:id,custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
+   return new Response(replaceHead(html,seoHead({origin:u.origin,slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch{return new Response("Store unavailable",{status:503,headers});}
  }
  const oldSlug=u.searchParams.get("store")||u.pathname.match(/^\/store\/([a-z0-9-]+)\/?$/)?.[1];
@@ -53,15 +53,15 @@ export async function onRequest(ctx){
  if(!slug){const shops=await api(env,u,"/directory");const body='<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+shops.filter(s=>valid(s.slug)).slice(0,50000).map(s=>'<sitemap><loc>'+u.origin+'/sitemap.xml?store='+s.slug+'</loc></sitemap>').join("")+'</sitemapindex>';return new Response(body,{headers:{...headers,"Content-Type":"application/xml; charset=utf-8"}});}
  if(!valid(slug))return new Response("Not found",{status:404,headers});
  const data=await api(env,u,"/stores/"+slug+"/seo");
- const urls=data.brand.seo?.noindex?[]:[pageUrl(u.origin,slug),...data.products.filter(p=>!p.seo?.noindex).map(p=>pageUrl(u.origin,slug,p.id))];
+ const urls=catalogSitemap(u.origin,slug,data);
  return new Response(sitemapXml(urls.slice(0,50000)),{headers:{...headers,"Content-Type":"application/xml; charset=utf-8"}});
  }catch(e){return new Response("Sitemap unavailable",{status:e.status===404?404:503,headers});}
  }
  const response=await next();if(!response.headers.get("Content-Type")?.includes("text/html"))return response;
- let brand,product;let status=response.status;
- if(valid(slug)&&(!id||/^\d+$/.test(id))){try{const d=await api(env,u,"/stores/"+slug+"/seo");brand=d.brand;product=id?d.products.find(p=>String(p.id)===id):null;if(id&&!product||missingPage(u,d))status=404;}catch(e){status=e.status===404?404:503;}}
+ let brand,product,contentRecord={};let status=response.status;
+ if(valid(slug)&&(!id||/^\d+$/.test(id))){try{const d=await api(env,u,"/stores/"+slug+"/seo");brand=d.brand;contentRecord=pageRecord(u,d);product=id?d.products.find(p=>String(p.id)===id):null;if(id&&!product||missingPage(u,d))status=404;}catch(e){status=e.status===404?404:503;}}
  else if(slug||id)status=404;
  const h=new Headers(response.headers);h.set("Cache-Control","no-store");h.delete("Content-Length");h.delete("ETag");
  if(status!==200||!brand||u.searchParams.has("order"))h.set("X-Robots-Tag","noindex");
- return new Response(replaceHead(await response.text(),seoHead({origin:u.origin,slug:slug||"",brand,product,productId:id,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:h});
+ return new Response(replaceHead(await response.text(),seoHead({origin:u.origin,slug:slug||"",brand,product,productId:id,...contentRecord,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:h});
 }
