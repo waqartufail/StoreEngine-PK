@@ -198,7 +198,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     const page=pageId?readDesign(data?.brand?.homepage?.layout).pages[pageId]:null;
     const footer=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).footer;
     const policy=policyId&&footer.enabled?footer.links.find(x=>x.kind==="policy"&&x.id===policyId&&x.published):null;
-    const record=product||(page?.published?page:null)||policy;
+    const contentKind=params.has("category")?"category":params.has("collection")?"collection":null;const contentParam=contentKind?params.get(contentKind):null;const contentEntry=contentKind?Object.entries(data?.brand?.seo?.contentSeo?.[contentKind]||{}).find(([n,v])=>n===contentParam||v.urlSlug===contentParam||v.slugHistory?.includes(contentParam)):null;const record=product||(page?.published?page:null)||policy||(contentKind?{name:contentEntry?.[0]||contentParam,seo:contentEntry?.[1]}:null);
     const seo=record?record.seo:data?.brand?.seo;
     const title=record?(seo?.title||(record.name||record.title||record.label)+" | "+data.brand.name):(data?.brand?.seo?.title||data?.brand?.browserTitle||data?.brand?.name||"Buildzy");
     const description=(seo?.description||product?.description||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim().slice(0,320);
@@ -352,6 +352,9 @@ export default function Store({ slug, productId: requestedProduct }) {
   const advanced=cleanAdvancedStore(home.advancedStore);
   const design = readDesign(home.layout);
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
+  const collectionParam=new URLSearchParams(location.search).get("collection");
+  const collectionName=Object.entries(brand.seo?.contentSeo?.collection||{}).find(([n,v])=>n===collectionParam||v.urlSlug===collectionParam||v.slugHistory?.includes(collectionParam))?.[0]||collectionParam;
+  const selectedCollection=collectionParam?advanced.collections.find(c=>c.enabled&&c.title===collectionName):null;
   const customPage=!productId&&wantedPage&&Object.hasOwn(design.pages,wantedPage)&&(design.pages[wantedPage].published||window.NW_LOCAL?.preview)?wantedPage:null;
   function pageUrl(id){if(window.NW_LOCAL?.preview)return "#";const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("page",id);return url.href;}
   const policyId=new URLSearchParams(location.search).get("policy");
@@ -525,7 +528,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
         <div className="storeMenuContent">
       <TemplateExperience brand={brand} productId={productId}/>
-      {wishPage?<WishlistPage products={products} slug={slug} wish={wish} fmt={fmt}/>:policy?<PolicyPage policy={policy} slug={slug}/>:((policyId&&!policy)||(wantedPage&&!customPage)||productId&&!products.some(p=>p.id===Number(productId)))?<MissingPage config={advanced.notFound} slug={slug}/>:productId ? (
+      {wishPage?<WishlistPage products={products} slug={slug} wish={wish} fmt={fmt}/>:policy?<PolicyPage policy={policy} slug={slug}/>:((policyId&&!policy)||(wantedPage&&!customPage)||(collectionParam&&!selectedCollection)||productId&&!products.some(p=>p.id===Number(productId)))?<MissingPage config={advanced.notFound} slug={slug}/>:productId ? (
         <StudioSection design={design} target="product"><ProductPage
           key={productId}
           product={products.find((p) => p.id === Number(productId))}
@@ -541,7 +544,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           quantity={bag.items[productId] || 0}
           add={(variantId) => {const id = variantId ? productId + ":" + variantId : productId; change(id, (bag.items[id] || 0) + 1);}}
         /></StudioSection>
-      ) : (
+      ) : selectedCollection ? (<main className="wrap"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><CollectionShelves collections={[selectedCollection]} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></main>) : (
         <>{customPage&&<><StudioBanner design={design} target={customPage}/><header className="wrap bzCustomPageHeading"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><h1>{design.pages[customPage].title}</h1></header></>}{design.order.filter(id=>customPage?design.blocks[id]?.page===customPage:!design.blocks[id]||design.blocks[id].page==="home").map((id) => {
           const node=(()=>{switch (id) {
             default: {
@@ -670,7 +673,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                         {t("Categories")}{" "}
                         <select
                           aria-label={t("Categories")}
-                          value={category}
+                          value={effectiveCategory}
                           onChange={(e) => pickCategory(e.target.value)}
                         >
                           {["", ...choices].map((c) => (
@@ -749,7 +752,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
-      {!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&<CollectionShelves collections={advanced.collections} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
+      {!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
