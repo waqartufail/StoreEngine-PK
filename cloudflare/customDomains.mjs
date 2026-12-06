@@ -1,4 +1,4 @@
-import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap} from "../checkout-service/seoPublic.mjs";
+import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect} from "../checkout-service/seoPublic.mjs";
 // All settings are deployment-specific. Never put a Cloudflare token in frontend code.
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 export function domainSetupStatus(env){
@@ -61,7 +61,7 @@ export async function customDomainResponse(request,env,shop,dispatch){
  const marker='{"apiOrigin":"","slug":""}';
  if(!html.includes(marker))fail("Storefront template is incompatible.",503);
  html=html.replace(marker,()=>JSON.stringify({apiOrigin:url.origin,slug:shop.slug,customDomain:true}).replace(/</g,"\\u003c"));
- const d=await seoCatalog(),id=url.searchParams.get("product"),product=id?d.products.find(p=>String(p.id)===id):null;
+ const d=await seoCatalog(),moved=seoRedirect(url,d);if(moved)return Response.redirect(moved,301);const id=url.searchParams.get("product"),product=resolveProduct(d,id);
  let pages={};try{pages=JSON.parse(shop.brand.homepage?.layout||"{}").pages||{};}catch{}
  const pageId=url.searchParams.get("page"),policyId=url.searchParams.get("policy");
  const policy=shop.brand.homepage?.advancedStore?.footer;
