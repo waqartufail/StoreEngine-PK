@@ -5,9 +5,10 @@ import {
   menuPlacements, menuStyles, menuValidationError, readStoreMenu,
 } from "./menuConfig";
 
-export default function StoreMenuEditor({ savedMenu, products = [], busy, save }) {
+export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline" }) {
   const [menu, setMenu] = useState(() => readStoreMenu(savedMenu));
   const [notice, setNotice] = useState("");
+  const [rowLayout,setRowLayout]=useState(headerLayout);
   const categories = storeCategories(products);
 
   function update(key, value) { setMenu(old => ({ ...old, [key]: value })); }
@@ -73,7 +74,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save }
     const issue = menuValidationError(menu);
     if (issue) { setNotice(issue); return; }
     setNotice("");
-    save(menu);
+    save(menu,rowLayout);
   }
 
   return <section className="panel menuEditor">
@@ -83,7 +84,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save }
       <label className="check menuEditorEnabled">Show menu on storefront<input type="checkbox" checked={menu.enabled} onChange={e => update("enabled", e.target.checked)}/></label>
       <div className="menuEditorOptions">
         {select("Menu design", menuStyles, menu.style, value => update("style", value))}
-        {select("Placement", menuPlacements, menu.placement, value => update("placement", value))}
+        {select("Placement", menuPlacements, menu.placement, value => update("placement", value))}{menu.placement==="top"&&select("Header menu row",{inline:"Same header line","two-row":"Separate row below logo"},rowLayout,setRowLayout)}
         {select("Alignment", menuAlignments, menu.alignment, value => update("alignment", value))}
         {select("Spacing", menuDensities, menu.density, value => update("density", value))}
         {select("Bag / Cart button", bagDisplayOptions, menu.bagDisplay, value => update("bagDisplay", value))}
