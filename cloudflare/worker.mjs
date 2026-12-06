@@ -520,17 +520,17 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments") {
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/account"||(["customer/addresses","customer/payments"].includes(action)&&b.operation!=="list"),d=>{
+    return txn(action==="customer/account"||(["customer/addresses","customer/payments","customer/wishlist"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider))fail("Google sign-in is disabled for this store.",403);
@@ -545,6 +545,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/wishlist"){const ids=(account.wishlist||[]).filter(id=>shop.products.some(p=>p.id===id&&p.published!==false));if(b.operation==="list")return {ids};if(!["add","remove"].includes(b.operation)||!Number.isSafeInteger(b.id))fail("Invalid wishlist operation.");if(b.operation==="add"&&!shop.products.some(p=>p.id===b.id&&p.published!==false))fail("Product unavailable.",404);account.wishlist=b.operation==="add"?[...new Set([...ids,b.id])].slice(-200):ids.filter(id=>id!==b.id);return {ids:account.wishlist};}
       if(action==="customer/payments"){
         if(b.operation==="list")return {method:account.paymentPreference||""};
         if(b.operation==="remove"){delete account.paymentPreference;return {method:""};}
