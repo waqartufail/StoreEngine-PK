@@ -336,3 +336,22 @@
 .bzUniversalStore .bzJourneyReceipt .form input{min-width:0;max-width:100%;text-overflow:ellipsis}
 .bzUniversalStore .bzJourneyReceipt{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
 @media(max-width:760px){.bzUniversalStore{width:100%;max-width:100%;min-width:0}.bzUniversalStore .bzShoppingSurface :is(.storeMenuFrame,.storeMenuContent,.hero,.bannerStage,.homeBand,.wrap){min-width:0;max-width:100%;box-sizing:border-box}.bzUniversalStore .bzJourneyPage{padding:8px}.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{padding:14px}.bzUniversalStore .bzJourneyReceipt h1{font-size:clamp(1.5rem,6vw,2.2rem)}}
+
+/* Shared Admin field geometry. Explicit full-width content and specialized tables remain intact. */
+.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid)>*{min-width:0}
+.merchantMain :is(.adminBrandGrid,.adminHeroGrid)>:is(fieldset,.cta,.bzStudioWide){grid-column:1/-1}
+.merchantMain .bzAdminChoices{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-block:10px}
+.merchantMain .bzAdminChoices>.check{display:inline-flex;align-items:center;gap:7px;width:auto;margin:0}
+.bzAdminProductChip{padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.bzImageUrlField{display:flex;gap:8px;align-items:flex-end;min-width:0}
+.bzImageUrlField>label{flex:1;min-width:0}
+.bzImageUrlField>button{flex:none;min-height:40px}
+.bzImageUrlField input[hidden]{display:none!important}
+.bzAdjacentImage{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(110px,auto);gap:8px;align-items:end}
+.bzAdjacentImage>input{grid-row:2;min-width:0;width:100%}
+.bzGalleryControls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:10px;align-items:end}
+.bzGalleryControls>*{min-width:0}
+.bzPolicyImage{display:block;max-width:100%;height:auto;border-radius:8px;margin-block:12px}
+@media(max-width:1200px){.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid),.bzGalleryControls{grid-template-columns:minmax(0,1fr)}}
