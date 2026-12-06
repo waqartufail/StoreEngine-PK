@@ -268,6 +268,16 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             </ol>
           ) : design.pages?.[group] ? (<><label>Page title<input value={design.pages[group].title} maxLength={100} onChange={e=>editPage("title",e.target.value)}/></label><label>SEO title<input maxLength={120} value={design.pages[group].seo?.title||""} onChange={e=>editPage("seo",{...design.pages[group].seo,title:e.target.value})}/></label><label>Meta description<textarea maxLength={320} value={design.pages[group].seo?.description||""} onChange={e=>editPage("seo",{...design.pages[group].seo,description:e.target.value})}/></label><label className="check"><input type="checkbox" checked={!!design.pages[group].seo?.noindex} onChange={e=>editPage("seo",{...design.pages[group].seo,noindex:e.target.checked})}/>Request search engines not to index this page</label><label className="check"><input type="checkbox" checked={design.pages[group].published} onChange={e=>editPage("published",e.target.checked)}/>Publish page</label><label className="check"><input type="checkbox" checked={design.pages[group].nav} onChange={e=>editPage("nav",e.target.checked)}/>Show in storefront navigation</label><div className="bzStudioActions"><button type="button" className="secondary" onClick={addBlock}>Add section to this page</button><button type="button" className="secondary" disabled={Object.keys(design.pages).length>=25} onClick={copyPage}>Duplicate page</button><button type="button" className="remove" onClick={removePage}>Remove page (sections retained hidden)</button></div><p>Page ID: {group}</p></>) : block ? (
             <>
+              <div className="adminGridFull bzCustomSectionSettings">
+              <label className="check bzCustomSectionVisible">
+                <input
+                  type="checkbox"
+                  checked={block.visible}
+                  onChange={(e) => updateBlock("visible", e.target.checked)}
+                />
+                Show on storefront
+              </label>
+              <div className="bzCustomSectionMainRow">
               <label>Page<select value={block.page||"home"} onChange={e=>updateBlock("page",e.target.value)}><option value="home">Home page</option>{Object.entries(design.pages||{}).map(([id,p])=><option key={id} value={id}>{p.title}</option>)}</select></label>
               <label>
                 Section heading
@@ -277,16 +287,6 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                   onChange={(e) => updateBlock("title", e.target.value)}
                 />
               </label>
-              <label>
-                Section text
-                <textarea
-                  aria-label="Custom section text"
-                  rows={4}
-                  value={block.text}
-                  onChange={(e) => updateBlock("text", e.target.value)}
-                />
-              </label>
-              <div className="adminGridFull bzSectionMediaRow"><ImageUrlField label="Photo URL (optional)" value={block.image} onChange={v=>updateBlock("image",v)} onError={setNotice} onBusy={setUploading} disabled={uploading}/></div>
               <label>
                 Section layout
                 <select
@@ -312,23 +312,25 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                   ))}
                 </select>
               </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={block.visible}
-                  onChange={(e) => updateBlock("visible", e.target.checked)}
+              </div>
+              <label className="bzCustomSectionText">
+                Section text
+                <textarea
+                  aria-label="Custom section text"
+                  rows={4}
+                  value={block.text}
+                  onChange={(e) => updateBlock("text", e.target.value)}
                 />
-                Show on storefront
               </label>
-              <div className="bzStudioEditor"><h3>Content blocks</h3><div className="bzStudioFields">
+              <div className="adminGridFull bzSectionMediaRow"><ImageUrlField label="Photo URL (optional)" value={block.image} onChange={v=>updateBlock("image",v)} onError={setNotice} onBusy={setUploading} disabled={uploading}/></div>
+              </div>
+              <div className="bzStudioEditor adminGridFull"><h3>Content blocks</h3><div className="bzStudioFields bzCustomGalleryRow">
 <label>Gallery layout<select value={block.galleryLayout||"stack"} onChange={e=>updateBlock("galleryLayout",e.target.value)}>{[["stack","Stacked"],["side","Side by side"],["grid","Grid"],["slider","Slider"],["mosaic-left","Mosaic — large left + two right"],["mosaic-right","Mosaic — large right + two left"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
 <label>Desktop columns<select value={block.galleryColumns||"3"} onChange={e=>updateBlock("galleryColumns",e.target.value)}>{["2","3","4","5","6"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Mobile columns<select value={block.galleryMobile||"1"} onChange={e=>updateBlock("galleryMobile",e.target.value)}>{["1","2","3"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Image ratio<select value={block.galleryRatio||"natural"} onChange={e=>updateBlock("galleryRatio",e.target.value)}>{[["natural","Original"],["1/1","Square"],["4/3","Landscape"],["3/4","Portrait"],["16/9","Wide"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
 <label>Content gap (px)<input type="number" min="0" max="60" value={block.galleryGap??12} onChange={e=>updateBlock("galleryGap",Math.max(0,Math.min(60,Number(e.target.value))))}/></label></div><div className="bzStudioActions">{["text","image","video","button","products"].map(k=><button key={k} type="button" className="secondary" onClick={()=>addContent(k)} disabled={(block.content||[]).length>=30}>Add {k}</button>)}</div>{(block.content||[]).map((v,i)=><fieldset key={v.id} className="bzStudioFields" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=contentDrag.current;contentDrag.current=null;if(!from||from===v.id)return;setDesign(prev=>{const b=prev.blocks[group];if(!b)return prev;const ids=b.content.map(c=>c.id),next=moveSection(ids,from,v.id);return {...prev,blocks:{...prev.blocks,[group]:{...b,content:next.map(id=>b.content.find(c=>c.id===id))}}};});}}><legend draggable onDragStart={e=>{contentDrag.current=v.id;e.dataTransfer.setData("text/plain",v.id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{contentDrag.current=null;}} style={{cursor:"grab"}}><span className="bzDragHandle"><GripVertical size={17}/> Drag · {i+1}. {v.kind}</span></legend>{v.kind==="text"?<label className="bzStudioWide">Text<textarea rows={3} value={v.text||""} onChange={e=>editContent(i,"text",e.target.value)}/></label>:v.kind==="products"?<label className="bzStudioWide">Product IDs (comma separated, blank = latest)<input value={v.ids||""} onChange={e=>editContent(i,"ids",e.target.value)}/></label>:<>{v.kind==="image"?<div className="bzStudioWide bzContentImageRow"><ImageUrlField label="Image HTTPS URL" value={v.url} onChange={url=>editContent(i,"url",url)} onError={setNotice} onBusy={setUploading} disabled={uploading} extraField={<label className="bzImageAlt">Alternative text<input value={v.alt||""} onChange={e=>editContent(i,"alt",e.target.value)}/></label>}/></div>:<label className="bzStudioWide">HTTPS URL<input value={v.url||""} onChange={e=>editContent(i,"url",e.target.value)}/></label>}{v.kind!=="image"&&<label>{v.kind==="button"?"Button label":"Alternative text"}<input value={v.kind==="button"?v.label||"":v.alt||""} onChange={e=>editContent(i,v.kind==="button"?"label":"alt",e.target.value)}/></label>}</>}<div className="bzStudioActions bzStudioWide"><button type="button" disabled={!i} onClick={()=>moveContent(i,-1)}>↑</button><button type="button" disabled={i===block.content.length-1} onClick={()=>moveContent(i,1)}>↓</button><button type="button" onClick={()=>{setStudioTarget(v.id);setGroup("studio");}}>Style block</button><button type="button" className="remove" onClick={()=>removeContent(i)}>Remove</button></div></fieldset>)}</div>
-              <div className="bzStudioActions"><button type="button" className="secondary" onClick={copySection}>Duplicate section</button><button type="button" className="secondary" disabled={recoveryBusy||recovery.revision===null} onClick={saveSection}>Save to reusable sections</button></div><button className="remove" type="button" onClick={removeBlock}>
-                Delete section
-              </button>
+              <div className="adminGridFull bzStudioActions bzCustomSectionActions"><button type="button" className="secondary" disabled={recoveryBusy||recovery.revision===null} onClick={saveSection}>Save reusable section</button><button type="button" className="secondary" onClick={copySection}>Duplicate section</button><button className="remove" type="button" onClick={removeBlock}>Delete section</button></div>
             </>
           ) : (
             Object.entries(designGroups[group]?.[1]||{}).map(
