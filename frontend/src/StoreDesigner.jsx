@@ -286,7 +286,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                   onChange={(e) => updateBlock("text", e.target.value)}
                 />
               </label>
-              <ImageUrlField label="Photo URL (optional)" value={block.image} onChange={v=>updateBlock("image",v)} onError={setNotice} onBusy={setUploading} disabled={uploading}/>
+              <div className="adminGridFull bzSectionMediaRow"><ImageUrlField label="Photo URL (optional)" value={block.image} onChange={v=>updateBlock("image",v)} onError={setNotice} onBusy={setUploading} disabled={uploading}/></div>
               <label>
                 Section layout
                 <select
