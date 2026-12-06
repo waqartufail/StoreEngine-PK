@@ -389,7 +389,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     if(body.plain===true){
       const footer=cleanAdvancedStore(s.brand.homepage?.advancedStore).footer;
       if(!footer.enabled||!footer.newsletter||body.consent!==true||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)fail("Enter a valid email and consent.");
-      s.subscribers??=[];if(!s.subscribers.some(x=>x.email===email))s.subscribers.push({email,joined:new Date().toISOString(),used:false,code:""});
+      s.subscribers??=[];if(!s.subscribers.some(x=>x.email===email))s.subscribers.push({email,joined:new Date().toISOString(),used:false,code:"",marketingConsent:true});
       return {subscribed:true};
     }
     if (!rule?.enabled || body.consent !== true || (verifiedClient || rule.googleOnly) && verifiedClient !== rule.googleClientId || body.credential || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)
@@ -401,10 +401,11 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     if (prior && prior.code && (!verifiedClient || prior.used))
       fail("A welcome offer is unavailable for this address.");
     const code = freshId();
-    if (prior) prior.code = code;
+    if (prior){prior.code = code;prior.marketingConsent=true;}
     else
       s.subscribers.push({
         email,
+        marketingConsent:true,
         used: false,
         joined: (/* @__PURE__ */ new Date()).toISOString(),
         code
