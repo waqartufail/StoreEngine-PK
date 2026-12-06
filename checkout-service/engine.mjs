@@ -1,3 +1,4 @@
+import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
@@ -297,7 +298,7 @@ function checkout(s, state, b) {
     const best=automaticCoupon(s,subtotal,b.customerUid,lines);if(best)b={...b,couponCode:best.code};
   }
   if (b.couponCode) {
-    if (b.newsletterCode) fail("Use one checkout discount at a time.");
+    if (b.newsletterCode&&!(discountPolicy(s.config.discountPolicy).stack&&discountPolicy(s.config.discountPolicy).newsletter)) fail("Use one checkout discount at a time.");
     const result = couponDiscount(s.config.coupons,b.couponCode,subtotal,Date.now(),s.orders,b.customerUid,lines);
     if (result === null) fail("Coupon is invalid, expired or minimum order not met.",409);
     couponCents = result;
@@ -312,27 +313,30 @@ function checkout(s, state, b) {
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
   }
+  const discounts=discountAmounts(subtotal,couponCents,discount,s.config.discountPolicy);couponCents=discounts.coupon;discount=discounts.newsletter;
+  const ledger=s.growth?.ledger||[];const balance=ledger.filter(x=>x.uid===b.customerUid).reduce((n,x)=>n+x.points,0);const redemption=rewardAmount({subtotal,coupon:couponCents,newsletter:discount,balance,requested:b.redeemPoints||0,policy:s.config.discountPolicy,redemption:s.growth?.config});if(b.redeemPoints&&(!b.customerUid||!s.growth?.config?.enabled||redemption.points!==b.redeemPoints))fail("Reward balance or discount rules changed. Review checkout.",409);
   const country=b.country||"PK",fulfillment=b.fulfillment||"delivery";
-  const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents,legacyShipping);
+  const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents-redemption.cents,legacyShipping);
   let giftCardCents=0,giftCard=null;
-  const gross=subtotal-discount-couponCents+shipping+tax;
+  const gross=subtotal-discount-couponCents-redemption.cents+shipping+tax;
   if(b.giftCardCode){
     giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).replace(/\s/g,"").toUpperCase());
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
   if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, ...delivery } = b;
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, ...delivery } = b;
   const o = {
     ...delivery,
     newsletterDiscount: discount / 100,
+    loyaltyDiscount:redemption.cents/100,loyaltyPoints:redemption.points,
     couponDiscount: couponCents / 100,
     couponCode: couponCode ? normalizeCoupon(couponCode) : "",
     id: state.nextOrder++,
     subtotal: subtotal / 100,
     shipping: shipping / 100,
     shipFromCity: physical && fulfillment === "delivery" ? (s.config.shipping.homeCity || "") : "",
-    total: (subtotal - discount - couponCents + shipping + tax) / 100,
+    total: (subtotal - discount - couponCents - redemption.cents + shipping + tax) / 100,
     tax:tax/100,country,fulfillment,
     giftCardAmount:giftCardCents/100,giftCardId:giftCard?.id||null,
     weightKg: grams / 1e3,
@@ -350,6 +354,8 @@ function checkout(s, state, b) {
   };
   let journey;try{journey=JSON.parse(s.brand.homepage?.layout||'{}').journey;}catch{}
   o.orderNumber=formatOrderNumber(o.id,o.createdAt,readJourney(journey).number);
+  if(redemption.points)s.growth.ledger.push({key:"redeem:"+o.id,uid:b.customerUid,points:-redemption.points,reason:"Checkout redemption",at:o.createdAt});
+  const affiliate=s.growth?.affiliates?.find(x=>x.code===affiliateCode&&x.status==="Active"&&x.uid!==b.customerUid);if(s.growth?.config?.affiliateEnabled&&affiliate){o.affiliateCode=affiliate.code;o.affiliateCommission=Math.round(Math.max(0,subtotal-discount-couponCents-redemption.cents)*(affiliate.kind==="fixed"?0:affiliate.rate)/100)/100;if(affiliate.kind==="fixed")o.affiliateCommission=Math.min((subtotal-discount-couponCents-redemption.cents)/100,affiliate.rate);}
   s.orders.unshift(o);
   return o;
 }
@@ -465,6 +471,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
+    discountPolicy:discountPolicy(s.config.discountPolicy),rewards: s.growth?.config?.enabled?redemptionPolicy(s.growth.config):null,affiliateEnabled:s.growth?.config?.affiliateEnabled===true,
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
@@ -2372,6 +2379,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if (b.version !== s.version) stale();
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
     if (b.popup.coupon && !b.coupons.some(c=>c.code===b.popup.coupon && c.enabled)) fail("Choose an enabled coupon or clear the advertised coupon.");
+    if(b.discountPolicy!==undefined)s.config.discountPolicy=discountPolicy(b.discountPolicy);
     s.config.coupons = b.coupons.map(({code,enabled,kind,value,minimum,expires,starts="",maxDiscount=0,usageLimit=0,automatic=false,customerLimit=0,scope="all",targetProduct=null,targetCategory="",minimumQty=0,buyQty=1,getQty=1,giftProduct=null,segment="all"})=>({code,enabled,kind,value,minimum,expires,starts,maxDiscount,usageLimit,automatic,customerLimit,scope,targetProduct,targetCategory,minimumQty,buyQty,getQty,giftProduct,segment}));
     const {enabled,title,message,image,button,coupon,pages,frequency,designId=0,designMood="Auto",designMode=image?"image":"auto"} = b.popup;
     s.brand.homepage = {...s.brand.homepage, marketingPopup:{enabled,title,message,image,button,coupon,pages,frequency,designId,designMood,designMode,version:s.version+1}};
@@ -2443,7 +2451,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         fail(
           "Check rates, the default courier, payment names and hosted card link."
         );
-      s.config = { ...c, newsletter: s.config.newsletter, coupons: s.config.coupons };
+      s.config = { ...c, newsletter: s.config.newsletter, coupons: s.config.coupons,discountPolicy:s.config.discountPolicy };
     }
     return { version: ++s.version };
   }
