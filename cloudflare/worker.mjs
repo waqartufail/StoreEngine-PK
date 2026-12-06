@@ -1,5 +1,5 @@
 import {cleanCustomerAuth,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
-import {saveMedia,serveMedia} from "./media-storage.mjs";
+import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
@@ -659,15 +659,17 @@ const worker = {
       if (!env.DB) fail("D1 binding DB is missing.", 503);
       const mediaId=url.pathname.match(/^\/api\/media\/([a-f0-9]{64})$/)?.[1];
       if(mediaId&&request.method==="GET")return serveMedia(env.DB,mediaId);
-      if(url.pathname==="/api/admin/media"&&request.method==="POST"){
+      if(url.pathname==="/api/admin/media"&&["GET","POST","DELETE"].includes(request.method)){
         if(!allowed.includes(origin)||request.headers.get("X-NW-Request")!=="portal")fail("Invalid upload origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
         if(session?.role!=="admin")fail("Please sign in.",401);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
+        if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
+        if(request.method==="DELETE")return Response.json(await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||""),{headers:cors(origin,allowed)});
         await throttle(env.DB,"media:"+shop.id,60);
         const body=await readBody(request,1500000);
-        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
+        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name),{headers:cors(origin,allowed)});
       }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
