@@ -560,7 +560,16 @@ const accountPath="/stores/new-shop/customer/account",historyPath="/stores/new-s
 assert.equal((await buyerCall("buyer-unverified",accountPath)).code,403);
 assert.equal((await buyerCall("buyer-1",accountPath)).code,200);
 assert.equal((await buyerCall("buyer-2",accountPath)).code,200);
-const {cleanCustomerAuth,googleCustomerAllowed}=await import("../checkout-service/customerAuthDesign.mjs");
+const {cleanCustomerAuth,googleCustomerAllowed,authStyle}=await import("../checkout-service/customerAuthDesign.mjs");
+for(const surface of ["theme","solid","gradient","glass"]){
+ const config=cleanCustomerAuth({signin:{surface,background:"#123456",background2:"#abcdef",buttonColor:"#112233",textColor:"#ffffff",width:"680",radius:"32"}}).signin;
+ const css=authStyle(config);
+ assert.ok(css["--bz-auth-bg"].includes("#123456"));
+ assert.equal(css["--bz-auth-button"],"#112233");
+ assert.equal(css["--bz-auth-width"],"680px");
+ assert.equal(css["--bz-auth-radius"],"32px");
+}
+assert.equal(authStyle(cleanCustomerAuth({}).signin)["--bz-auth-bg"],"var(--surface)");
 assert.equal(cleanCustomerAuth({}).googleEnabled,false);
 assert.equal(googleCustomerAllowed({},"google.com"),false);
 assert.equal(googleCustomerAllowed({},"password"),true);
