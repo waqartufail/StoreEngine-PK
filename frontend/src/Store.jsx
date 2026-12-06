@@ -1,3 +1,6 @@
+import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
+import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,AdvancedFooter} from "./AdvancedStore";
+import {Heart} from "lucide-react";
 import {useProgressiveList} from "./useProgressiveList.js";
 import VariantSelector from "./VariantSelector.jsx";
 import CustomerPreview from "./CustomerPreview";
@@ -77,7 +80,7 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
-function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant}){
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish}){
   const [selected,setSelected]=useState("");
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
@@ -121,6 +124,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
                           />
                         </a>
 
+    {wish&&<WishButton product={p} wish={wish}/>}
     <div className="info">{order.map(k=>sections[k]&&design["card"+k+"Visible"]!=="off"?<div key={k} className="bzCardElement" data-element={k.toLowerCase()} data-align={design["card"+k+"Align"]} data-size={design["card"+k+"Size"]}>{sections[k]}</div>:null)}</div>
   </article>;
 }
@@ -143,6 +147,7 @@ export default function Store({ slug, productId }) {
   const giftAction=useAction(),recoveryAction=useAction();
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  const wish=useWishlist(slug),[wishOpen,setWishOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false);
   const journey=useMemo(()=>readDesign(data?.brand?.homepage?.layout).journey,[data?.brand?.homepage?.layout]),flow=journey[window.NW_LOCAL?.preview?window.NW_LOCAL.previewCustomer||"guest":customerAccount?"signed":"guest"],steps=flowSteps(flow),step=steps[Math.min(journeyStep,steps.length-1)];
   const journeyPreview=window.NW_LOCAL?.preview||"";
   const stepVisible=k=>journeyPreview==="checkout"||journeyPreview==="journey-"+k||(!journeyPreview.startsWith("journey-")&&(flow.mode==="one"||step===k));
@@ -333,6 +338,7 @@ export default function Store({ slug, productId }) {
   }
   const { brand, shipping } = data;
   const home = brand.homepage || {};
+  const advanced=cleanAdvancedStore(home.advancedStore);
   const design = readDesign(home.layout);
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
   const customPage=!productId&&wantedPage&&Object.hasOwn(design.pages,wantedPage)&&(design.pages[wantedPage].published||window.NW_LOCAL?.preview)?wantedPage:null;
@@ -405,7 +411,7 @@ export default function Store({ slug, productId }) {
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function renderSearch(){
-    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();if(productId){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
+    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();setSearchOpen(false);if(productId){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
       <Search size={19} aria-hidden="true"/><input type="search" aria-label={t("Search products")} placeholder={t("Search products")+"..."} value={search} maxLength={120} onChange={e=>find(e.target.value)}/>
       <button type="submit" aria-label={t("Search products")}><ArrowRight size={18}/></button>
     </form>;
@@ -470,12 +476,12 @@ export default function Store({ slug, productId }) {
   return (
     <StudioRoot design={design} page={productId?"product":customPage||"home"}>
       <StudioBanner design={design} target="header"/>
-      <Header brand={brand} design={design}>
-        {storeMenu.enabled && storeMenu.items.length > 0 ?
-          <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline
+      <AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design}>
+        {advanced.header.layout!=="two-row"&&storeMenu.enabled && storeMenu.items.length > 0 ?
+          <StoreMenu menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
         {Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
-        {(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}
+        {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}><Search size={20}/></button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>setWishOpen(true)}><Heart size={20}/></button>}
         <label className="storeLang">
           <select
             aria-label={t("Language")}
@@ -495,7 +501,8 @@ export default function Store({ slug, productId }) {
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
           <span className="storeBagCount">{storeMenu.bagDisplay === "icon" ? count : "(" + count + ")"}</span>
         </button>
-      </Header>
+      </Header>{advanced.header.layout==="two-row"&&storeMenu.placement==="top"&&<div className="bzSecondNav"><StoreMenu menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>}</div>
+      {searchOpen&&<SearchModal onClose={()=>setSearchOpen(false)}>{renderSearch()}</SearchModal>}{wishOpen&&<WishlistModal products={products} slug={slug} wish={wish} fmt={fmt} onClose={()=>setWishOpen(false)}/>}
       <StudioBanner design={design} target="header" position="below"/>
       {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
       {customerMode&&<CustomerAccount brand={data?.brand} slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
@@ -568,7 +575,7 @@ export default function Store({ slug, productId }) {
                     <StoreBanner brand={brand} t={t} />
                   </div>
                   <div className="heroText">
-                    {design.searchPosition==="banner"&&renderSearch()}
+                    {advanced.header.search==="existing"&&design.searchPosition==="banner"&&renderSearch()}
                     <div className="eyebrow">
                       {copy("heroKicker", brand.name)}
                     </div>
@@ -600,6 +607,7 @@ export default function Store({ slug, productId }) {
                 </section>
               );
             case "collections":
+              if(advanced.categories.enabled&&home.collectionsVisible!=="off")return <section key={id} className="wrap homeBand" data-section="collections"><h2>{home.categoryTitle||"Shop by category"}</h2><CategoryCards config={advanced.categories} choices={choices} products={products} categoryUrl={categoryUrl} onCategory={c=>{find("");pickCategory(c);}} catLabel={catLabel}/></section>;
             case "featured":
               return (
                 <Showcase
@@ -636,7 +644,7 @@ export default function Store({ slug, productId }) {
                       </div>
                       <h2>{copy("catalogTitle", "Shop essentials")}</h2>
                     </div>
-                    {design.searchPosition==="catalog"&&renderSearch()}
+                    {advanced.header.search==="existing"&&design.searchPosition==="catalog"&&renderSearch()}
 
                   </div>
                   {suggestions.length>0&&<div className="filters" aria-label="Search suggestions">{suggestions.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div>}
@@ -698,7 +706,7 @@ export default function Store({ slug, productId }) {
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className="grid" data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
                     {filtered.slice(0,progressive.count).map((p) => (
-                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
+                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}
                   </div>
                   {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
@@ -727,6 +735,7 @@ export default function Store({ slug, productId }) {
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       )}
+      {!productId&&!customPage&&<CollectionShelves collections={advanced.collections} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
       <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
@@ -735,7 +744,7 @@ export default function Store({ slug, productId }) {
         claim={claim}
         t={t}
       /></StudioSection>
-      {((home.footerNameVisible !== "off") ||
+      {advanced.footer.enabled?<AdvancedFooter config={advanced.footer} brand={brand} slug={slug} onTrack={()=>setCustomerMode("tracking")}/>:((home.footerNameVisible !== "off") ||
          (home.footerMessageVisible !== "off" && home.footerText) ||
          (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
          (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
