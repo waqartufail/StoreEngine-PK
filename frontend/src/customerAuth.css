@@ -32,12 +32,33 @@
 .bzAuthPreviewStage[data-device=mobile] .bzAuthAppearance[data-layout=split]{display:flex;flex-direction:column}
 .bzAuthPreviewStage[data-device=mobile] .bzAuthArtwork{max-height:130px}
 @media(max-width:600px){.bzAuthAppearance[data-layout=split]{display:flex;flex-direction:column}.bzAuthAppearance[data-layout=split] .bzAuthArtwork{max-height:140px}}
-/* Original local vector icons, with theme-aware glow for every Admin panel. */
-.bzAdminGlowIcon{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent,#198aa8) 21%,transparent),color-mix(in srgb,var(--accent2,var(--accent,#198aa8)) 11%,transparent));color:var(--accent,#198aa8);border:1px solid color-mix(in srgb,var(--accent,#198aa8) 25%,transparent);box-shadow:inset 0 1px #ffffff55,0 0 13px color-mix(in srgb,var(--accent,#198aa8) 22%,transparent)}
-.bzAdminGlowIcon svg{margin:0!important;filter:drop-shadow(0 0 4px currentColor);flex:none}
-.merchantNav .merchantSubmenu button:has(.bzAdminGlowIcon){display:flex;align-items:center;justify-content:flex-start;gap:9px;text-align:start}
-.merchantSubmenu .bzAdminGlowIcon{width:25px;height:25px;border-radius:8px}
-.merchantNav :is([aria-current=true],[aria-pressed=true]) .bzAdminGlowIcon{color:#fff;background:#ffffff24;border-color:#ffffff40;box-shadow:0 0 12px #ffffff35}
-.bzAdminPanelTitle{display:flex;align-items:center;gap:12px;min-width:0}
-.bzAdminPanelTitle .bzAdminGlowIcon{width:46px;height:46px;border-radius:14px}
-.bzAdminPanelTitle>span:last-child{min-width:0;overflow-wrap:anywhere}
+
+/* Attached tab panel and split theme/custom color controls. */
+.bzAuthTabFrame{width:100%;min-width:0}
+.bzAuthTabFrame>.bzAuthDesigner{padding:clamp(12px,2vw,24px)}
+.bzAuthColorField{display:flex;flex-direction:column;gap:6px;min-width:0}
+.bzAuthColorSplit{display:grid;grid-template-columns:minmax(0,1fr) 44px;position:relative;min-width:0;gap:0}
+.bzAuthColorSplit>button.secondary{min-height:42px;margin:0!important;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;color:inherit}
+.bzAuthColorSplit>button:first-child{justify-content:flex-start;border-radius:9px 0 0 9px;min-width:0;overflow:hidden;white-space:nowrap}
+.bzAuthColorSplit>button:nth-child(2){border-radius:0 9px 9px 0;border-inline-start:0;padding:0}
+.bzAuthColorSplit i{display:block;width:16px;height:16px;border:1px solid var(--line);border-radius:4px;flex:none}
+.bzAuthColorSplit>.bzNativeColor{position:absolute;inset-inline-end:8px;bottom:0;width:1px!important;height:1px!important;opacity:0;pointer-events:none;padding:0;border:0;min-height:0!important}
+.bzAuthAppearance[data-preview=true]{transition:width .18s ease,border-radius .18s ease}
+.bzAuthAppearance[data-preview=true] .form input:disabled{opacity:1}
+.bzAuthAppearance[data-preview=true] button[aria-disabled=true]{cursor:default;pointer-events:none;opacity:1}
+.bzAuthAppearance .form button.cta{background:var(--bz-auth-button,var(--accent,#1684a3))!important;color:var(--bz-auth-button-ink,var(--on-accent,#fff))!important}
+.bzAuthAppearance[data-surface=glass]{border:1px solid color-mix(in srgb,var(--accent) 25%,transparent);box-shadow:inset 0 1px 2px #ffffff77,0 12px 32px #0002}
+.bzAuthArtwork[data-placeholder=true]{display:grid;place-items:center;min-height:140px;background:radial-gradient(ellipse at 50% 50%,color-mix(in srgb,var(--accent) 25%,transparent),transparent 75%),linear-gradient(135deg,var(--soft),var(--surface));color:var(--accent)}
+.bzAuthArtwork[data-placeholder=true] svg{filter:drop-shadow(0 0 15px currentColor);opacity:.65}
+.bzAuthAppearance[data-layout=banner] .bzAuthArtwork{height:180px}
+.bzAuthAppearance[data-layout=center] .bzAuthArtwork{height:92px}
+.bzAuthAppearance[data-layout=split] .bzAuthArtwork{min-height:100%}
+.bzAuthPreviewStage[data-device=mobile] .bzAuthAppearance[data-layout=split] .bzAuthArtwork{min-height:120px;max-height:140px}
+@media(max-width:600px){.bzAuthAppearance[data-layout=split] .bzAuthArtwork{min-height:120px;max-height:140px}}
+/* Category-specific decorative background, not navigation badges. */
+.bzAdminArtworkMain{position:relative;isolation:isolate;min-width:0}
+.bzAdminPanelArtwork{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;contain:paint;color:var(--accent,#198aa8)}
+.bzAdminPanelArtwork svg{position:absolute;width:clamp(180px,30vw,420px);height:auto;right:3%;top:50px;opacity:.19;transform:rotate(-12deg);filter:drop-shadow(0 0 18px currentColor) drop-shadow(0 0 45px currentColor)}
+.bzAdminPanelArtwork svg+svg{width:clamp(90px,13vw,180px);right:12%;top:520px;opacity:.11;transform:rotate(15deg)}
+.bzAdminArtworkMain>.panel,.bzAdminArtworkMain .bzAuthTabFrame>.adminDesignerLayout{background:color-mix(in srgb,var(--surface) 88%,transparent)}
+@media(max-width:680px){.bzAdminPanelArtwork svg{width:180px;opacity:.13}.bzAdminPanelArtwork svg+svg{display:none}}
