@@ -7,7 +7,10 @@ export default function StoreBanner({ brand, t }) {
     { title: "Made for your next favorite find", subtitle: "Explore new arrivals" },
     { title: "A fresh way to shop", subtitle: "Find your style" },
   ] : [];
-  const slides = [
+  const [mobile,setMobile]=useState(()=>typeof matchMedia==="function"&&matchMedia("(max-width: 700px)").matches);
+  useEffect(()=>{const mq=matchMedia("(max-width: 700px)");const change=()=>setMobile(mq.matches);mq.addEventListener("change",change);return()=>mq.removeEventListener("change",change);},[]);
+  const mobileSlides=brand.homepage?.advancedStore?.banners?.mobile||[];
+  const slides = mobile&&mobileSlides.length?mobileSlides:[
     ...new Set(
       [brand.promoVideo, brand.banner, ...(brand.bannerSlides || [])].filter(
         Boolean,

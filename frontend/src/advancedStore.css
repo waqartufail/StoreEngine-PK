@@ -1,0 +1,81 @@
+.bzAdvancedFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;align-items:end}.bzAdvancedDesigner fieldset{min-width:0;margin:10px 0;padding:14px}.bzAnnouncement{overflow:hidden;padding:9px 12px;text-align:center;font-size:.85rem}.bzAnnouncement>div{display:flex;justify-content:center;gap:40px;flex-wrap:wrap}.bzAnnouncement a{color:inherit}.bzAnnouncement[data-motion=scroll]>div{width:max-content;flex-wrap:nowrap;animation:bzAnnouncementScroll 22s linear infinite}.bzAnnouncement[data-motion=scroll]:is(:hover,:focus-within)>div{animation-play-state:paused}@keyframes bzAnnouncementScroll{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}@media(prefers-reduced-motion:reduce){.bzAnnouncement[data-motion=scroll]>div{animation:none;width:auto;flex-wrap:wrap}}
+.bzAdvancedHeader[data-sticky=true]{position:sticky;top:0;z-index:20;background:var(--surface)}.bzSecondNav{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;background:var(--surface);padding:8px 16px;border-bottom:1px solid var(--line)}.bzSecondNav .shopMenu{width:auto;max-width:100%}.bzHeaderIcon,.bzWishButton,.bzAdvancedClose{display:inline-grid;place-items:center;min-width:36px;min-height:36px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:50%;cursor:pointer}.bzWishButton[aria-pressed=true]{color:#c03a54}.bzIndependentCard{position:relative}.bzIndependentCard>.bzWishButton{position:absolute;top:9px;right:9px;z-index:2}.bzAdvancedModal{position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 28px));height:fit-content;max-height:calc(100dvh - 28px);padding:24px;box-sizing:border-box;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 16px 60px #0004}.bzAdvancedModal::backdrop{background:#17233377;backdrop-filter:blur(8px)}.bzAdvancedClose{position:absolute;top:8px;right:8px}.bzAdvancedModal h2{margin:0 36px 18px 0}.bzWishList{display:grid;gap:10px}.bzWishList article{display:flex;align-items:center;gap:10px}.bzWishList article>a{display:flex;flex:1;align-items:center;gap:12px;color:inherit}.bzWishList img{width:65px;height:65px;object-fit:contain}.bzWishList small{display:block}
+.bzAdvancedCategories,.bzExtraCollection .bzCollectionGrid{display:grid;grid-template-columns:repeat(var(--bz-cols,3),minmax(0,1fr));gap:16px;align-items:stretch}.bzAdvancedCategories>a{display:flex;flex-direction:column;gap:8px;min-width:0;color:inherit;text-align:center;text-decoration:none}.bzAdvancedCategories img{width:100%;aspect-ratio:var(--bz-category-ratio,1/1);object-fit:cover;border-radius:10px}.bzCategoryAction{align-self:center;border-bottom:1px solid currentColor}.bzExtraCollection{padding-block:20px}.bzExtraCollection .bzIndependentCard{width:100%;min-width:0;align-self:stretch}.bzExtraCollection .bzIndependentCard .info{flex:1;min-width:0}.bzExtraCollection .bzCardElement[data-element=buy]{margin-top:auto}
+.bzAdvancedFooter{padding:32px clamp(16px,5vw,70px) 16px}.bzFooterColumns{display:grid;grid-template-columns:repeat(var(--bz-cols,4),minmax(0,1fr));gap:24px}.bzFooterColumns>section,.bzFooterNewsletter{display:flex;flex-direction:column;align-items:flex-start;gap:9px;min-width:0}.bzFooterColumns h3,.bzFooterColumns p{margin:0;color:inherit;overflow-wrap:anywhere}.bzFooterColumns a,.bzFooterColumns button{color:inherit}.bzFooterColumns button{background:transparent;border:1px solid currentColor;border-radius:6px;padding:8px 12px}.bzFooterNewsletter input[type=email]{width:100%;min-width:0;color:var(--ink);background:var(--surface)}.bzFooterNewsletter label{display:flex;gap:7px;align-items:flex-start;font-size:.8rem}.bzFooterCopyright{border-top:1px solid currentColor;margin-top:24px;padding-top:16px;text-align:center;font-size:.85rem}
+.shopMenuDropdown[data-mega=true]{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));width:min(520px,85vw);gap:12px}.shopMenuDropdown[data-mega=true] img{display:block;width:100%;height:80px;object-fit:cover;border-radius:6px}
+@media(max-width:700px){.bzAdvancedCategories{grid-template-columns:repeat(var(--bz-mobile-cols,2),minmax(0,1fr));gap:10px}.bzExtraCollection .bzCollectionGrid,.bzFooterColumns{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.bzAdvancedFooter{padding:20px 14px}.bzAdvancedHeader[data-sticky=true]{position:relative}.bzSecondNav{padding:6px}.bzAnnouncement{font-size:.75rem}}
+/* Both header rows belong to the same header; inline is a true single row. */
+.bzAdvancedHeader .top:has(.bzSecondNav){flex-wrap:wrap}.bzAdvancedHeader .top>.bzSecondNav{flex:0 0 100%;width:100%;box-sizing:border-box;background:transparent;border-bottom:0;border-top:1px solid var(--line)}
+.bzAdvancedHeader .top:not(:has(.bzSecondNav))>.nav{flex-wrap:nowrap;min-width:0}.bzAdvancedHeader .top:not(:has(.bzSecondNav)) .shopMenu[data-inline=true]{min-width:0;width:auto;flex:0 1 auto}
+@media(max-width:760px){.bzAdvancedHeader .top:not(:has(.bzSecondNav))>.nav{flex-wrap:wrap}}
+/* Collection cards share the catalog purchase geometry. */
+.bzExtraCollection .bzIndependentCard{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;max-width:100%;height:100%}
+.bzExtraCollection .bzIndependentCard>.info{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;box-sizing:border-box}
+.bzExtraCollection .bzIndependentCard .bzCardElement{min-width:0;max-width:100%}
+.bzExtraCollection .bzIndependentCard .cardBuy{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:100%;height:auto;min-height:0;position:static}
+.bzExtraCollection .bzIndependentCard .cardBuy strong{text-align:center}
+.bzExtraCollection .bzIndependentCard .cardBuy .bzCardAction{position:static;inset:auto;float:none;transform:none;display:flex;align-items:center;justify-content:center;width:100%;min-width:0;max-width:100%;height:auto;min-height:42px;padding:8px 5px;margin:0;white-space:normal;word-break:normal;overflow-wrap:normal;writing-mode:horizontal-tb;line-height:1.2;font-size:clamp(.75rem,1.2vw,.95rem);box-sizing:border-box;border-radius:9px}
+.bzExtraCollection .bzCardAction[data-action-style=solid]{background:var(--accent);color:var(--on-accent,#fff)}.bzExtraCollection .bzCardAction[data-action-style=outline]{background:transparent;color:var(--accent);border:1px solid currentColor}.bzExtraCollection .bzCardAction[data-action-style=minimal]{background:transparent;color:var(--accent);border:0}
+.bzExtraCollection .bzIndependentCard>.photo{width:100%;aspect-ratio:var(--bz-card-ratio,1/1);height:auto}.bzExtraCollection .bzIndependentCard>.photo img{width:100%;height:100%;object-fit:contain}
+.bzExtraCollection .bzIndependentCard[data-photo-fit=cover]>.photo img{object-fit:cover}
+/* Override the older centered-logo grid which forced navigation below the logo. */
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav)):has(.storeLang){display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:space-between}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);justify-items:stretch}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]>.brand{justify-self:end;max-width:100%;width:auto}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]>.nav{justify-self:stretch;justify-content:flex-end;min-width:0;flex-wrap:nowrap}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.bzSecondNav):has(.storeLang){display:flex;flex-wrap:wrap}
+.bzUniversalStore .bzAdvancedHeader>.top[data-logo-align=right]:not(:has(.bzSecondNav)){flex-direction:row-reverse}
+@media(max-width:850px){.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))[data-logo-align=center]{display:flex}.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{flex-wrap:nowrap}}
+
+/* Use intrinsic header widths, never split the available space into two equal
+   tracks: the navigation contains controls whose combined width varies. */
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav)):has(.storeLang){display:flex;flex-wrap:nowrap;gap:clamp(10px,1.4vw,24px);justify-content:space-between}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.brand{flex:0 0 auto;max-width:25%;margin:0}
+.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{display:flex;flex:1 1 auto;min-width:0;max-width:none;gap:clamp(8px,1vw,18px);justify-content:flex-end;align-items:center}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>*{flex:0 0 auto;min-width:0;margin-inline:0}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]{flex:1 1 auto;width:auto;min-width:max-content}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang{width:auto;max-width:140px;flex:0 0 auto}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang select{width:auto;max-width:140px;min-width:65px}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.bzCatalogSearch{flex:0 1 220px;min-width:90px}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu .shopMenuLinks{gap:clamp(5px,.8vw,14px)}
+@media(max-width:1250px){.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]{min-width:0;flex:0 0 auto}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]>.shopMenuToggle{display:flex}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]>.shopMenuLinks:not([data-open=true]){display:none}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]>.shopMenuLinks[data-open=true]{display:flex;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;padding:14px;background:var(--surface);z-index:30;box-shadow:0 8px 18px #0002}}
+@media(max-width:650px){.bzUniversalStore .bzAdvancedHeader>.top:not(:has(.bzSecondNav))>.nav{flex-wrap:wrap;gap:6px}.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang,.bzUniversalStore .bzAdvancedHeader>.top>.nav>.storeLang select{max-width:75px}}
+/* The global .grid .product .info rule has fixed rows. Explicitly remove those
+   tracks for collection cards and keep the variant in normal document flow. */
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard>.info{display:flex;flex-direction:column;grid-template-rows:none;align-items:stretch;align-content:normal;gap:10px;height:auto;min-height:0;overflow:visible}
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement{display:block;position:relative;inset:auto;flex:0 0 auto;height:auto;min-height:0;max-height:none;overflow:visible}
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement[data-element=variant]{min-height:76px;height:auto}
+.bzUniversalStore .bzExtraCollection .bzVariantSelector[data-compact=true]{height:auto;min-height:0}
+.bzUniversalStore .bzExtraCollection .bzVariantSelector select{height:auto;min-height:42px;position:static;width:100%;box-sizing:border-box}
+.bzUniversalStore .bzExtraCollection .grid .bzIndependentCard .bzCardElement[data-element=buy]{margin-top:auto}
+.bzUniversalStore[data-dropdown-border=none] select{border:0!important;box-shadow:none!important;outline-offset:3px}
+.bzUniversalStore[data-dropdown-border=none] select:focus-visible{outline:2px solid var(--accent)!important}
+/* Responsive header: all controls fit within the viewport, without clipping page content. */
+.bzUniversalStore .bzShoppingSurface{min-width:0;max-width:100%;box-sizing:border-box}
+.bzUniversalStore .bzAdvancedHeader{width:100%;max-width:100%;box-sizing:border-box}
+@media(max-width:760px){
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang){display:flex!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center;justify-content:space-between!important;width:100%!important;max-width:100%!important;min-width:0!important;padding:8px 10px!important;gap:8px!important;box-sizing:border-box;position:relative}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{flex:0 1 auto!important;max-width:26%!important;min-width:0!important;margin:0!important;overflow:hidden;justify-content:center}
+.bzUniversalStore .bzAdvancedHeader>.top>.brand .logo{max-width:100%!important;width:auto!important;height:48px!important;object-fit:contain}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.nav{flex:1 1 0!important;max-width:100%!important;min-width:0!important;display:flex!important;flex-wrap:wrap!important;justify-content:flex-end!important;gap:5px!important;white-space:normal!important;margin:0!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>*{flex:0 0 auto!important;min-width:0!important;max-width:100%;margin:0!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav :is(.bzHeaderIcon,.storeAccountTrigger,.storeBagButton,.shopMenuToggle){min-width:32px!important;min-height:34px!important;width:auto!important;padding:5px!important;gap:3px!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav :is(.bzHeaderIcon,.storeAccountTrigger,.storeBagButton,.shopMenuToggle) svg{width:19px!important;height:19px!important;flex:none}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeAccountTrigger>span{display:none}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeLang select{width:70px!important;min-width:0!important;max-width:100%!important;padding:4px!important;font-size:.75rem!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle{font-size:.75rem!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.bzCatalogSearch{flex:1 1 100%!important;width:100%!important}
+.bzUniversalStore .bzAdvancedHeader>.top>.bzSecondNav{flex:0 0 100%!important;min-width:0}
+.bzUniversalStore .bzAdvancedHeader .shopMenuLinks[data-open=true]{max-width:100vw;box-sizing:border-box}
+}
+@media(max-width:420px){.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle{font-size:0!important}.bzUniversalStore .bzAdvancedHeader>.top>.nav .shopMenuToggle span{font-size:20px}.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{max-width:23%!important}.bzUniversalStore .bzAdvancedHeader>.top>.nav .storeLang select{width:64px!important}}
+
+/* Mobile viewport safety: keep header controls on a dedicated full-width row when needed. */
+@media(max-width:600px){
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang){display:grid!important;grid-template-columns:minmax(0,1fr)!important;justify-items:center!important;height:auto!important;min-height:0!important;}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.brand{max-width:100%!important;width:auto!important;justify-self:center!important;}
+.bzUniversalStore .bzAdvancedHeader>.top:has(.storeLang)>.nav{width:100%!important;max-width:100%!important;justify-content:center!important;flex-wrap:wrap!important;}
+.bzUniversalStore .bzAdvancedHeader>.top>.nav>.shopMenu[data-inline=true]{min-width:0!important;max-width:100%!important;}
+.bzUniversalStore .bzShoppingSurface{width:100%;max-width:100%;min-width:0;overflow-x:clip;}
+.bzUniversalStore .bzAnnouncement{width:100%;max-width:100%;}
+}

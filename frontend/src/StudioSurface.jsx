@@ -9,6 +9,6 @@ export function StudioSection({design,target,children}){
  if(!children)return null;
  return <><StudioBanner design={design} target={target}/>{children}<StudioBanner design={design} target={target} position="below"/></>;
 }
-export function StudioRoot({design,page,children}){
- return <div className="bzUniversalStore" data-page={page}><style>{studioCss(design?.studio,design?.blocks,design?.pages)}</style>{children}</div>;
+export function StudioRoot({design,page,children,dropdownBorder="theme"}){
+ return <div className="bzUniversalStore" data-page={page} data-dropdown-border={dropdownBorder}><style>{studioCss(design?.studio,design?.blocks,design?.pages)}</style>{children}</div>;
 }

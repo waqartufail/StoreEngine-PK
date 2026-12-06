@@ -288,3 +288,98 @@
 #catalog .bzCatalogLayout:is([data-position="left"],[data-position="right"]) .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:1050px){#catalog .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(3,minmax(0,1fr))}#catalog .bzCatalogLayout:is([data-position="left"],[data-position="right"]) .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){#catalog .bzCatalogResults>.grid[data-shelf="grid"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Compact desktop filter toolbar; preserve explicit sidebar modes. */
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]){gap:10px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight])>.bzCatalogFilters{display:flex;flex-direction:row;align-items:flex-end;flex-wrap:nowrap;gap:8px;padding:8px 10px;overflow-x:auto;min-height:0}
+#catalog .bzCatalogLayout[data-position=topRight]>.bzCatalogFilters{justify-content:safe flex-end}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCategoryTools,#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzPriceTools{display:contents}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCatalogFilters label{flex:0 1 150px;min-width:110px;gap:3px;font-size:.78rem}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCatalogFilters .bzPriceField{flex:0 1 100px;width:100px;min-width:80px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCatalogFilters :is(select,input[type=number],.bzClearFilters,.bzStockCheck){height:36px;min-height:36px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzPriceSlider{flex:0 0 90px;width:90px;align-self:flex-end;height:36px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzClearFilters{flex:none}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCategoryTools .filters{flex:0 0 auto;flex-wrap:nowrap;min-height:36px}
+#catalog .bzCatalogLayout:is([data-position=top],[data-position=topRight]) .bzCategoryTools .filters button{min-height:36px;white-space:nowrap}
+#catalog .bzCatalogResults>p[role=status]{margin:4px 0 8px}
+.bzCustomContents[data-gallery]{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--bz-gallery-gap,12px);min-width:0}
+.bzCustomContents:is([data-gallery=side],[data-gallery=grid]){grid-template-columns:repeat(var(--bz-gallery-cols,3),minmax(0,1fr))}
+.bzCustomContents:is([data-gallery=side],[data-gallery=grid])>.bzCustomContent:not([data-kind=image]){grid-column:1/-1}
+.bzCustomContents[data-gallery=slider]{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:calc((100% - var(--bz-gallery-gap,12px)*(var(--bz-gallery-cols,3) - 1))/var(--bz-gallery-cols,3));overflow-x:auto;scroll-snap-type:x mandatory}
+.bzCustomContents[data-gallery=slider]>.bzCustomContent{scroll-snap-align:start}
+.bzCustomContents[data-gallery]>.bzCustomContent{min-width:0}
+.bzCustomContents[data-gallery]>.bzCustomContent[data-kind=image]>img{display:block;width:100%;max-width:100%;aspect-ratio:var(--bz-gallery-ratio,auto);height:auto;object-fit:cover}
+@media(max-width:700px){.bzCustomContents:is([data-gallery=side],[data-gallery=grid]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}.bzCustomContents[data-gallery=slider]{grid-auto-columns:calc((100% - var(--bz-gallery-gap,12px)*(var(--bz-gallery-mobile,1) - 1))/var(--bz-gallery-mobile,1))}}
+.merchantBlock[data-story=horizontal]:not(:has(>img)){display:block}.merchantBlock .bzCustomContents[data-gallery] img{margin:0;max-height:none}.merchantBlock .bzCustomContents[data-gallery] .bzCustomContent{min-width:0;overflow:hidden}
+
+/* Mosaic groups: first image spans both rows, next two share its height.
+   Extra images continue on ordinary rows. Non-image content stays full width. */
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]){grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto;align-items:stretch}
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right])>.bzCustomContent:not([data-kind=image]){grid-column:1/-1}
+@media(min-width:701px){
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>[data-gallery-image="0"]{grid-row:span 2;aspect-ratio:1/1}
+.bzCustomContents[data-gallery=mosaic-left]:has(>[data-gallery-image="2"])>[data-gallery-image="0"]{grid-column:1}
+.bzCustomContents[data-gallery=mosaic-right]:has(>[data-gallery-image="2"])>[data-gallery-image="0"]{grid-column:2}
+.bzCustomContents[data-gallery=mosaic-left]:has(>[data-gallery-image="2"])>:is([data-gallery-image="1"],[data-gallery-image="2"]){grid-column:2;aspect-ratio:2/1}
+.bzCustomContents[data-gallery=mosaic-right]:has(>[data-gallery-image="2"])>:is([data-gallery-image="1"],[data-gallery-image="2"]){grid-column:1;aspect-ratio:2/1}
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>:is([data-gallery-image="0"],[data-gallery-image="1"],[data-gallery-image="2"]){position:relative;min-height:0}
+.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]):has(>[data-gallery-image="2"])>:is([data-gallery-image="0"],[data-gallery-image="1"],[data-gallery-image="2"])>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;aspect-ratio:auto}
+}
+@media(max-width:700px){.bzCustomContents:is([data-gallery=mosaic-left],[data-gallery=mosaic-right]){grid-template-columns:repeat(var(--bz-gallery-mobile,1),minmax(0,1fr))}}
+/* Checkout is a dedicated shopping journey, not a storefront overlay. */
+.bzUniversalStore .bzShoppingSurface[hidden]{display:none!important}
+.bzUniversalStore .bzJourneyPage{width:100%;max-width:100%;overscroll-behavior:contain}
+.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{width:min(100%,780px);min-width:0;min-height:0;height:auto;max-height:none;overflow:visible}
+.bzUniversalStore .bzJourneyForm>[data-journey][hidden]{display:none!important}
+.bzUniversalStore .bzJourneyReceipt .bzReceiptActions{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.bzUniversalStore .bzJourneyReceipt .bzReceiptActions>button,.bzUniversalStore .bzJourneyReceipt .bzReceiptTrack{width:100%;margin:0!important;min-height:44px;box-sizing:border-box}
+.bzUniversalStore .bzJourneyReceipt .form{margin-bottom:12px}
+.bzUniversalStore .bzJourneyReceipt .form input{min-width:0;max-width:100%;text-overflow:ellipsis}
+.bzUniversalStore .bzJourneyReceipt{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+@media(max-width:760px){.bzUniversalStore{width:100%;max-width:100%;min-width:0}.bzUniversalStore .bzShoppingSurface :is(.storeMenuFrame,.storeMenuContent,.hero,.bannerStage,.homeBand,.wrap){min-width:0;max-width:100%;box-sizing:border-box}.bzUniversalStore .bzJourneyPage{padding:8px}.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{padding:14px}.bzUniversalStore .bzJourneyReceipt h1{font-size:clamp(1.5rem,6vw,2.2rem)}}
+
+/* Shared Admin field geometry. Explicit full-width content and specialized tables remain intact. */
+.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid)>*{min-width:0}
+.merchantMain :is(.adminBrandGrid,.adminHeroGrid)>:is(fieldset,.cta,.bzStudioWide){grid-column:1/-1}
+.merchantMain .bzAdminChoices{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-block:10px}
+.merchantMain .bzAdminChoices>.check{display:inline-flex;align-items:center;gap:7px;width:auto;margin:0}
+.bzAdminProductChip{padding:6px 10px;border:1px solid var(--line);border-radius:8px}
+.bzImageUrlField{display:flex;gap:8px;align-items:flex-end;min-width:0}
+.bzImageUrlField>label{flex:1;min-width:0}
+.bzImageUrlField>button{flex:none;min-height:40px}
+.bzImageUrlField input[hidden]{display:none!important}
+.bzAdjacentImage{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(110px,auto);gap:8px;align-items:end}
+.bzAdjacentImage>input{grid-row:2;min-width:0;width:100%}
+.bzGalleryControls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto;gap:10px;align-items:end}
+.bzGalleryControls>*{min-width:0}
+.bzPolicyImage{display:block;max-width:100%;height:auto;border-radius:8px;margin-block:12px}
+@media(max-width:1200px){.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.merchantMain :is(.bzAdvancedFields,.bzStudioFields,.menuEditorOptions,.adminBrandGrid,.adminHeroGrid),.bzGalleryControls{grid-template-columns:minmax(0,1fr)}}
+
+/* Consistent Admin panel typography and borderless file controls. */
+.merchantMain input[type="file"]{border:0!important;box-shadow:none!important;background:transparent!important;padding:0!important;min-width:0}
+.merchantMain input[type="file"]::file-selector-button{border:0!important;box-shadow:none!important}
+.merchantMain input[type="file"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.merchantMain .panel :is(h2,h3,h4),.merchantMain .panel legend{font-family:inherit;font-size:1.05rem;font-weight:650;line-height:1.4;letter-spacing:normal;color:var(--ink);text-align:start;align-self:start;justify-self:start;margin-block:0 12px}
+.merchantMain .panel legend{padding-inline:6px;margin-block:0}
+.merchantMain .panel .bzDesignerTop{align-items:center}
+.merchantMain .panel .bzDesignerTop h2{margin:0;align-self:center;flex:1;text-align:start}
+.merchantMain .panel .bzStudioEditor>h3{margin-block:0 12px}
+.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.merchantMain .bzAuthDesigner .bzAuthDesignWorkspace{grid-template-columns:minmax(0,1fr)}
+.merchantMain .bzAuthDesigner .bzAuthPreviewColumn{position:static}
+.merchantMain .bzAuthDesigner .bzAuthColorField{min-width:0}
+@media(max-width:900px){.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.merchantMain .bzAuthDesigner .bzStudioFields{grid-template-columns:minmax(0,1fr)}}
+
+/* Full-width media rows with independent controls. */
+.merchantMain .bzBannerSlideControls{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.6fr) max-content;gap:12px;align-items:end;width:100%;grid-column:1/-1;box-sizing:border-box}
+.merchantMain .bzBannerSlideControls>label{min-width:0;width:100%}
+.merchantMain .bzBannerSlideControls>button{margin:0;white-space:nowrap;min-height:40px}
+.merchantMain .bzBannerSlideControls input{min-width:0;max-width:100%;box-sizing:border-box}
+.merchantMain .bzPolicyImageRow{width:100%;grid-column:1/-1;min-width:0}
+.merchantMain .bzPolicyImageRow .bzImageUrlField{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;width:100%}
+.merchantMain .bzPolicyImageRow .bzImageUrlField>button{margin:0;min-width:44px}
+.merchantMain .bzPolicyImageRow .bzImageUrlField input[type=url]{width:100%;box-sizing:border-box}
+@media(max-width:850px){.merchantMain .bzBannerSlideControls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.merchantMain .bzBannerSlideControls>button{grid-column:1/-1}}
+@media(max-width:600px){.merchantMain .bzBannerSlideControls{grid-template-columns:minmax(0,1fr)}}

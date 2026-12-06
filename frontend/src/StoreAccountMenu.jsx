@@ -15,6 +15,6 @@ export default function StoreAccountMenu({account,onMode,onSignOut,t}){
  <button type="button" onClick={()=>choose("payments")}><CreditCard size={17}/>{t("Payment Preferences")}</button>
  <button type="button" onClick={()=>choose("tracking")}><PackageSearch size={17}/>{t("Track Order")}</button>
  <button type="button" onClick={()=>{setOpen(false);onSignOut();}}><LogOut size={17}/>{t("Sign Out")}</button>
- </div>}</>:<button className="storeAccountTrigger" type="button" onClick={()=>choose("account")}><LogIn size={19} aria-hidden="true"/><span>{t("Sign In")}</span></button>}
+ </div>}</>:<button className="storeAccountTrigger" type="button" aria-label={t("Sign In")} title={t("Sign In")} onClick={()=>choose("account")}><LogIn size={19} aria-hidden="true"/><span>{t("Sign In")}</span></button>}
  </div>;
 }

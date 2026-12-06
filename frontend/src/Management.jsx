@@ -1,3 +1,7 @@
+import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
+import {HeaderDesignTabs} from "./AdminDesignTabs";
+import CustomerAuthDesigner from "./CustomerAuthDesigner";
+import {UserRoundPlus,LogIn,Image,Layers,Grid3X3,Star,BookOpen,PanelBottom,Languages,ClipboardList,FileText,Tags,Mail,Ticket,Gift,ChartLine,Warehouse,Globe2,ShieldCheck,UserRound,Receipt,Palette,MenuSquare} from "lucide-react";
 import GiftCardDesigner from "./GiftCardDesigner";
 import {adminModules} from "./adminModules.js";
 import SeoManagement from "./SeoManagement";
@@ -69,6 +73,8 @@ const tabs = {
   store: "Store",
   designer: "Design Studio",
   journey: "Checkout Designer",
+  customerAuth: "Sign In / Sign Up Designer",
+  announcement:"Announcement Bar",headerDesigner:"Header Designer",categoryDesigner:"Category Artwork",collectionDesigner:"Collection Designer",responsiveBanners:"Mobile Banners",wishlistDesigner:"Wishlist Designer",footerDesigner:"Footer Designer",
   menu: "Store menu setup",
   hero: "Hero banner",
   collections: "Category showcase",
@@ -82,6 +88,8 @@ const tabs = {
 };
 const moduleIcons={home:LayoutDashboard,products:Package,sales:ShoppingBag,customers:Users,design:Paintbrush,seo:Search,marketing:Megaphone,shipping:Truck,payments:CreditCard,analytics:BarChart3,domains:Globe,settings:Settings2};
 const menuGroups=adminModules.map(m=>({...m,Icon:moduleIcons[m.id]}));
+const panelIcons={announcement:Megaphone,headerDesigner:MenuSquare,categoryDesigner:Grid3X3,collectionDesigner:Layers,responsiveBanners:Image,wishlistDesigner:Star,footerDesigner:PanelBottom,dashboard:LayoutDashboard,plan:ShieldCheck,products:Package,details:FileText,warehouses:Warehouse,orders:ClipboardList,manualOrders:Receipt,customers:Users,designer:Palette,journey:ShoppingBag,customerAuth:LogIn,menu:MenuSquare,store:Globe2,businessTemplates:Layers,hero:Image,collections:Grid3X3,featured:Star,catalog:Grid3X3,story:BookOpen,footer:PanelBottom,languages:Languages,storeSeo:Search,productSeo:Search,promotions:Tags,campaigns:Ticket,newsletter:Mail,campaignReport:ChartLine,abandoned:ShoppingBag,giftCards:Gift,shipping:Truck,markets:Globe,payments:CreditCard,traffic:BarChart3,domainPayment:Lock,domainConfig:Globe,publish:Settings2,profile:UserRound};
+function PanelArtwork({Icon=Settings2}){return <div className="bzAdminPanelArtwork" aria-hidden="true"><Icon strokeWidth={0.8}/><Icon strokeWidth={0.7}/></div>;}
 export function Admin({ settings, refresh, logout }) {
   const [tab, setTab] = useState(tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
@@ -221,20 +229,20 @@ export function Admin({ settings, refresh, logout }) {
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
                 <Icon size={17}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
               </button>
-              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}>{tabs[key]}</button>)}</div>}
+              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>go(key)}><span>{tabs[key]}</span></button>)}</div>}
             </div>;
           })}
           <div className="merchantNavDivider"/>
 
         </nav>
       </aside>
-      <main className="merchantMain">
+      <main className="merchantMain bzAdminArtworkMain"><PanelArtwork Icon={panelIcons[id?"orders":tab]}/>
         <div className="portalHeaderRow"><WorkspaceRibbon role="admin" section={id?"Order details":tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
-        <h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</h1>
+        {!["announcement","headerDesigner"].includes(tab)&&<h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</h1>}
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
+            {["storeSeo","productSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","footerDesigner"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

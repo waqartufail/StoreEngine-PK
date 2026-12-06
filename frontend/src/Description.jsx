@@ -3,6 +3,7 @@ import { descriptionBlocks, listMarker, writeTable, inlineParts } from "./descri
 import DescriptionTable from "./DescriptionTable";
 
 function formatted(value) {
+  const parts=String(value||"").split(/(\!?\[[^\]\n]*\]\(https:\/\/[^\s)]+\))/g);if(parts.length>1)return parts.map((part,i)=>{const m=part.match(/^(\!?)\[([^\]]*)\]\((https:\/\/[^\s)]+)\)$/);if(!m)return <React.Fragment key={i}>{formatted(part)}</React.Fragment>;return m[1]?<img key={i} className="bzPolicyImage" src={m[3]} alt={m[2]} loading="lazy" referrerPolicy="no-referrer"/>:<a key={i} href={m[3]} target="_blank" rel="noopener noreferrer">{m[2]||m[3]}</a>;});
   return inlineParts(value).map(({type,text}, i) => type === "strong" ? <strong key={i}>{text}</strong> : type === "em" ? <em key={i}>{text}</em> : text);
 }
 export function Description({ text }) {
@@ -57,7 +58,7 @@ export function Description({ text }) {
   );
 }
 
-export function DescriptionEditor({ value = "", onChange, onTableOpen = () => {}, maxLength = 16000, label = "Full product description", allowTable = true }) {
+export function DescriptionEditor({ value = "", onChange, onTableOpen = () => {}, maxLength = 16000, label = "Full product description", allowTable = true, allowLinks=false }) {
   const input = useRef(null),
     selection = useRef(null);
   const [edit, setEdit] = useState(null),
@@ -194,6 +195,7 @@ export function DescriptionEditor({ value = "", onChange, onTableOpen = () => {}
           ["Numbered list", () => list(true)],
           ["Bold", () => emphasis("**", "Bold text")],
           ["Italic", () => emphasis("*", "Italic text")],
+          ...(allowLinks ? [["Insert link",()=>{const url=window.prompt("HTTPS link URL");if(!url||!/^https:\/\/[^\s)]+$/.test(url))return;const start=input.current.selectionStart,end=input.current.selectionEnd,content="["+(value.slice(start,end)||"Link")+"]("+url+")";replace(start,end,content,start+content.length);}],["Insert image",()=>{const url=window.prompt("HTTPS image URL");if(!url||!/^https:\/\/[^\s)]+$/.test(url))return;const start=input.current.selectionStart,end=input.current.selectionEnd,content="\n![Image]("+url+")\n";replace(start,end,content,start+content.length);}]] : []),
           ...(allowTable ? [["Insert table", () => open(null)]] : []),
         ].map(([label, fn]) => (
           <button

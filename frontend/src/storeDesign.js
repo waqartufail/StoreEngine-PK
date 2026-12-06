@@ -181,6 +181,11 @@ export function readDesign(raw) {
           ? block.image
           : "",
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
+      galleryLayout:["stack","side","grid","slider","mosaic-left","mosaic-right"].includes(block.galleryLayout)?block.galleryLayout:"stack",
+      galleryColumns:["2","3","4","5","6"].includes(String(block.galleryColumns))?String(block.galleryColumns):"3",
+      galleryMobile:["1","2","3"].includes(String(block.galleryMobile))?String(block.galleryMobile):"1",
+      galleryRatio:["natural","1/1","4/3","3/4","16/9"].includes(block.galleryRatio)?block.galleryRatio:"natural",
+      galleryGap:Number.isInteger(Number(block.galleryGap))&&Number(block.galleryGap)>=0&&Number(block.galleryGap)<=60?Number(block.galleryGap):12,
       align: Object.hasOwn(align, block.align) ? block.align : "left",
       visible: block.visible !== false,
       page:cleanPageSection(block.page,output.pages),

@@ -71,6 +71,14 @@ export async function firebasePassword(action, email, password) {
   }
   return data.idToken;
 }
+export async function firebaseGoogle(accessToken) {
+ const {apiKey}=firebaseSettings();
+ if(!apiKey||typeof accessToken!=="string"||!accessToken)throw Error("Google sign-in is not configured.");
+ const response=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(25000),body:JSON.stringify({postBody:new URLSearchParams({access_token:accessToken,providerId:"google.com"}).toString(),requestUri:location.origin,returnSecureToken:true})});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok||!data.idToken)throw Error("Google sign-in could not be completed. Check the Firebase Google provider, authorized domain and OAuth client configuration, or use email sign-in.");
+ return data.idToken;
+}
 export async function sendVerificationEmail(idToken) {
   if(!requiresEmailVerification())return;
   try {

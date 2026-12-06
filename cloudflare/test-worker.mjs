@@ -61,6 +61,7 @@ function firebaseToken(uid) {
       iss: "https://securetoken.google.com/" + env.FIREBASE_PROJECT_ID,
       exp: Math.floor(Date.now() / 1000) + 3000,
       sub: uid,
+      firebase:{sign_in_provider:users.get(uid)?.provider||"password"},
     }),
     "test-signature".repeat(12),
   ].join(".");
@@ -559,6 +560,53 @@ const accountPath="/stores/new-shop/customer/account",historyPath="/stores/new-s
 assert.equal((await buyerCall("buyer-unverified",accountPath)).code,403);
 assert.equal((await buyerCall("buyer-1",accountPath)).code,200);
 assert.equal((await buyerCall("buyer-2",accountPath)).code,200);
+const {cleanCustomerAuth,googleCustomerAllowed,authStyle}=await import("../checkout-service/customerAuthDesign.mjs");
+for(const surface of ["theme","solid","gradient","glass"]){
+ const config=cleanCustomerAuth({signin:{surface,background:"#123456",background2:"#abcdef",buttonColor:"#112233",textColor:"#ffffff",width:"680",radius:"32"}}).signin;
+ const css=authStyle(config);
+ assert.ok(css["--bz-auth-bg"].includes("#123456"));
+ assert.equal(css["--bz-auth-button"],"#112233");
+ assert.equal(css["--bz-auth-width"],"680px");
+ assert.equal(css["--bz-auth-radius"],"32px");
+}
+assert.equal(authStyle(cleanCustomerAuth({}).signin)["--bz-auth-bg"],"var(--surface)");
+assert.equal(cleanCustomerAuth({}).googleEnabled,false);
+assert.equal(googleCustomerAllowed({},"google.com"),false);
+assert.equal(googleCustomerAllowed({},"password"),true);
+assert.equal(cleanCustomerAuth({signin:{image:"javascript:alert(1)",background:"red",width:"9999"}}).signin.image,"");
+assert.equal(cleanCustomerAuth({signin:{width:"9999"}}).signin.width,"480");
+users.set("buyer-google",{email:"googlebuyer@example.com",emailVerified:true,provider:"google.com"});
+assert.equal((await buyerCall("buyer-google",accountPath)).code,403);
+const {cleanAdvancedStore}=await import("../checkout-service/advancedStore.mjs");
+assert.equal(cleanAdvancedStore().footer.enabled,false);
+assert.equal(cleanAdvancedStore({categories:{columns:99,items:[{category:"Tea",image:"javascript:alert(1)"}]}}).categories.items[0].image,"");
+const advancedSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const advancedDraft={dropdownBorder:"none",announcement:{enabled:true,messages:[{text:"Welcome"}]},header:{layout:"two-row",search:"popup",mega:true},categories:{enabled:true,items:[{category:"Tea",image:"https://example.com/tea.png"}]},collections:[{title:"Best sellers",ids:[cityProduct.data.id]}],footer:{enabled:true,newsletter:true,track:true,links:[{kind:"policy",id:"policy-test",label:"Privacy policy",title:"Privacy policy",body:"## Privacy\\n- Example",published:true}]},wishlist:{enabled:true},banners:{mobile:["https://example.com/mobile.png"]}};
+assert.equal((await api("/admin/brand","PUT",{...advancedSettings.brand,version:advancedSettings.version,homepage:{...advancedSettings.brand.homepage,advancedStore:advancedDraft}},newMerchant.data.token)).code,200);
+assert.deepEqual((await api("/stores/new-shop")).data.brand.homepage.advancedStore,cleanAdvancedStore(advancedDraft));
+assert.equal((await api("/stores/new-shop/newsletter","POST",{plain:true,email:"plain@example.com",consent:false})).code,400);
+assert.equal((await api("/stores/new-shop/newsletter","POST",{plain:true,email:"plain@example.com",consent:true})).data.subscribed,true);
+assert.equal((await api("/stores/new-shop/newsletter","POST",{plain:true,email:"plain@example.com",consent:true})).data.subscribed,true);
+const gallerySettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const galleryLayout=JSON.parse(gallerySettings.brand.homepage?.layout||"{}");
+galleryLayout.blocks={...galleryLayout.blocks,"block-gallery-test":{title:"Gallery",layout:"vertical",galleryLayout:"mosaic-left",galleryColumns:"4",galleryMobile:"2",galleryRatio:"16/9",galleryGap:18,content:[{id:"element-gallery-test",kind:"image",url:"https://example.com/story.png"}]}};
+galleryLayout.studio=galleryLayout.studio||{};
+assert.equal((await api("/admin/brand","PUT",{...gallerySettings.brand,version:gallerySettings.version,homepage:{...gallerySettings.brand.homepage,layout:JSON.stringify(galleryLayout)}},newMerchant.data.token)).code,200);
+const savedGallery=JSON.parse((await api("/stores/new-shop")).data.brand.homepage.layout).blocks["block-gallery-test"];
+assert.equal(savedGallery.galleryLayout,"mosaic-left");assert.equal(savedGallery.galleryMobile,"2");assert.equal(savedGallery.galleryRatio,"16/9");assert.equal(savedGallery.galleryGap,18);
+const authSettings=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+const authDraft={googleEnabled:true,signin:{title:"Welcome shopper",layout:"split",surface:"glass",width:"680",image:"https://example.com/hero.webp"},signup:{title:"Join this shop",surface:"gradient",background:"#112233"}};
+assert.equal((await api("/admin/brand","PUT",{...authSettings.brand,version:authSettings.version,homepage:{...authSettings.brand.homepage,customerAuth:authDraft}},newMerchant.data.token)).code,200);
+const authView=(await api("/stores/new-shop")).data;
+assert.deepEqual(authView.brand.homepage.customerAuth,cleanCustomerAuth(authDraft));
+assert.equal((await buyerCall("buyer-google",accountPath)).code,200);
+assert.equal((await buyerCall("buyer-google",historyPath)).code,200);
+const authLatest=(await api("/admin/settings","GET",undefined,newMerchant.data.token)).data;
+assert.equal((await api("/admin/brand","PUT",{...authLatest.brand,version:authLatest.version,homepage:{...authLatest.brand.homepage,customerAuth:{...authDraft,googleEnabled:false}}},newMerchant.data.token)).code,200);
+assert.equal((await buyerCall("buyer-google",accountPath)).code,403);
+assert.equal((await buyerCall("buyer-google",historyPath)).code,403);
+assert.equal((await api("/stores/new-shop")).data.brand.customerGoogleClientId,"");
+assert.equal((await buyerCall("buyer-1",historyPath)).code,200);
 const {readJourney,formatOrderNumber,flowSteps}=await import("../frontend/src/checkoutJourney.js");
 const journeyFixture=readJourney({guest:{entry:"checkout",mode:"custom",steps:["payment","shipping","customer","discounts","review"],coupon:false},signed:{entry:"bag",mode:"sequential"},number:{prefix:"CS",date:"year",digits:6},confirmation:{mode:"popup",heading:"Thanks"}});
 assert.equal(journeyFixture.guest.entry,"checkout");assert.equal(flowSteps(journeyFixture.guest).at(-1),"review");assert.equal(formatOrderNumber(12,"2026-12-06",journeyFixture.number),"CS-2026-000012");

@@ -11,6 +11,7 @@ export function snapshot(view, revision) {
       "promoVideo",
       "bannerSlides",
       "homepage",
+      "customerGoogleClientId",
       "languages",
       "socialLinks",
       "theme",
