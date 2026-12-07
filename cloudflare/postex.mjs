@@ -24,7 +24,7 @@ export function bookingPayload(shop,o){
  return {cityName:o.city,customerName:o.customerName,customerPhone:phone,deliveryAddress:o.address,invoiceDivision:1,invoicePayment:o.isCod?o.total:0,items:items.reduce((n,i)=>n+i.quantity,0),orderDetail:items.map(i=>i.productName+" x "+i.quantity).join(", "),orderRefNumber:"NW-"+shop.id+"-"+o.id,orderType:"Normal",transactionNotes:"",pickupAddressCode:courier.pickupCode};
 }
 export async function createBooking(token,payload,fetcher=fetch){
- const response=await fetcher("https://api.postex.pk/services/integration/api/order/v3/create-order",{method:"POST",headers:{token,"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
+ const response=await fetcher("https://api.postex.pk/services/integration/api/order/v3/create-order",{method:"POST",headers:{token,"Content-Type":"application/json"},body:JSON.stringify(payload),redirect:"manual",signal:AbortSignal.timeout(12000)});
  if(!response.ok)return null;
  const data=await response.json(),n=data?.dist?.trackingNumber;
  return String(data.statusCode)==="200"&&typeof n==="string"&&n.trim()&&n.length<=120?n.trim():null;

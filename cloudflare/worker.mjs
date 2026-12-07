@@ -31,7 +31,9 @@ import {globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMa
 import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
-import {sealToken,openToken,bookingPayload,createBooking,trackPostEx} from "./postex.mjs";
+import {sealToken} from "./postex.mjs";
+import {courierAdapter,courierCatalog} from "./courierAdapters.mjs";
+import {reserveRefund,refundBalance,validateRefundAck,completeRefund} from "./gatewayRefunds.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 180000; // Bound D1 values stay below the 2 MB row limit.
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -292,12 +294,12 @@ async function bookPostEx(env,shopId,orderId){
   const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
   if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
   if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
-  const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
+  const payload=courierAdapter(o.courier,env).prepare(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
   return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
  },{id:shopId});
  let tracking=null;
- try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
+ try{tracking=await courierAdapter("PostEx",env).book(reserve.shop,reserve.payload);}catch{}
  return transaction(env.DB,true,d=>{
   const o=d.stores.find(s=>s.id===shopId)?.orders.find(o=>o.id===orderId);
   if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
@@ -309,7 +311,7 @@ async function syncPostExTracking(env,shopId,orderId){
  const snap=await readWorkspace(env.DB,{id:shopId}),shop=snap?.data.stores.find(s=>s.id===shopId),o=shop?.orders?.find(x=>x.id===orderId);
  if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Booked"||!o.tracking)fail("Booked shipment unavailable.",409);
  let result;
- try{result=await trackPostEx(await openToken(env,shop),o.tracking);}
+ try{result=await courierAdapter(o.courier,env).track(shop,o.tracking);}
  catch{result={status:"",error:"Tracking lookup unavailable"};}
  return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
 }
@@ -508,6 +510,20 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/payment-providers/test"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"payment-test:"+shop.id,10);return testPaymentProvider(state,shop,b,env);}
     if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b,env));
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
+    const gatewayRefundMatch=api.match(/^\/admin\/orders\/(\d+)\/gateway-refund$/);
+    if(gatewayRefundMatch&&method==="POST"){
+      if(!sandboxAvailable(env))fail("Sandbox refunds are DEV-only.",503);
+      const shop=authorized(state,session),orderId=Number(gatewayRefundMatch[1]);await throttle(db,"gateway-refund:"+shop.id,10);
+      const reserved=await txn(true,d=>reserveRefund(authorized(d,session),orderId,b));if(!reserved.created)return reserved.attempt;
+      let verified=false,error="Provider outcome uncertain; do not submit another refund.";
+      try{const credentials=await openPaymentCredentials(shop,reserved.provider,env),adapter=paymentAdapter(reserved.provider,credentials),p=reserved.session,a=reserved.attempt,before=p.amount-a.prior,after=before-a.amount;
+       if(refundBalance(p,await adapter.fetchStatus(p.transactionId),credentials.apiKey)!==before)throw Error("Prior refund balance mismatch");
+       const ack=await adapter.refund(p.transactionId,a.amount,p.currency);validateRefundAck(p,ack,credentials.apiKey,after);
+       verified=refundBalance(p,await adapter.fetchStatus(p.transactionId),credentials.apiKey)===after;
+      }catch{}
+      return txn(true,d=>{const s=authorized(d,session);const result=completeRefund(s,orderId,reserved.attempt.id,verified,error);if(verified)reconcileGrowth(s);return result;});
+    }
+    if(api==="/admin/couriers/catalog"&&method==="GET")return courierCatalog;
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
     if(api==="/admin/sandbox-payments/reconcile"&&method==="POST"){
       if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);

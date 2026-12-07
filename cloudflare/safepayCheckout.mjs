@@ -34,6 +34,7 @@ export function safepayClient(environment,credentials,fetcher=fetch){
    return tracker.token;
   },
   async createPassport(){const token=await request("/client/passport/v1/token",{});if(typeof token!=="string"||!token)throw Error("Invalid Safepay passport.");return token;},
+  async refundPayment(tracker,amount,currency){if(environment!=="sandbox"||!/^track_[a-zA-Z0-9-]+$/.test(tracker)||!Number.isSafeInteger(amount)||amount<=0||currency!=="PKR")throw Error("Invalid Sandbox refund.");return request("/order/payments/v3/"+encodeURIComponent(tracker)+"/refund",{currency,amount});},
   async fetchPayment(tracker){if(!/^track_[a-zA-Z0-9-]+$/.test(tracker))throw Error("Invalid tracker.");return request("/reporter/api/v1/payments/"+encodeURIComponent(tracker));}
  };
 }
