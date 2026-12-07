@@ -18,10 +18,20 @@ const authTypes=["Bearer Token","API Key","Basic Authentication","OAuth 2.0","HM
 function registryError(message,status=400){throw Object.assign(Error(message),{status});}
 function endpoint(value){if(!value)return "";try{const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password||u.search||u.hash||value.length>500||u.port||!u.hostname.includes("."))throw Error();return u.href;}catch{registryError("Use an HTTPS API endpoint without credentials, query or fragment.");}}
 function field(value,max){if(typeof value!=="string"||value.length>max)registryError("Invalid provider field.");return value.trim();}
-export function paymentProviders(state,shop,method,body){
+const credentialEncoder=new TextEncoder();
+async function sealPaymentCredentials(env,scope,id,environment,credentials){
+ const secret=env?.PAYMENT_ENCRYPTION_SECRET;
+ if(typeof secret!=="string"||secret.length<32)registryError("Platform payment encryption is not configured.",503);
+ const key=await crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",credentialEncoder.encode(secret)),"AES-GCM",false,["encrypt"]);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:credentialEncoder.encode(JSON.stringify([scope,id,environment]))},key,credentialEncoder.encode(JSON.stringify(credentials)));
+ const b64=v=>btoa(String.fromCharCode(...new Uint8Array(v)));
+ return {iv:b64(iv),cipher:b64(cipher)};
+}
+export async function paymentProviders(state,shop,method,body,env){
  const target=shop||state;
  const rows=target.paymentProviders||[];
- if(method==="GET")return rows.map(r=>({...r,enabled:false,connectionStatus:"Adapter review required"}));
+ if(method==="GET")return rows.map(({credentialVault,...r})=>({...r,credentialsConfigured:!!credentialVault,enabled:false,connectionStatus:credentialVault?"Credentials saved — adapter pending":"Adapter review required"}));
  if(method==="PUT"){
   if(body.action==="remove"){target.paymentProviders=rows.filter(r=>r.id!==body.id);return paymentProviders(state,shop,"GET",{});}
   if(body.action!=="save"||!["sandbox","live"].includes(body.environment)||!authTypes.includes(body.auth)||typeof body.requestedEnabled!=="boolean")registryError("Check provider configuration.");
@@ -35,7 +45,10 @@ export function paymentProviders(state,shop,method,body){
    if(v&&!/^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)*$/.test(v))registryError("Use simple dot-separated mapping fields.");
    mapping[k]=v;
   }
-  const record={id,name,environment:body.environment,auth:body.auth,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
+  let credentialVault=old?.environment===body.environment?old.credentialVault:undefined;
+  if(body.credentials!==undefined){const v=body.credentials;if(!v||typeof v!=="object"||Array.isArray(v))registryError("Invalid credentials.");const credentials={};for(const k of ["apiKey","secretKey","webhookSecret"]){if(v[k]!==undefined&&v[k]!==""){if(typeof v[k]!=="string"||! /^[\\x21-\\x7e]{1,2048}$/.test(v[k]))registryError("Invalid credential format.");credentials[k]=v[k];}}if(!credentials.apiKey||!credentials.secretKey)registryError("Enter both API key and secret key.");credentialVault=await sealPaymentCredentials(env,shop?String(shop.id):"platform",id,body.environment,credentials);}
+  if(body.clearCredentials===true)credentialVault=undefined;
+  const record={credentialVault,id,name,environment:body.environment,auth:body.auth,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
   target.paymentProviders=[...rows.filter(r=>r.id!==id),record];
   return paymentProviders(state,shop,"GET",{});
  }
