@@ -886,7 +886,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             {fullJourney&&flow.breadcrumb!=="none"&&<nav className="bzCheckoutBreadcrumb" data-style={flow.breadcrumb} data-align={flow.breadcrumbAlign} aria-label="Checkout progress">
               <button type="button" onClick={()=>open(false)}>Home</button>
               <button type="button" aria-current={!checkout?"page":undefined} onClick={()=>{check(false);setJourneyStep(0);}}>Shopping Bag</button>
-              {checkout&&flow.mode!=="one"&&steps.slice(0,Math.min(journeyStep+1,steps.length)).map((k,i)=><button type="button" key={k} aria-current={i===journeyStep?"page":undefined} onClick={()=>setJourneyStep(i)}>{flow.breadcrumb==="numbered"?i+1+". ":""}{stepNames[k]}</button>)}
+              {checkout&&flow.mode!=="one"&&steps.slice(0,Math.min((journeyPreview.startsWith("journey-")?Math.max(0,steps.indexOf(journeyPreview.slice(8))):journeyStep)+1,steps.length)).map((k,i)=><button type="button" key={k} aria-current={k===(journeyPreview.startsWith("journey-")?journeyPreview.slice(8):step)?"page":undefined} onClick={()=>setJourneyStep(i)}>{flow.breadcrumb==="numbered"?i+1+". ":""}{stepNames[k]}</button>)}
               {checkout&&flow.mode==="one"&&<span aria-current="page">Checkout</span>}
             </nav>}
             <div className="drawerHead"><h2>{checkout?(journeyPreview.startsWith("journey-")?stepNames[journeyPreview.slice(8)]||"Checkout":flow.mode==="one"?t("Checkout"):stepNames[step]):t("Your bag")} {!checkout?"("+count+")":""}</h2><button type="button" className="secondary" onClick={()=>open(false)}>{t("Close")}</button></div>
@@ -932,15 +932,6 @@ export default function Store({ slug, productId: requestedProduct }) {
               <p role="alert">
                 {t("Stock changed. Adjust the quantities in your bag.")}
               </p>
-            )}
-            {!checkout && (
-              <button
-                className="cta"
-                disabled={!count || invalid}
-                onClick={beginCheckout}
-              >
-                {flow.shippingLabel||(flow.mode==="sequential"?"Continue to Shipping":t("Checkout"))}
-              </button>
             )}
             {checkout && (
               <form className="form bzJourneyForm" noValidate={flow.mode!=="one"} onSubmit={place}>
@@ -1029,7 +1020,16 @@ export default function Store({ slug, productId: requestedProduct }) {
                 <b>{fmt(total)}</b>
               </p>
             </div>
-</aside></div>
+            {!checkout && (
+              <button
+                className="cta"
+                disabled={!count || invalid}
+                onClick={beginCheckout}
+              >
+                {flow.shippingLabel||(flow.mode==="sequential"?"Continue to Shipping":t("Checkout"))}
+              </button>
+            )}
+            </aside></div>
             <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
             {fullJourney&&flow.footer&&<footer className="foot" data-section="footer"><b>{brand.name}</b><p>{home.footerText}</p></footer>}
           </aside>

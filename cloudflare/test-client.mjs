@@ -149,6 +149,8 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  const {readJourney,flowSteps,journeySectionVisible}=await import("../frontend/src/checkoutJourney.js");
  const f=readJourney({guest:{mode:"sequential"}}).guest;
  assert.deepEqual(flowSteps(f),["shipping","payment"]);
+ assert.equal(flowSteps(readJourney({guest:{mode:"custom"}}).guest).at(-1),"review");
+ assert.equal(flowSteps(readJourney({guest:{mode:"custom",review:false}}).guest).at(-1),"payment");
  assert.equal(f.layout,"split");assert.equal(f.summaryPosition,"right");
  assert(journeySectionVisible(f,"shipping","customer"));assert(journeySectionVisible(f,"shipping","discounts"));assert(!journeySectionVisible(f,"shipping","payment"));
  assert.deepEqual(flowSteps(readJourney({guest:{mode:"sequential",review:true}}).guest),["shipping","payment","review"]);
