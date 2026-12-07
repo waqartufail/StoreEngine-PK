@@ -70,3 +70,14 @@ export function sandboxStatus(shop,session,allowReceipt=true){
  const order=allowReceipt&&session.status==="paid"?shop.orders.find(o=>o.id===session.orderId):null;
  return {status:session.status,order:order?Object.fromEntries(["id","orderNumber","createdAt","status","address","city","items","total","shipping","tax","country","fulfillment","subtotal","newsletterDiscount","couponDiscount","couponCode","loyaltyDiscount","loyaltyPoints","paymentMethod","trackingCode","giftCardAmount"].map(k=>[k,order[k]])):null};
 }
+
+// Resume an existing embedded tracker only before card authentication has begun.
+// A browser access key and trusted storefront origin are also required by the caller.
+export function canResumeEmbedded(session,data,merchant){
+ const t=data?.tracker&&typeof data.tracker==="object"?data.tracker:data;
+ const client=typeof t?.client==="string"?t.client:t?.client?.api_key;
+ const ref=typeof t?.metadata?.order_id==="string"?t.metadata.order_id:t?.metadata?.order_id?.value;
+ const quote=t?.purchase_totals?.quote_amount;
+ const next=t?.next_actions?.[t.intent]?.kind;
+ return session?.checkoutMode==="embedded"&&session.status==="pending"&&!session.embeddedSubmitted&&!!merchant&&client===merchant&&t?.token===session.transactionId&&t.environment==="sandbox"&&t.state==="TRACKER_STARTED"&&t.mode==="payment"&&ref===session.id&&quote?.amount===session.amount&&quote?.currency===session.currency&&["PAYER_AUTH_SETUP","GENERATE_CAPTURE_CONTEXT"].includes(next)&&!t.charge?.capture?.token&&!t.charge?.authorization?.token&&!t.charge?.auth?.token;
+}

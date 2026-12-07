@@ -13,7 +13,7 @@ function loadAtoms(){
  }).catch(e=>{loading=undefined;throw e;});
  return loading;
 }
-export default function SafepayEmbedded({session,label,onVerify}){
+export default function SafepayEmbedded({session,label,onVerify,onStart}){
  const card=useRef(null),payer=useRef(null),lock=useRef(false),done=useRef(false);
  const [ready,setReady]=useState(false),[busy,setBusy]=useState(false),[challenge,setChallenge]=useState(false),[message,setMessage]=useState("Loading secure payment fields…");
  const [loaded,setLoaded]=useState(false);
@@ -34,7 +34,7 @@ export default function SafepayEmbedded({session,label,onVerify}){
   try{
    const valid=await Promise.race([card.current.fetchValidity(),new Promise((_,reject)=>setTimeout(()=>reject(Error("Validation timeout")),8000))]);
    if(!valid){lock.current=false;setBusy(false);setMessage("Check the card details.");return;}
-   setMessage("Authenticating payment…");card.current.submit();
+   await onStart();setMessage("Authenticating payment…");card.current.submit();
   }catch{setReady(false);setMessage("Payment status uncertain. Check payment status before trying again.");}
  }
  return <section className="panel form bzSafepayEmbedded"><h3>Secure card payment — Safepay Sandbox</h3><p role="status">{message}</p>{loaded&&<><safepay-card-atom ref={card}/><div className={challenge?"bzSafepayChallenge":"bzSafepayChallengeIdle"}><safepay-payer-auth-atom ref={payer}/></div></>}<button type="button" className="cta" disabled={!ready||busy} onClick={submit}>{label}</button><button type="button" className="secondary" onClick={()=>callback.current()}>Check payment status</button><small>Sandbox test cards only. Card details are handled by Safepay’s secure components, not Buildzy.</small></section>;

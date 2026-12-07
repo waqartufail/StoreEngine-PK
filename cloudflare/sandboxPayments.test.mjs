@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,finishSandboxPayment,findSandboxPayment,findSandboxReturn,sandboxStatus} from "./sandboxPayments.mjs";
+import {sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,finishSandboxPayment,findSandboxPayment,findSandboxReturn,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 const provider={id:"sp",name:"Safepay",environment:"sandbox",requestedEnabled:true,credentialVault:{}};
 const input={requestId:"order-ref",expectedTotal:50,country:"PK"},access="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const env={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",FIREBASE_PROJECT_ID:"buildzy-dev",PAYMENT_ENCRYPTION_SECRET:"a".repeat(32)};
@@ -56,4 +56,17 @@ test("checkout mode is store provider specific and is frozen on the payment sess
  shop.paymentProviders[0].checkoutMode="hosted";
  assert.equal(beginSandboxPayment(shop,state,input,shop.paymentProviders[0],access,checkout).session.checkoutMode,"embedded");
  assert.equal(sandboxMethods(shop,env)[0].checkoutMode,"hosted");
+});
+
+test("embedded recovery is limited to a matching unstarted tracker, never a submitted or captured payment",()=>{
+ const {shop,state}=setup();const {session}=beginSandboxPayment(shop,state,input,{...provider,checkoutMode:"embedded"},access,checkout);session.status="pending";session.transactionId="track_123";
+ const started={...data,client:"merchant",mode:"payment",intent:"CYBERSOURCE",state:"TRACKER_STARTED",next_actions:{CYBERSOURCE:{kind:"PAYER_AUTH_SETUP"}},charge:{}};
+ assert.equal(canResumeEmbedded(session,started,"merchant"),true);
+ assert.equal(canResumeEmbedded({...session,embeddedSubmitted:true},started,"merchant"),false);
+ assert.equal(canResumeEmbedded({...session,checkoutMode:"hosted"},started,"merchant"),false);
+ assert.equal(canResumeEmbedded(session,{...started,state:"TRACKER_ENDED"},"merchant"),false);
+ assert.equal(canResumeEmbedded(session,{...started,charge:{capture:{token:"cap_123"}}},"merchant"),false);
+ assert.equal(canResumeEmbedded(session,{...started,next_actions:{CYBERSOURCE:{kind:"PAYER_AUTH_ENROLLMENT"}}},"merchant"),false);
+ assert.equal(canResumeEmbedded(session,{...started,client:"other"},"merchant"),false);
+ assert.equal(canResumeEmbedded(session,{...started,purchase_totals:{quote_amount:{amount:1,currency:"PKR"}}},"merchant"),false);
 });

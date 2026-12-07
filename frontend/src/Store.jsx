@@ -151,7 +151,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
     receiptKey = key + ".receipt";
-  const [embeddedPayment,setEmbeddedPayment]=useState(null);
+  const [embeddedPayment,setEmbeddedPayment]=useState(null),[resumePayment,setResumePayment]=useState(null),[resumeBusy,setResumeBusy]=useState(false);
   const [data, set] = useState(null),
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
@@ -219,7 +219,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const a = useAction();
   const [gatewayMessage,setGatewayMessage]=useState("");
   useEffect(()=>{
-    if(window.NW_LOCAL?.preview)return;
+    if(window.NW_LOCAL?.preview||embeddedPayment)return;
     const params=new URLSearchParams(location.search);
     if(!params.has("buildzyPayment"))return;
     const returned=parseSafepayReturn(location.search);
@@ -235,11 +235,12 @@ export default function Store({ slug, productId: requestedProduct }) {
       if(r.status==="paid"&&r.order){const u=new URL(location.href);u.searchParams.delete("buildzyPayment");u.searchParams.delete("tracker");history.replaceState(history.state,"",u);sessionStorage.setItem(receiptKey,JSON.stringify(r.order));receiptUrl(r.order.id);sessionStorage.removeItem(key+".payment."+paymentId);sessionStorage.removeItem(paymentStorageKey(slug,paymentId));accept(r.order);setBag(current=>current.requestId===paymentId?newBag():current);setGatewayMessage("Sandbox payment verified.");open(false);check(false);load();return;}
       if(r.status==="review"){setGatewayMessage("Sandbox payment was captured but the order needs merchant review. Do not pay again.");return;}
       if(r.status==="failed"){setGatewayMessage("Sandbox session could not be created. No order was placed.");return;}
-      setGatewayMessage("Awaiting Sandbox payment verification. Do not pay again.");
+      if(r.resumeEmbedded&&access){setResumePayment({id:paymentId,access,tracker});setGatewayMessage("Payment has not started. Resume your existing secure card payment.");return;}
+      setResumePayment(null);setGatewayMessage("Awaiting Sandbox payment verification. Do not pay again.");
     }catch(e){if(!stopped){const status=Number.isInteger(e.status)?`HTTP ${e.status}`:"connection error";setGatewayMessage("Payment verification unavailable ("+status+"). "+(window.NW_LOCAL?.authEnvironment==="dev"||location.origin==="https://storeengine-dev-web.pages.dev"?String(e.message||"").slice(0,180)+" ":"")+"Contact the store before paying again.");}}
     if(!stopped&&++attempts<20)timer=setTimeout(poll,3000);
     };poll();return()=>{stopped=true;clearTimeout(timer);};
-  },[path,key,receiptKey]);
+  },[path,key,receiptKey,embeddedPayment]);
   useTheme(data?.brand);
   useEffect(()=>{
     const previousTitle=document.title;
@@ -382,6 +383,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   }, [drawer,embeddedPayment]);
   const [autoQuote,setAutoQuote]=useState(null);
   useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
+  async function resumeEmbedded(){if(!resumePayment||resumeBusy)return;setResumeBusy(true);try{const r=await api(path+"/payment-status","POST",{...resumePayment,resumeEmbedded:true});const s=r.embedded;if(!s||s.provider!=="safepay"||s.environment!=="sandbox"||s.paymentId!==resumePayment.id||!/^track_[a-zA-Z0-9-]+$/.test(s.tracker||"")||typeof s.authToken!=="string"||!s.authToken)throw Error("Session is not ready. Refresh to check payment status.");setEmbeddedPayment(s);setResumePayment(null);setGatewayMessage("");setJourneyStep(Math.max(0,steps.indexOf("payment")));check(true);open(true);}catch(e){setGatewayMessage(e.message||"Unable to resume. Refresh to check payment status.");}finally{setResumeBusy(false);}}
   function dismissReceipt(){try{sessionStorage.removeItem(receiptKey);}catch{}receiptUrl(null);accept(null);}
   if (journeyPreview==="receipt"||(receipt&&journey.confirmation.mode==="page"))
     return (
@@ -524,7 +526,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
         throw e;
       });
-      if(r.paymentPending){if(r.embedded){if(r.embedded.provider!=="safepay"||r.embedded.environment!=="sandbox"||!/^track_[a-zA-Z0-9-]+$/.test(r.embedded.tracker||"")||typeof r.embedded.authToken!=="string"||!r.embedded.authToken||r.paymentId!==bag.requestId)throw Error("Invalid embedded payment session.");const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);u.searchParams.set("tracker",r.embedded.tracker);history.replaceState(history.state,"",u);setEmbeddedPayment({...r.embedded,paymentId:r.paymentId});return;}if(r.checkoutUrl){const target=new URL(r.checkoutUrl);if(target.origin!=="https://sandbox.api.getsafepay.com"||target.pathname!=="/embedded/")throw Error("Unexpected checkout address.");location.assign(target.href);return;}const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);location.assign(u.href);return;}
+      if(r.paymentPending){if(r.resumeRequired){setResumePayment({id:r.paymentId,access:gateway.paymentAccess,tracker:""});setGatewayMessage("An existing payment session is available. Resume it before paying again.");return;}if(r.embedded){if(r.embedded.provider!=="safepay"||r.embedded.environment!=="sandbox"||!/^track_[a-zA-Z0-9-]+$/.test(r.embedded.tracker||"")||typeof r.embedded.authToken!=="string"||!r.embedded.authToken||r.paymentId!==bag.requestId)throw Error("Invalid embedded payment session.");const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);u.searchParams.set("tracker",r.embedded.tracker);history.replaceState(history.state,"",u);setEmbeddedPayment({...r.embedded,paymentId:r.paymentId});return;}if(r.checkoutUrl){const target=new URL(r.checkoutUrl);if(target.origin!=="https://sandbox.api.getsafepay.com"||target.pathname!=="/embedded/")throw Error("Unexpected checkout address.");location.assign(target.href);return;}const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);location.assign(u.href);return;}
       const summary = {
         id: r.id,orderNumber:r.orderNumber||String(r.id),createdAt:r.createdAt,status:r.status,items:r.items||items.map(x=>({productName:x.p?.name,quantity:x.qty,unitPrice:x.p?.salePrice})),address:r.address||delivery.address,city:r.city||deliveryCity,
         trackingCode:r.trackingCode,
@@ -554,7 +556,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   }
   return (
     <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder} typography={advanced.typography} animations={advanced.animations}>
-      {gatewayMessage&&<div role="status" className="panel">{gatewayMessage}</div>}
+      {(gatewayMessage||resumePayment)&&!embeddedPayment&&<div role="status" className="panel">{gatewayMessage}{resumePayment&&<button type="button" className="cta" disabled={resumeBusy} onClick={resumeEmbedded}>{resumeBusy?"Checking existing session…":"Resume secure card payment"}</button>}</div>}
       <div className="bzShoppingSurface" hidden={drawer&&fullJourney} inert={drawer&&fullJourney?true:undefined}>
       <StudioBanner design={design} target="header"/>
       <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
@@ -989,7 +991,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                 <Message text={a.message} />
               </form>
             )}
-            </div>{embeddedPayment&&<div className="bzCheckoutMain bzEmbeddedPaymentPanel"><SafepayEmbedded session={embeddedPayment} label={flow.placeLabel||t("Place order")} onVerify={()=>{const u=new URL(location.href);u.searchParams.set("buildzyPayment",embeddedPayment.paymentId);u.searchParams.set("tracker",embeddedPayment.tracker);location.replace(u.href);}}/></div>}<aside className="bzCheckoutSummary" data-section="checkout-summary" inert={embeddedPayment?true:undefined}><h3>Order summary</h3>            {flow.coupon&&(data.couponsAvailable||previewCheckout) && (count>0||previewCheckout) && <section className="couponBox" data-journey="discounts">
+            </div>{embeddedPayment&&<div className="bzCheckoutMain bzEmbeddedPaymentPanel"><SafepayEmbedded session={embeddedPayment} label={flow.placeLabel||t("Place order")} onStart={async()=>{const access=paymentAccessFor(slug,embeddedPayment.paymentId,key);const result=await api(path+"/payment-status","POST",{id:embeddedPayment.paymentId,access,tracker:embeddedPayment.tracker,startEmbedded:true});if(!result.started)throw Error("Payment has already started.");}} onVerify={()=>{const u=new URL(location.href);u.searchParams.set("buildzyPayment",embeddedPayment.paymentId);u.searchParams.set("tracker",embeddedPayment.tracker);location.replace(u.href);}}/></div>}<aside className="bzCheckoutSummary" data-section="checkout-summary" inert={embeddedPayment?true:undefined}><h3>Order summary</h3>{embeddedPayment&&<p>Secure session amount: <b>{fmt(embeddedPayment.amount/100)}</b></p>}            {flow.coupon&&(data.couponsAvailable||previewCheckout) && (count>0||previewCheckout) && <section className="couponBox" data-journey="discounts">
               <label>{t("Coupon code")}<input value={couponInput} maxLength={32} disabled={couponAction.busy} onChange={e=>{setCouponInput(e.target.value.toUpperCase());setCouponQuote(null);}} /></label>
               <button type="button" className="secondary" disabled={couponAction.busy || invalid || !couponInput.trim()} onClick={()=>applyCoupon()}>{t("Apply coupon")}</button>
               {couponActive && <button type="button" className="remove" onClick={()=>{setCouponInput("");setCouponQuote(null);couponAction.setMessage("");}}>{t("Remove coupon")}</button>}

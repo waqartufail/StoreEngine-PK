@@ -25,7 +25,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
 import {signedSafepayEvent,validateSuccessEvent,safepayTrackerDiagnostic,verifiedSafepayCapture} from "./safepayEvidence.mjs";
-import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
+import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -574,9 +574,21 @@ async function dispatch(request, env, data, selector=null) {
     let event;
     if(webhook){event=await signedSafepayEvent(webhookRaw,request.headers.get("X-SFPY-SIGNATURE"),credentials.webhookSecret);if(!validateSuccessEvent(pending,event,credentials.apiKey))return {received:true};}
     if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
-    const data=await safepayClient("sandbox",credentials).fetchPayment(pending.transactionId);
+    const client=safepayClient("sandbox",credentials),data=await client.fetchPayment(pending.transactionId);
     const diagnostic=safepayTrackerDiagnostic(pending,data,credentials.apiKey);
-    if(!verifiedSafepayCapture(pending,data,credentials.apiKey))return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
+    if(!verifiedSafepayCapture(pending,data,credentials.apiKey)){
+      if(webhook)return {received:true};
+      const resumable=!!b.access&&!!sandboxCheckoutOrigin(shop,env,url.origin)&&canResumeEmbedded(pending,data,credentials.apiKey);
+      if(b.resumeEmbedded===true||b.startEmbedded===true){
+        if(!resumable)fail("Payment cannot be resumed safely. Check its status before paying again.",409);
+        if(b.startEmbedded===true){
+          return txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),pending.id,b.access);if(p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==pending.transactionId)fail("Payment has already started. Check payment status.",409);p.embeddedSubmitted=true;return {started:true};});
+        }
+        const authToken=await client.createPassport();
+        return {status:"pending",embedded:{provider:"safepay",environment:"sandbox",tracker:pending.transactionId,authToken,paymentId:pending.id,amount:pending.amount,currency:pending.currency}};
+      }
+      return {...sandboxStatus(shop,pending,!!b.access),...(resumable?{resumeEmbedded:true}:{}),providerState:diagnostic.providerState,nextAction:diagnostic.nextAction};
+    }
     return txn(true,d=>{
       const s=bySlug(d,slug),p=s.sandboxPayments?.find(p=>p.id===pending.id&&p.transactionId===pending.transactionId);
       if(!p)fail("Payment unavailable.",404);
@@ -703,9 +715,9 @@ async function dispatch(request, env, data, selector=null) {
         catch{await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});fail("Safepay could not create payment. Start a new bag.",502);}
         await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;p.status="pending";});
       }
-      if(payment.checkoutMode==="embedded"&&!result.created)return {paymentPending:true,paymentId:payment.id};
+      if(payment.checkoutMode==="embedded"&&!result.created)return {paymentPending:true,paymentId:payment.id,resumeRequired:true};
       const passport=await client.createPassport();
-      if(payment.checkoutMode==="embedded")return {paymentPending:true,paymentId:payment.id,embedded:{provider:"safepay",environment:"sandbox",tracker,authToken:passport}};
+      if(payment.checkoutMode==="embedded")return {paymentPending:true,paymentId:payment.id,embedded:{provider:"safepay",environment:"sandbox",tracker,authToken:passport,amount:payment.amount,currency:payment.currency}};
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
       return {paymentPending:true,paymentId:payment.id,checkoutUrl:hostedCheckoutUrl({environment:"sandbox",tracker,passport,successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
