@@ -3,11 +3,20 @@ export function safepayClient(environment,credentials,fetcher=fetch){
  if(!["sandbox","live"].includes(environment)||!credentials?.apiKey||!credentials?.secretKey)throw Error("Invalid Safepay configuration.");
  const host=environment==="sandbox"?"https://sandbox.api.getsafepay.com":"https://api.getsafepay.com";
  async function request(path,body){
-  const response=await fetcher(host+path,{method:body===undefined?"GET":"POST",headers:{"X-SFPY-MERCHANT-SECRET":credentials.secretKey,"Content-Type":"application/json","Accept":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",signal:AbortSignal.timeout(10000)});
-  if(!response.ok)throw Object.assign(Error("Safepay request failed."),{status:502});
-  const result=await response.json();
-  if(!result?.data||result.status?.errors?.length)throw Object.assign(Error("Invalid Safepay response."),{status:502});
-  return result.data;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  const error=(message,status=502)=>Object.assign(Error(message),{status});
+  try{
+   let response;
+   try{response=await fetcher(host+path,{method:body===undefined?"GET":"POST",headers:{"X-SFPY-MERCHANT-SECRET":credentials.secretKey,"Content-Type":"application/json","Accept":"application/json"},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"manual",signal:controller.signal});}
+   catch(e){throw error(controller.signal.aborted||e?.name==="AbortError"||e?.name==="TimeoutError"?"Safepay request timed out.":"Safepay network request failed.");}
+   if(response.status>=300&&response.status<400)throw error("Safepay returned an unexpected redirect (HTTP "+response.status+").");
+   if(response.status===401||response.status===403)throw error("Safepay rejected the secret key (HTTP "+response.status+").",422);
+   if(!response.ok)throw error("Safepay returned HTTP "+response.status+".",422);
+   let result;try{result=await response.json();}catch{throw error(controller.signal.aborted?"Safepay response timed out.":"Safepay returned an invalid JSON response.");}
+   if(!result?.data||result.status?.errors?.length)throw error("Safepay returned an unsuccessful API response.");
+   return result.data;
+  }finally{clearTimeout(timer);}
  }
  return {
   async createTracker(intent){

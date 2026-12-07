@@ -1,3 +1,4 @@
+import {safepayClient} from "./safepayCheckout.mjs";
 import {sandboxMethods} from "./sandboxPayments.mjs";
 // Merchant credentials are encrypted; platform encryption key stays in Worker secrets.
 export function gatewayConfig(state,shop,method,body){
@@ -43,12 +44,7 @@ export async function testPaymentProvider(state,shop,body,env,fetcher=fetch){
  const p=(shop||state).paymentProviders?.find(x=>x.id===body.id);
  if(!p||p.name.toLowerCase()!=="safepay")registryError("Connection test is currently supported for Safepay only.",400);
  const credentials=await openPaymentCredentials(shop,p,env);
- const host=p.environment==="sandbox"?"https://sandbox.api.getsafepay.com":"https://api.getsafepay.com";
- let response;
- try{response=await fetcher(host+"/client/passport/v1/token",{method:"POST",headers:{"X-SFPY-MERCHANT-SECRET":credentials.secretKey,"Accept":"application/json"},redirect:"error",signal:AbortSignal.timeout(10000)});}catch{registryError("Safepay could not be reached.",502);}
- if(!response.ok)registryError(response.status===401||response.status===403?"Safepay rejected the secret key.":"Safepay connection test failed.",422);
- let data;try{data=await response.json();}catch{registryError("Invalid Safepay response.",502);}
- if(typeof data?.data!=="string"||!data.data)registryError("Safepay did not return an authentication token.",422);
+ await safepayClient(p.environment,credentials,fetcher).createPassport();
  return {authenticated:true,environment:p.environment,checkedAt:new Date().toISOString(),message:"Secret key authenticated. Full checkout and capture verification require a Sandbox payment test."};
 }
 export async function paymentProviders(state,shop,method,body,env){
