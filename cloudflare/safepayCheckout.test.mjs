@@ -21,3 +21,12 @@ test("authentication errors are distinct from network errors",async()=>{
  await assert.rejects(safepayClient("sandbox",credentials,async()=>new Response(null,{status:401})).createPassport(),/rejected the secret key/);
  await assert.rejects(safepayClient("sandbox",credentials,async()=>{throw Error("private transport detail");}).createPassport(),/network request failed/);
 });
+
+test("synthetic shopper is sandbox-only and rejects invalid shopper identities",async()=>{
+ let calls=0;
+ const creds={apiKey:"merchant",secretKey:"secret"},fetcher=async()=>{calls++;return Response.json({data:{token:"invalid"}});};
+ await assert.rejects(safepayClient("live",creds,fetcher).createGuestShopper("PK"),/restricted/);
+ assert.equal(calls,0);
+ await assert.rejects(safepayClient("sandbox",creds,fetcher).createGuestShopper("PK"),/Invalid Safepay shopper token/);
+ assert.equal(calls,1);
+});

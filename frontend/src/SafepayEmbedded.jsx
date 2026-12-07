@@ -47,7 +47,7 @@ export default function SafepayEmbedded({session,label,onVerify,onStart,onStatus
       // Set every required property before connecting the element. The SDK setters
       // re-render an already connected atom, so separate updates can re-run enrollment.
       payer.current=mountConfiguredAtom(document,payerHost.current,"safepay-payer-auth-atom",{
-       environment:"sandbox",authToken:session.authToken,tracker:session.tracker,user:"",
+       environment:"sandbox",authToken:session.authToken,tracker:session.tracker,user:session.shopperId||"",
        billing:billingRef.current,deviceDataCollectionJWT:data.accessToken,deviceDataCollectionURL:data.deviceDataCollectionURL,
        authorizationOptions:{do_capture:true,do_card_on_file:false},
        onPayerAuthenticationSuccess:finish,onPayerAuthenticationFrictionless:finish,

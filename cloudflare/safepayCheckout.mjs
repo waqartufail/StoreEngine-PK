@@ -19,9 +19,16 @@ export function safepayClient(environment,credentials,fetcher=fetch){
   }finally{clearTimeout(timer);}
  }
  return {
+  async createGuestShopper(country){
+   if(environment!=="sandbox"||country!=="PK")throw Error("Guest shopper test is restricted to PK Sandbox.");
+   const data=await request("/user/customers/v1/",{use_synthetic:true,is_guest:true,country});
+   if(!/^cus[t]?_[a-zA-Z0-9-]{1,100}$/.test(data?.token||""))throw Error("Invalid Safepay shopper token.");
+   return data.token;
+  },
   async createTracker(intent){
    if(intent.environment!==environment||intent.status!=="created"||!Number.isSafeInteger(intent.amount)||intent.amount<=0||!/^[A-Z]{3}$/.test(intent.currency))throw Error("Invalid payment intent.");
-   const data=await request("/order/payments/v3/",{merchant_api_key:credentials.apiKey,intent:"CYBERSOURCE",mode:"payment",entry_mode:"raw",currency:intent.currency,amount:intent.amount,metadata:{order_id:intent.id},include_fees:false});
+   if(intent.providerShopperId&&!/^cus[t]?_[a-zA-Z0-9-]{1,100}$/.test(intent.providerShopperId))throw Error("Invalid Safepay shopper.");
+   const data=await request("/order/payments/v3/",{merchant_api_key:credentials.apiKey,...(intent.providerShopperId?{user:intent.providerShopperId}:{}),intent:"CYBERSOURCE",mode:"payment",entry_mode:"raw",currency:intent.currency,amount:intent.amount,metadata:{order_id:intent.id},include_fees:false});
    const tracker=data.tracker;
    if(!/^track_[a-zA-Z0-9-]+$/.test(tracker?.token||"")||tracker.purchase_totals?.quote_amount?.amount!==intent.amount||tracker.purchase_totals?.quote_amount?.currency!==intent.currency)throw Error("Safepay tracker mismatch.");
    return tracker.token;

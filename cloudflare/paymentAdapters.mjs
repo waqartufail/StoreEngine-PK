@@ -15,7 +15,17 @@ export function paymentAdapter(provider,credentials,fetcher=fetch){
  return {
   id,
   testConnection:()=>client.createPassport(),
-  createSession:intent=>client.createTracker(intent),
+  async createSession(intent){
+   // Advanced checkout requires shopper context for enrollment. Sandbox uses
+   // provider-generated one-time guests, not fabricated real customer contact details.
+   let providerShopperId;
+   if(intent.checkoutMode==="embedded"){
+    try{providerShopperId=await client.createGuestShopper(intent.input?.country||"PK");}
+    catch(e){throw Object.assign(Error("Safepay guest shopper creation failed: "+e.message),{status:502});}
+   }
+   const transactionId=await client.createTracker({...intent,providerShopperId});
+   return {transactionId,providerShopperId};
+  },
   fetchStatus:transactionId=>client.fetchPayment(transactionId),
   diagnostics:(intent,data)=>safepayTrackerDiagnostic(intent,data,credentials.apiKey),
   verifyCapture:(intent,data)=>verifiedSafepayCapture(intent,data,credentials.apiKey),
@@ -25,7 +35,7 @@ export function paymentAdapter(provider,credentials,fetcher=fetch){
   },
   async checkoutDescriptor(session,callbacks){
    const passport=await client.createPassport();
-   if(session.checkoutMode==="embedded")return {embedded:{provider:id,environment:session.environment,tracker:session.transactionId,authToken:passport,paymentId:session.id,amount:session.amount,currency:session.currency,billing:{street_1:session.input?.address||"",city:session.input?.city||"",country:session.input?.country||"PK"}}};
+   if(session.checkoutMode==="embedded")return {embedded:{provider:id,environment:session.environment,tracker:session.transactionId,authToken:passport,shopperId:session.providerShopperId||"",paymentId:session.id,amount:session.amount,currency:session.currency,billing:{street_1:session.input?.address||"",city:session.input?.city||"",country:session.input?.country||"PK"}}};
    return {checkoutUrl:hostedCheckoutUrl({...callbacks,environment:session.environment,tracker:session.transactionId,passport})};
   }
  };

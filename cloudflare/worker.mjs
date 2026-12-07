@@ -708,15 +708,15 @@ async function dispatch(request, env, data, selector=null) {
       if(!result.created&&payment.status!=="pending")fail("Payment session is not ready. Check payment status before creating another bag.",409);
       let client;
       try{client=paymentAdapter(provider,await openPaymentCredentials(bySlug(state,slug),provider,env));}catch(e){if(result.created)await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});throw e;}
-      let tracker=payment.transactionId;
+      let tracker=payment.transactionId,providerShopperId=payment.providerShopperId;
       if(result.created){
-        try{tracker=await client.createSession({...payment,status:"created"});}
-        catch{await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});fail("Safepay could not create payment. Start a new bag.",502);}
-        await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;p.status="pending";});
+        try{const session=await client.createSession({...payment,status:"created"});tracker=session.transactionId;providerShopperId=session.providerShopperId;}
+        catch(e){await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});fail("Safepay could not create payment. "+(e?.message?.startsWith("Safepay guest shopper creation failed:")?e.message+" ":"")+"Start a new bag.",502);}
+        await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;if(providerShopperId)p.providerShopperId=providerShopperId;p.status="pending";});
       }
       if(payment.checkoutMode==="embedded"&&!result.created)return {paymentPending:true,paymentId:payment.id,resumeRequired:true};
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
-      return {paymentPending:true,paymentId:payment.id,adapterId:client.id,...await client.checkoutDescriptor({...payment,transactionId:tracker},{successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
+      return {paymentPending:true,paymentId:payment.id,adapterId:client.id,...await client.checkoutDescriptor({...payment,transactionId:tracker,providerShopperId},{successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
     const placed=await txn(true,d=>{
       const shop=bySlug(d,slug);

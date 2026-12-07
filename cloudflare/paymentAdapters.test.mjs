@@ -30,3 +30,31 @@ test("market rules fail closed until a provider is implemented for that country 
  assert.equal(gatewaySupportsMarket("stripe","US","USD"),false);
  assert.equal(gatewaySupportsMarket("custom","PK","PKR"),false);
 });
+
+test("embedded session attaches a guest shopper before tracker creation, hosted is unchanged",async()=>{
+ const calls=[];
+ const adapter=paymentAdapter(provider,{apiKey:"merchant",secretKey:"secret"},async(url,init)=>{
+  const path=new URL(url).pathname,body=JSON.parse(init.body);
+  calls.push(path);
+  assert.equal(init.headers["X-SFPY-MERCHANT-SECRET"],"secret");
+  if(path==="/user/customers/v1/"){assert.deepEqual(body,{use_synthetic:true,is_guest:true,country:"PK"});return Response.json({data:{token:"cus_test-shopper"}});}
+  if(path==="/order/payments/v3/"){assert.equal(body.user,calls.includes("/user/customers/v1/")?"cus_test-shopper":undefined);return Response.json({data:{tracker:{token:"track_test",purchase_totals:{quote_amount:{amount:100,currency:"PKR"}}}}});}
+  if(path==="/client/passport/v1/token")return Response.json({data:"passport"});
+  throw Error("Unexpected URL");
+ });
+ const intent={id:"payment",environment:"sandbox",status:"created",checkoutMode:"embedded",amount:100,currency:"PKR",input:{country:"PK"}};
+ const session=await adapter.createSession(intent);
+ assert.deepEqual(session,{transactionId:"track_test",providerShopperId:"cus_test-shopper"});
+ assert.deepEqual(calls,["/user/customers/v1/","/order/payments/v3/"]);
+ const desc=await adapter.checkoutDescriptor({...intent,...session});
+ assert.equal(desc.embedded.shopperId,"cus_test-shopper");assert.equal(desc.embedded.authToken,"passport");assert.equal(JSON.stringify(desc).includes("secret"),false);
+ calls.length=0;
+ assert.deepEqual(await adapter.createSession({...intent,checkoutMode:"hosted"}),{transactionId:"track_test",providerShopperId:undefined});
+ assert.deepEqual(calls,["/order/payments/v3/"]);
+});
+test("guest shopper rejection stops before creating tracker",async()=>{
+ let calls=0;
+ const adapter=paymentAdapter(provider,{apiKey:"merchant",secretKey:"secret"},async()=>{calls++;return new Response(null,{status:401});});
+ await assert.rejects(adapter.createSession({checkoutMode:"embedded",input:{country:"PK"}}),/guest shopper creation failed/);
+ assert.equal(calls,1);
+});
