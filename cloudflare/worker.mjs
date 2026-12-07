@@ -22,7 +22,10 @@ import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mj
 import {executiveDomain,domainStore,merchantDomain} from "../checkout-service/domainAddon.mjs";
 import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
-import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider} from "./paymentFoundation.mjs";
+import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
+import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
+import {signedSafepayEvent,validateSuccessEvent} from "./safepayEvidence.mjs";
+import {sandboxAvailable,sandboxMethods,beginSandboxPayment,findSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -301,6 +304,7 @@ async function bookPostEx(env,shopId,orderId){
 async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
+  const webhookRaw=method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(path)?await request.clone().text():null;
   const b = method === "GET" ? {} : await readBody(request,  path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
@@ -473,6 +477,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b,env));
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
+    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if(api==="/admin/couriers/postex/token"&&method==="PUT"){
       const shop=authorized(state,session),sealed=await sealToken(env,shop.id,b.token);
@@ -533,10 +538,32 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|abandoned|gift-card|tracking|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
+  const paymentShop=()=>bySlug(state,slug);
+  const paymentPrepare=(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);};
+  if((action==="payment-status"||action==="payment-webhook")&&method==="POST"){
+    if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
+    await throttle(db,"sandbox-status:"+slug,180);
+    const shop=paymentShop(),webhook=action==="payment-webhook";
+    const pending=webhook?shop.sandboxPayments?.find(p=>p.transactionId===b.data?.tracker):findSandboxPayment(shop,b.id,b.access);
+    if(!pending)fail("Payment unavailable.",404);
+    const provider=shop.paymentProviders?.find(p=>p.id===pending.providerId&&p.environment==="sandbox");
+    if(!provider)fail("Payment provider unavailable.",409);
+    const credentials=await openPaymentCredentials(shop,provider,env);
+    let event;
+    if(webhook){event=await signedSafepayEvent(webhookRaw,request.headers.get("X-SFPY-SIGNATURE"),credentials.webhookSecret);if(!validateSuccessEvent(pending,event,credentials.apiKey))return {received:true};}
+    if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending);
+    const data=await safepayClient("sandbox",credentials).fetchPayment(pending.transactionId);
+    return txn(true,d=>{
+      const s=bySlug(d,slug),p=s.sandboxPayments?.find(p=>p.id===pending.id&&p.transactionId===pending.transactionId);
+      if(!p)fail("Payment unavailable.",404);
+      const done=finishSandboxPayment(s,d,p,provider,data,customerCheckout,paymentPrepare,event,credentials.apiKey);
+      return webhook?{received:true}:sandboxStatus(bySlug(d,slug),done);
+    });
+  }
   if(action==="affiliate-click"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"affiliate-click:"+shop.id,120);return txn(true,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);return recordAffiliateClick(s,b);});}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards") {
@@ -632,8 +659,36 @@ async function dispatch(request, env, data, selector=null) {
       customer=await verifiedFirebaseUser(env,b.firebaseIdToken);
       if(!customer.verified)fail("Verify your Firebase email before signing in.",403);
     }
+    if(b.providerId){
+      if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
+      const result=await txn(true,d=>{
+        const shop=bySlug(d,slug);
+        if(!active(shop))fail("Store unavailable.",404);
+        if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
+        const method=sandboxMethods(shop,env).find(p=>p.providerId===b.providerId&&p.name===order.paymentMethod);
+        if(!method)fail("Gateway unavailable.",409);
+        const provider=shop.paymentProviders.find(p=>p.id===method.providerId);
+        const input={...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null};
+        return {...beginSandboxPayment(shop,d,input,provider,b.paymentAccess,customerCheckout,paymentPrepare),provider};
+      });
+      const {session:payment,provider}=result;
+      if(payment.status==="paid"||payment.status==="review")return {paymentPending:true,paymentId:payment.id};
+      if(!result.created&&payment.status!=="pending")fail("Payment session is not ready. Check payment status before creating another bag.",409);
+      const credentials=await openPaymentCredentials(bySlug(state,slug),provider,env);
+      const client=safepayClient("sandbox",credentials);
+      let tracker=payment.transactionId;
+      if(result.created){
+        try{tracker=await client.createTracker({...payment,status:"created"});}
+        catch{await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});fail("Safepay could not create payment. Start a new bag.",502);}
+        await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;p.status="pending";});
+      }
+      const passport=await client.createPassport();
+      const callback=new URL("/index.html",env.PAGES_ORIGIN);callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
+      return {paymentPending:true,paymentId:payment.id,checkoutUrl:hostedCheckoutUrl({environment:"sandbox",tracker,passport,successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:env.PAGES_ORIGIN})};
+    }
     const placed=await txn(true,d=>{
       const shop=bySlug(d,slug);
+      if(shop.sandboxPayments?.some(p=>p.id===order.requestId&&p.status!=="failed"))fail("This bag has a gateway payment in progress.",409);
       if(!active(shop))fail("Store unavailable.",404);
       if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
       const prior=shop.orders.find(o=>o.requestId===order.requestId);
@@ -653,6 +708,7 @@ async function dispatch(request, env, data, selector=null) {
       (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     const result=await publicApi(api, method, b);
+    if(method==="GET"&&!action&&result?.brand){result.payments=[...(result.payments||[]),...sandboxMethods(bySlug(state,slug),env)];}
     if(method==="GET"&&!action&&result?.brand)result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(env.GOOGLE_CLIENT_ID||state.googleClientId||""):"";
     return result;
   }
@@ -788,7 +844,7 @@ const worker = {
       }
       if (!url.pathname.startsWith("/api/")) fail("Unavailable.", 404);
       if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
-      if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal")
+      if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal" && !(request.method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(url.pathname)))
         fail("Missing request header.", 403);
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
       const result = await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null);

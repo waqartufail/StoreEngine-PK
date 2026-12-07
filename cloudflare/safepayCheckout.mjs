@@ -28,7 +28,7 @@ export function hostedCheckoutUrl({environment,tracker,passport,successUrl,cance
  const origin=new URL(trustedStoreOrigin);
  if(origin.protocol!=="https:"||origin.username||origin.password||origin.href!==origin.origin+"/")throw Error("Invalid store origin.");
  const callback=value=>{const u=new URL(value);if(u.origin!==origin.origin||u.username||u.password||u.hash)throw Error("Untrusted return URL.");return u.href;};
- const url=new URL("/embedded/",environment==="sandbox"?"https://sandbox.api.getsafepay.com":"https://api.getsafepay.com");
+ const url=new URL("/embedded/",environment==="sandbox"?"https://sandbox.api.getsafepay.com":"https://getsafepay.com");
  url.search=new URLSearchParams({tracker,tbt:passport,environment:environment==="live"?"production":"sandbox",source:"hosted",redirect_url:callback(successUrl),cancel_url:callback(cancelUrl)}).toString();
  return url.href;
 }

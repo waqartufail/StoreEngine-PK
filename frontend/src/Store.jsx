@@ -200,6 +200,24 @@ export default function Store({ slug, productId: requestedProduct }) {
     } catch {}
   }
   const a = useAction();
+  const [gatewayMessage,setGatewayMessage]=useState("");
+  useEffect(()=>{
+    const paymentId=new URLSearchParams(location.search).get("buildzyPayment");
+    if(!paymentId||window.NW_LOCAL?.preview)return;
+    let access;try{access=sessionStorage.getItem(key+".payment."+paymentId);}catch{}
+    if(!access){setGatewayMessage("Payment session is unavailable in this browser. Contact the store before paying again.");return;}
+    let stopped=false,timer,attempts=0;
+    const poll=async()=>{try{
+      const r=await api(path+"/payment-status","POST",{id:paymentId,access});
+      if(stopped)return;
+      if(r.status==="paid"&&r.order){const u=new URL(location.href);u.searchParams.delete("buildzyPayment");u.searchParams.delete("tracker");history.replaceState(history.state,"",u);sessionStorage.setItem(receiptKey,JSON.stringify(r.order));receiptUrl(r.order.id);sessionStorage.removeItem(key+".payment."+paymentId);accept(r.order);setBag(newBag());setGatewayMessage("Sandbox payment verified.");open(false);check(false);load();return;}
+      if(r.status==="review"){setGatewayMessage("Sandbox payment was captured but the order needs merchant review. Do not pay again.");return;}
+      if(r.status==="failed"){setGatewayMessage("Sandbox session could not be created. No order was placed.");return;}
+      setGatewayMessage("Awaiting Sandbox payment verification. Do not pay again.");
+    }catch(e){if(!stopped)setGatewayMessage("Payment verification unavailable. Refresh to retry; do not pay again.");}
+    if(!stopped&&++attempts<20)timer=setTimeout(poll,3000);
+    };poll();return()=>{stopped=true;clearTimeout(timer);};
+  },[path,key,receiptKey]);
   useTheme(data?.brand);
   useEffect(()=>{
     const previousTitle=document.title;
@@ -413,7 +431,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   );
   const hasDigital=items.some(x=>x.p?.productType==="digital");
   const physicalItems=items.filter(x=>x.p&&x.p.productType!=="digital");
-  const payments=data.payments.filter(p=>!hasDigital||p.kind!=="cod");
+  const payments=data.payments.filter(p=>(!hasDigital||p.kind!=="cod")&&(p.kind!=="gateway"||location.origin==="https://storeengine-dev-web.pages.dev"));
   const grams = physicalItems.reduce(
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,
@@ -463,10 +481,12 @@ export default function Store({ slug, productId: requestedProduct }) {
   async function place(e) {
     e.preventDefault();
     if(window.NW_LOCAL?.preview||flow.mode!=="one"&&step!=="review")return;
-    if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&!paymentReference.trim()))return;
+    if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&method.kind!=="gateway"&&!paymentReference.trim()))return;
     const form = {...delivery,city:deliveryCity,paymentReference};
     await a.run(async () => {
+      let gateway={};if(method.kind==="gateway"&&!giftActive){const storageKey=key+".payment."+bag.requestId;let access=sessionStorage.getItem(storageKey);if(!access){access=freshId();sessionStorage.setItem(storageKey,access);}gateway={providerId:method.providerId,paymentAccess:access};}
       const r = await api(path + "/orders", "POST", {
+        ...gateway,
         ...form,
         country,fulfillment,
         paymentMethod: method.name,
@@ -483,6 +503,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
         throw e;
       });
+      if(r.paymentPending){if(r.checkoutUrl){const target=new URL(r.checkoutUrl);if(target.origin!=="https://sandbox.api.getsafepay.com"||target.pathname!=="/embedded/")throw Error("Unexpected checkout address.");location.assign(target.href);return;}const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);location.assign(u.href);return;}
       const summary = {
         id: r.id,orderNumber:r.orderNumber||String(r.id),createdAt:r.createdAt,status:r.status,items:r.items||items.map(x=>({productName:x.p?.name,quantity:x.qty,unitPrice:x.p?.salePrice})),address:r.address||delivery.address,city:r.city||deliveryCity,
         trackingCode:r.trackingCode,
@@ -512,6 +533,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   }
   return (
     <StudioRoot design={design} page={productId?"product":customPage||"home"} dropdownBorder={advanced.dropdownBorder} typography={advanced.typography} animations={advanced.animations}>
+      {gatewayMessage&&<div role="status" className="panel">{gatewayMessage}</div>}
       <div className="bzShoppingSurface" hidden={drawer&&checkout} inert={drawer&&checkout?true:undefined}>
       <StudioBanner design={design} target="header"/>
       <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
@@ -970,7 +992,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                         {t("Pay on the provider’s secure page")} ↗
                       </a>
                     )}
-                    {method.kind !== "cod" && (
+                    {method.kind !== "cod" && method.kind !== "gateway" && (
                       <Field
                         key={method.name}
                         label={t("Payment reference")}
@@ -984,7 +1006,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                 <StudioBanner design={design} target="journey-payment" position="below"/></section><section data-journey="review" hidden={!stepVisible("review")}><StudioBanner design={design} target="journey-review"/><p>{delivery.customerName} · {delivery.phone}</p><p>{delivery.address}, {deliveryCity}</p><p>{method?.name} · {fmt(giftActive?0:total)}</p><StudioBanner design={design} target="journey-review" position="below"/></section>
                 {flow.mode!=="one"&&step!=="review"?<div className="bzStudioActions"><button type="button" className="secondary" disabled={!journeyStep} onClick={()=>setJourneyStep(i=>i-1)}>Back</button><button type="button" className="cta" disabled={!count||invalid} onClick={()=>{const form=document.querySelector(".bzJourneyForm");const section=form?.querySelectorAll("[data-journey="+step+"]");for(const el of section||[])for(const field of el.querySelectorAll("input,select,textarea"))if(!field.checkValidity()){field.reportValidity();return;}setJourneyStep(i=>Math.min(i+1,steps.length-1));}}>Continue</button></div>:<button
                   className="cta"
-                  disabled={!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||(!giftActive&&method?.kind!=="cod"&&!paymentReference.trim())||marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
+                  disabled={!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||(!giftActive&&method?.kind!=="cod"&&method?.kind!=="gateway"&&!paymentReference.trim())||marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
                   {t(a.busy ? "Placing order…" : "Place order")}
                 </button>}
