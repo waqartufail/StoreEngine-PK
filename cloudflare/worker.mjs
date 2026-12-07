@@ -2,6 +2,7 @@ import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGro
 import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
 import {preferences} from "./marketingWorkflows.mjs";
 import {googleMerchantAction} from "./googleMerchant.mjs";
+import {payoutView,savePayoutConfig,reserveTestTransfer,executeTestTransfer,finishTestTransfer} from "./payoutAdapters.mjs";
 import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
 import {fetchReferenceRates,applyReferenceRates} from "./exchangeRates.mjs";
 import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligibleAutoBooking} from "./commerceMaintenance.mjs";
@@ -317,6 +318,10 @@ async function syncPostExTracking(env,shopId,orderId){
  catch{result={status:"",error:"Tracking lookup unavailable"};}
  return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.courier!==o.courier||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
 }
+async function runAffiliateTestTransfer(env,shopId,orderId,automatic=false,session=null){
+ const selector={id:shopId};const reserved=await transaction(env.DB,true,d=>{const s=d.stores.find(x=>x.id===shopId);if(!active(s))return null;if(session)authorized(d,session);return reserveTestTransfer(s,env,orderId,automatic);},selector);if(!reserved)return null;
+ const result=await executeTestTransfer(env,reserved);return transaction(env.DB,true,d=>finishTestTransfer(d.stores.find(x=>x.id===shopId),reserved,result),selector);
+}
 async function runCommerceMaintenance(env){
  const db=env.DB;
  await db.prepare("CREATE TABLE IF NOT EXISTS commerce_maintenance_cursor(id INTEGER PRIMARY KEY CHECK(id=1),store_id INTEGER NOT NULL)").run();
@@ -337,6 +342,7 @@ async function runCommerceMaintenance(env){
  const order=(shop.orders||[]).find(o=>eligibleAutoBooking(shop,o));
  if(order)try{await bookPostEx(env,shop.id,order.id);}catch{}
  for(const o of courierTrackingChecks(shop))try{await syncPostExTracking(env,shop.id,o.id);}catch{}
+ if(sandboxAvailable(env)&&shop.growth?.payoutProvider?.automatic&&shop.growth?.commissions?.some(c=>c.status==="Approved"&&!c.testPayout))try{await runAffiliateTestTransfer(env,shop.id,undefined,true);}catch{}
 }
 async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
@@ -499,6 +505,7 @@ async function dispatch(request, env, data, selector=null) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if(api==="/admin/google-merchant"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,"google-merchant:"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return googleMerchantAction(env,shop,method,b,storeUrl);}
+    if(api==="/admin/payout-providers"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET")return payoutView(shop,env);await throttle(db,"affiliate-test-payout:"+shop.id,10);if(method==="PUT")return txn(true,d=>savePayoutConfig(authorized(d,session),env,b));if(b.confirm!==true||!Number.isSafeInteger(b.orderId))fail("Confirm a test transfer for an approved commission.");const attempt=await runAffiliateTestTransfer(env,shop.id,b.orderId,false,session);if(!attempt)fail("No eligible test transfer, or an attempt already exists.",409);return attempt;}
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
     if(api==="/admin/marketing-providers"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return marketingProviderView(shop,env);await throttle(db,"marketing-config:"+shop.id,20);return txn(true,d=>saveMarketingProvider(authorized(d,session),env,b));}
