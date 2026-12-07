@@ -51,5 +51,4 @@ export function connectedStoreClient(apiOrigin,slug,fetcher=fetch){
     });
   return data;
 }
- }
 }
