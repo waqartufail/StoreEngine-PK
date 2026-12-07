@@ -5,7 +5,7 @@ const text=(v,fallback,max)=>typeof v==="string"?v.slice(0,max):fallback;
 const color=(v)=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:"";
 function image(v){if(typeof v!=="string"||v.length>2048||/[\s"'\\{}<>]/.test(v))return "";try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}}
 export function cleanCustomerAuth(raw){
- const result={googleEnabled:raw?.googleEnabled===true};
+ const result={googleEnabled:raw?.googleEnabled===true,enabled:raw?.enabled!==false,presentation:choice(raw?.presentation,["popup","page"],"popup")};
  for(const mode of ["signin","signup"]){
   const x=raw?.[mode]||{},d=defaults[mode];
   result[mode]={title:text(x.title,d.title,100),subtitle:text(x.subtitle,d.subtitle,240),button:text(x.button,d.button,60),switchText:text(x.switchText,d.switchText,90),layout:choice(x.layout,["center","split","banner"],"center"),surface:choice(x.surface,["theme","solid","gradient","glass"],"theme"),background:color(x.background),background2:color(x.background2),textColor:color(x.textColor),buttonColor:color(x.buttonColor),buttonTextColor:color(x.buttonTextColor),image:image(x.image),width:choice(String(x.width),["360","420","480","560","680","760"],"480"),radius:choice(String(x.radius),["0","8","16","24","32"],"16"),align:choice(x.align,["left","center"],"left"),showLogo:x.showLogo!==false};

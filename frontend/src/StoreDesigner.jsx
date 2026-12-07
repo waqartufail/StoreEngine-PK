@@ -11,7 +11,7 @@ import StudioEditor,{studioItems} from "./StudioEditor";
 import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder }) {
+export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,previewProducts }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [localDevice, setLocalDevice] = useState("Desktop"),
@@ -52,7 +52,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
       () => JSON.stringify({ slug, preview: group, previewCustomer:customerKind, previewNoScroll:true, previewPage:group.startsWith("page-")?group:Object.values(draft.blocks||{}).find(b=>b.content?.some(v=>v.id===group))?.page||draft.blocks?.[group]?.page, previewProduct: /^(product|gallery|details|suggestions|product-)/.test(group)?source.catalog.products?.[0]?.id:undefined }),
     );
     const rendered=fillTemplate(template, {
-      ...source.catalog,
+      ...source.catalog,...(previewProducts?{products:previewProducts}:{}),
       brand: {
         ...source.catalog.brand,...brand,slug,
         homepage: { ...source.catalog.brand.homepage,...brand.homepage, layout: JSON.stringify(draft) },

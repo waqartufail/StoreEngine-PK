@@ -15,6 +15,7 @@ import EmbeddedGateway from "./EmbeddedGateway";
 import {trustedHostedUrl,validEmbeddedDescriptor,gatewaySupportsMarket} from "../../checkout-service/paymentCatalog.mjs";
 import {embeddedPreparationAllowed} from "./embeddedPaymentFlow.mjs";
 import {journeySectionVisible} from "./checkoutJourney.js";
+import "./launchStudio.css";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import StoreAccountMenu from "./StoreAccountMenu";
 import { freshId } from "./freshId";
@@ -191,7 +192,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   function beginCheckout(){const items=analyticsItems();analyticsEvent("begin_checkout",{currency:"PKR",value:items.reduce((n,x)=>n+x.price*x.quantity,0),items});setJourneyStep(0);check(true);open(true);}
   function openBag(){if(flow.entry==="checkout")beginCheckout();else{analyticsEvent("view_cart",{currency:"PKR",items:analyticsItems()});check(false);open(true);}}
   useEffect(()=>{setJourneyStep(0);setSavedPayment("");if(!customerAccount||!flow.savedPayment)return;let live=true;api(path+"/customer/payments","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live&&r?.method){setSavedPayment(r.method);selectPay(r.method);}}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,flow.savedPayment,path]);
-  const customerEnabled=customerAccountsEnabled();
+  const customerEnabled=customerAccountsEnabled()&&data?.brand?.homepage?.customerAuth?.enabled!==false;
   const previewCheckout=/^(bag|checkout|journey-)/.test(journeyPreview);
   const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
@@ -926,6 +927,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             {(!checkout||stepVisible("review")||flow.mode==="one")&&items.map(({ id, p, qty }) => (
               <div className="cartItem bzCheckoutItem" key={id}>
                 <div className="bzCheckoutProduct">
+                  {flow.thumbnail!=="none"&&p?.imageUrl&&<img className="bzLaunchCartPhoto" data-size={flow.thumbnail} src={p.imageUrl} alt="" loading="lazy"/>}
                   <b>{p?.name || t("Unavailable product")}</b>
                   <NetSize product={p} />
                   <small>{p ? fmt(p.salePrice) + " " + t("each") : ""}</small>
@@ -1047,9 +1049,8 @@ export default function Store({ slug, productId: requestedProduct }) {
                   </button>
                 </p>
               )}
-              <p>
-                {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
-               </p>
+              {(shipCents>0||flow.summaryExtras.zeroShipping)&&<p>{t("Shipping")} <b>{fmt(shipCents / 100)}</b></p>}
+              {flow.summaryExtras.savings&&(couponCents+reward.cents+discount)>0&&<p>Total savings <b>{fmt((couponCents+reward.cents+discount)/100)}</b></p>}
                {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
               {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}{customs&&<div className="shippingCityNote" role="note">{customs.mode==="estimate"&&<p>Estimated import charges (not included) <b>{fmt(customs.cents/100)}</b></p>}<small>Import duties and local charges may be payable by the recipient separately. The final amount is determined by the destination authorities or carrier.</small></div>}
               <p>
