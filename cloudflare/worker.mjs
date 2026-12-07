@@ -1,5 +1,6 @@
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
-import {marketingAction,queueRecovery,runMarketing} from "./marketingAutomation.mjs";
+import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
+import {preferences} from "./marketingWorkflows.mjs";
 import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
 import {fetchReferenceRates,applyReferenceRates} from "./exchangeRates.mjs";
 import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligibleAutoBooking} from "./commerceMaintenance.mjs";
@@ -191,7 +192,7 @@ async function verifiedFirebaseUser(env, idToken) {
       typeof user.email !== "string" || user.disabled)
     fail("Firebase session is invalid.", 401);
   const testEnvironment = (env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev") || (env.PAGES_ORIGIN === "https://storeengine-qa-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-qa");
-  return { provider: claims.firebase?.sign_in_provider || "", email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
+  return { provider: claims.firebase?.sign_in_provider || "", email: user.email.toLowerCase(), phone:typeof user.phoneNumber==="string"?user.phoneNumber:"", uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
 }
 // Separate presence metadata avoids rewriting the inventory workspace on every heartbeat.
 // Idempotent creation also supports existing QA/Dev databases without a destructive migration.
@@ -323,6 +324,7 @@ async function runCommerceMaintenance(env){
  const next=nextMaintenanceStore(summary.data.stores,cursor?.store_id||0);if(!next)return;
  await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
  const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
+ try{await queueWorkflows(env,shop);}catch{}
  if((shop.marketRules||[]).some(r=>r.rateMode==="automatic"&&r.displayCurrency!=="PKR"&&(!r.rateCheckedAt||Date.now()-Date.parse(r.rateCheckedAt)>12*3600000))){try{const rates=await fetchReferenceRates();await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===next.id);if(active(s))applyReferenceRates(s,rates);},{id:next.id});}catch{}}
  if(sandboxAvailable(env))for(const p of pendingPaymentChecks(shop)){
   let diagnostic={},verificationError="",evidence,provider,credentials;
@@ -603,7 +605,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -646,12 +648,12 @@ async function dispatch(request, env, data, selector=null) {
   }
   if(action==="affiliate-click"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"affiliate-click:"+shop.id,120);return txn(true,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);return recordAffiliateClick(s,b);});}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards") {
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/rewards"||action==="customer/account"||(["customer/addresses","customer/payments","customer/wishlist"].includes(action)&&b.operation!=="list"),d=>{
+    return txn(action==="customer/rewards"||action==="customer/marketing"&&b.operation==="save"||action==="customer/account"||(["customer/addresses","customer/payments","customer/wishlist"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider))fail("Google sign-in is disabled for this store.",403);
@@ -666,6 +668,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/marketing")return preferences(shop,account,user,b);
       if(action==="customer/rewards")return b.operation?.startsWith("affiliate:")?customerAffiliate(shop,account,{...b,operation:b.operation.slice(10)}):customerGrowth(shop,account,b);
       if(action==="customer/wishlist"){const ids=(account.wishlist||[]).filter(id=>shop.products.some(p=>p.id===id&&p.published!==false));if(b.operation==="list")return {ids};if(!["add","remove"].includes(b.operation)||!Number.isSafeInteger(b.id))fail("Invalid wishlist operation.");if(b.operation==="add"&&!shop.products.some(p=>p.id===b.id&&p.published!==false))fail("Product unavailable.",404);account.wishlist=b.operation==="add"?[...new Set([...ids,b.id])].slice(-200):ids.filter(id=>id!==b.id);return {ids:account.wishlist};}
       if(action==="customer/payments"){
