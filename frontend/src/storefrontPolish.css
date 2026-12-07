@@ -450,3 +450,47 @@
 .merchantMain .bzCustomSectionActions>button.remove{margin-inline-start:auto}
 @media(max-width:1050px){.merchantMain .bzCustomSectionMainRow{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzStudioFields.bzCustomGalleryRow{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.merchantMain .bzCustomSectionMainRow{grid-template-columns:minmax(0,1fr)}.merchantMain .bzStudioFields.bzCustomGalleryRow{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzCustomSectionActions>button{max-width:100%;white-space:normal}}
+
+/* Full-page checkout, template tokens remain inherited; no receipt breadcrumb. */
+.bzUniversalStore .bzJourneyPage{padding:0;background:var(--surface,#fff)}
+.bzUniversalStore .drawer.bzJourneyFull,.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{width:100%;max-width:none;min-height:100dvh;margin:0;border-radius:0;padding:clamp(16px,3vw,48px);box-sizing:border-box;overflow:visible}
+.bzUniversalStore .drawer.bzJourneyFull[data-layout=centered]{max-width:1000px;margin:auto}
+.bzJourneyFull .bzCheckoutGrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:clamp(16px,3vw,42px);align-items:start}
+.bzJourneyFull[data-summary=left] .bzCheckoutGrid{grid-template-columns:minmax(260px,1fr) minmax(0,2fr)}
+.bzJourneyFull[data-summary=left] .bzCheckoutSummary{grid-column:1;grid-row:1}
+.bzJourneyFull[data-summary=left] .bzCheckoutMain{grid-column:2;grid-row:1}
+.bzJourneyFull[data-summary=bottom] .bzCheckoutGrid,.bzJourneyFull[data-layout=full] .bzCheckoutGrid,.bzJourneyFull[data-layout=centered] .bzCheckoutGrid{grid-template-columns:minmax(0,1fr)}
+.bzJourneyFull[data-summary=bottom] .bzCheckoutMain,.bzJourneyFull[data-layout=full] .bzCheckoutMain,.bzJourneyFull[data-layout=centered] .bzCheckoutMain,.bzJourneyFull[data-summary=bottom] .bzCheckoutSummary,.bzJourneyFull[data-layout=full] .bzCheckoutSummary,.bzJourneyFull[data-layout=centered] .bzCheckoutSummary{grid-column:auto;grid-row:auto}
+.bzCheckoutSummary{min-width:0;padding:18px;border:1px solid var(--line,#ddd);border-radius:12px;background:var(--surface-2,var(--surface));display:grid;gap:14px}
+.bzJourneyFull[data-sticky=true][data-layout=split]:not([data-summary=bottom]) .bzCheckoutSummary{position:sticky;top:16px}
+.bzCheckoutMain{min-width:0;display:flex;flex-direction:column;gap:14px}
+.bzCheckoutBreadcrumb{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.bzCheckoutBreadcrumb[data-align=center]{justify-content:center}.bzCheckoutBreadcrumb[data-align=right]{justify-content:flex-end}
+.bzCheckoutBreadcrumb>button{border:0;background:none;box-shadow:none;color:inherit;padding:4px 0;min-height:0}
+.bzCheckoutBreadcrumb>button[aria-current=page],.bzCheckoutBreadcrumb>[aria-current=page]{font-weight:700;color:var(--accent)}
+.bzCheckoutBreadcrumb>*+*:before{content:"›";margin-inline:8px;color:var(--muted)}
+.bzCheckoutBreadcrumb[data-style=text]>*+*:before{content:"/"}
+.bzCheckoutBreadcrumb[data-style=progress]>[aria-current=page]{border-bottom:3px solid var(--accent)}
+.bzCheckoutItemHeader,.bzUniversalStore .bzCheckoutItem{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,auto) minmax(80px,auto);gap:12px;align-items:center}
+.bzCheckoutItemHeader{padding:12px;border-bottom:1px solid var(--line)}
+.bzCheckoutItemHeader>:last-child,.bzCheckoutItem>:last-child{text-align:end}
+.bzCheckoutItem .qty{flex-wrap:wrap;margin:0}
+.bzCheckoutProduct{min-width:0}
+.bzJourneyFull[data-items=cards] .bzCheckoutItem{border:1px solid var(--line);padding:16px;border-radius:12px}
+.bzJourneyFull[data-items=compact] .bzCheckoutItem{padding:6px 0}
+.bzCheckoutMethods{border:0;padding:0;margin:0;display:grid;gap:10px;min-width:0}
+.bzCheckoutMethods legend{font-weight:600;margin-bottom:8px}
+.bzCheckoutMethod{display:flex!important;flex-direction:row!important;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.bzCheckoutMethod input{width:18px!important;height:18px;flex:none;accent-color:var(--accent)}
+.bzCheckoutMethods[data-style=checkbox] input{appearance:none;border:1px solid var(--line);border-radius:4px;display:grid;place-content:center}
+.bzCheckoutMethods[data-style=checkbox] input:checked{background:var(--accent);border-color:var(--accent)}
+.bzCheckoutMethods[data-style=checkbox] input:checked:after{content:"✓";color:white;font-weight:700}
+.bzCheckoutMethods[data-style=cards]{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.bzCheckoutMethod:has(input:checked){border-color:var(--accent);outline:1px solid var(--accent)}
+.bzJourneyFull[data-action-align=left] .bzCheckoutMain button.cta{align-self:flex-start;width:auto}
+.bzJourneyFull[data-action-align=center] .bzCheckoutMain button.cta{align-self:center;width:auto}
+.bzJourneyFull[data-action-align=right] .bzCheckoutMain button.cta{align-self:flex-end;width:auto}
+.bzReceiptPage[data-layout=full]{width:100%;max-width:none;min-height:calc(100dvh - 120px);padding:clamp(16px,4vw,56px);box-sizing:border-box}
+.bzReceiptPage[data-layout=full] .bzJourneyReceipt{width:100%;max-width:none;margin:0;min-height:50dvh}
+.bzReceiptPage[data-layout=centered]{max-width:900px;margin:auto}
+@media(max-width:760px){.bzUniversalStore .drawer.bzJourneyFull,.bzUniversalStore .drawer.bzJourneyFull[data-mode=checkout]{padding:14px}.bzJourneyFull .bzCheckoutGrid,.bzJourneyFull[data-summary=left] .bzCheckoutGrid{grid-template-columns:minmax(0,1fr)}.bzJourneyFull[data-summary=left] .bzCheckoutMain,.bzJourneyFull[data-summary=left] .bzCheckoutSummary{grid-column:auto;grid-row:auto}.bzJourneyFull .bzCheckoutSummary{position:static!important}.bzCheckoutItemHeader,.bzUniversalStore .bzCheckoutItem{grid-template-columns:minmax(0,1fr) minmax(60px,auto) minmax(60px,auto);gap:6px}.bzCheckoutItem .qty{gap:4px}.bzCheckoutItem .qty button{padding:5px}.bzCheckoutBreadcrumb{font-size:.85rem}}

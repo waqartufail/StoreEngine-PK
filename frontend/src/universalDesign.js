@@ -52,7 +52,12 @@ export const studioTargets={
  "product-price":["Product price",".detailGrid .panel > h2"],
  "product-button":["Product add to bag",".detailGrid .panel > button.cta"],
  "product-variant":["Product variant",".detailGrid .panel > label"],
- "checkout-form":["Checkout fields",".drawer[data-mode=checkout] > form"],
+ "checkout-form":["Checkout fields",".drawer[data-mode=checkout] .bzJourneyForm"],
+ "checkout-summary":["Order summary",".drawer[data-mode=checkout] .bzCheckoutSummary"],
+ "checkout-breadcrumb":["Checkout breadcrumb",".bzCheckoutBreadcrumb"],
+ "bag-summary":["Bag summary",".drawer[data-mode=bag] .bzCheckoutSummary"],
+ "bag-items":["Bag items",".drawer[data-mode=bag] .bzCheckoutMain"],
+ "journey-payment-methods":["Payment selection",".bzCheckoutMethods"],
  "checkout-submit":["Place order button",".drawer[data-mode=checkout] form > button.cta"]
 };
 const containers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);

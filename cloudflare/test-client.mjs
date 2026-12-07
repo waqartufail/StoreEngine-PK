@@ -144,3 +144,14 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  await assert.rejects(client("/stores/my-shop/payment-webhook","POST",body),e=>e.status===403);
  assert.equal(requests.length,1);
 }
+
+{
+ const {readJourney,flowSteps,journeySectionVisible}=await import("../frontend/src/checkoutJourney.js");
+ const f=readJourney({guest:{mode:"sequential"}}).guest;
+ assert.deepEqual(flowSteps(f),["shipping","payment"]);
+ assert.equal(f.layout,"split");assert.equal(f.summaryPosition,"right");
+ assert(journeySectionVisible(f,"shipping","customer"));assert(journeySectionVisible(f,"shipping","discounts"));assert(!journeySectionVisible(f,"shipping","payment"));
+ assert.deepEqual(flowSteps(readJourney({guest:{mode:"sequential",review:true}}).guest),["shipping","payment","review"]);
+ assert.equal(readJourney({guest:{paymentStyle:"invalid"}}).guest.paymentStyle,"radio");
+ assert.equal(readJourney({confirmation:{layout:"full"}}).confirmation.layout,"full");
+}
