@@ -1,10 +1,18 @@
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
-import {marketingAction,queueRecovery,runMarketing} from "./marketingAutomation.mjs";
+import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
+import {preferences} from "./marketingWorkflows.mjs";
+import {googleMerchantAction} from "./googleMerchant.mjs";
+import {launchAction} from "./launchStudio.mjs";
+import {marketplaceAction} from "./marketplaceAdapters.mjs";
+import {readMarketplaceAction} from "./marketplaceRead.mjs";
+import {payoutView,savePayoutConfig,reserveTestTransfer,executeTestTransfer,finishTestTransfer} from "./payoutAdapters.mjs";
+import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
+import {fetchReferenceRates,applyReferenceRates} from "./exchangeRates.mjs";
 import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligibleAutoBooking} from "./commerceMaintenance.mjs";
 import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
-import {cleanCustomerAuth,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
+import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
@@ -29,7 +37,9 @@ import {globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMa
 import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
-import {sealToken,openToken,bookingPayload,createBooking,trackPostEx} from "./postex.mjs";
+import {sealToken} from "./postex.mjs";
+import {courierAdapter,courierCatalog,trackingSupported,dhlTrackingView,saveDhlTracking} from "./courierAdapters.mjs";
+import {reserveRefund,refundBalance,validateRefundAck,completeRefund} from "./gatewayRefunds.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 180000; // Bound D1 values stay below the 2 MB row limit.
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -187,7 +197,7 @@ async function verifiedFirebaseUser(env, idToken) {
       typeof user.email !== "string" || user.disabled)
     fail("Firebase session is invalid.", 401);
   const testEnvironment = (env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev") || (env.PAGES_ORIGIN === "https://storeengine-qa-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-qa");
-  return { provider: claims.firebase?.sign_in_provider || "", email: user.email.toLowerCase(), uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
+  return { provider: claims.firebase?.sign_in_provider || "", email: user.email.toLowerCase(), phone:typeof user.phoneNumber==="string"?user.phoneNumber:"", uid: user.localId, verified: user.emailVerified === true || (testEnvironment && env.FIREBASE_REQUIRE_EMAIL_VERIFICATION === "false") };
 }
 // Separate presence metadata avoids rewriting the inventory workspace on every heartbeat.
 // Idempotent creation also supports existing QA/Dev databases without a destructive migration.
@@ -290,12 +300,12 @@ async function bookPostEx(env,shopId,orderId){
   const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
   if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
   if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
-  const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
+  const payload=courierAdapter(o.courier,env).prepare(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
   return {payload,attempt,shop:{id:shop.id,postExSecret:shop.postExSecret}};
  },{id:shopId});
  let tracking=null;
- try{tracking=await createBooking(await openToken(env,reserve.shop),reserve.payload);}catch{}
+ try{tracking=await courierAdapter("PostEx",env).book(reserve.shop,reserve.payload);}catch{}
  return transaction(env.DB,true,d=>{
   const o=d.stores.find(s=>s.id===shopId)?.orders.find(o=>o.id===orderId);
   if(!o||o.bookingAttempt!==reserve.attempt||o.booking!=="Sending")fail("Booking needs manual reconciliation.",409);
@@ -305,11 +315,15 @@ async function bookPostEx(env,shopId,orderId){
 }
 async function syncPostExTracking(env,shopId,orderId){
  const snap=await readWorkspace(env.DB,{id:shopId}),shop=snap?.data.stores.find(s=>s.id===shopId),o=shop?.orders?.find(x=>x.id===orderId);
- if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Booked"||!o.tracking)fail("Booked shipment unavailable.",409);
+ if(!active(shop)||!o||!trackingSupported(o.courier)||o.booking!=="Booked"||!o.tracking)fail("Booked shipment unavailable.",409);
  let result;
- try{result=await trackPostEx(await openToken(env,shop),o.tracking);}
+ try{result=await courierAdapter(o.courier,env).track(shop,o.tracking);}
  catch{result={status:"",error:"Tracking lookup unavailable"};}
- return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
+ return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.courier!==o.courier||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
+}
+async function runAffiliateTestTransfer(env,shopId,orderId,automatic=false,session=null){
+ const selector={id:shopId};const reserved=await transaction(env.DB,true,d=>{const s=d.stores.find(x=>x.id===shopId);if(!active(s))return null;if(session)authorized(d,session);return reserveTestTransfer(s,env,orderId,automatic);},selector);if(!reserved)return null;
+ const result=await executeTestTransfer(env,reserved);return transaction(env.DB,true,d=>finishTestTransfer(d.stores.find(x=>x.id===shopId),reserved,result),selector);
 }
 async function runCommerceMaintenance(env){
  const db=env.DB;
@@ -319,6 +333,8 @@ async function runCommerceMaintenance(env){
  const next=nextMaintenanceStore(summary.data.stores,cursor?.store_id||0);if(!next)return;
  await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
  const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
+ try{await queueWorkflows(env,shop);}catch{}
+ if((shop.marketRules||[]).some(r=>r.rateMode==="automatic"&&r.displayCurrency!=="PKR"&&(!r.rateCheckedAt||Date.now()-Date.parse(r.rateCheckedAt)>12*3600000))){try{const rates=await fetchReferenceRates();await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===next.id);if(active(s))applyReferenceRates(s,rates);},{id:next.id});}catch{}}
  if(sandboxAvailable(env))for(const p of pendingPaymentChecks(shop)){
   let diagnostic={},verificationError="",evidence,provider,credentials;
   try{provider=shop.paymentProviders?.find(x=>x.id===p.providerId&&x.environment==="sandbox");if(!provider)throw Error("Provider unavailable.");credentials=await openPaymentCredentials(shop,provider,env);const adapter=paymentAdapter(provider,credentials);evidence=await adapter.fetchStatus(p.transactionId);diagnostic=adapter.diagnostics(p,evidence);adapter.verifyCapture(p,evidence);}
@@ -329,6 +345,7 @@ async function runCommerceMaintenance(env){
  const order=(shop.orders||[]).find(o=>eligibleAutoBooking(shop,o));
  if(order)try{await bookPostEx(env,shop.id,order.id);}catch{}
  for(const o of courierTrackingChecks(shop))try{await syncPostExTracking(env,shop.id,o.id);}catch{}
+ if(sandboxAvailable(env)&&shop.growth?.payoutProvider?.automatic&&shop.growth?.commissions?.some(c=>c.status==="Approved"&&!c.testPayout))try{await runAffiliateTestTransfer(env,shop.id,undefined,true);}catch{}
 }
 async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
@@ -490,8 +507,14 @@ async function dispatch(request, env, data, selector=null) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/launch-studio"&&["GET","PUT"].includes(method)){return txn(method==="PUT",d=>launchAction(d,authorized(d,session),method,b,route,env));}
+    if(api==="/admin/marketplace-read"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);return readMarketplaceAction(env,shop,method,b);}
+    if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
+    if(api==="/admin/payout-providers"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET")return payoutView(shop,env);await throttle(db,"affiliate-test-payout:"+shop.id,10);if(method==="PUT")return txn(true,d=>savePayoutConfig(authorized(d,session),env,b));if(b.confirm!==true||!Number.isSafeInteger(b.orderId))fail("Confirm a test transfer for an approved commission.");const attempt=await runAffiliateTestTransfer(env,shop.id,b.orderId,false,session);if(!attempt)fail("No eligible test transfer, or an attempt already exists.",409);return attempt;}
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
+    if(api==="/admin/marketing-providers"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return marketingProviderView(shop,env);await throttle(db,"marketing-config:"+shop.id,20);return txn(true,d=>saveMarketingProvider(authorized(d,session),env,b));}
+    if(api==="/admin/exchange-rates"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"fx-refresh:"+shop.id,10);const rates=await fetchReferenceRates();return txn(true,d=>{const s=authorized(d,session);applyReferenceRates(s,rates);return s.marketRules||[];});}
     if(api==="/admin/marketing-automation"&&["GET","POST"].includes(method))return marketingAction(env,authorized(state,session),method,b);
     if(api==="/admin/fonts"&&method==="POST")return uploadFont(env,authorized(state,session),b);
     if(api==="/admin/design-schedule"&&["GET","POST"].includes(method))return scheduleAction(db,authorized(state,session),method,b);
@@ -503,6 +526,21 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/payment-providers/test"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"payment-test:"+shop.id,10);return testPaymentProvider(state,shop,b,env);}
     if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b,env));
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
+    const gatewayRefundMatch=api.match(/^\/admin\/orders\/(\d+)\/gateway-refund$/);
+    if(gatewayRefundMatch&&method==="POST"){
+      if(!sandboxAvailable(env))fail("Sandbox refunds are DEV-only.",503);
+      const shop=authorized(state,session),orderId=Number(gatewayRefundMatch[1]);await throttle(db,"gateway-refund:"+shop.id,10);
+      const reserved=await txn(true,d=>reserveRefund(authorized(d,session),orderId,b));if(!reserved.created)return reserved.attempt;
+      let verified=false,error="Provider outcome uncertain; do not submit another refund.";
+      try{const credentials=await openPaymentCredentials(shop,reserved.provider,env),adapter=paymentAdapter(reserved.provider,credentials),p=reserved.session,a=reserved.attempt,before=p.amount-a.prior,after=before-a.amount;
+       if(refundBalance(p,await adapter.fetchStatus(p.transactionId),credentials.apiKey)!==before)throw Error("Prior refund balance mismatch");
+       const ack=await adapter.refund(p.transactionId,a.amount,p.currency);validateRefundAck(p,ack,credentials.apiKey,after);
+       verified=refundBalance(p,await adapter.fetchStatus(p.transactionId),credentials.apiKey)===after;
+      }catch{}
+      return txn(true,d=>{const s=authorized(d,session);const result=completeRefund(s,orderId,reserved.attempt.id,verified,error);if(verified)reconcileGrowth(s);return result;});
+    }
+    if(api==="/admin/couriers/catalog"&&method==="GET")return courierCatalog;
+    if(api==="/admin/couriers/dhl/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return dhlTrackingView(shop);await throttle(db,"dhl-config:"+shop.id,10);return txn(true,d=>saveDhlTracking(authorized(d,session),env,b));}
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
     if(api==="/admin/sandbox-payments/reconcile"&&method==="POST"){
       if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
@@ -581,7 +619,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -624,16 +662,17 @@ async function dispatch(request, env, data, selector=null) {
   }
   if(action==="affiliate-click"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"affiliate-click:"+shop.id,120);return txn(true,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);return recordAffiliateClick(s,b);});}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards") {
+  if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
     const user=await verifiedFirebaseUser(env,b.firebaseIdToken);
     if(!user.verified)fail("Verify your Firebase email before signing in.",403);
-    return txn(action==="customer/rewards"||action==="customer/account"||(["customer/addresses","customer/payments","customer/wishlist"].includes(action)&&b.operation!=="list"),d=>{
+    return txn(action==="customer/rewards"||action==="customer/marketing"&&b.operation==="save"||action==="customer/account"||(["customer/addresses","customer/payments","customer/wishlist"].includes(action)&&b.operation!=="list"),d=>{
       const shop=bySlug(d,slug);
       if(!active(shop))fail("Store unavailable.",404);
       if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider))fail("Google sign-in is disabled for this store.",403);
       if(action==="customer/account"){
+        if(shop.brand.homepage?.customerAuth?.enabled===false)fail("Customer accounts are disabled for this store.",409);
         shop.customerAccounts??=[];
         let account=shop.customerAccounts.find(c=>c.uid===user.uid);
         if(!account){
@@ -644,6 +683,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       const account=shop.customerAccounts?.find(c=>c.uid===user.uid);
       if(!account)fail("Sign in to this store first.",401);
+      if(action==="customer/marketing")return preferences(shop,account,user,b);
       if(action==="customer/rewards")return b.operation?.startsWith("affiliate:")?customerAffiliate(shop,account,{...b,operation:b.operation.slice(10)}):customerGrowth(shop,account,b);
       if(action==="customer/wishlist"){const ids=(account.wishlist||[]).filter(id=>shop.products.some(p=>p.id===id&&p.published!==false));if(b.operation==="list")return {ids};if(!["add","remove"].includes(b.operation)||!Number.isSafeInteger(b.id))fail("Invalid wishlist operation.");if(b.operation==="add"&&!shop.products.some(p=>p.id===b.id&&p.published!==false))fail("Product unavailable.",404);account.wishlist=b.operation==="add"?[...new Set([...ids,b.id])].slice(-200):ids.filter(id=>id!==b.id);return {ids:account.wishlist};}
       if(action==="customer/payments"){
@@ -723,6 +763,7 @@ async function dispatch(request, env, data, selector=null) {
       const result=await txn(true,d=>{
         const shop=bySlug(d,slug);
         if(!active(shop)||!sandboxCheckoutOrigin(shop,env,checkoutOrigin))fail("Store unavailable.",404);
+        if(requiresCustomerLogin(shop.brand.homepage?.customerAuth)&&!customer)fail("Sign in before placing an order.",409);
         if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
         const method=sandboxMethods(shop,env).find(p=>p.providerId===b.providerId&&p.name===order.paymentMethod&&gatewaySupportsMarket(p.adapterId,order.country,"PKR"));
         if(!method)fail("Gateway unavailable.",409);
@@ -749,7 +790,8 @@ async function dispatch(request, env, data, selector=null) {
       const shop=bySlug(d,slug);
       if(shop.sandboxPayments?.some(p=>p.id===order.requestId&&p.status!=="failed"))fail("This bag has a gateway payment in progress.",409);
       if(!active(shop))fail("Store unavailable.",404);
-      if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
+      if(requiresCustomerLogin(shop.brand.homepage?.customerAuth)&&!customer)fail("Sign in before placing an order.",409);
+        if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
       const prior=shop.orders.find(o=>o.requestId===order.requestId);
       if(prior&&(prior.customerUid||null)!==(customer?.uid||null))fail("Order request unavailable.",409);
       // Use the existing transactional checkout rather than duplicating inventory logic.

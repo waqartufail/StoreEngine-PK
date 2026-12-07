@@ -15,6 +15,7 @@ import EmbeddedGateway from "./EmbeddedGateway";
 import {trustedHostedUrl,validEmbeddedDescriptor,gatewaySupportsMarket} from "../../checkout-service/paymentCatalog.mjs";
 import {embeddedPreparationAllowed} from "./embeddedPaymentFlow.mjs";
 import {journeySectionVisible} from "./checkoutJourney.js";
+import "./launchStudio.css";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import StoreAccountMenu from "./StoreAccountMenu";
 import { freshId } from "./freshId";
@@ -36,7 +37,7 @@ import {
   sortProducts,
 } from "./categories";
 import { visibleLanguages, localeName, translator, direction } from "./storeLocale";
-import {marketShipping,marketWeightAllowed,convertedEstimate} from "../../checkout-service/marketRules.mjs";
+import {marketShipping,marketWeightAllowed,convertedEstimate,customsEstimate} from "../../checkout-service/marketRules.mjs";
 import SocialIcon from "./SocialIcon";
 import StoreBanner from "./StoreBanner";
 import StoreMenu from "./StoreMenu";
@@ -191,7 +192,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   function beginCheckout(){const items=analyticsItems();analyticsEvent("begin_checkout",{currency:"PKR",value:items.reduce((n,x)=>n+x.price*x.quantity,0),items});setJourneyStep(0);check(true);open(true);}
   function openBag(){if(flow.entry==="checkout")beginCheckout();else{analyticsEvent("view_cart",{currency:"PKR",items:analyticsItems()});check(false);open(true);}}
   useEffect(()=>{setJourneyStep(0);setSavedPayment("");if(!customerAccount||!flow.savedPayment)return;let live=true;api(path+"/customer/payments","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live&&r?.method){setSavedPayment(r.method);selectPay(r.method);}}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,flow.savedPayment,path]);
-  const customerEnabled=customerAccountsEnabled();
+  const customerEnabled=customerAccountsEnabled()&&data?.brand?.homepage?.customerAuth?.enabled!==false;
   const previewCheckout=/^(bag|checkout|journey-)/.test(journeyPreview);
   const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
@@ -503,6 +504,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const estimatedMarketTotal=convertedEstimate(market,total);
+  const customs=physicalItems.length&&!marketUnavailable?customsEstimate(hasDigital&&market?.customsMode==="estimate"?{...market,customsMode:"recipient"}:market,{origin:data.businessCountry||"PK",fulfillment,physicalSubtotal:hasDigital?physicalItems.reduce((sum,x)=>sum+Math.round((x.p?.salePrice||0)*100)*x.qty,0):net,shipping:shipCents}):null;
   const giftActive=flow.gift&&giftQuote&&giftQuote.balance>=total&&total>0;
   const wantsEmbedded=method?.kind==="gateway"&&method.checkoutMode==="embedded"&&!giftActive;
   const deliveryReady=!!(delivery.customerName.trim()&&delivery.phone.trim()&&delivery.address.trim()&&normalizeCity(deliveryCity));
@@ -528,6 +530,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   async function place(e,prepareOnly=false) {
     e?.preventDefault();
     if(window.NW_LOCAL?.preview||embeddedPayment||flow.mode!=="one"&&!lastStep)return;
+    if(data?.brand?.homepage?.customerAuth?.enabled!==false&&data?.brand?.homepage?.customerAuth?.allowGuest===false&&!customerAccount){a.setMessage("Sign in before placing your order.");setCustomerMode("account");return;}
     if(prepareOnly!==wantsEmbedded)return;
     if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&method.kind!=="gateway"&&!paymentReference.trim()))return;
     if(giftActive&&method.kind==="gateway"){a.setMessage("Choose a manual payment method for a fully gift-card-paid order.");return;}
@@ -925,6 +928,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             {(!checkout||stepVisible("review")||flow.mode==="one")&&items.map(({ id, p, qty }) => (
               <div className="cartItem bzCheckoutItem" key={id}>
                 <div className="bzCheckoutProduct">
+                  {flow.thumbnail!=="none"&&p?.imageUrl&&<img className="bzLaunchCartPhoto" data-size={flow.thumbnail} src={p.imageUrl} alt="" loading="lazy"/>}
                   <b>{p?.name || t("Unavailable product")}</b>
                   <NetSize product={p} />
                   <small>{p ? fmt(p.salePrice) + " " + t("each") : ""}</small>
@@ -965,7 +969,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             )}
             {checkout && (
               <form className="form bzJourneyForm" noValidate={flow.mode!=="one"} onSubmit={place}>
-                {!customerAccount&&flow.signIn&&(customerEnabled||previewCheckout)&&stepVisible("customer")&&<button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>Sign in or continue as guest</button>}
+                {!customerAccount&&flow.signIn&&(customerEnabled||previewCheckout)&&stepVisible("customer")&&<button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>{data?.brand?.homepage?.customerAuth?.allowGuest===false?"Sign in to continue":"Sign in or continue as guest"}</button>}
 <section data-journey="customer" hidden={!stepVisible("customer")}><StudioBanner design={design} target="journey-customer"/>
                 { [["customerName","Full name"],["phone","Phone number"]].map(([k,l])=><Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>)}
                 <StudioBanner design={design} target="journey-customer" position="below"/></section>
@@ -1046,11 +1050,10 @@ export default function Store({ slug, productId: requestedProduct }) {
                   </button>
                 </p>
               )}
-              <p>
-                {t("Shipping")} <b>{fmt(shipCents / 100)}</b>
-               </p>
+              {(shipCents>0||flow.summaryExtras.zeroShipping)&&<p>{t("Shipping")} <b>{fmt(shipCents / 100)}</b></p>}
+              {flow.summaryExtras.savings&&(couponCents+reward.cents+discount)>0&&<p>Total savings <b>{fmt((couponCents+reward.cents+discount)/100)}</b></p>}
                {cityLabel && <small className="shippingCityNote">{cityLabel}</small>}
-              {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}
+              {taxCents>0&&<p>Tax <b>{fmt(taxCents/100)}</b></p>}{customs&&<div className="shippingCityNote" role="note">{customs.mode==="estimate"&&<p>Estimated import charges (not included) <b>{fmt(customs.cents/100)}</b></p>}<small>Import duties and local charges may be payable by the recipient separately. The final amount is determined by the destination authorities or carrier.</small></div>}
               <p>
                 {t("Total")}
                 <b>{fmt(total)}</b>
@@ -1065,7 +1068,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                 {flow.shippingLabel||(flow.mode==="sequential"?"Continue to Shipping":t("Checkout"))}
               </button>
             )}
-              {estimatedMarketTotal&&<small>Estimated total: {estimatedMarketTotal} · Actual charge in PKR. Merchant-configured exchange rate.</small>}{marketUnavailable&&<small role="status">Delivery or shipment weight is unavailable in this market.</small>}
+              {estimatedMarketTotal&&<small>Estimated total: {estimatedMarketTotal} · Actual charge in PKR. {market?.rateMode==="automatic"?"Reference exchange rate ("+market.rateDate+").":"Merchant-configured exchange rate."}</small>}{marketUnavailable&&<small role="status">Delivery or shipment weight is unavailable in this market.</small>}
             </aside></div>
             <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
             {fullJourney&&flow.footer&&<footer className="foot" data-section="footer"><b>{brand.name}</b><p>{home.footerText}</p></footer>}

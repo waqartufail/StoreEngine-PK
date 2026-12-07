@@ -27,6 +27,7 @@ export function paymentAdapter(provider,credentials,fetcher=fetch){
    return {transactionId,providerShopperId};
   },
   fetchStatus:transactionId=>client.fetchPayment(transactionId),
+  refund:(transactionId,amount,currency)=>client.refundPayment(transactionId,amount,currency),
   diagnostics:(intent,data)=>safepayTrackerDiagnostic(intent,data,credentials.apiKey),
   verifyCapture:(intent,data)=>verifiedSafepayCapture(intent,data,credentials.apiKey),
   verifyWebhook:async(raw,headers,intent)=>{

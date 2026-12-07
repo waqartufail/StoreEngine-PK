@@ -12,3 +12,5 @@
 .bzEmailDraftControls>label{min-width:0}
 .bzEmailDraftControls>button{white-space:normal}
 @media(max-width:700px){.bzEmailDraftControls{grid-template-columns:minmax(0,1fr)}.bzGrowthTableScroll .bzGrowthTable th,.bzGrowthTableScroll .bzGrowthTable td{padding:9px 8px}}
+
+.bzWorkflowTabs{display:flex;flex-wrap:wrap;gap:8px}.bzWorkflowTabs button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}.bzWorkflowCanvas{display:flex;align-items:stretch;gap:8px;min-width:0;padding:12px 0}.bzWorkflowNode{flex:1;min-width:0;border:1px solid var(--line,rgba(128,128,128,.3));border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}.bzWorkflowArrow{align-self:center;font-size:1.2rem}@media(max-width:800px){.bzWorkflowCanvas{flex-direction:column}.bzWorkflowArrow{transform:rotate(90deg)}}

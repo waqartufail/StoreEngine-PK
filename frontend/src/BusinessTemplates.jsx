@@ -7,7 +7,7 @@ import { readDesign } from "./storeDesign";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 import { themes } from "./themes";
 import "./storefrontPolish.css";
-function artworkPalette(item){const art=templateArtwork(item);return {...templatePalette(item.theme),backgroundImage:"linear-gradient(90deg,#0009,transparent),url("+art.hero+")",backgroundSize:"cover",backgroundPosition:"center"};}
+export function artworkPalette(item){const art=templateArtwork(item);return {...templatePalette(item.theme),backgroundImage:"linear-gradient(90deg,#0009,transparent),url("+art.hero+")",backgroundSize:"cover",backgroundPosition:"center"};}
 function templatePalette(id){const t=themes.find(x=>x.id===id)||themes.find(x=>x.id==="minimal");return {"--template-a":t.colors[0],"--template-b":t.colors[1],"--template-c":t.colors[2]};}
 
 const price = fee => fee == null ? "Price not published yet" :
@@ -48,7 +48,7 @@ function readJson(value) {
 
 // Preview the same design transformation the service applies, without saving
 // anything to D1 or changing the customer's live store.
-function previewBrand(brand, item) {
+export function previewBrand(brand, item) {
   const homepage = { ...brand.homepage };
   const current = readDesign(homepage.layout);
   const design = {
@@ -67,7 +67,7 @@ function previewBrand(brand, item) {
   },item,design);
 }
 
-function TemplatePreviewModal({ item, slug, onClose }) {
+export function TemplatePreviewModal({ item, slug, onClose }) {
   const [source, setSource] = useState(null);
   const [error, setError] = useState("");
   const [device, setDevice] = useState("Desktop");

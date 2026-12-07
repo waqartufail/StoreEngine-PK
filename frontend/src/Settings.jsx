@@ -14,7 +14,7 @@ import { link, local } from "./navigation";
 import React, { useState } from "react";
 import { Field, Select, Message, ImageField, useAction, api } from "./ui";
 import { themes } from "./themes";
-export default function Settings({ tab, settings, reload, products = [] }) {
+export default function Settings({ tab, settings, reload, products = [], guided=false }) {
   const [brand, setBrand] = useState(settings.brand),
     [cfg, setCfg] = useState(settings.config),
     [custom, rename] = useState("");
@@ -202,7 +202,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
         </section>
       ) : tab === "shipping" ? (
         <>
-          <PostExToken settings={settings} />
+          {!guided&&<PostExToken settings={settings}/>}
           <form onSubmit={(e) => save(e, "config", cfg)} className="form adminCourierLayout">
             <section className="panel form">
               <h3>Shipping rate rules</h3>
@@ -284,7 +284,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                     />
                     Enable {c.name}
                   </label>
-                  <Field
+                  {(!guided||c.enabled)&&<><Field
                     label="Pickup address code"
                     value={c.pickupCode}
                     onChange={(e) =>
@@ -307,7 +307,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                     onChange={(e) =>
                       row("couriers", i, "notes", e.target.value)
                     }
-                  />
+                  /></>}
                 </fieldset>
               ))}
               <div className="actions">
@@ -359,6 +359,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               Save shipping &amp; couriers
             </button>
           </form>
+          {guided&&<PostExToken settings={settings} guided selected={cfg.couriers.filter(c=>c.enabled).map(c=>c.name)}/>}
         </>
       ) : (
         <section className="panel">
@@ -366,7 +367,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
           <form className="form adminPaymentGrid" onSubmit={(e) => save(e, "config", cfg)}>
             {cfg.payments.map((p, i) => (
               <fieldset key={i}>
-                <legend>{p.name}</legend><label>Payment type<select value={p.kind} onChange={e=>row("payments",i,"kind",e.target.value)}><option value="online">Manual / QR / wallet</option><option value="card">Hosted HTTPS checkout</option><option value="cod">Cash on delivery</option></select></label><label>Checkout experience<select value={p.kind==="card"?"hosted":p.kind==="cod"?"cod":"manual"} onChange={e=>row("payments",i,"kind",e.target.value==="hosted"?"card":"online")} disabled={p.kind==="cod"}>{p.kind==="cod"?<option value="cod">Cash on delivery — no online checkout</option>:<><option value="manual">On-store payment instructions / QR</option><option value="hosted">Provider hosted page</option><option value="embedded" disabled>Embedded — configure an API gateway</option></>}</select></label><button type="button" className="remove" disabled={cfg.payments.length<=1} onClick={()=>patch("payments",cfg.payments.filter((_,j)=>i!==j))}>Remove payment method</button>
+                <legend>{p.name}</legend>{(!guided||p.enabled)&&<><label>Payment type<select value={p.kind} onChange={e=>row("payments",i,"kind",e.target.value)}><option value="online">Manual / QR / wallet</option><option value="card">Hosted HTTPS checkout</option><option value="cod">Cash on delivery</option></select></label><label>Checkout experience<select value={p.kind==="card"?"hosted":p.kind==="cod"?"cod":"manual"} onChange={e=>row("payments",i,"kind",e.target.value==="hosted"?"card":"online")} disabled={p.kind==="cod"}>{p.kind==="cod"?<option value="cod">Cash on delivery — no online checkout</option>:<><option value="manual">On-store payment instructions / QR</option><option value="hosted">Provider hosted page</option><option value="embedded" disabled>Embedded — configure an API gateway</option></>}</select></label><button type="button" className="remove" disabled={cfg.payments.length<=1} onClick={()=>patch("payments",cfg.payments.filter((_,j)=>i!==j))}>Remove payment method</button></>}
                 <label className="check">
                   <input
                     type="checkbox"
@@ -377,13 +378,13 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                   />
                   Enable {p.name}
                 </label>
-                <Field
+                {(!guided||p.enabled)&&<><Field
                   label="Display name"
                   value={p.name}
                   required
                   onChange={(e) => row("payments", i, "name", e.target.value)}
                 />
-                <Field
+                {(!guided||p.kind!=="cod")&&<><Field
                   label="Payment instructions / account details"
                   value={p.details}
                   onChange={(e) =>
@@ -412,7 +413,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                     type="url"
                     onChange={(e) => row("payments", i, "qr", e.target.value)}
                   />
-                )}
+                )}</>}</>}
               </fieldset>
             ))}
             <div className="actions">

@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { api, Field, Message, useAction } from "./ui";
 import { local } from "./navigation";
-export default function PostExToken({ settings }) {
+export default function PostExToken({ settings,guided=false,selected=[] }) {
   const [token, setToken] = useState(""),
     [email, setEmail] = useState(settings.adminEmail || ""),
     [configured, setConfigured] = useState(settings.postExConfigured);
-  const a = useAction();
-  const [automation,setAutomation]=useState(null);
+  const a = useAction(),[replace,setReplace]=useState(false);
+  const showPostEx=!guided||selected.some(x=>String(x).toLowerCase()==="postex"),showDhl=!guided||selected.some(x=>String(x).toLowerCase().includes("dhl"));
+  const [automation,setAutomation]=useState(null),[catalog,setCatalog]=useState([]),[dhl,setDhl]=useState(null),[dhlKey,setDhlKey]=useState("");
+  useEffect(()=>{if(!local)api("/admin/couriers/dhl/tracking").then(setDhl).catch(()=>{});},[]);
+  useEffect(()=>{if(!local)api("/admin/couriers/catalog").then(setCatalog).catch(()=>{});},[]);
   useEffect(()=>{if(!local)api("/admin/couriers/automation").then(setAutomation).catch(e=>a.setMessage(e.message));},[]);
   async function save(e) {
     e.preventDefault();
@@ -42,11 +45,12 @@ export default function PostExToken({ settings }) {
       setToken("");
     });
   }
+  if(guided&&!showPostEx&&!showDhl)return <p>Selected delivery services use manual dispatch unless a supported adapter is configured.</p>;
   return (
     <section className="panel">
-      <h3>PostEx API token</h3>
+      <h3>Courier adapter registry</h3>{catalog.filter(p=>!guided||selected.some(x=>String(x).toLowerCase().includes(String(p.name).toLowerCase()))).map(p=><div className="row" key={p.id}><span>{p.name}</span><small>{p.status==="implemented"?"Domestic booking & tracking":p.status==="tracking-implemented"?"Tracking only — booking pending":"Adapter pending — no API execution"}</small></div>)}{showDhl&&dhl&&<div className="form"><h3>DHL tracking configuration</h3><label>Environment<select value={dhl.environment} onChange={e=>setDhl(d=>({...d,environment:e.target.value}))}><option value="sandbox">Sandbox</option><option value="live">Live tracking</option></select></label><Field label="DHL API key" type="password" value={dhlKey} onChange={e=>setDhlKey(e.target.value)}/><label className="check"><input type="checkbox" checked={dhl.enabled} onChange={e=>setDhl(d=>({...d,enabled:e.target.checked}))}/>Enable DHL automatic tracking</label><button type="button" disabled={a.busy} onClick={()=>a.run(async()=>{setDhl(await api("/admin/couriers/dhl/tracking","PUT",{environment:dhl.environment,enabled:dhl.enabled,token:dhlKey}));setDhlKey("");a.setMessage("DHL tracking saved.");})}>Save DHL tracking</button><small>Tracking only. Use an existing DHL shipment and record its tracking number; rates and booking are not enabled.</small></div>}{showPostEx&&<><h3>PostEx API token</h3>
       {automation&&<div className="form"><label className="check"><input type="checkbox" checked={automation.enabled} onChange={e=>{const enabled=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled})));}}/> Automatically book eligible PostEx checkout orders</label><label className="check"><input type="checkbox" checked={!!automation.tracking} onChange={e=>{const tracking=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled:automation.enabled,tracking})));}}/> Automatically sync booked shipment tracking</label><small>Domestic COD or verified non-sandbox online payments only. Configure pickup code and token first. Ambiguous bookings require manual review. Tracking updates are stored separately from order status.</small></div>}
-      <form className="form adminPostExGrid" onSubmit={save}>
+      {guided&&configured&&!replace?<div><p>Existing PostEx token is configured for your store.</p><button type="button" className="secondary" onClick={()=>setReplace(true)}>Replace token</button></div>:<form className="form adminPostExGrid" onSubmit={save}>
         {local ? (
           <>
             <p>
@@ -94,7 +98,7 @@ export default function PostExToken({ settings }) {
           {local ? "Download private token file" : "Save PostEx token"}
         </button>
         <Message text={a.message} />
-      </form>
+      </form>}</>}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 // Navigation metadata only. Backend authorization remains mandatory for future staff roles.
 export const adminModules=[
  {id:"home",name:"Overview",items:["dashboard","plan"]},
+ {id:"launch",name:"Launch Studio",items:["launchStudio"]},
  {id:"products",name:"Products",items:["products","details","warehouses"]},
  {id:"sales",name:"Order Management",items:["orders","manualOrders"]},
  {id:"customers",name:"Customers & CRM",items:["customers"]},

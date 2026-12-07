@@ -11,7 +11,7 @@ import StudioEditor,{studioItems} from "./StudioEditor";
 import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder }) {
+export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,previewProducts }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [localDevice, setLocalDevice] = useState("Desktop"),
@@ -52,7 +52,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
       () => JSON.stringify({ slug, preview: group, previewCustomer:customerKind, previewNoScroll:true, previewPage:group.startsWith("page-")?group:Object.values(draft.blocks||{}).find(b=>b.content?.some(v=>v.id===group))?.page||draft.blocks?.[group]?.page, previewProduct: /^(product|gallery|details|suggestions|product-)/.test(group)?source.catalog.products?.[0]?.id:undefined }),
     );
     const rendered=fillTemplate(template, {
-      ...source.catalog,
+      ...source.catalog,...(previewProducts?{products:previewProducts}:{}),
       brand: {
         ...source.catalog.brand,...brand,slug,
         homepage: { ...source.catalog.brand.homepage,...brand.homepage, layout: JSON.stringify(draft) },
@@ -62,7 +62,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
     if(!canvasEdit)return guarded;
     const script="<script>(()=>{let from=null;const selector='[data-section]';function section(n){return n instanceof Element?n.closest(selector):null}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.section;if(!"+JSON.stringify(draft.order)+".includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const n=section(e.target);if(!n?.draggable)return;from=n.dataset.section;e.dataTransfer.setData('text/plain',from);});document.addEventListener('dragover',e=>{if(from&&section(e.target)?.draggable)e.preventDefault();});document.addEventListener('drop',e=>{const n=section(e.target);if(!from||!n?.draggable)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:n.dataset.section},'*');from=null;});document.addEventListener('dragend',()=>from=null);})();<"+"/script>";
     return guarded.replace("</body>",script+"</body>");
-  }, [source, brand, draft, group,customerKind,canvasEdit,slug]);
+  }, [source, brand, draft, group,customerKind,canvasEdit,slug,previewProducts]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;

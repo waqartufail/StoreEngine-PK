@@ -48,7 +48,7 @@ function loadImage(source) {
   });
 }
 async function uploadedPhoto(file){return optimizeDesignImage(file);}
-export function CoverPhoto({ value = "", onChange, onBusy }) {
+export function CoverPhoto({ value = "", onChange, onBusy, persist }) {
   const [message, say] = useState(""),
     [working, busy] = useState(false);
   const input = useRef(null),
@@ -106,7 +106,8 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
     say("");
     input.current?.setCustomValidity("Reading photo…");
     try {
-      const image = await uploadedPhoto(file);
+      const optimized = await uploadedPhoto(file);
+      const image = persist ? await persist(optimized,file.name) : optimized;
       if (id === job.current) {
         onChange(image);
         input.current?.setCustomValidity("");
@@ -177,7 +178,7 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
     </fieldset>
   );
 }
-export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
+export function GalleryEditor({ photos, onChange, onBusy, banners = false, persist }) {
   const [url, setUrl] = useState(""),
     [message, say] = useState(""),
     [working, busy] = useState(false);
@@ -224,7 +225,7 @@ export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
             say("Choose up to eight photos in total.");
             return;
           }
-          if (files.length) add(() => Promise.all(files.map(uploadedPhoto)));
+          if (files.length) add(async()=>{const result=[];for(const file of files){const optimized=await uploadedPhoto(file);result.push(persist?await persist(optimized,file.name):optimized);}return result;});
         }}
       />
       <Field
