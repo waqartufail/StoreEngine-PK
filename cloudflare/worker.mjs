@@ -23,8 +23,8 @@ import {executiveDomain,domainStore,merchantDomain} from "../checkout-service/do
 import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
-import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
-import {signedSafepayEvent,validateSuccessEvent,safepayTrackerDiagnostic,verifiedSafepayCapture} from "./safepayEvidence.mjs";
+import {paymentAdapter} from "./paymentAdapters.mjs";
+import {adapterId} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
@@ -486,9 +486,9 @@ async function dispatch(request, env, data, selector=null) {
       if(!p||p.status!=="pending"||!p.transactionId)fail("Pending payment unavailable.",409);
       const provider=shop.paymentProviders?.find(x=>x.id===p.providerId&&x.environment==="sandbox");
       if(!provider)fail("Provider unavailable.",409);
-      const credentials=await openPaymentCredentials(shop,provider,env),evidence=await safepayClient("sandbox",credentials).fetchPayment(p.transactionId);
-      const diagnostic=safepayTrackerDiagnostic(p,evidence,credentials.apiKey);
-      try{if(!verifiedSafepayCapture(p,evidence,credentials.apiKey))return {status:p.status,...diagnostic};}catch(e){if(e.status===409)return {status:p.status,...diagnostic,verificationError:e.message};throw e;}
+      const credentials=await openPaymentCredentials(shop,provider,env),adapter=paymentAdapter(provider,credentials),evidence=await adapter.fetchStatus(p.transactionId);
+      const diagnostic=adapter.diagnostics(p,evidence);
+      try{if(!adapter.verifyCapture(p,evidence))return {status:p.status,...diagnostic};}catch(e){if(e.status===409)return {status:p.status,...diagnostic,verificationError:e.message};throw e;}
       return txn(true,d=>{const s=authorized(d,session),current=s.sandboxPayments?.find(x=>x.id===p.id&&x.transactionId===p.transactionId);if(!current)fail("Payment unavailable.",404);
         const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);},undefined,credentials.apiKey);
         return {status:done.status,orderId:done.orderId,...diagnostic};});
@@ -570,13 +570,13 @@ async function dispatch(request, env, data, selector=null) {
     if(!webhook&&pending.status!=="pending")return sandboxStatus(shop,pending,!!b.access);
     const provider=shop.paymentProviders?.find(p=>p.id===pending.providerId&&p.environment==="sandbox");
     if(!provider)fail("Payment provider unavailable.",409);
-    const credentials=await openPaymentCredentials(shop,provider,env);
+    const credentials=await openPaymentCredentials(shop,provider,env),adapter=paymentAdapter(provider,credentials);
     let event;
-    if(webhook){event=await signedSafepayEvent(webhookRaw,request.headers.get("X-SFPY-SIGNATURE"),credentials.webhookSecret);if(!validateSuccessEvent(pending,event,credentials.apiKey))return {received:true};}
+    if(webhook){event=await adapter.verifyWebhook(webhookRaw,request.headers,pending);if(!event)return {received:true};}
     if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
-    const client=safepayClient("sandbox",credentials),data=await client.fetchPayment(pending.transactionId);
-    const diagnostic=safepayTrackerDiagnostic(pending,data,credentials.apiKey);
-    if(!verifiedSafepayCapture(pending,data,credentials.apiKey)){
+    const data=await adapter.fetchStatus(pending.transactionId);
+    const diagnostic=adapter.diagnostics(pending,data);
+    if(!adapter.verifyCapture(pending,data)){
       if(webhook)return {received:true};
       const resumable=!!b.access&&!!sandboxCheckoutOrigin(shop,env,url.origin)&&canResumeEmbedded(pending,data,credentials.apiKey);
       if(b.resumeEmbedded===true||b.startEmbedded===true){
@@ -584,8 +584,7 @@ async function dispatch(request, env, data, selector=null) {
         if(b.startEmbedded===true){
           return txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),pending.id,b.access);if(p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==pending.transactionId)fail("Payment has already started. Check payment status.",409);p.embeddedSubmitted=true;return {started:true};});
         }
-        const authToken=await client.createPassport();
-        return {status:"pending",embedded:{provider:"safepay",environment:"sandbox",tracker:pending.transactionId,authToken,paymentId:pending.id,amount:pending.amount,currency:pending.currency,billing:{street_1:pending.input?.address||"",city:pending.input?.city||"",country:pending.input?.country||"PK"}}};
+        return {status:"pending",...await adapter.checkoutDescriptor(pending)};
       }
       return {...sandboxStatus(shop,pending,!!b.access),...(resumable?{resumeEmbedded:true}:{}),providerState:diagnostic.providerState,nextAction:diagnostic.nextAction};
     }
@@ -708,18 +707,16 @@ async function dispatch(request, env, data, selector=null) {
       if(payment.status==="paid"||payment.status==="review")return {paymentPending:true,paymentId:payment.id};
       if(!result.created&&payment.status!=="pending")fail("Payment session is not ready. Check payment status before creating another bag.",409);
       let client;
-      try{client=safepayClient("sandbox",await openPaymentCredentials(bySlug(state,slug),provider,env));}catch(e){if(result.created)await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});throw e;}
+      try{client=paymentAdapter(provider,await openPaymentCredentials(bySlug(state,slug),provider,env));}catch(e){if(result.created)await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});throw e;}
       let tracker=payment.transactionId;
       if(result.created){
-        try{tracker=await client.createTracker({...payment,status:"created"});}
+        try{tracker=await client.createSession({...payment,status:"created"});}
         catch{await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});fail("Safepay could not create payment. Start a new bag.",502);}
         await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;p.status="pending";});
       }
       if(payment.checkoutMode==="embedded"&&!result.created)return {paymentPending:true,paymentId:payment.id,resumeRequired:true};
-      const passport=await client.createPassport();
-      if(payment.checkoutMode==="embedded")return {paymentPending:true,paymentId:payment.id,embedded:{provider:"safepay",environment:"sandbox",tracker,authToken:passport,amount:payment.amount,currency:payment.currency,billing:{street_1:payment.input?.address||"",city:payment.input?.city||"",country:payment.input?.country||"PK"}}};
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
-      return {paymentPending:true,paymentId:payment.id,checkoutUrl:hostedCheckoutUrl({environment:"sandbox",tracker,passport,successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
+      return {paymentPending:true,paymentId:payment.id,adapterId:client.id,...await client.checkoutDescriptor({...payment,transactionId:tracker},{successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
     const placed=await txn(true,d=>{
       const shop=bySlug(d,slug);

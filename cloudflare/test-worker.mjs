@@ -535,7 +535,7 @@ assert.equal((await api("/owner/payment-providers","GET",undefined,owner.data.to
 assert.equal((await api("/owner/payment-providers","PUT",providerSpec,owner.data.token)).code,200);
 assert.equal((await api("/admin/payment-providers","GET",undefined,newMerchant.data.token)).data.length,1);
 const modeRecord=(await api("/admin/payment-providers","GET",undefined,newMerchant.data.token)).data[0];
-assert.equal(modeRecord.checkoutMode,"hosted");
+assert.equal(modeRecord.checkoutMode,"hosted");assert.equal(modeRecord.adapterId,"custom");assert.equal(modeRecord.adapterStatus,"review-required");assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,id:modeRecord.id,adapterId:"safepay"},newMerchant.data.token)).code,409);
 const embeddedPreference=await api("/admin/payment-providers","PUT",{...providerSpec,id:modeRecord.id,checkoutMode:"embedded"},newMerchant.data.token);
 assert.equal(embeddedPreference.code,200);assert.equal(embeddedPreference.data[0].checkoutMode,"embedded");assert.equal(embeddedPreference.data[0].enabled,false);
 assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,id:modeRecord.id,checkoutMode:"unsupported"},newMerchant.data.token)).code,400);

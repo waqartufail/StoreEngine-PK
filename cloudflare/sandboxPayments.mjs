@@ -1,6 +1,7 @@
-import {verifiedSafepayCapture,validateSuccessEvent} from "./safepayEvidence.mjs";
+import {adapterCapture,executableProvider,sandboxRuntime} from "./paymentAdapters.mjs";
+import {adapterId,catalogEntry,checkoutMode} from "../checkout-service/paymentCatalog.mjs";
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
-export const sandboxAvailable=env=>env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"&&typeof env.PAYMENT_ENCRYPTION_SECRET==="string"&&env.PAYMENT_ENCRYPTION_SECRET.length>=32;
+export const sandboxAvailable=sandboxRuntime;
 // Only the canonical DEV origin or this store's registered active HTTPS domain may receive a payment return.
 export function sandboxCheckoutOrigin(shop,env,origin){
  if(!sandboxAvailable(env))return "";
@@ -10,10 +11,10 @@ export function sandboxCheckoutOrigin(shop,env,origin){
  try{const expected=new URL("https://"+domain.hostname);if(expected.host!==domain.hostname||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)return "";return origin===expected.origin?origin:"";}catch{return "";}
 }
 export const sandboxName=p=>p.name+" (Sandbox)";
-export const providerCheckoutMode=p=>p?.checkoutMode==="embedded"?"embedded":"hosted";
+export const providerCheckoutMode=checkoutMode;
 export function sandboxMethods(shop,env){
  if(!sandboxAvailable(env))return [];
- return (shop.paymentProviders||[]).filter(p=>p.name.toLowerCase()==="safepay"&&p.environment==="sandbox"&&p.requestedEnabled&&p.credentialVault&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on Safepay. No real charge."}));
+ return (shop.paymentProviders||[]).filter(p=>executableProvider(p,env)&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,adapterId:adapterId(p),checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on "+p.name+". No real charge."}));
 }
 export function sandboxQuote(shop,state,input,provider,checkout,prepare=()=>{}){
  const copy=structuredClone(shop),working={...state,stores:state.stores.map(s=>s.id===shop.id?copy:s)};
@@ -35,7 +36,7 @@ export function beginSandboxPayment(shop,state,input,provider,access,checkout,pr
  const {placed}=sandboxQuote(shop,state,input,provider,checkout,prepare);
  const amount=Math.round(placed.total*100);
  if(!Number.isSafeInteger(amount)||amount<=0)fail("Invalid sandbox amount.",400);
- const session={id:input.requestId,access,storeId:String(shop.id),providerId:provider.id,environment:"sandbox",checkoutMode:providerCheckoutMode(provider),amount,currency:"PKR",status:"creating",input,createdAt:new Date().toISOString()};
+ const session={id:input.requestId,access,storeId:String(shop.id),providerId:provider.id,adapterId:adapterId(provider),environment:"sandbox",checkoutMode:providerCheckoutMode(provider),amount,currency:"PKR",status:"creating",input,createdAt:new Date().toISOString()};
  shop.sandboxPayments.push(session);return {session,created:true};
 }
 export function findSandboxPayment(shop,id,access){
@@ -54,14 +55,13 @@ export function findSandboxReturn(shop,id,tracker){
 export function finishSandboxPayment(shop,state,session,provider,data,checkout,prepare,event,apiKey){
  if(session.status==="paid"||session.status==="review")return session;
  if(session.status!=="pending")return session;
- if(event&&!validateSuccessEvent(session,event,apiKey))return session;
- const evidence=verifiedSafepayCapture(session,data,apiKey);
+ const evidence=adapterCapture(provider,session,data,apiKey,event);
  if(!evidence)return session;
  // Run checkout against a private clone: a failed inventory/price check must not partially modify the store.
  let result;
  try{if(shop.orders.some(o=>o.requestId===session.id))fail("Order reference already used.");result=sandboxQuote(shop,state,session.input,provider,checkout,prepare);if(Math.round(result.placed.total*100)!==session.amount)fail("Order total changed.");}catch{session.status="review";session.captureId=evidence.captureId;session.verifiedAt=new Date().toISOString();delete session.input;return session;}
  const {copy,working,placed}=result;
- placed.paymentVerified=true;placed.paymentReference=session.transactionId;placed.gatewayPayment={providerId:provider.id,environment:"sandbox",tracker:session.transactionId,captureId:evidence.captureId};
+ placed.paymentVerified=true;placed.paymentReference=session.transactionId;placed.gatewayPayment={providerId:provider.id,adapterId:adapterId(provider),environment:"sandbox",tracker:session.transactionId,captureId:evidence.captureId};
  const completed=copy.sandboxPayments.find(p=>p.id===session.id);completed.status="paid";completed.captureId=evidence.captureId;completed.orderId=placed.id;completed.verifiedAt=new Date().toISOString();delete completed.input;
  state.stores[state.stores.findIndex(s=>s.id===shop.id)]=copy;state.nextOrder=working.nextOrder;
  return completed;
