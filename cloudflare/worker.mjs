@@ -2,6 +2,7 @@ import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGro
 import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
 import {preferences} from "./marketingWorkflows.mjs";
 import {googleMerchantAction} from "./googleMerchant.mjs";
+import {marketplaceAction} from "./marketplaceAdapters.mjs";
 import {payoutView,savePayoutConfig,reserveTestTransfer,executeTestTransfer,finishTestTransfer} from "./payoutAdapters.mjs";
 import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
 import {fetchReferenceRates,applyReferenceRates} from "./exchangeRates.mjs";
@@ -504,7 +505,7 @@ async function dispatch(request, env, data, selector=null) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
-    if(api==="/admin/google-merchant"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,"google-merchant:"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return googleMerchantAction(env,shop,method,b,storeUrl);}
+    if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
     if(api==="/admin/payout-providers"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET")return payoutView(shop,env);await throttle(db,"affiliate-test-payout:"+shop.id,10);if(method==="PUT")return txn(true,d=>savePayoutConfig(authorized(d,session),env,b));if(b.confirm!==true||!Number.isSafeInteger(b.orderId))fail("Confirm a test transfer for an approved commission.");const attempt=await runAffiliateTestTransfer(env,shop.id,b.orderId,false,session);if(!attempt)fail("No eligible test transfer, or an attempt already exists.",409);return attempt;}
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
