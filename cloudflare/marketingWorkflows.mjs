@@ -36,3 +36,14 @@ export function workflowCandidates(shop,rules,now=Date.now()){
   }
  }return result;
 }
+
+// Campaign creation is atomic: reject unsupported audience sizes rather than silently dropping consented recipients.
+export function campaignRecipients(shop,channel){
+ if(!["email","sms"].includes(channel))fail("Invalid campaign channel.");
+ const rows=channel==="sms"?optedInSms(shop):[...new Set((shop.subscribers||[]).filter(x=>x.marketingConsent===true&&!x.unsubscribed&&typeof x.email==="string"&&x.email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email)).map(x=>x.email))];
+ if(rows.length>1000)fail("Campaign exceeds the 1,000 recipient limit. No recipients were queued.",409);return rows;
+}
+// Rotate over all candidates, keeping each scheduled invocation within Worker limits.
+export function workflowWindow(candidates,offset=0,size=200){
+ const total=candidates.length;if(!total)return {rows:[],next:0};const start=Number.isSafeInteger(offset)&&offset>=0?offset%total:0;const count=Math.min(size,total);return {rows:Array.from({length:count},(_,i)=>candidates[(start+i)%total]),next:(start+count)%total};
+}
