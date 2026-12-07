@@ -24,6 +24,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {paymentAdapter} from "./paymentAdapters.mjs";
+import {globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,newStoreApproval,markVerifiedForApproval} from "../checkout-service/globalMarkets.mjs";
 import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
@@ -322,6 +323,7 @@ async function dispatch(request, env, data, selector=null) {
     const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
     return {slug:shop.slug,primary:domainRoutingReady(env)?primary:"",redirect:!!host&&host!==primary,authEnvironment:env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production"};
   }
+  if(api==="/registration-markets"&&method==="GET")return registrationMarkets(state);
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
   if (api === "/auth/owner/google" && method === "GET")
     return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "" };
@@ -381,6 +383,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
+    if(api==="/owner/global-markets"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>method==="GET"?globalMarkets(d):saveGlobalMarket(d,b));
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);return testPaymentProvider(state,null,b,env);}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
@@ -418,17 +421,13 @@ async function dispatch(request, env, data, selector=null) {
       fail("Check your email and password.", 401);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
     if (shop.status === "AwaitingVerification") {
-      // A newly registered store starts its one free trial only after the
-      // Firebase account is verified. Historical Pending stores are unchanged.
-      await txn(true, (d) => {
-        const fresh = d.stores.find((s) => s.id === shop.id);
-        if (fresh?.status === "AwaitingVerification") {
-          fresh.status = "Active";
-          fresh.plan = "Trial";
-          fresh.expiresAt = new Date(Date.now() + 14 * 86400000).toISOString();
-        }
-      });
-    } else if (shop.status !== "Active") fail("Store inactive or awaiting review.", 403);
+      // Email verification and platform approval are independent. Verification
+      // never grants a store session or starts the trial.
+      await txn(true,d=>{const fresh=d.stores.find(s=>s.id===shop.id);if(fresh)markVerifiedForApproval(fresh);});
+      fail("Email verified. Your store is awaiting Executive approval.",403);
+    }
+    if(shop.status==="Pending")fail("Your store is awaiting Executive approval.",403);
+    if(shop.status!=="Active")fail("Store inactive or awaiting review.",403);
     return createSession(db, "admin", shop.id, shop.sessionVersion);
   }
   if (api === "/auth/admin/logout" && method === "POST") {
@@ -447,18 +446,16 @@ async function dispatch(request, env, data, selector=null) {
         ![b.name, b.adminName].every((v) => typeof v === "string" && v.trim() && v.length <= 100))
       fail("Check registration details.");
     return txn(true, (d) => {
+      const market=requireRegistrationMarket(d,b.businessCountry??"PK");
       const email = b.email.trim().toLowerCase();
       if (d.stores.some((s) => s.email === email)) fail("This email is already registered.", 409);
       const id = d.nextStore++;
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
-      next.status = user.verified ? "Active" : "AwaitingVerification";
-      if (user.verified) {
-        next.plan = "Trial";
-        next.expiresAt = new Date(Date.now() + 14 * 86400000).toISOString();
-      }
+      next.businessCountry=market.country;
+      newStoreApproval(next,user.verified);
       d.stores.push(next);
-      return { slug, verificationRequired: !user.verified, trialDays: 14 };
+      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:true,trialDays:14};
     });
   }
   if (api.startsWith("/admin/")) {
@@ -855,7 +852,7 @@ const worker = {
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
-      }else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google"].includes(url.pathname))selector={summaryOnly:true};
+      }else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google","/api/registration-markets","/api/owner/global-markets"].includes(url.pathname))selector={summaryOnly:true};
       const snapshot = await readWorkspace(env.DB,selector);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
       const headers = cors(origin, allowed);

@@ -1,4 +1,5 @@
 import SystemHealth from "./SystemHealth";
+import GlobalMarkets from "./GlobalMarkets";
 import {requiresEmailVerification} from "../local/checkoutClient";
 import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
@@ -22,9 +23,11 @@ export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
   const [register,setRegister]=useState(false);
+  const [registrationMarkets,setRegistrationMarkets]=useState(null),[marketError,setMarketError]=useState("");
   const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
   const firebase = local && Boolean(window.NW_LOCAL.checkoutOrigin) && window.NATUR_WALA_AUTH_MODE === "firebase";
+  useEffect(()=>{if(!admin||!register||!firebase)return;let live=true;setRegistrationMarkets(null);setMarketError("");api("/registration-markets").then(rows=>{if(live)setRegistrationMarkets(rows);}).catch(()=>{if(live)setMarketError("Unable to load available business countries. Refresh before registering.");});return()=>{live=false;};},[admin,register,firebase]);
   async function resetPassword(e) {
     const form = e.currentTarget.closest("form");
     const email = form?.elements.namedItem("email")?.value?.trim();
@@ -43,7 +46,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
         form.reset();
         setRegister(false);
         a.setMessage(
-          firebase ? (registration?.verificationRequired===false?"Store created! Sign in to start your free 14-day Trial.":"Store created! Verify your Firebase email, then sign in to activate your free 14-day Trial automatically. No Executive approval needed.") :
+          firebase ? (registration?.verificationRequired===false?"Registration received. Your store is pending Executive approval.":"Registration received. Verify your email, then sign in once to request Executive approval.") :
             "Registration received. Your store is pending owner approval.",
         );
       } else {
@@ -111,9 +114,10 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               <div className="authFormKicker">STORE REGISTRATION</div>
               <h2>Create your store</h2>
               <p className="muted">
-                {firebase ? (requiresEmailVerification()?"Verify your email to start your free 14-day trial.":"Create your store to start your free 14-day trial.") : "The owner reviews registrations before opening a store."}
+                {firebase&&requiresEmailVerification()?"Verify your email and sign in once. The Executive will review your registration before your trial begins.":"The Executive reviews registrations before your store opens."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
+                {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/></>}
                 <Field
                   label="Admin name"
                   name="adminName"
@@ -137,8 +141,8 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                   autoComplete="new-password"
                   required
                 />
-                <button disabled={a.busy} className="cta">
-                  {firebase ? "Start free trial" : "Request approval"}
+                <button disabled={a.busy||firebase&&!registrationMarkets?.length} className="cta">
+                  Request approval
                 </button>
               </form>
               <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(false);}}>Already have an account? Sign in →</button>
@@ -153,7 +157,7 @@ function StoreSummary({store:s}){
  const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status;
  const format=value=>value?new Date(value).toLocaleString():"Not recorded";
  return <div className="executiveStoreSummary"><div className="executiveStoreTitle"><strong>{s.name}</strong><span className={"executivePresence "+(s.adminOnline?"online":"offline")}><i aria-hidden="true"/>{s.adminOnline?"Active · Online":"Offline"}</span></div>
- <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug}</small>
+ <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug} · Business country: {s.businessCountry||"PK"}</small>
  {!s.adminOnline&&<small>Last logout: {format(s.lastLogoutAt)}{s.lastSeenAt&&" · Last seen: "+format(s.lastSeenAt)}</small>}
  <div className="executiveStoreMeta"><span>Store status <b>{status}</b></span><span>Plan <b>{s.plan||"Unassigned"}</b></span><span>Expiry <b>{s.expiresAt?format(s.expiresAt):"No expiry recorded"}</b></span></div>
  {s.requestedPlan&&<div className="executiveStoreRequest">Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}{s.requestedPayment&&<small>Payment · {s.requestedPayment.label} · Ref: {s.requestedPayment.reference} · Submitted {format(s.requestedPayment.requestedAt)}</small>}</div>}</div>;
@@ -212,6 +216,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   }
   const executiveSections = [
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
+    {key:"Global Markets",label:"Global markets",Icon:Settings2},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment gateway",label:"Payment gateways",Icon:CreditCard},
     {key:"Custom domains",label:"Custom domains",Icon:Settings2},
@@ -243,6 +248,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         </div>
         <Message text={a.message} />
         {page==="My profile" && <Profile account={account}/>}
+        {page==="Global Markets"&&<GlobalMarkets/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
@@ -275,7 +281,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                     setPlans({ ...plans, [s.id]: e.target.value })
                   }
                 />
-                {(s.status === "Active" ? ["Set plan","Deactivate","Reject"] : ["Activate","Reject"]).map((action) => (
+                {(s.status === "Active" ? ["Set plan","Deactivate","Reject"] : s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
                   <button
                     key={action}
                     className={

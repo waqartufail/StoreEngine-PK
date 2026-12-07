@@ -1,0 +1,5 @@
+# Global markets and approval foundation
+
+Executive Global Markets provides registration availability, country/currency reference metadata, launch notes and a readiness checklist. PK is the only implemented registration runtime. Other markets are drafts and server-side activation fails closed. Checklist values are self-reported, not technical certification. Existing stores without businessCountry are treated as PK. Closing registration does not deactivate existing stores or prevent renewal. New stores require email verification where environment policy requires it, followed by Executive activation; trial starts at activation. Verified merchants must sign in once to transition AwaitingVerification to Pending. No extra Executive approval is added to store payment, courier, design, shipping, tax, or routine operations.
+
+Remaining international runtime work includes currency and fees, global addresses, tax and invoice rules, localization, provider-specific payment/courier adapters, legal review and end-to-end certification. Registration country is separate from delivery market settings. No production/QA change in this DEV push.

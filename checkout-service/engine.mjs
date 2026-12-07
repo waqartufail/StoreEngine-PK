@@ -1,6 +1,7 @@
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
+import {businessCountry,requireStoreActivation} from "./globalMarkets.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
@@ -2249,7 +2250,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (section !== "stores") fail("Unavailable.", 404);
   if (!arg)
     return state.stores.map(
-      ({ id, name, email, adminName, slug, status, plan, expiresAt, requestedPlan, requestedFee, requestedPayment }) => ({
+      (shop) => {const { id, name, email, adminName, slug, status, plan, expiresAt, requestedPlan, requestedFee, requestedPayment }=shop;return ({
         id,
         name,
         email,
@@ -2260,8 +2261,9 @@ function executiveRoute(state, [, section, arg], method, b) {
         expiresAt,
         requestedPlan,
         requestedFee,
-        requestedPayment: requestedPayment || null
-      })
+        requestedPayment: requestedPayment || null,
+        businessCountry:businessCountry(shop)
+      });}
     );
   const s = state.stores.find((x) => x.id === Number(arg));
   if (!s) fail("Store unavailable.", 404);
@@ -2273,6 +2275,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   }
   if (b.action === "Activate" || b.action === "Set plan") {
     if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
+    if(b.action==="Activate")requireStoreActivation(state,s);
     s.status = "Active";
     s.plan = b.plan;
     s.expiresAt = planExpiry(b.plan, state.customPlans);
