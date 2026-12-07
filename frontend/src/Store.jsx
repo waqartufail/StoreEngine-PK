@@ -530,6 +530,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   async function place(e,prepareOnly=false) {
     e?.preventDefault();
     if(window.NW_LOCAL?.preview||embeddedPayment||flow.mode!=="one"&&!lastStep)return;
+    if(data?.brand?.homepage?.customerAuth?.enabled!==false&&data?.brand?.homepage?.customerAuth?.allowGuest===false&&!customerAccount){a.setMessage("Sign in before placing your order.");setCustomerMode("account");return;}
     if(prepareOnly!==wantsEmbedded)return;
     if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&method.kind!=="gateway"&&!paymentReference.trim()))return;
     if(giftActive&&method.kind==="gateway"){a.setMessage("Choose a manual payment method for a fully gift-card-paid order.");return;}
@@ -968,7 +969,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             )}
             {checkout && (
               <form className="form bzJourneyForm" noValidate={flow.mode!=="one"} onSubmit={place}>
-                {!customerAccount&&flow.signIn&&(customerEnabled||previewCheckout)&&stepVisible("customer")&&<button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>Sign in or continue as guest</button>}
+                {!customerAccount&&flow.signIn&&(customerEnabled||previewCheckout)&&stepVisible("customer")&&<button type="button" className="secondary" onClick={()=>setCustomerMode("account")}>{data?.brand?.homepage?.customerAuth?.allowGuest===false?"Sign in to continue":"Sign in or continue as guest"}</button>}
 <section data-journey="customer" hidden={!stepVisible("customer")}><StudioBanner design={design} target="journey-customer"/>
                 { [["customerName","Full name"],["phone","Phone number"]].map(([k,l])=><Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>)}
                 <StudioBanner design={design} target="journey-customer" position="below"/></section>

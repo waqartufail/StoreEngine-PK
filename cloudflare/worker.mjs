@@ -12,7 +12,7 @@ import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligible
 import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
-import {cleanCustomerAuth,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
+import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
@@ -672,6 +672,7 @@ async function dispatch(request, env, data, selector=null) {
       if(!active(shop))fail("Store unavailable.",404);
       if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider))fail("Google sign-in is disabled for this store.",403);
       if(action==="customer/account"){
+        if(shop.brand.homepage?.customerAuth?.enabled===false)fail("Customer accounts are disabled for this store.",409);
         shop.customerAccounts??=[];
         let account=shop.customerAccounts.find(c=>c.uid===user.uid);
         if(!account){
@@ -762,6 +763,7 @@ async function dispatch(request, env, data, selector=null) {
       const result=await txn(true,d=>{
         const shop=bySlug(d,slug);
         if(!active(shop)||!sandboxCheckoutOrigin(shop,env,checkoutOrigin))fail("Store unavailable.",404);
+        if(requiresCustomerLogin(shop.brand.homepage?.customerAuth)&&!customer)fail("Sign in before placing an order.",409);
         if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
         const method=sandboxMethods(shop,env).find(p=>p.providerId===b.providerId&&p.name===order.paymentMethod&&gatewaySupportsMarket(p.adapterId,order.country,"PKR"));
         if(!method)fail("Gateway unavailable.",409);
@@ -788,7 +790,8 @@ async function dispatch(request, env, data, selector=null) {
       const shop=bySlug(d,slug);
       if(shop.sandboxPayments?.some(p=>p.id===order.requestId&&p.status!=="failed"))fail("This bag has a gateway payment in progress.",409);
       if(!active(shop))fail("Store unavailable.",404);
-      if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
+      if(requiresCustomerLogin(shop.brand.homepage?.customerAuth)&&!customer)fail("Sign in before placing an order.",409);
+        if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
       const prior=shop.orders.find(o=>o.requestId===order.requestId);
       if(prior&&(prior.customerUid||null)!==(customer?.uid||null))fail("Order request unavailable.",409);
       // Use the existing transactional checkout rather than duplicating inventory logic.
