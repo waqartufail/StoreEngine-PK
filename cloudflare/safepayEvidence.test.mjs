@@ -22,3 +22,19 @@ test("capture mismatch diagnostics distinguish reference, quote, missing capture
  assert.throws(()=>verifiedSafepayCapture(intent,{...tracker,charge:{}}),/no confirmed capture/);
  assert.throws(()=>verifiedSafepayCapture(intent,{...tracker,charge:{capture:{...tracker.charge.capture,totals:{currency:"PKR",amount:1}}}}),/captured amount/);
 });
+
+test("sandbox terminal combined capture with nonstandard metadata needs independently matching merchant and full balance",()=>{
+ const variant={...tracker,client:{api_key:"merchant"},mode:"payment",intent:"CYBERSOURCE",next_actions:{CYBERSOURCE:{kind:"NOOP"}},charge:{balance:{currency:"PKR",amount:5000},capture:{token:"cap_123",kind:"SALE",totals:{currency:"PKR",amount:5000}}}};
+ assert.equal(verifiedSafepayCapture(intent,variant,"merchant").status,"paid");
+ assert.throws(()=>verifiedSafepayCapture(intent,variant));
+ assert.throws(()=>verifiedSafepayCapture(intent,variant,"other"));
+ assert.throws(()=>verifiedSafepayCapture({...intent,environment:"live"},{...variant,environment:"production"},"merchant"));
+ for(const kind of ["REFUND","AUTHORIZATION","VOID_CAPTURE","REVERSAL"])assert.throws(()=>verifiedSafepayCapture(intent,{...variant,charge:{...variant.charge,capture:{...variant.charge.capture,kind}}},"merchant"));
+ assert.throws(()=>verifiedSafepayCapture(intent,{...variant,charge:{...variant.charge,capture:{...variant.charge.capture,tracker:"track_other"}}},"merchant"));
+ assert.throws(()=>verifiedSafepayCapture(intent,{...variant,charge:{...variant.charge,balance:{currency:"PKR",amount:4999}}},"merchant"));
+ assert.throws(()=>verifiedSafepayCapture(intent,{...variant,mode:"instrument"},"merchant"));
+ assert.throws(()=>verifiedSafepayCapture(intent,{...variant,next_actions:{CYBERSOURCE:{kind:"CAPTURE"}}},"merchant"));
+ assert.equal(verifiedSafepayCapture(intent,{...variant,state:"TRACKER_STARTED"},"merchant"),null);
+ const d=safepayTrackerDiagnostic(intent,variant,"merchant");
+ assert.equal(d.captureKind,"SALE");assert.equal(d.captureTrackerMatch,"Not reported");assert.equal(d.chargeBalanceMatches,true);assert.equal(d.merchantMatches,true);
+});

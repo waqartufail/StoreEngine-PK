@@ -488,9 +488,9 @@ async function dispatch(request, env, data, selector=null) {
       if(!provider)fail("Provider unavailable.",409);
       const credentials=await openPaymentCredentials(shop,provider,env),evidence=await safepayClient("sandbox",credentials).fetchPayment(p.transactionId);
       const diagnostic=safepayTrackerDiagnostic(p,evidence,credentials.apiKey);
-      try{if(!verifiedSafepayCapture(p,evidence))return {status:p.status,...diagnostic};}catch(e){if(e.status===409)return {status:p.status,...diagnostic,verificationError:e.message};throw e;}
+      try{if(!verifiedSafepayCapture(p,evidence,credentials.apiKey))return {status:p.status,...diagnostic};}catch(e){if(e.status===409)return {status:p.status,...diagnostic,verificationError:e.message};throw e;}
       return txn(true,d=>{const s=authorized(d,session),current=s.sandboxPayments?.find(x=>x.id===p.id&&x.transactionId===p.transactionId);if(!current)fail("Payment unavailable.",404);
-        const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);});
+        const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);},undefined,credentials.apiKey);
         return {status:done.status,orderId:done.orderId,...diagnostic};});
     }
     if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt}));}
@@ -574,7 +574,7 @@ async function dispatch(request, env, data, selector=null) {
     if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
     const data=await safepayClient("sandbox",credentials).fetchPayment(pending.transactionId);
     const diagnostic=safepayTrackerDiagnostic(pending,data,credentials.apiKey);
-    if(!verifiedSafepayCapture(pending,data))return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
+    if(!verifiedSafepayCapture(pending,data,credentials.apiKey))return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
     return txn(true,d=>{
       const s=bySlug(d,slug),p=s.sandboxPayments?.find(p=>p.id===pending.id&&p.transactionId===pending.transactionId);
       if(!p)fail("Payment unavailable.",404);

@@ -34,3 +34,13 @@ test("hosted return without browser access verifies only exact existing tracker 
  assert.deepEqual(sandboxStatus(state.stores[0],done,false),{status:"paid",order:null});
  assert.equal(sandboxStatus(state.stores[0],done,true).order.id,done.orderId);
 });
+
+test("terminal sandbox variant completes existing order once without another charge",()=>{
+ const {shop,state}=setup();const {session}=beginSandboxPayment(shop,state,input,provider,access,checkout);
+ session.status="pending";session.transactionId="track_123";
+ const variant={...data,client:"merchant",mode:"payment",intent:"CYBERSOURCE",next_actions:{CYBERSOURCE:{kind:"NOOP"}},charge:{...data.charge,balance:{amount:5000,currency:"PKR"},capture:{...data.charge.capture,kind:"SALE"}}};
+ const done=finishSandboxPayment(shop,state,session,provider,variant,checkout,undefined,undefined,"merchant");
+ assert.equal(done.status,"paid");assert.equal(state.stores[0].orders.length,1);assert.equal(state.stores[0].stock,0);
+ assert.equal(finishSandboxPayment(state.stores[0],state,done,provider,variant,checkout,undefined,undefined,"merchant").orderId,done.orderId);
+ assert.equal(state.stores[0].orders.length,1);
+});

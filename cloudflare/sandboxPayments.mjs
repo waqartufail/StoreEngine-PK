@@ -54,7 +54,7 @@ export function finishSandboxPayment(shop,state,session,provider,data,checkout,p
  if(session.status==="paid"||session.status==="review")return session;
  if(session.status!=="pending")return session;
  if(event&&!validateSuccessEvent(session,event,apiKey))return session;
- const evidence=verifiedSafepayCapture(session,data);
+ const evidence=verifiedSafepayCapture(session,data,apiKey);
  if(!evidence)return session;
  // Run checkout against a private clone: a failed inventory/price check must not partially modify the store.
  let result;
