@@ -1,5 +1,7 @@
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
 import {marketingAction,queueRecovery,runMarketing} from "./marketingAutomation.mjs";
+import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
+import {fetchReferenceRates,applyReferenceRates} from "./exchangeRates.mjs";
 import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligibleAutoBooking} from "./commerceMaintenance.mjs";
 import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
@@ -319,6 +321,7 @@ async function runCommerceMaintenance(env){
  const next=nextMaintenanceStore(summary.data.stores,cursor?.store_id||0);if(!next)return;
  await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
  const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
+ if((shop.marketRules||[]).some(r=>r.rateMode==="automatic"&&r.displayCurrency!=="PKR"&&(!r.rateCheckedAt||Date.now()-Date.parse(r.rateCheckedAt)>12*3600000))){try{const rates=await fetchReferenceRates();await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===next.id);if(active(s))applyReferenceRates(s,rates);},{id:next.id});}catch{}}
  if(sandboxAvailable(env))for(const p of pendingPaymentChecks(shop)){
   let diagnostic={},verificationError="",evidence,provider,credentials;
   try{provider=shop.paymentProviders?.find(x=>x.id===p.providerId&&x.environment==="sandbox");if(!provider)throw Error("Provider unavailable.");credentials=await openPaymentCredentials(shop,provider,env);const adapter=paymentAdapter(provider,credentials);evidence=await adapter.fetchStatus(p.transactionId);diagnostic=adapter.diagnostics(p,evidence);adapter.verifyCapture(p,evidence);}
@@ -492,6 +495,8 @@ async function dispatch(request, env, data, selector=null) {
     authorized(state, session, renewal);
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
+    if(api==="/admin/marketing-providers"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return marketingProviderView(shop,env);await throttle(db,"marketing-config:"+shop.id,20);return txn(true,d=>saveMarketingProvider(authorized(d,session),env,b));}
+    if(api==="/admin/exchange-rates"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"fx-refresh:"+shop.id,10);const rates=await fetchReferenceRates();return txn(true,d=>{const s=authorized(d,session);applyReferenceRates(s,rates);return s.marketRules||[];});}
     if(api==="/admin/marketing-automation"&&["GET","POST"].includes(method))return marketingAction(env,authorized(state,session),method,b);
     if(api==="/admin/fonts"&&method==="POST")return uploadFont(env,authorized(state,session),b);
     if(api==="/admin/design-schedule"&&["GET","POST"].includes(method))return scheduleAction(db,authorized(state,session),method,b);

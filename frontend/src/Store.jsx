@@ -1065,7 +1065,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                 {flow.shippingLabel||(flow.mode==="sequential"?"Continue to Shipping":t("Checkout"))}
               </button>
             )}
-              {estimatedMarketTotal&&<small>Estimated total: {estimatedMarketTotal} · Actual charge in PKR. Merchant-configured exchange rate.</small>}{marketUnavailable&&<small role="status">Delivery or shipment weight is unavailable in this market.</small>}
+              {estimatedMarketTotal&&<small>Estimated total: {estimatedMarketTotal} · Actual charge in PKR. {market?.rateMode==="automatic"?"Reference exchange rate ("+market.rateDate+").":"Merchant-configured exchange rate."}</small>}{marketUnavailable&&<small role="status">Delivery or shipment weight is unavailable in this market.</small>}
             </aside></div>
             <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
             {fullJourney&&flow.footer&&<footer className="foot" data-section="footer"><b>{brand.name}</b><p>{home.footerText}</p></footer>}

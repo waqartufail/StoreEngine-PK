@@ -6,7 +6,8 @@ export function saveMarket(shop,b){
  if(!markets(shop).some(r=>r.country===b.country)&&markets(shop).length>=250)fail("Market limit reached.");
  const maxKg=b.maxKg??0, tiers=b.weightTiers??[], displayCurrency=b.displayCurrency||"PKR", exchangeRate=b.exchangeRate??1;
  if(!Number.isFinite(maxKg)||maxKg<0||maxKg>1000||!Array.isArray(tiers)||tiers.length>20||!tiers.every((x,i)=>Number.isFinite(x.upToKg)&&x.upToKg>0&&x.upToKg<=1000&&(!i||x.upToKg>tiers[i-1].upToKg)&&money(x.fee))||!["PKR","USD","GBP","EUR","AED","SAR","INR","CAD","AUD","JPY"].includes(displayCurrency)||typeof exchangeRate!=="number"||!Number.isFinite(exchangeRate)||exchangeRate<=0||exchangeRate>100000)fail("Check weight tiers and currency estimate.");
- const row={maxKg,weightTiers:tiers.map(({upToKg,fee})=>({upToKg,fee})),displayCurrency,exchangeRate:displayCurrency==="PKR"?1:exchangeRate,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
+ const old=markets(shop).find(x=>x.country===b.country),rateMode=b.rateMode==="automatic"&&displayCurrency!=="PKR"?"automatic":"manual",previous=rateMode==="automatic"&&old?.rateMode==="automatic"&&old.displayCurrency===displayCurrency?old:null;
+ const row={rateMode,...(previous?{rateDate:previous.rateDate,rateCheckedAt:previous.rateCheckedAt}:{}),maxKg,weightTiers:tiers.map(({upToKg,fee})=>({upToKg,fee})),displayCurrency,exchangeRate:displayCurrency==="PKR"?1:rateMode==="automatic"?(previous?.exchangeRate||1):exchangeRate,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
  shop.marketRules=[...markets(shop).filter(r=>r.country!==row.country),row];shop.version++;return markets(shop);
 }
 export function marketTotals(rules,country,fulfillment,physical,grams,net,legacyShipping){
@@ -32,6 +33,7 @@ export function marketShipping(rule,grams,net){
  return Math.round(rule.base*100)+Math.max(0,Math.ceil((grams-Math.round(rule.includedKg*1000))/1000))*Math.round(rule.extraKg*100);
 }
 export function convertedEstimate(rule,pkr){
+ if(rule?.rateMode==="automatic"&&(!rule.rateDate||Date.now()-Date.parse(rule.rateDate)>7*86400000))return null;
  if(!rule||rule.displayCurrency==="PKR"||!rule.displayCurrency||!Number.isFinite(rule.exchangeRate)||rule.exchangeRate<=0||!Number.isFinite(pkr)||pkr<0)return null;
  try{return new Intl.NumberFormat("en",{style:"currency",currency:rule.displayCurrency}).format(pkr*rule.exchangeRate);}catch{return null;}
 }
