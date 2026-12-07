@@ -45,7 +45,7 @@ export default function PostExToken({ settings }) {
   return (
     <section className="panel">
       <h3>PostEx API token</h3>
-      {automation&&<div className="form"><label className="check"><input type="checkbox" checked={automation.enabled} onChange={e=>{const enabled=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled})));}}/> Automatically book eligible PostEx checkout orders</label><small>COD or verified online payments only. Configure pickup code and token first. Ambiguous bookings require manual review.</small></div>}
+      {automation&&<div className="form"><label className="check"><input type="checkbox" checked={automation.enabled} onChange={e=>{const enabled=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled})));}}/> Automatically book eligible PostEx checkout orders</label><label className="check"><input type="checkbox" checked={!!automation.tracking} onChange={e=>{const tracking=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled:automation.enabled,tracking})));}}/> Automatically sync booked shipment tracking</label><small>Domestic COD or verified non-sandbox online payments only. Configure pickup code and token first. Ambiguous bookings require manual review. Tracking updates are stored separately from order status.</small></div>}
       <form className="form adminPostExGrid" onSubmit={save}>
         {local ? (
           <>

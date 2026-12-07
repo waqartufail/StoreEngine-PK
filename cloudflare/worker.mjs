@@ -1,5 +1,6 @@
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
 import {marketingAction,queueRecovery,runMarketing} from "./marketingAutomation.mjs";
+import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligibleAutoBooking} from "./commerceMaintenance.mjs";
 import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
@@ -28,7 +29,7 @@ import {globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMa
 import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
-import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
+import {sealToken,openToken,bookingPayload,createBooking,trackPostEx} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 180000; // Bound D1 values stay below the 2 MB row limit.
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -287,7 +288,7 @@ function customerOrderView(o,includeItems){
 async function bookPostEx(env,shopId,orderId){
  const reserve=await transaction(env.DB,true,d=>{
   const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
-  if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
+  if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
   if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
   const payload=bookingPayload(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
@@ -301,6 +302,33 @@ async function bookPostEx(env,shopId,orderId){
   o.booking=tracking?"Booked":"Review";o.tracking=tracking||"";
   return {booking:o.booking,tracking:o.tracking};
  },{id:shopId});
+}
+async function syncPostExTracking(env,shopId,orderId){
+ const snap=await readWorkspace(env.DB,{id:shopId}),shop=snap?.data.stores.find(s=>s.id===shopId),o=shop?.orders?.find(x=>x.id===orderId);
+ if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Booked"||!o.tracking)fail("Booked shipment unavailable.",409);
+ let result;
+ try{result=await trackPostEx(await openToken(env,shop),o.tracking);}
+ catch{result={status:"",error:"Tracking lookup unavailable"};}
+ return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
+}
+async function runCommerceMaintenance(env){
+ const db=env.DB;
+ await db.prepare("CREATE TABLE IF NOT EXISTS commerce_maintenance_cursor(id INTEGER PRIMARY KEY CHECK(id=1),store_id INTEGER NOT NULL)").run();
+ const cursor=await db.prepare("SELECT store_id FROM commerce_maintenance_cursor WHERE id=1").first();
+ const summary=await readWorkspace(db,{summaryOnly:true});if(!summary)return;
+ const next=nextMaintenanceStore(summary.data.stores,cursor?.store_id||0);if(!next)return;
+ await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
+ const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
+ if(sandboxAvailable(env))for(const p of pendingPaymentChecks(shop)){
+  let diagnostic={},verificationError="",evidence,provider,credentials;
+  try{provider=shop.paymentProviders?.find(x=>x.id===p.providerId&&x.environment==="sandbox");if(!provider)throw Error("Provider unavailable.");credentials=await openPaymentCredentials(shop,provider,env);const adapter=paymentAdapter(provider,credentials);evidence=await adapter.fetchStatus(p.transactionId);diagnostic=adapter.diagnostics(p,evidence);adapter.verifyCapture(p,evidence);}
+  catch{verificationError="Provider verification needs review";}
+  await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===next.id),current=s?.sandboxPayments?.find(x=>x.id===p.id&&x.transactionId===p.transactionId);if(!active(s)||!current||current.status!=="pending")return;current.lastAutoCheckAt=new Date().toISOString();current.lastAutoDiagnostic={...diagnostic,verificationError};if(!verificationError&&evidence)finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);},undefined,credentials.apiKey);},{id:next.id});
+ }
+ // Existing opt-in booking remains live for non-sandbox eligible orders only.
+ const order=(shop.orders||[]).find(o=>eligibleAutoBooking(shop,o));
+ if(order)try{await bookPostEx(env,shop.id,order.id);}catch{}
+ for(const o of courierTrackingChecks(shop))try{await syncPostExTracking(env,shop.id,o.id);}catch{}
 }
 async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
@@ -490,7 +518,7 @@ async function dispatch(request, env, data, selector=null) {
         const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);},undefined,credentials.apiKey);
         return {status:done.status,orderId:done.orderId,...diagnostic};});
     }
-    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt}));}
+    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt,lastAutoCheckAt:p.lastAutoCheckAt,lastAutoDiagnostic:p.lastAutoDiagnostic}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if(api==="/admin/couriers/postex/token"&&method==="PUT"){
       const shop=authorized(state,session),sealed=await sealToken(env,shop.id,b.token);
@@ -498,10 +526,12 @@ async function dispatch(request, env, data, selector=null) {
     }
     if(api==="/admin/couriers/automation"&&["GET","PUT"].includes(method)){
       return txn(method==="PUT",d=>{const shop=authorized(d,session);
-        if(method==="PUT"){if(typeof b.enabled!=="boolean")fail("Invalid automation setting.");shop.autoPostEx=b.enabled;}
-        return {enabled:!!shop.autoPostEx,configured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
+        if(method==="PUT"){if(typeof b.enabled!=="boolean"||b.tracking!==undefined&&typeof b.tracking!=="boolean")fail("Invalid automation setting.");shop.autoPostEx=b.enabled;if(b.tracking!==undefined)shop.autoPostExTracking=b.tracking;}
+        return {enabled:!!shop.autoPostEx,tracking:!!shop.autoPostExTracking,configured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
       });
     }
+    const trackMatch=api.match(/^\/admin\/orders\/(\d+)\/sync-tracking$/);
+    if(trackMatch&&method==="POST"){const shop=authorized(state,session);await throttle(db,"courier-track:"+shop.id,30);return syncPostExTracking(env,shop.id,Number(trackMatch[1]));}
     const bookingMatch=api.match(/^\/admin\/orders\/(\d+)\/book$/);
     if(bookingMatch&&method==="POST")return bookPostEx(env,authorized(state,session).id,Number(bookingMatch[1]));
     if(api==="/admin/settings"&&method==="GET"){
@@ -744,7 +774,7 @@ async function dispatch(request, env, data, selector=null) {
   fail("Unavailable.", 404);
 }
 const worker = {
-  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;}).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
+  async scheduled(controller,env,ctx){ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(runCommerceMaintenance(env).catch(e=>console.error("Commerce maintenance",e.message)));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;}).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     return worker.handle(request,env);
   },
