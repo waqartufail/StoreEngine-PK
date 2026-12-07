@@ -25,3 +25,14 @@ export function validateSuccessEvent(intent,event,apiKey){
  if(event.merchant_api_key!==apiKey||d?.tracker!==intent.transactionId||d?.state!=="TRACKER_ENDED"||d?.metadata?.order_id!==intent.id||d?.amount!==intent.amount||d?.currency!==intent.currency)fail("Webhook payment mismatch.");
  return true;
 }
+
+ // Administrative diagnostics only: no raw provider payload, customer data or secrets.
+export function safepayTrackerDiagnostic(intent,data,apiKey){
+ const t=data?.tracker&&typeof data.tracker==="object"?data.tracker:data;
+ if(t?.token!==intent.transactionId||t.environment!==intent.environment)fail("Safepay returned a different tracker.");
+ const merchant=typeof t.client==="string"?t.client:t.client?.api_key;
+ if(merchant&&merchant!==apiKey)fail("Safepay tracker belongs to a different merchant.");
+ const state=typeof t.state==="string"&&/^TRACKER_[A-Z_]{1,40}$/.test(t.state)?t.state:"UNKNOWN";
+ const nextAction=t.next_actions?.[t.intent]?.kind;
+ return {providerState:state,nextAction:typeof nextAction==="string"&&/^[A-Z_]{1,60}$/.test(nextAction)?nextAction:"",capturePresent:!!t.charge?.capture?.token};
+}

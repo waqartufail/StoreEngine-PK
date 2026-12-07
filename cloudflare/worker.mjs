@@ -24,7 +24,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
-import {signedSafepayEvent,validateSuccessEvent} from "./safepayEvidence.mjs";
+import {signedSafepayEvent,validateSuccessEvent,safepayTrackerDiagnostic} from "./safepayEvidence.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
@@ -487,9 +487,10 @@ async function dispatch(request, env, data, selector=null) {
       const provider=shop.paymentProviders?.find(x=>x.id===p.providerId&&x.environment==="sandbox");
       if(!provider)fail("Provider unavailable.",409);
       const credentials=await openPaymentCredentials(shop,provider,env),evidence=await safepayClient("sandbox",credentials).fetchPayment(p.transactionId);
+      const diagnostic=safepayTrackerDiagnostic(p,evidence,credentials.apiKey);
       return txn(true,d=>{const s=authorized(d,session),current=s.sandboxPayments?.find(x=>x.id===p.id&&x.transactionId===p.transactionId);if(!current)fail("Payment unavailable.",404);
         const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);});
-        return {status:done.status,orderId:done.orderId};});
+        return {status:done.status,orderId:done.orderId,...diagnostic};});
     }
     if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
