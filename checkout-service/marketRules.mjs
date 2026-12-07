@@ -7,7 +7,9 @@ export function saveMarket(shop,b){
  const maxKg=b.maxKg??0, tiers=b.weightTiers??[], displayCurrency=b.displayCurrency||"PKR", exchangeRate=b.exchangeRate??1;
  if(!Number.isFinite(maxKg)||maxKg<0||maxKg>1000||!Array.isArray(tiers)||tiers.length>20||!tiers.every((x,i)=>Number.isFinite(x.upToKg)&&x.upToKg>0&&x.upToKg<=1000&&(!i||x.upToKg>tiers[i-1].upToKg)&&money(x.fee))||!["PKR","USD","GBP","EUR","AED","SAR","INR","CAD","AUD","JPY"].includes(displayCurrency)||typeof exchangeRate!=="number"||!Number.isFinite(exchangeRate)||exchangeRate<=0||exchangeRate>100000)fail("Check weight tiers and currency estimate.");
  const old=markets(shop).find(x=>x.country===b.country),rateMode=b.rateMode==="automatic"&&displayCurrency!=="PKR"?"automatic":"manual",previous=rateMode==="automatic"&&old?.rateMode==="automatic"&&old.displayCurrency===displayCurrency?old:null;
- const row={rateMode,...(previous?{rateDate:previous.rateDate,rateCheckedAt:previous.rateCheckedAt}:{}),maxKg,weightTiers:tiers.map(({upToKg,fee})=>({upToKg,fee})),displayCurrency,exchangeRate:displayCurrency==="PKR"?1:rateMode==="automatic"?(previous?.exchangeRate||1):exchangeRate,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
+ const customsMode=b.customsMode??"none",customsRate=b.customsRate??0;
+ if(!["none","recipient","estimate"].includes(customsMode)||typeof customsRate!=="number"||!Number.isFinite(customsRate)||customsRate<0||customsRate>100||Math.round(customsRate*100)/100!==customsRate)fail("Check customs estimate settings.");
+ const row={customsMode:b.country===(shop.businessCountry||"PK")?"none":customsMode,customsRate:customsMode==="estimate"?customsRate:0,rateMode,...(previous?{rateDate:previous.rateDate,rateCheckedAt:previous.rateCheckedAt}:{}),maxKg,weightTiers:tiers.map(({upToKg,fee})=>({upToKg,fee})),displayCurrency,exchangeRate:displayCurrency==="PKR"?1:rateMode==="automatic"?(previous?.exchangeRate||1):exchangeRate,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
  shop.marketRules=[...markets(shop).filter(r=>r.country!==row.country),row];shop.version++;return markets(shop);
 }
 export function marketTotals(rules,country,fulfillment,physical,grams,net,legacyShipping){
@@ -33,7 +35,15 @@ export function marketShipping(rule,grams,net){
  return Math.round(rule.base*100)+Math.max(0,Math.ceil((grams-Math.round(rule.includedKg*1000))/1000))*Math.round(rule.extraKg*100);
 }
 export function convertedEstimate(rule,pkr){
- if(rule?.rateMode==="automatic"&&(!rule.rateDate||Date.now()-Date.parse(rule.rateDate)>7*86400000))return null;
+ if(rule?.rateMode==="automatic"){const timestamp=Date.parse(rule.rateDate);if(!Number.isFinite(timestamp)||timestamp>Date.now()||Date.now()-timestamp>7*86400000)return null;}
  if(!rule||rule.displayCurrency==="PKR"||!rule.displayCurrency||!Number.isFinite(rule.exchangeRate)||rule.exchangeRate<=0||!Number.isFinite(pkr)||pkr<0)return null;
  try{return new Intl.NumberFormat("en",{style:"currency",currency:rule.displayCurrency}).format(pkr*rule.exchangeRate);}catch{return null;}
+}
+
+// Non-binding merchant estimate: never added to checkout or sent to a payment gateway.
+export function customsEstimate(rule,{origin="PK",fulfillment="delivery",physicalSubtotal=0,shipping=0}={}){
+ if(!rule?.enabled||!rule.shippingEnabled||rule.country===origin||fulfillment!=="delivery"||!Number.isSafeInteger(physicalSubtotal)||physicalSubtotal<=0||!Number.isSafeInteger(shipping)||shipping<0||!["recipient","estimate"].includes(rule.customsMode))return null;
+ if(rule.customsMode==="recipient")return {mode:"recipient",cents:null};
+ if(typeof rule.customsRate!=="number"||!Number.isFinite(rule.customsRate)||rule.customsRate<0||rule.customsRate>100)return null;
+ const cents=Math.round((physicalSubtotal+shipping)*rule.customsRate/100);return Number.isSafeInteger(cents)?{mode:"estimate",cents}:null;
 }
