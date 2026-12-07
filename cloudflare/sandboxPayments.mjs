@@ -1,5 +1,6 @@
 import {adapterCapture,executableProvider,sandboxRuntime} from "./paymentAdapters.mjs";
-import {adapterId,catalogEntry,checkoutMode} from "../checkout-service/paymentCatalog.mjs";
+import {safepayOrderReference} from "./safepayEvidence.mjs";
+import {adapterId,catalogEntry,checkoutMode,gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 export const sandboxAvailable=sandboxRuntime;
 // Only the canonical DEV origin or this store's registered active HTTPS domain may receive a payment return.
@@ -14,7 +15,7 @@ export const sandboxName=p=>p.name+" (Sandbox)";
 export const providerCheckoutMode=checkoutMode;
 export function sandboxMethods(shop,env){
  if(!sandboxAvailable(env))return [];
- return (shop.paymentProviders||[]).filter(p=>executableProvider(p,env)&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,adapterId:adapterId(p),checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on "+p.name+". No real charge."}));
+ return (shop.paymentProviders||[]).filter(p=>executableProvider(p,env)&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,adapterId:adapterId(p),countries:catalogEntry(adapterId(p)).countries,currencies:catalogEntry(adapterId(p)).currencies,checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on "+p.name+". No real charge."}));
 }
 export function sandboxQuote(shop,state,input,provider,checkout,prepare=()=>{}){
  const copy=structuredClone(shop),working={...state,stores:state.stores.map(s=>s.id===shop.id?copy:s)};
@@ -26,7 +27,7 @@ export function sandboxQuote(shop,state,input,provider,checkout,prepare=()=>{}){
  return {copy,working,placed};
 }
 export function beginSandboxPayment(shop,state,input,provider,access,checkout,prepare){
- if(!/^[a-f0-9-]{36}$/i.test(access||"")||input.country!=="PK"||input.giftCardCode||input.expectedTotal<=0)fail("Sandbox checkout supports positive PKR orders without gift cards.",400);
+ if(!/^[a-f0-9-]{36}$/i.test(access||"")||!gatewaySupportsMarket(adapterId(provider),input.country,"PKR")||input.giftCardCode||input.expectedTotal<=0)fail("Sandbox checkout supports positive PKR orders without gift cards.",400);
  shop.sandboxPayments??=[];
  const prior=shop.sandboxPayments.find(p=>p.id===input.requestId);
  if(prior){if(prior.access!==access||prior.providerId!==provider.id)fail("Payment request unavailable.",404);return {session:prior,created:false};}
@@ -76,7 +77,7 @@ export function sandboxStatus(shop,session,allowReceipt=true){
 export function canResumeEmbedded(session,data,merchant){
  const t=data?.tracker&&typeof data.tracker==="object"?data.tracker:data;
  const client=typeof t?.client==="string"?t.client:t?.client?.api_key;
- const ref=typeof t?.metadata?.order_id==="string"?t.metadata.order_id:t?.metadata?.order_id?.value;
+ const ref=safepayOrderReference(t);
  const quote=t?.purchase_totals?.quote_amount;
  const next=t?.next_actions?.[t.intent]?.kind;
  return session?.checkoutMode==="embedded"&&session.status==="pending"&&!session.embeddedSubmitted&&!!merchant&&client===merchant&&t?.token===session.transactionId&&t.environment==="sandbox"&&t.state==="TRACKER_STARTED"&&t.mode==="payment"&&ref===session.id&&quote?.amount===session.amount&&quote?.currency===session.currency&&["PAYER_AUTH_SETUP","GENERATE_CAPTURE_CONTEXT"].includes(next)&&!t.charge?.capture?.token&&!t.charge?.authorization?.token&&!t.charge?.auth?.token;

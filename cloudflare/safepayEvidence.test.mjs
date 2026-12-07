@@ -38,3 +38,5 @@ test("sandbox terminal combined capture with nonstandard metadata needs independ
  const d=safepayTrackerDiagnostic(intent,variant,"merchant");
  assert.equal(d.captureKind,"SALE");assert.equal(d.captureTrackerMatch,"Not reported");assert.equal(d.chargeBalanceMatches,true);assert.equal(d.merchantMatches,true);
 });
+
+test("nested tracker metadata is supported without accepting conflicting references",()=>{assert.equal(verifiedSafepayCapture(intent,{...tracker,metadata:{data:{order_id:"order-ref"}}}).status,"paid");assert.throws(()=>verifiedSafepayCapture(intent,{...tracker,metadata:{order_id:"wrong",data:{order_id:"order-ref"}}}),/order reference/);assert.throws(()=>verifiedSafepayCapture(intent,{...tracker,metadata:{data:{order_id:"wrong"}}}),/order reference/);});

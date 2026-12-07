@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {adapterId,trustedHostedUrl,validEmbeddedDescriptor,gatewayCatalog} from "../checkout-service/paymentCatalog.mjs";
+import {adapterId,trustedHostedUrl,validEmbeddedDescriptor,gatewayCatalog,gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {paymentAdapter,supportedModes,executableProvider} from "./paymentAdapters.mjs";
 const env={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",FIREBASE_PROJECT_ID:"buildzy-dev",PAYMENT_ENCRYPTION_SECRET:"a".repeat(32)};
 const provider={name:"Custom label",adapterId:"safepay",environment:"sandbox",requestedEnabled:true,credentialVault:{}};
@@ -22,4 +22,11 @@ test("adapter returns trusted descriptors, not arbitrary merchant endpoints",asy
  const hosted=await adapter.checkoutDescriptor({...session,checkoutMode:"hosted"},{successUrl:"https://store.example/?payment=return",cancelUrl:"https://store.example/?payment=cancel",trustedStoreOrigin:"https://store.example"});
  assert.equal(trustedHostedUrl("safepay",hosted.checkoutUrl),true);
  assert.equal(trustedHostedUrl("safepay","https://evil.example/embedded/"),false);
+});
+
+test("market rules fail closed until a provider is implemented for that country and currency",()=>{
+ assert.equal(gatewaySupportsMarket("safepay","PK","PKR"),true);
+ assert.equal(gatewaySupportsMarket("safepay","US","USD"),false);
+ assert.equal(gatewaySupportsMarket("stripe","US","USD"),false);
+ assert.equal(gatewaySupportsMarket("custom","PK","PKR"),false);
 });

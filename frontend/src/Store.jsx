@@ -12,7 +12,7 @@ import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
 import JourneyReceipt from "./JourneyReceipt";
 import EmbeddedGateway from "./EmbeddedGateway";
-import {trustedHostedUrl,validEmbeddedDescriptor} from "../../checkout-service/paymentCatalog.mjs";
+import {trustedHostedUrl,validEmbeddedDescriptor,gatewaySupportsMarket} from "../../checkout-service/paymentCatalog.mjs";
 import {embeddedPreparationAllowed} from "./embeddedPaymentFlow.mjs";
 import {journeySectionVisible} from "./checkoutJourney.js";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
@@ -473,7 +473,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   );
   const hasDigital=items.some(x=>x.p?.productType==="digital");
   const physicalItems=items.filter(x=>x.p&&x.p.productType!=="digital");
-  const payments=data.payments.filter(p=>(!hasDigital||p.kind!=="cod")&&(p.kind!=="gateway"||p.checkoutOrigin===location.origin));
+  const payments=data.payments.filter(p=>(!hasDigital||p.kind!=="cod")&&(p.kind!=="gateway"||p.checkoutOrigin===location.origin&&gatewaySupportsMarket(p.adapterId||"safepay",country,"PKR")));
   const grams = physicalItems.reduce(
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,

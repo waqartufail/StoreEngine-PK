@@ -1,3 +1,10 @@
+// Safepay tracker metadata is returned in both direct and data-wrapped shapes.
+// Reject contradictory references rather than choosing a convenient value.
+export function safepayOrderReference(tracker){
+ const unpack=v=>typeof v==="string"?v:typeof v?.value==="string"?v.value:null;
+ const refs=[unpack(tracker?.metadata?.order_id),unpack(tracker?.metadata?.data?.order_id)].filter(v=>v!==null);
+ return refs.length&&refs.every(v=>v===refs[0])?refs[0]:null;
+}
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 const encoder=new TextEncoder();
 export async function signedSafepayEvent(raw,signature,secret){
@@ -13,8 +20,7 @@ export function verifiedSafepayCapture(intent,data,expectedMerchant){
  const tracker=data?.tracker&&typeof data.tracker==="object"?data.tracker:data;
  if(tracker?.token!==intent.transactionId||tracker?.environment!==(intent.environment==="live"?"production":"sandbox"))fail("Tracker identity mismatch.");
  if(tracker.state!=="TRACKER_ENDED")return null;
- const metadata=tracker.metadata?.order_id;
- const reference=typeof metadata==="string"?metadata:metadata?.value;
+ const reference=safepayOrderReference(tracker);
  const quote=tracker.purchase_totals?.quote_amount,capture=tracker.charge?.capture;
  if(reference!==intent.id)fail("Safepay order reference does not match.");
  if(quote?.amount!==intent.amount||quote?.currency!==intent.currency)fail("Safepay quoted amount or currency does not match.");

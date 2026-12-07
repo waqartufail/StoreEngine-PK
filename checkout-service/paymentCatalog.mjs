@@ -15,3 +15,8 @@ export function validEmbeddedDescriptor(data,id,paymentId){
  const item=catalogEntry(id);
  return !!(item?.modes.includes("embedded")&&data?.provider===id&&data.environment==="sandbox"&&data.paymentId===paymentId&&typeof data.tracker==="string"&&/^[a-zA-Z0-9_-]{1,150}$/.test(data.tracker)&&typeof data.authToken==="string"&&data.authToken.length>0&&data.authToken.length<=8192);
 }
+
+export function gatewaySupportsMarket(id,country,currency){
+ const item=catalogEntry(id);
+ return !!(item?.countries.includes(country)&&item?.currencies.includes(currency));
+}
