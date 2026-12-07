@@ -15,3 +15,10 @@ test("diagnostics expose only safe tracker status and reject other merchants",()
  assert.throws(()=>safepayTrackerDiagnostic(intent,data,"different"));
  assert.throws(()=>safepayTrackerDiagnostic({...intent,transactionId:"other"},data,"merchant"));
 });
+
+test("capture mismatch diagnostics distinguish reference, quote, missing capture and capture totals",()=>{
+ assert.throws(()=>verifiedSafepayCapture({...intent,id:"other"},tracker),/order reference/);
+ assert.throws(()=>verifiedSafepayCapture({...intent,amount:1},tracker),/quoted amount/);
+ assert.throws(()=>verifiedSafepayCapture(intent,{...tracker,charge:{}}),/no confirmed capture/);
+ assert.throws(()=>verifiedSafepayCapture(intent,{...tracker,charge:{capture:{...tracker.charge.capture,totals:{currency:"PKR",amount:1}}}}),/captured amount/);
+});

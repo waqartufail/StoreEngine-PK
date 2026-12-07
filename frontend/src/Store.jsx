@@ -231,7 +231,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       if(r.status==="review"){setGatewayMessage("Sandbox payment was captured but the order needs merchant review. Do not pay again.");return;}
       if(r.status==="failed"){setGatewayMessage("Sandbox session could not be created. No order was placed.");return;}
       setGatewayMessage("Awaiting Sandbox payment verification. Do not pay again.");
-    }catch(e){if(!stopped)setGatewayMessage("Payment verification unavailable. Refresh to retry; do not pay again.");}
+    }catch(e){if(!stopped){const status=Number.isInteger(e.status)?`HTTP ${e.status}`:"connection error";setGatewayMessage("Payment verification unavailable ("+status+"). "+(window.NW_LOCAL?.authEnvironment==="dev"||location.origin==="https://storeengine-dev-web.pages.dev"?String(e.message||"").slice(0,180)+" ":"")+"Contact the store before paying again.");}}
     if(!stopped&&++attempts<20)timer=setTimeout(poll,3000);
     };poll();return()=>{stopped=true;clearTimeout(timer);};
   },[path,key,receiptKey]);

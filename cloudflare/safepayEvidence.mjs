@@ -16,7 +16,11 @@ export function verifiedSafepayCapture(intent,data){
  const metadata=tracker.metadata?.order_id;
  const reference=typeof metadata==="string"?metadata:metadata?.value;
  const quote=tracker.purchase_totals?.quote_amount,capture=tracker.charge?.capture;
- if(reference!==intent.id||quote?.amount!==intent.amount||quote?.currency!==intent.currency||capture?.tracker!==intent.transactionId||capture?.kind!=="CAPTURE"||capture?.totals?.amount!==intent.amount||capture?.totals?.currency!==intent.currency||!capture?.token)fail("Captured payment does not match order.");
+ if(reference!==intent.id)fail("Safepay order reference does not match.");
+ if(quote?.amount!==intent.amount||quote?.currency!==intent.currency)fail("Safepay quoted amount or currency does not match.");
+ if(!capture?.token)fail("Safepay ended tracker has no confirmed capture.");
+ if(capture.tracker!==intent.transactionId||capture.kind!=="CAPTURE")fail("Safepay capture identity or type does not match.");
+ if(capture.totals?.amount!==intent.amount||capture.totals?.currency!==intent.currency)fail("Safepay captured amount or currency does not match.");
  return {transactionId:intent.transactionId,reference,amount:intent.amount,currency:intent.currency,status:"paid",captureId:capture.token};
 }
 export function validateSuccessEvent(intent,event,apiKey){

@@ -24,7 +24,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
-import {signedSafepayEvent,validateSuccessEvent,safepayTrackerDiagnostic} from "./safepayEvidence.mjs";
+import {signedSafepayEvent,validateSuccessEvent,safepayTrackerDiagnostic,verifiedSafepayCapture} from "./safepayEvidence.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
@@ -488,6 +488,7 @@ async function dispatch(request, env, data, selector=null) {
       if(!provider)fail("Provider unavailable.",409);
       const credentials=await openPaymentCredentials(shop,provider,env),evidence=await safepayClient("sandbox",credentials).fetchPayment(p.transactionId);
       const diagnostic=safepayTrackerDiagnostic(p,evidence,credentials.apiKey);
+      try{if(!verifiedSafepayCapture(p,evidence))return {status:p.status,...diagnostic};}catch(e){if(e.status===409)return {status:p.status,...diagnostic,verificationError:e.message};throw e;}
       return txn(true,d=>{const s=authorized(d,session),current=s.sandboxPayments?.find(x=>x.id===p.id&&x.transactionId===p.transactionId);if(!current)fail("Payment unavailable.",404);
         const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);});
         return {status:done.status,orderId:done.orderId,...diagnostic};});
@@ -572,6 +573,8 @@ async function dispatch(request, env, data, selector=null) {
     if(webhook){event=await signedSafepayEvent(webhookRaw,request.headers.get("X-SFPY-SIGNATURE"),credentials.webhookSecret);if(!validateSuccessEvent(pending,event,credentials.apiKey))return {received:true};}
     if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
     const data=await safepayClient("sandbox",credentials).fetchPayment(pending.transactionId);
+    const diagnostic=safepayTrackerDiagnostic(pending,data,credentials.apiKey);
+    if(!verifiedSafepayCapture(pending,data))return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
     return txn(true,d=>{
       const s=bySlug(d,slug),p=s.sandboxPayments?.find(p=>p.id===pending.id&&p.transactionId===pending.transactionId);
       if(!p)fail("Payment unavailable.",404);
@@ -764,7 +767,7 @@ const worker = {
         const snapshot=await readWorkspace(env.DB);
         const shop=domainStore(snapshot?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
-        return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data));
+        return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data,snapshot.generation?{id:shop.id}:null));
       }
       if (url.pathname === "/internal/bootstrap") {
         if (request.method !== "POST") fail("Unavailable.", 404);
