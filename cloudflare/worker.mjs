@@ -1,6 +1,7 @@
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
 import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
 import {preferences} from "./marketingWorkflows.mjs";
+import {googleMerchantAction} from "./googleMerchant.mjs";
 import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
 import {fetchReferenceRates,applyReferenceRates} from "./exchangeRates.mjs";
 import {nextMaintenanceStore,pendingPaymentChecks,courierTrackingChecks,eligibleAutoBooking} from "./commerceMaintenance.mjs";
@@ -497,6 +498,7 @@ async function dispatch(request, env, data, selector=null) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/google-merchant"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,"google-merchant:"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return googleMerchantAction(env,shop,method,b,storeUrl);}
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
     if(api==="/admin/marketing-providers"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return marketingProviderView(shop,env);await throttle(db,"marketing-config:"+shop.id,20);return txn(true,d=>saveMarketingProvider(authorized(d,session),env,b));}
