@@ -5,6 +5,7 @@ import { moods,designs,getDesign,randomDesign,modeOf,downloadPoster } from "./pr
 import PromotionArtwork from "./PromotionArtwork";
 const blankPopup = {enabled:false,title:"Exclusive offer",message:"",image:"",button:"Shop now",coupon:"",pages:["home"],frequency:"session"};
 export default function MarketingSettings({settings,refresh,showReport=true}) {
+  const [policy,setPolicy]=useState(()=>({stack:false,newsletter:true,loyalty:true,maxPercent:100,...settings.config.discountPolicy}));
   const [report,setReport]=useState(null);
   const [coupons,setCoupons] = useState(()=>settings.config.coupons || []);
   const [popup,setPopup] = useState(()=>{
@@ -27,7 +28,7 @@ export default function MarketingSettings({settings,refresh,showReport=true}) {
     e.preventDefault();
     await a.run(async()=>{
       if (!validCoupons(coupons) || !validMarketingPopup(popup)) throw Error("Check all coupon amounts, unique codes and popup fields.");
-      const saved=await api("/admin/marketing","PUT",{version,coupons,popup});
+      const saved=await api("/admin/marketing","PUT",{version,coupons,popup,discountPolicy:policy});
       setVersion(saved.version);
       await refresh();
       a.setMessage("Marketing settings saved.");
@@ -36,8 +37,8 @@ export default function MarketingSettings({settings,refresh,showReport=true}) {
   return <section className="panel marketingAdmin"><h2>Marketing campaigns & checkout coupons</h2>
     {showReport&&<section className="panel form"><h3>Campaign performance</h3><small>Order-based redemption counts, not visit-to-order conversion or settled revenue. Cancelled orders are excluded from value and discount totals.</small><button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(async()=>setReport(await api("/admin/campaign-report")))}>Load campaign report</button>{report&&<div className="warehouseTableScroll"><table className="warehouseStockTable campaignPerformanceTable"><thead><tr><th>Campaign</th><th>Redemptions</th><th>Cancelled</th><th>Non-cancelled order value (PKR)</th><th>Discount (PKR)</th></tr></thead><tbody>{report.map(r=><tr key={r.code||r.couponCode}><td><strong style={{color:"var(--ink)",overflowWrap:"anywhere"}}>{r.couponCode||r.code||"—"}</strong></td><td>{r.redemptions}</td><td>{r.cancelled}</td><td>{r.orderValue.toLocaleString()}</td><td>{r.discount.toLocaleString()}</td></tr>)}</tbody></table></div>}</section>}
     <form className="form" onSubmit={save}>
-      <fieldset><legend>Checkout coupon codes</legend>
-      <p className="muted">Coupons apply to the discounted product subtotal, not shipping. One checkout coupon or newsletter offer per order. Start and expiry dates use Pakistan time. Redemption limits include cancelled orders and are counted by coupon code in existing orders.</p>
+      <fieldset><legend>Discount stacking policy</legend>{[["stack","Allow checkout discounts to combine"],["newsletter","Allow newsletter + coupon"],["loyalty","Allow loyalty + other discounts"]].map(([k,l])=><label className="check" key={k}><input type="checkbox" checked={policy[k]} onChange={e=>setPolicy(p=>({...p,[k]:e.target.checked}))}/>{l}</label>)}<label>Maximum combined checkout discount (%)<input type="number" min="1" max="100" value={policy.maxPercent} onChange={e=>setPolicy(p=>({...p,maxPercent:Number(e.target.value)}))}/></label></fieldset><fieldset><legend>Checkout coupon codes</legend>
+      <p className="muted">Coupons apply to the discounted product subtotal, not shipping. One coupon code per order; newsletter and loyalty combination follows your stacking policy. Start and expiry dates use Pakistan time. Redemption limits include cancelled orders and are counted by coupon code in existing orders.</p>
       {coupons.map((c,i)=><fieldset key={i} className="marketingCoupon"><legend>Coupon {i+1}</legend>
         <label className="check"><input type="checkbox" checked={c.enabled} onChange={e=>change(i,"enabled",e.target.checked)}/>Enabled</label>
         <div className="promotionGrid3"><Field label="Coupon code" value={c.code} required maxLength={32} pattern="[A-Z0-9_\\-]{3,32}" onChange={e=>change(i,"code",normalizeCoupon(e.target.value))}/>

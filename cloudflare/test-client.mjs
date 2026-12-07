@@ -126,3 +126,64 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  const count=attempts.length;await sync.flush();assert.equal(attempts.length,count);
  await sync.discard();assert.equal(await sync.status(),undefined);
 }
+
+ // Exercise the actual client used by custom-domain storefronts, including paid receipt retrieval.
+{
+ const {connectedStoreClient}=await import("../frontend/local/connectedStore.mjs");
+ const requests=[];
+ const body={id:"existing-payment",access:"existing-access",tracker:"track_existing"};
+ const paid={status:"paid",order:{id:123,total:950}};
+ const client=connectedStoreClient("https://shop.example.com","my-shop",async(url,options)=>{
+  requests.push({url,method:options.method,body:JSON.parse(options.body),headers:options.headers});
+  return Response.json(paid);
+ });
+ assert.deepEqual(await client("/stores/my-shop/payment-status","POST",body),paid);
+ assert.deepEqual(requests,[{url:"https://shop.example.com/api/stores/my-shop/payment-status",method:"POST",body,headers:{"Content-Type":"application/json","X-NW-Request":"portal"}}]);
+ await assert.rejects(client("/stores/other-shop/payment-status","POST",body),e=>e.status===403);
+ await assert.rejects(client("/admin/sandbox-payments","GET"),e=>e.status===403);
+ await assert.rejects(client("/stores/my-shop/payment-webhook","POST",body),e=>e.status===403);
+ assert.equal(requests.length,1);
+}
+
+{
+ const {readJourney,flowSteps,journeySectionVisible}=await import("../frontend/src/checkoutJourney.js");
+ const f=readJourney({guest:{mode:"sequential"}}).guest;
+ assert.deepEqual(flowSteps(f),["shipping","payment"]);
+ assert.equal(flowSteps(readJourney({guest:{mode:"custom"}}).guest).at(-1),"review");
+ assert.equal(flowSteps(readJourney({guest:{mode:"custom",review:false}}).guest).at(-1),"payment");
+ assert.equal(f.layout,"split");assert.equal(f.summaryPosition,"right");
+ assert(journeySectionVisible(f,"shipping","customer"));assert(journeySectionVisible(f,"shipping","discounts"));assert(!journeySectionVisible(f,"shipping","payment"));
+ assert.deepEqual(flowSteps(readJourney({guest:{mode:"sequential",review:true}}).guest),["shipping","payment","review"]);
+ assert.equal(readJourney({guest:{paymentStyle:"invalid"}}).guest.paymentStyle,"radio");
+ assert.equal(readJourney({confirmation:{layout:"full"}}).confirmation.layout,"full");
+}
+
+{
+ const {embeddedBilling,embeddedStatusMessage}=await import("../frontend/src/embeddedPaymentFlow.mjs");
+ assert.equal(embeddedBilling({street_1:"Test",city:"Lahore",country:"PK"}),null);
+ assert.deepEqual(embeddedBilling({street_1:"Test address",city:"Lahore",country:"pk",state:"Punjab",postal_code:"54000"}),{street_1:"Test address",city:"Lahore",country:"PK",state:"Punjab",postal_code:"54000"});
+ assert.match(embeddedStatusMessage({status:"pending",providerState:"TRACKER_STARTED",nextAction:"PAYER_AUTH_ENROLLMENT"},"device authentication"),/PAYER_AUTH_ENROLLMENT/);
+ assert.match(embeddedStatusMessage({status:"paid"},"verifying"),/Payment verified/);
+ assert(!embeddedStatusMessage({providerState:"secret card data",nextAction:"bad token"},"validating").includes("secret card data"));
+}
+
+{
+ const {embeddedPreparationAllowed}=await import("../frontend/src/embeddedPaymentFlow.mjs");
+ const ready={selected:true,checkout:true,finalStep:true,deliveryReady:true,validBag:true,preview:false,busy:false,pending:false};
+ assert.equal(embeddedPreparationAllowed(ready),true);
+ for(const key of ["selected","checkout","finalStep","deliveryReady","validBag"])assert.equal(embeddedPreparationAllowed({...ready,[key]:false}),false);
+ for(const key of ["preview","busy","pending"])assert.equal(embeddedPreparationAllowed({...ready,[key]:true}),false);
+}
+
+{
+ const {mountConfiguredAtom,claimAuthentication,embeddedErrorCategory}=await import("../frontend/src/embeddedPaymentFlow.mjs");
+ const host={firstChild:null,appendChild(node){assert.equal(node.authToken,"test");assert.equal(node.tracker,"track_test");assert.equal(node.deviceDataCollectionJWT,"test-device");this.firstChild=node;}};
+ const doc={createElement(tag){return {tag};}};
+ const node=mountConfiguredAtom(doc,host,"safepay-payer-auth-atom",{authToken:"test",tracker:"track_test",deviceDataCollectionJWT:"test-device"});
+ assert.equal(node,host.firstChild);
+ assert.throws(()=>mountConfiguredAtom(doc,host,"safepay-payer-auth-atom",{}),/already mounted/);
+ const claim={current:false};assert.equal(claimAuthentication(claim),true);assert.equal(claimAuthentication(claim),false);
+ assert.equal(embeddedErrorCategory({status:{errors:["operation in progress"]}}),"Operation already in progress");
+ assert.equal(embeddedErrorCategory({errorMessage:"request is not authorized to perform this action"}),"Authorization rejected");
+ assert.equal(embeddedErrorCategory({errorMessage:"private token"}),"No recognized provider error code");
+}

@@ -29,3 +29,15 @@ export async function createBooking(token,payload,fetcher=fetch){
  const data=await response.json(),n=data?.dist?.trackingNumber;
  return String(data.statusCode)==="200"&&typeof n==="string"&&n.trim()&&n.length<=120?n.trim():null;
 }
+
+ // Read-only tracking. Preserve provider status separately from merchant order state.
+export async function trackPostEx(token,tracking,fetcher=fetch){
+ if(typeof tracking!=="string"||!/^[-A-Za-z0-9]{1,120}$/.test(tracking))fail("Invalid tracking number.");
+ const response=await fetcher("https://api.postex.pk/services/integration/api/order/v1/track-order/"+encodeURIComponent(tracking),{headers:{token},redirect:"manual",signal:AbortSignal.timeout(12000)});
+ if(!response.ok)fail("Courier tracking unavailable.",502);
+ const data=await response.json(),row=data?.dist;
+ if(String(data?.statusCode)!=="200"||row?.trackingNumber!==tracking)fail("Tracking identity mismatch.",409);
+ const status=row.transactionStatus||row.transactionStatusMessage;
+ if(typeof status!=="string"||!status.trim()||status.length>160)fail("Tracking status unavailable.",502);
+ return {status:status.trim()};
+}

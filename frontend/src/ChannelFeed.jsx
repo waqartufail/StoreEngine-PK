@@ -1,0 +1,8 @@
+import React,{useState} from "react";
+import {buildChannelFeed} from "../../checkout-service/channelFeed.mjs";
+import {Message} from "./ui";
+export default function ChannelFeed({products,storeUrl}){
+ const [report,setReport]=useState(null),[message,setMessage]=useState("");
+ function download(){try{const data=buildChannelFeed(products,storeUrl);setReport(data);const url=URL.createObjectURL(new Blob([data.tsv],{type:"text/tab-separated-values;charset=utf-8"}));const link=document.createElement("a");link.href=url;link.download="buildzy-product-feed.tsv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage(data.rows.length+" products exported; "+data.skipped.length+" need review.");}catch(e){setMessage(e.message);}}
+ return <section className="panel form"><h3>Commerce channel product feed</h3><p>Download a basic Google Merchant Center TSV data source for your public catalog. Review product identifiers, condition, category, shipping, country eligibility and policy requirements before upload. This is not a live Merchant API connection.</p><button className="secondary" type="button" onClick={download}>Download product feed</button><a href="https://merchants.google.com/" target="_blank" rel="noopener noreferrer">Open Google Merchant Center</a><small>Social and marketplace channels may require additional field mappings and approval. No products are automatically published externally.</small>{report&&<p>{report.rows.length} rows exported · {report.skipped.length} skipped. Variant, bundle and digital products require separate channel mapping.</p>}<Message text={message}/></section>;
+}

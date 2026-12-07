@@ -92,6 +92,8 @@ jobs:
           NODE
       - name: Install frontend dependencies
         run: npm ci --prefix frontend
+      - name: Payment gateway automated tests
+        run: node --test cloudflare/paymentLifecycle.test.mjs cloudflare/safepayCheckout.test.mjs cloudflare/safepayEvidence.test.mjs cloudflare/sandboxPayments.test.mjs frontend/src/safepayReturn.test.mjs frontend/src/marketingEmail.test.mjs
       - name: Worker and checkout integration tests
         run: node cloudflare/test-worker.mjs
       - name: Firebase client tests

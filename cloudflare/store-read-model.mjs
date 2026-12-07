@@ -10,7 +10,7 @@ export async function readStoreModel(db){
  }catch{return null;}
 }
 export async function publishStoreModel(db,revision,state){
- const stores=state.stores.map(s=>Object.fromEntries(["id","name","email","adminName","slug","status","plan","expiresAt","requestedPlan","requestedFee","requestedPayment","sessionVersion"].map(k=>[k,s[k]])));
+ const stores=state.stores.map(s=>Object.fromEntries(["id","name","email","adminName","businessCountry","slug","status","plan","expiresAt","requestedPlan","requestedFee","requestedPayment","sessionVersion"].map(k=>[k,s[k]])));
  const content=JSON.stringify({stores,customPlans:state.customPlans||[]});
  // Do not exceed the D1 row limit. Fall back to authoritative reads.
  if(content.length>400000)return;

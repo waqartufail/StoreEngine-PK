@@ -3,6 +3,7 @@ import SeoBlog from "./SeoBlog";
 import SeoP1Tools from "./SeoP1Tools";
 import {ContentSeo,TechnicalSeo} from "./SeoContentTools";
 import SeoAudit from "./SeoAudit";
+import ChannelFeed from "./ChannelFeed";
 import React,{useState} from "react";
 import SeoFields from "./SeoFields";
 import {api,Message,useAction} from "./ui";
@@ -22,6 +23,6 @@ export default function SeoManagement({mode,settings,products,refresh,reloadProd
  if(["redirectSeo","robotsSeo","analyticsSeo","bulkSeo","searchConsole","performanceSeo","healthSeo"].includes(mode))return <SeoP1Tools {...{mode,settings,products,refresh,reloadProducts,storeUrl}}/>;
  if(mode==="blogSeo")return <SeoBlog {...{settings,refresh,storeUrl}}/>;
  if(mode==="technicalSeo")return <TechnicalSeo {...{settings,products,refresh,storeUrl}}/>;
- if(mode==="storeSeo")return <><Editor mode={mode} settings={settings} products={products} refresh={refresh}/><SeoAudit settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/><SearchAnalytics settings={settings}/></>;
+ if(mode==="storeSeo")return <><Editor mode={mode} settings={settings} products={products} refresh={refresh}/><SeoAudit settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts}/><SearchAnalytics settings={settings}/><ChannelFeed products={products} storeUrl={storeUrl}/></>;
  return <><section className="panel form"><label>Choose product<select value={product?.id||""} onChange={e=>setId(e.target.value)}>{products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{!product&&<p>No products available.</p>}</section>{product&&<Editor key={product.id} mode={mode} settings={settings} product={product} reloadProducts={reloadProducts}/>}</>;
 }
