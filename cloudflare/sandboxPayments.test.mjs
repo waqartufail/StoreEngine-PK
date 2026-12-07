@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,finishSandboxPayment,findSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
+import {sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,finishSandboxPayment,findSandboxPayment,findSandboxReturn,sandboxStatus} from "./sandboxPayments.mjs";
 const provider={id:"sp",name:"Safepay",environment:"sandbox",requestedEnabled:true,credentialVault:{}};
 const input={requestId:"order-ref",expectedTotal:50,country:"PK"},access="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const env={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",FIREBASE_PROJECT_ID:"buildzy-dev",PAYMENT_ENCRYPTION_SECRET:"a".repeat(32)};
@@ -21,4 +21,16 @@ test("Sandbox return is limited to the canonical DEV or the store's active autho
  shop.domainAddon.domain.status="Pending";assert.equal(sandboxCheckoutOrigin(shop,env,"https://test-store.example"),"");
  shop.domainAddon.domain.status="Active";shop.domainAddon.license.status="Pending";assert.equal(sandboxCheckoutOrigin(shop,env,"https://test-store.example"),"");
  assert.equal(sandboxCheckoutOrigin(shop,{...env,CUSTOM_DOMAIN_SELF_SERVICE:"true"},"https://test-store.example"),"https://test-store.example");
+});
+
+test("hosted return without browser access verifies only exact existing tracker and never exposes receipt",()=>{
+ const {shop,state}=setup();const {session}=beginSandboxPayment(shop,state,input,provider,access,checkout);
+ session.status="pending";session.transactionId="track_123";
+ assert.equal(findSandboxReturn(shop,input.requestId,"track_123"),session);
+ assert.throws(()=>findSandboxReturn(shop,input.requestId,"track_other"));
+ assert.throws(()=>findSandboxReturn(shop,"wrong-id","track_123"));
+ const done=finishSandboxPayment(shop,state,session,provider,data,checkout);
+ assert.equal(done.status,"paid");
+ assert.deepEqual(sandboxStatus(state.stores[0],done,false),{status:"paid",order:null});
+ assert.equal(sandboxStatus(state.stores[0],done,true).order.id,done.orderId);
 });

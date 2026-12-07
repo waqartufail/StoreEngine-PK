@@ -25,7 +25,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
 import {signedSafepayEvent,validateSuccessEvent,safepayTrackerDiagnostic} from "./safepayEvidence.mjs";
-import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
+import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -563,20 +563,20 @@ async function dispatch(request, env, data, selector=null) {
     if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
     await throttle(db,"sandbox-status:"+slug,180);
     const shop=paymentShop(),webhook=action==="payment-webhook";
-    const pending=webhook?shop.sandboxPayments?.find(p=>p.transactionId===b.data?.tracker):findSandboxPayment(shop,b.id,b.access);
+    const pending=webhook?shop.sandboxPayments?.find(p=>p.transactionId===b.data?.tracker):b.access?findSandboxPayment(shop,b.id,b.access):findSandboxReturn(shop,b.id,b.tracker);
     if(!pending)fail("Payment unavailable.",404);
     const provider=shop.paymentProviders?.find(p=>p.id===pending.providerId&&p.environment==="sandbox");
     if(!provider)fail("Payment provider unavailable.",409);
     const credentials=await openPaymentCredentials(shop,provider,env);
     let event;
     if(webhook){event=await signedSafepayEvent(webhookRaw,request.headers.get("X-SFPY-SIGNATURE"),credentials.webhookSecret);if(!validateSuccessEvent(pending,event,credentials.apiKey))return {received:true};}
-    if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending);
+    if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
     const data=await safepayClient("sandbox",credentials).fetchPayment(pending.transactionId);
     return txn(true,d=>{
       const s=bySlug(d,slug),p=s.sandboxPayments?.find(p=>p.id===pending.id&&p.transactionId===pending.transactionId);
       if(!p)fail("Payment unavailable.",404);
       const done=finishSandboxPayment(s,d,p,provider,data,customerCheckout,paymentPrepare,event,credentials.apiKey);
-      return webhook?{received:true}:sandboxStatus(bySlug(d,slug),done);
+      return webhook?{received:true}:sandboxStatus(bySlug(d,slug),done,!!b.access);
     });
   }
   if(action==="affiliate-click"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"affiliate-click:"+shop.id,120);return txn(true,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);return recordAffiliateClick(s,b);});}

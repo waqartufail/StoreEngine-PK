@@ -68,6 +68,17 @@ function receiptUrl(id) {
   else url.searchParams.delete("order");
   history.replaceState(history.state, "", url);
 }
+// Payment credentials are scoped to origin, store and payment ID, not cart page path.
+const paymentStorageKey=(slug,id)=>"buildzy.sandbox.payment."+slug+"."+id;
+function paymentAccessFor(slug,id,cartKey){
+ try{
+  const direct=sessionStorage.getItem(paymentStorageKey(slug,id))||sessionStorage.getItem(cartKey+".payment."+id);
+  if(direct)return direct;
+  const suffix="."+slug+".payment."+id;
+  for(let i=0;i<sessionStorage.length;i++){const k=sessionStorage.key(i);if(k?.startsWith("nw.bag.")&&k.endsWith(suffix)){const v=sessionStorage.getItem(k);if(v)return v;}}
+ }catch{}
+ return "";
+}
 function newBag() {
   return { items: {}, requestId: freshId() };
 }
@@ -204,13 +215,15 @@ export default function Store({ slug, productId: requestedProduct }) {
   useEffect(()=>{
     const paymentId=new URLSearchParams(location.search).get("buildzyPayment");
     if(!paymentId||window.NW_LOCAL?.preview)return;
-    let access;try{access=sessionStorage.getItem(key+".payment."+paymentId);}catch{}
-    if(!access){setGatewayMessage("Payment session is unavailable in this browser. Contact the store before paying again.");return;}
+    const tracker=new URLSearchParams(location.search).get("tracker")||"";
+    const access=paymentAccessFor(slug,paymentId,key);
+    if(!access&&!/^track_[a-zA-Z0-9-]+$/.test(tracker)){setGatewayMessage("Payment session is unavailable in this browser. Contact the store before paying again.");return;}
     let stopped=false,timer,attempts=0;
     const poll=async()=>{try{
-      const r=await api(path+"/payment-status","POST",{id:paymentId,access});
+      const r=await api(path+"/payment-status","POST",{id:paymentId,access,tracker});
       if(stopped)return;
-      if(r.status==="paid"&&r.order){const u=new URL(location.href);u.searchParams.delete("buildzyPayment");u.searchParams.delete("tracker");history.replaceState(history.state,"",u);sessionStorage.setItem(receiptKey,JSON.stringify(r.order));receiptUrl(r.order.id);sessionStorage.removeItem(key+".payment."+paymentId);accept(r.order);setBag(current=>current.requestId===paymentId?newBag():current);setGatewayMessage("Sandbox payment verified.");open(false);check(false);load();return;}
+      if(r.status==="paid"&&!r.order){setGatewayMessage("Sandbox payment verified. Contact the store for your order receipt. Do not pay again.");return;}
+      if(r.status==="paid"&&r.order){const u=new URL(location.href);u.searchParams.delete("buildzyPayment");u.searchParams.delete("tracker");history.replaceState(history.state,"",u);sessionStorage.setItem(receiptKey,JSON.stringify(r.order));receiptUrl(r.order.id);sessionStorage.removeItem(key+".payment."+paymentId);sessionStorage.removeItem(paymentStorageKey(slug,paymentId));accept(r.order);setBag(current=>current.requestId===paymentId?newBag():current);setGatewayMessage("Sandbox payment verified.");open(false);check(false);load();return;}
       if(r.status==="review"){setGatewayMessage("Sandbox payment was captured but the order needs merchant review. Do not pay again.");return;}
       if(r.status==="failed"){setGatewayMessage("Sandbox session could not be created. No order was placed.");return;}
       setGatewayMessage("Awaiting Sandbox payment verification. Do not pay again.");
@@ -485,7 +498,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     if(giftActive&&method.kind==="gateway"){a.setMessage("Choose a manual payment method for a fully gift-card-paid order.");return;}
     const form = {...delivery,city:deliveryCity,paymentReference};
     await a.run(async () => {
-      let gateway={};if(method.kind==="gateway"&&!giftActive){const storageKey=key+".payment."+bag.requestId;let access=sessionStorage.getItem(storageKey);if(!access){access=freshId();sessionStorage.setItem(storageKey,access);}gateway={providerId:method.providerId,paymentAccess:access};}
+      let gateway={};if(method.kind==="gateway"&&!giftActive){const storageKey=paymentStorageKey(slug,bag.requestId);let access=paymentAccessFor(slug,bag.requestId,key);if(!access)access=freshId();sessionStorage.setItem(storageKey,access);gateway={providerId:method.providerId,paymentAccess:access};}
       const r = await api(path + "/orders", "POST", {
         ...gateway,
         ...form,

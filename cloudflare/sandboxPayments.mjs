@@ -42,6 +42,14 @@ export function findSandboxPayment(shop,id,access){
  if(!p||p.access!==access)fail("Payment request unavailable.",404);
  return p;
 }
+// A hosted return may lose browser storage. Match the exact existing store payment
+// and tracker, but do not disclose receipt/customer data without the original access key.
+export function findSandboxReturn(shop,id,tracker){
+ if(typeof tracker!=="string"||!/^track_[a-zA-Z0-9-]{1,100}$/.test(tracker))fail("Payment request unavailable.",404);
+ const p=shop.sandboxPayments?.find(p=>p.id===id&&p.transactionId===tracker);
+ if(!p)fail("Payment request unavailable.",404);
+ return p;
+}
 export function finishSandboxPayment(shop,state,session,provider,data,checkout,prepare,event,apiKey){
  if(session.status==="paid"||session.status==="review")return session;
  if(session.status!=="pending")return session;
@@ -57,7 +65,7 @@ export function finishSandboxPayment(shop,state,session,provider,data,checkout,p
  state.stores[state.stores.findIndex(s=>s.id===shop.id)]=copy;state.nextOrder=working.nextOrder;
  return completed;
 }
-export function sandboxStatus(shop,session){
- const order=session.status==="paid"?shop.orders.find(o=>o.id===session.orderId):null;
+export function sandboxStatus(shop,session,allowReceipt=true){
+ const order=allowReceipt&&session.status==="paid"?shop.orders.find(o=>o.id===session.orderId):null;
  return {status:session.status,order:order?Object.fromEntries(["id","orderNumber","createdAt","status","address","city","items","total","shipping","tax","country","fulfillment","subtotal","newsletterDiscount","couponDiscount","couponCode","loyaltyDiscount","loyaltyPoints","paymentMethod","trackingCode","giftCardAmount"].map(k=>[k,order[k]])):null};
 }
