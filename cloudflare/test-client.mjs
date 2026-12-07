@@ -157,3 +157,12 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  assert.equal(readJourney({guest:{paymentStyle:"invalid"}}).guest.paymentStyle,"radio");
  assert.equal(readJourney({confirmation:{layout:"full"}}).confirmation.layout,"full");
 }
+
+{
+ const {embeddedBilling,embeddedStatusMessage}=await import("../frontend/src/embeddedPaymentFlow.mjs");
+ assert.equal(embeddedBilling({street_1:"Test",city:"Lahore",country:"PK"}),null);
+ assert.deepEqual(embeddedBilling({street_1:"Test address",city:"Lahore",country:"pk",state:"Punjab",postal_code:"54000"}),{street_1:"Test address",city:"Lahore",country:"PK",state:"Punjab",postal_code:"54000"});
+ assert.match(embeddedStatusMessage({status:"pending",providerState:"TRACKER_STARTED",nextAction:"PAYER_AUTH_ENROLLMENT"},"device authentication"),/PAYER_AUTH_ENROLLMENT/);
+ assert.match(embeddedStatusMessage({status:"paid"},"verifying"),/Payment verified/);
+ assert(!embeddedStatusMessage({providerState:"secret card data",nextAction:"bad token"},"validating").includes("secret card data"));
+}

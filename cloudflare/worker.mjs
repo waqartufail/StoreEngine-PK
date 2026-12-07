@@ -585,7 +585,7 @@ async function dispatch(request, env, data, selector=null) {
           return txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),pending.id,b.access);if(p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==pending.transactionId)fail("Payment has already started. Check payment status.",409);p.embeddedSubmitted=true;return {started:true};});
         }
         const authToken=await client.createPassport();
-        return {status:"pending",embedded:{provider:"safepay",environment:"sandbox",tracker:pending.transactionId,authToken,paymentId:pending.id,amount:pending.amount,currency:pending.currency}};
+        return {status:"pending",embedded:{provider:"safepay",environment:"sandbox",tracker:pending.transactionId,authToken,paymentId:pending.id,amount:pending.amount,currency:pending.currency,billing:{street_1:pending.input?.address||"",city:pending.input?.city||"",country:pending.input?.country||"PK"}}};
       }
       return {...sandboxStatus(shop,pending,!!b.access),...(resumable?{resumeEmbedded:true}:{}),providerState:diagnostic.providerState,nextAction:diagnostic.nextAction};
     }
@@ -717,7 +717,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       if(payment.checkoutMode==="embedded"&&!result.created)return {paymentPending:true,paymentId:payment.id,resumeRequired:true};
       const passport=await client.createPassport();
-      if(payment.checkoutMode==="embedded")return {paymentPending:true,paymentId:payment.id,embedded:{provider:"safepay",environment:"sandbox",tracker,authToken:passport,amount:payment.amount,currency:payment.currency}};
+      if(payment.checkoutMode==="embedded")return {paymentPending:true,paymentId:payment.id,embedded:{provider:"safepay",environment:"sandbox",tracker,authToken:passport,amount:payment.amount,currency:payment.currency,billing:{street_1:payment.input?.address||"",city:payment.input?.city||"",country:payment.input?.country||"PK"}}};
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
       return {paymentPending:true,paymentId:payment.id,checkoutUrl:hostedCheckoutUrl({environment:"sandbox",tracker,passport,successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
