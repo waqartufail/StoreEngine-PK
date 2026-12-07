@@ -1,3 +1,4 @@
+import {parseSafepayReturn} from "./safepayReturn.mjs";
 import {discountAmounts,rewardAmount} from "../../checkout-service/growthPolicy.mjs";
 import {useMerchantTracking,merchantEvent} from "./merchantTracking";
 import {useProductDiscovery,DiscoveryCardActions,DiscoveryOverlays,RecentShelf,TogetherShelf} from "./ProductDiscovery";
@@ -213,9 +214,12 @@ export default function Store({ slug, productId: requestedProduct }) {
   const a = useAction();
   const [gatewayMessage,setGatewayMessage]=useState("");
   useEffect(()=>{
-    const paymentId=new URLSearchParams(location.search).get("buildzyPayment");
-    if(!paymentId||window.NW_LOCAL?.preview)return;
-    const tracker=new URLSearchParams(location.search).get("tracker")||"";
+    if(window.NW_LOCAL?.preview)return;
+    const params=new URLSearchParams(location.search);
+    if(!params.has("buildzyPayment"))return;
+    const returned=parseSafepayReturn(location.search);
+    if(!returned){setGatewayMessage("Invalid payment return address. Contact the store before paying again.");return;}
+    const {paymentId,tracker}=returned;
     const access=paymentAccessFor(slug,paymentId,key);
     if(!access&&!/^track_[a-zA-Z0-9-]+$/.test(tracker)){setGatewayMessage("Payment session is unavailable in this browser. Contact the store before paying again.");return;}
     let stopped=false,timer,attempts=0;
