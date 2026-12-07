@@ -1,13 +1,14 @@
 import PaymentProviders from "./PaymentProviders";
 import React,{useEffect,useState} from "react";
 import {api,Message,money,useAction} from "./ui";
-export default function PaymentGateway({role="admin",methods=null}){
+export default function PaymentGateway({role="admin",methods=null,selectedProvider=""}){
  const [config,setConfig]=useState(null),[rows,setRows]=useState([]),[search,setSearch]=useState("");
  const [recon,setRecon]=useState(null);
  const a=useAction(),base=role==="owner"?"/owner":"/admin";
  const load=async()=>{const [c,r]=await Promise.all([api(base+"/payment-gateway"),api(base+"/payment-history")]);setConfig(c);setRows(r);};
  useEffect(()=>{a.run(load);},[base]);
  const matches=rows.filter(r=>[r.id,r.store,r.purpose,r.status,r.method,r.reference].some(v=>String(v??"").toLowerCase().includes(search.toLowerCase())));
+ if(selectedProvider)return <PaymentProviders base={base} selectedProvider={selectedProvider}/>;
  return <section className="panel form"><h2>{role==="owner"?"Platform payment gateways":"Payment gateways"}</h2><Message text={a.message}/>
  {methods}
  <section className="panel form"><h3>API gateway integration</h3><small>Each custom provider can be configured independently. Activation requests are not active payment connections.</small>
