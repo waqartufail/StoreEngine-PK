@@ -10,9 +10,10 @@ export function sandboxCheckoutOrigin(shop,env,origin){
  try{const expected=new URL("https://"+domain.hostname);if(expected.host!==domain.hostname||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)return "";return origin===expected.origin?origin:"";}catch{return "";}
 }
 export const sandboxName=p=>p.name+" (Sandbox)";
+export const providerCheckoutMode=p=>p?.checkoutMode==="embedded"?"embedded":"hosted";
 export function sandboxMethods(shop,env){
  if(!sandboxAvailable(env))return [];
- return (shop.paymentProviders||[]).filter(p=>p.name.toLowerCase()==="safepay"&&p.environment==="sandbox"&&p.requestedEnabled&&p.credentialVault&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,enabled:true,details:"Test payment on Safepay. No real charge."}));
+ return (shop.paymentProviders||[]).filter(p=>p.name.toLowerCase()==="safepay"&&p.environment==="sandbox"&&p.requestedEnabled&&p.credentialVault&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on Safepay. No real charge."}));
 }
 export function sandboxQuote(shop,state,input,provider,checkout,prepare=()=>{}){
  const copy=structuredClone(shop),working={...state,stores:state.stores.map(s=>s.id===shop.id?copy:s)};
@@ -34,7 +35,7 @@ export function beginSandboxPayment(shop,state,input,provider,access,checkout,pr
  const {placed}=sandboxQuote(shop,state,input,provider,checkout,prepare);
  const amount=Math.round(placed.total*100);
  if(!Number.isSafeInteger(amount)||amount<=0)fail("Invalid sandbox amount.",400);
- const session={id:input.requestId,access,storeId:String(shop.id),providerId:provider.id,environment:"sandbox",amount,currency:"PKR",status:"creating",input,createdAt:new Date().toISOString()};
+ const session={id:input.requestId,access,storeId:String(shop.id),providerId:provider.id,environment:"sandbox",checkoutMode:providerCheckoutMode(provider),amount,currency:"PKR",status:"creating",input,createdAt:new Date().toISOString()};
  shop.sandboxPayments.push(session);return {session,created:true};
 }
 export function findSandboxPayment(shop,id,access){

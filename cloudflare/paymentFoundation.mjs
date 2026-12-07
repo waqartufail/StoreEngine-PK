@@ -1,5 +1,5 @@
 import {safepayClient} from "./safepayCheckout.mjs";
-import {sandboxMethods} from "./sandboxPayments.mjs";
+import {sandboxMethods,sandboxAvailable,providerCheckoutMode} from "./sandboxPayments.mjs";
 // Merchant credentials are encrypted; platform encryption key stays in Worker secrets.
 export function gatewayConfig(state,shop,method,body){
  const target=shop||state;
@@ -50,7 +50,7 @@ export async function testPaymentProvider(state,shop,body,env,fetcher=fetch){
 export async function paymentProviders(state,shop,method,body,env){
  const target=shop||state;
  const rows=target.paymentProviders||[];
- if(method==="GET"){const enabled=new Set(shop&&env?sandboxMethods(shop,env).map(p=>p.providerId):[]);return rows.map(({credentialVault,...r})=>({...r,credentialsConfigured:!!credentialVault,enabled:enabled.has(r.id),connectionStatus:enabled.has(r.id)?"DEV Sandbox enabled":credentialVault?"Credentials saved — inactive":"Credentials required"}));}
+ if(method==="GET"){const enabled=new Set(shop&&env?sandboxMethods(shop,env).map(p=>p.providerId):[]);return rows.map(({credentialVault,...r})=>({...r,checkoutMode:providerCheckoutMode(r),supportedCheckoutModes:shop&&env&&sandboxAvailable(env)&&r.environment==="sandbox"&&r.name.toLowerCase()==="safepay"?["hosted","embedded"]:[],credentialsConfigured:!!credentialVault,enabled:enabled.has(r.id),connectionStatus:enabled.has(r.id)?"DEV Sandbox enabled":credentialVault?"Credentials saved — inactive":"Credentials required"}));}
  if(method==="PUT"){
   if(body.action==="remove"){if(shop?.sandboxPayments?.some(p=>p.providerId===body.id&&["creating","pending","review"].includes(p.status)))registryError("Resolve pending sandbox payments before removing this provider.",409);target.paymentProviders=rows.filter(r=>r.id!==body.id);if(shop)shop.version=(shop.version||0)+1;return paymentProviders(state,shop,"GET",{},env);}
   if(body.action!=="save"||!["sandbox","live"].includes(body.environment)||!authTypes.includes(body.auth)||typeof body.requestedEnabled!=="boolean")registryError("Check provider configuration.");
@@ -58,6 +58,8 @@ export async function paymentProviders(state,shop,method,body,env){
   if(body.id&&!old)registryError("Provider unavailable.",404);
   if(!old&&rows.length>=30)registryError("Maximum 30 integration specifications.",409);
   const name=field(body.name,64);if(!name||rows.some(r=>r.id!==id&&r.name.toLowerCase()===name.toLowerCase()))registryError("Enter a unique provider name.");
+  const checkoutMode=body.checkoutMode??old?.checkoutMode??"hosted";
+  if(!["hosted","embedded"].includes(checkoutMode))registryError("Select Hosted or Embedded checkout.");
   const mapping={};
   for(const k of ["amount","currency","orderReference","transactionId","status","paidAmount","paidCurrency","paidReference"]) {
    const v=field(body.mapping?.[k]||"",120);
@@ -68,7 +70,7 @@ export async function paymentProviders(state,shop,method,body,env){
   let credentialVault=old?.environment===body.environment?old.credentialVault:undefined;
   if(body.credentials!==undefined){const v=body.credentials;if(!v||typeof v!=="object"||Array.isArray(v))registryError("Invalid credentials.");const credentials={};for(const k of ["apiKey","secretKey","webhookSecret"]){if(v[k]!==undefined&&v[k]!==""){if(typeof v[k]!=="string"||! /^[\x21-\x7e]{1,2048}$/.test(v[k]))registryError("Invalid credential format.");credentials[k]=v[k];}}if(!credentials.apiKey||!credentials.secretKey)registryError("Enter both API key and secret key.");credentialVault=await sealPaymentCredentials(env,shop?String(shop.id):"platform",id,body.environment,credentials);}
   if(body.clearCredentials===true)credentialVault=undefined;
-  const record={credentialVault,id,name,environment:body.environment,auth:body.auth,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
+  const record={credentialVault,id,name,environment:body.environment,auth:body.auth,checkoutMode,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
   target.paymentProviders=[...rows.filter(r=>r.id!==id),record];if(shop)shop.version=(shop.version||0)+1;
   return paymentProviders(state,shop,"GET",{},env);
  }

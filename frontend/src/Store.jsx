@@ -11,6 +11,7 @@ import CustomerPreview from "./CustomerPreview";
 import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
 import JourneyReceipt from "./JourneyReceipt";
+import SafepayEmbedded from "./SafepayEmbedded";
 import {journeySectionVisible} from "./checkoutJourney.js";
 import CustomerAccount,{customerAccountsEnabled} from "./CustomerAccount";
 import StoreAccountMenu from "./StoreAccountMenu";
@@ -150,6 +151,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
     receiptKey = key + ".receipt";
+  const [embeddedPayment,setEmbeddedPayment]=useState(null);
   const [data, set] = useState(null),
     [failure, fail] = useState(""),
     [bag, setBag] = useState(() => readBag(key)),
@@ -373,11 +375,11 @@ export default function Store({ slug, productId: requestedProduct }) {
   useEffect(() => {
     if (!drawer) return;
     const escape = (e) => {
-      if (e.key === "Escape"&&!document.querySelector("dialog[open]")) open(false);
+      if (e.key === "Escape"&&!embeddedPayment&&!document.querySelector("dialog[open]")) open(false);
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [drawer]);
+  }, [drawer,embeddedPayment]);
   const [autoQuote,setAutoQuote]=useState(null);
   useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token]);
   function dismissReceipt(){try{sessionStorage.removeItem(receiptKey);}catch{}receiptUrl(null);accept(null);}
@@ -498,7 +500,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   }
   async function place(e) {
     e.preventDefault();
-    if(window.NW_LOCAL?.preview||flow.mode!=="one"&&!lastStep)return;
+    if(window.NW_LOCAL?.preview||embeddedPayment||flow.mode!=="one"&&!lastStep)return;
     if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&method.kind!=="gateway"&&!paymentReference.trim()))return;
     if(giftActive&&method.kind==="gateway"){a.setMessage("Choose a manual payment method for a fully gift-card-paid order.");return;}
     const form = {...delivery,city:deliveryCity,paymentReference};
@@ -522,7 +524,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         if ([404, 409].includes(e.status)) { setCouponQuote(null); await load(); }
         throw e;
       });
-      if(r.paymentPending){if(r.checkoutUrl){const target=new URL(r.checkoutUrl);if(target.origin!=="https://sandbox.api.getsafepay.com"||target.pathname!=="/embedded/")throw Error("Unexpected checkout address.");location.assign(target.href);return;}const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);location.assign(u.href);return;}
+      if(r.paymentPending){if(r.embedded){if(r.embedded.provider!=="safepay"||r.embedded.environment!=="sandbox"||!/^track_[a-zA-Z0-9-]+$/.test(r.embedded.tracker||"")||typeof r.embedded.authToken!=="string"||!r.embedded.authToken||r.paymentId!==bag.requestId)throw Error("Invalid embedded payment session.");setEmbeddedPayment({...r.embedded,paymentId:r.paymentId});return;}if(r.checkoutUrl){const target=new URL(r.checkoutUrl);if(target.origin!=="https://sandbox.api.getsafepay.com"||target.pathname!=="/embedded/")throw Error("Unexpected checkout address.");location.assign(target.href);return;}const u=new URL(location.href);u.searchParams.set("buildzyPayment",r.paymentId);location.assign(u.href);return;}
       const summary = {
         id: r.id,orderNumber:r.orderNumber||String(r.id),createdAt:r.createdAt,status:r.status,items:r.items||items.map(x=>({productName:x.p?.name,quantity:x.qty,unitPrice:x.p?.salePrice})),address:r.address||delivery.address,city:r.city||deliveryCity,
         trackingCode:r.trackingCode,
@@ -874,7 +876,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       </div>
       {customerMode&&<CustomerAccount brand={data?.brand} slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       {drawer && (
-        <div className={fullJourney?"bzJourneyPage":"overlay"} onClick={()=>open(false)}>
+        <div className={fullJourney?"bzJourneyPage":"overlay"} onClick={()=>{if(!embeddedPayment)open(false);}}>
           <aside
             className={"drawer"+(fullJourney?" bzJourneyFull":"")} data-mode={checkout?"checkout":"bag"} data-layout={flow.layout} data-summary={flow.summaryPosition} data-sticky={flow.summarySticky} data-items={flow.itemsStyle} data-action-align={flow.buttonAlign}
             role="dialog"
@@ -884,13 +886,13 @@ export default function Store({ slug, productId: requestedProduct }) {
             {fullJourney&&flow.header&&<Header brand={brand} design={design}/>}
             <StudioBanner design={design} target={checkout?"checkout":"bag"}/>
             {fullJourney&&flow.breadcrumb!=="none"&&<nav className="bzCheckoutBreadcrumb" data-style={flow.breadcrumb} data-align={flow.breadcrumbAlign} aria-label="Checkout progress">
-              <button type="button" onClick={()=>open(false)}>Home</button>
-              <button type="button" aria-current={!checkout?"page":undefined} onClick={()=>{check(false);setJourneyStep(0);}}>Shopping Bag</button>
-              {checkout&&flow.mode!=="one"&&steps.slice(0,Math.min((journeyPreview.startsWith("journey-")?Math.max(0,steps.indexOf(journeyPreview.slice(8))):journeyStep)+1,steps.length)).map((k,i)=><button type="button" key={k} aria-current={k===(journeyPreview.startsWith("journey-")?journeyPreview.slice(8):step)?"page":undefined} onClick={()=>setJourneyStep(i)}>{flow.breadcrumb==="numbered"?i+1+". ":""}{stepNames[k]}</button>)}
+              <button type="button" disabled={!!embeddedPayment} onClick={()=>open(false)}>Home</button>
+              <button type="button" aria-current={!checkout?"page":undefined} disabled={!!embeddedPayment} onClick={()=>{check(false);setJourneyStep(0);}}>Shopping Bag</button>
+              {checkout&&flow.mode!=="one"&&steps.slice(0,Math.min((journeyPreview.startsWith("journey-")?Math.max(0,steps.indexOf(journeyPreview.slice(8))):journeyStep)+1,steps.length)).map((k,i)=><button type="button" key={k} aria-current={k===(journeyPreview.startsWith("journey-")?journeyPreview.slice(8):step)?"page":undefined} disabled={!!embeddedPayment} onClick={()=>setJourneyStep(i)}>{flow.breadcrumb==="numbered"?i+1+". ":""}{stepNames[k]}</button>)}
               {checkout&&flow.mode==="one"&&<span aria-current="page">Checkout</span>}
             </nav>}
-            <div className="drawerHead"><h2>{checkout?(journeyPreview.startsWith("journey-")?stepNames[journeyPreview.slice(8)]||"Checkout":flow.mode==="one"?t("Checkout"):stepNames[step]):t("Your bag")} {!checkout?"("+count+")":""}</h2><button type="button" className="secondary" onClick={()=>open(false)}>{t("Close")}</button></div>
-            <div className="bzCheckoutGrid"><div className="bzCheckoutMain">
+            <div className="drawerHead"><h2>{checkout?(journeyPreview.startsWith("journey-")?stepNames[journeyPreview.slice(8)]||"Checkout":flow.mode==="one"?t("Checkout"):stepNames[step]):t("Your bag")} {!checkout?"("+count+")":""}</h2><button type="button" className="secondary" disabled={!!embeddedPayment} onClick={()=>open(false)}>{t("Close")}</button></div>
+            <div className="bzCheckoutGrid"><div className="bzCheckoutMain" inert={embeddedPayment?true:undefined} hidden={!!embeddedPayment}>
             {(!checkout||stepVisible("review")||flow.mode==="one")&&count>0&&<div className="bzCheckoutItemHeader"><b>Product</b><b>Qty</b><b>Amount</b></div>}
             {(!checkout||stepVisible("review")||flow.mode==="one")&&items.map(({ id, p, qty }) => (
               <div className="cartItem bzCheckoutItem" key={id}>
@@ -956,7 +958,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                  <StudioBanner design={design} target="journey-shipping" position="below"/></section><section data-journey="discounts" hidden={!stepVisible("discounts")}><StudioBanner design={design} target="journey-discounts"/>{customerAccount&&data.rewards?.redeem&&<section className="couponBox form"><label>Redeem loyalty points (available: {rewardBalance})<input type="number" min="0" max={rewardBalance} step="1" value={requestedPoints} onChange={e=>setRequestedPoints(Math.max(0,Math.floor(Number(e.target.value)||0)))}/></label><small>{reward.points} points applied · {fmt(reward.cents/100)} discount</small></section>}{(customerEnabled||previewCheckout)&&<>{flow.gift&&<div className="couponBox form"><label>Gift card code<input value={giftInput} onChange={e=>{setGiftInput(e.target.value);setGiftQuote(null);}} maxLength={35} placeholder="XXXXXXXX XXXXXXXX XXXXXXXX XXXXXXXX"/></label><button type="button" className="secondary" disabled={giftAction.busy||!giftInput.trim()} onClick={()=>giftAction.run(async()=>{const code=giftInput.replace(/\s/g,"").toUpperCase(),r=await api(path+"/gift-card","POST",{code});setGiftQuote({...r,code});})}>Apply gift card</button><Message text={giftAction.message}/>{giftQuote&&<><small>Balance: {fmt(giftQuote.balance)} · {giftActive?"Full order covered; amount due "+fmt(0):"Insufficient for this order; use another payment method."}</small><button type="button" className="secondary" onClick={()=>{setGiftQuote(null);setGiftInput("");}}>Remove gift card</button></>} </div>}<label className="check"><input type="checkbox" checked={recoveryConsent} onChange={e=>setRecoveryConsent(e.target.checked)}/> I agree to receive a checkout reminder by WhatsApp.</label><label className="check"><input type="checkbox" checked={smsConsent} onChange={e=>setSmsConsent(e.target.checked)}/> I also agree to receive one checkout reminder by SMS (use international +country code).</label><button type="button" className="secondary" disabled={!recoveryConsent||recoveryAction.busy||!delivery.phone.trim()||!count} onClick={()=>recoveryAction.run(async()=>{await api(path+"/abandoned","POST",{consent:true,smsConsent,id:bag.requestId,phone:delivery.phone,items:items.map(i=>({productId:i.productId,quantity:i.qty}))});recoveryAction.setMessage("Reminder requested. You can return to this store later.");})}>Save checkout for reminder</button><Message text={recoveryAction.message}/></>}
                 <StudioBanner design={design} target="journey-discounts" position="below"/></section><section data-journey="payment" hidden={!stepVisible("payment")}><StudioBanner design={design} target="journey-payment"/>
                 {flow.paymentStyle==="dropdown"?<Select label={t("Payment method")} values={payments.map(x=>x.name)} value={method?.name||""} onChange={e=>{selectPay(e.target.value);setPaymentReference("");}}/>:<fieldset className="bzCheckoutMethods" data-style={flow.paymentStyle}><legend>{t("Payment method")}</legend>{payments.map(p=><label key={p.name} className="bzCheckoutMethod"><input type="radio" name="checkoutPayment" checked={method?.name===p.name} onChange={()=>{selectPay(p.name);setPaymentReference("");}}/><span>{p.name}</span></label>)}</fieldset>}
-                {method?.kind==="gateway"&&!giftActive&&<p className="bzGatewayNotice">Card details are entered on Safepay’s secure hosted payment page after placing your order.</p>}
+                {method?.kind==="gateway"&&!giftActive&&<p className="bzGatewayNotice">{method.checkoutMode==="embedded"?"Load the secure Safepay card fields to pay on this page.":"Card details are entered on Safepay’s secure hosted payment page after placing your order."}</p>}
                 {method && !giftActive && (
                   <div className="paymentInfo">
                     <p>{method.details}</p>
@@ -982,12 +984,12 @@ export default function Store({ slug, productId: requestedProduct }) {
                   className="cta"
                   disabled={!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||(!giftActive&&method?.kind!=="cod"&&method?.kind!=="gateway"&&!paymentReference.trim())||marketUnavailable || a.busy || couponAction.busy || !count || invalid || !method || !normalizeCity(deliveryCity)}
                 >
-                  {a.busy?t("Placing order…"):(flow.placeLabel||t("Place order"))}
+                  {a.busy?t("Placing order…"):method?.kind==="gateway"&&method.checkoutMode==="embedded"?"Load secure card fields":(flow.placeLabel||t("Place order"))}
                 </button>}
                 <Message text={a.message} />
               </form>
             )}
-            </div><aside className="bzCheckoutSummary" data-section="checkout-summary"><h3>Order summary</h3>            {flow.coupon&&(data.couponsAvailable||previewCheckout) && (count>0||previewCheckout) && <section className="couponBox" data-journey="discounts">
+            </div>{embeddedPayment&&<div className="bzCheckoutMain bzEmbeddedPaymentPanel"><SafepayEmbedded session={embeddedPayment} label={flow.placeLabel||t("Place order")} onVerify={()=>{const u=new URL(location.href);u.searchParams.set("buildzyPayment",embeddedPayment.paymentId);u.searchParams.set("tracker",embeddedPayment.tracker);location.assign(u.href);}}/></div>}<aside className="bzCheckoutSummary" data-section="checkout-summary" inert={embeddedPayment?true:undefined}><h3>Order summary</h3>            {flow.coupon&&(data.couponsAvailable||previewCheckout) && (count>0||previewCheckout) && <section className="couponBox" data-journey="discounts">
               <label>{t("Coupon code")}<input value={couponInput} maxLength={32} disabled={couponAction.busy} onChange={e=>{setCouponInput(e.target.value.toUpperCase());setCouponQuote(null);}} /></label>
               <button type="button" className="secondary" disabled={couponAction.busy || invalid || !couponInput.trim()} onClick={()=>applyCoupon()}>{t("Apply coupon")}</button>
               {couponActive && <button type="button" className="remove" onClick={()=>{setCouponInput("");setCouponQuote(null);couponAction.setMessage("");}}>{t("Remove coupon")}</button>}

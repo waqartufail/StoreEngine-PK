@@ -44,3 +44,16 @@ test("terminal sandbox variant completes existing order once without another cha
  assert.equal(finishSandboxPayment(state.stores[0],state,done,provider,variant,checkout,undefined,undefined,"merchant").orderId,done.orderId);
  assert.equal(state.stores[0].orders.length,1);
 });
+
+test("checkout mode is store provider specific and is frozen on the payment session",()=>{
+ const {shop,state}=setup();
+ const other={...provider,id:"other",name:"Other",checkoutMode:"embedded"};
+ shop.paymentProviders=[{...provider,checkoutMode:"embedded"},other];
+ const methods=sandboxMethods(shop,env);
+ assert.equal(methods.length,1);assert.equal(methods[0].checkoutMode,"embedded");
+ const {session}=beginSandboxPayment(shop,state,input,shop.paymentProviders[0],access,checkout);
+ assert.equal(session.checkoutMode,"embedded");
+ shop.paymentProviders[0].checkoutMode="hosted";
+ assert.equal(beginSandboxPayment(shop,state,input,shop.paymentProviders[0],access,checkout).session.checkoutMode,"embedded");
+ assert.equal(sandboxMethods(shop,env)[0].checkoutMode,"hosted");
+});
