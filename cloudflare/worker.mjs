@@ -566,6 +566,8 @@ async function dispatch(request, env, data, selector=null) {
     const shop=paymentShop(),webhook=action==="payment-webhook";
     const pending=webhook?shop.sandboxPayments?.find(p=>p.transactionId===b.data?.tracker):b.access?findSandboxPayment(shop,b.id,b.access):findSandboxReturn(shop,b.id,b.tracker);
     if(!pending)fail("Payment unavailable.",404);
+    // Already finalized payments are read-only receipts; no new provider call or charge.
+    if(!webhook&&pending.status!=="pending")return sandboxStatus(shop,pending,!!b.access);
     const provider=shop.paymentProviders?.find(p=>p.id===pending.providerId&&p.environment==="sandbox");
     if(!provider)fail("Payment provider unavailable.",409);
     const credentials=await openPaymentCredentials(shop,provider,env);

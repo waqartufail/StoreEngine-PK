@@ -126,3 +126,21 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  const count=attempts.length;await sync.flush();assert.equal(attempts.length,count);
  await sync.discard();assert.equal(await sync.status(),undefined);
 }
+
+ // Exercise the actual client used by custom-domain storefronts, including paid receipt retrieval.
+{
+ const {connectedStoreClient}=await import("../frontend/local/connectedStore.mjs");
+ const requests=[];
+ const body={id:"existing-payment",access:"existing-access",tracker:"track_existing"};
+ const paid={status:"paid",order:{id:123,total:950}};
+ const client=connectedStoreClient("https://shop.example.com","my-shop",async(url,options)=>{
+  requests.push({url,method:options.method,body:JSON.parse(options.body),headers:options.headers});
+  return Response.json(paid);
+ });
+ assert.deepEqual(await client("/stores/my-shop/payment-status","POST",body),paid);
+ assert.deepEqual(requests,[{url:"https://shop.example.com/api/stores/my-shop/payment-status",method:"POST",body,headers:{"Content-Type":"application/json","X-NW-Request":"portal"}}]);
+ await assert.rejects(client("/stores/other-shop/payment-status","POST",body),e=>e.status===403);
+ await assert.rejects(client("/admin/sandbox-payments","GET"),e=>e.status===403);
+ await assert.rejects(client("/stores/my-shop/payment-webhook","POST",body),e=>e.status===403);
+ assert.equal(requests.length,1);
+}
