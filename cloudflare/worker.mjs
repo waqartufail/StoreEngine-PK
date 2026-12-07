@@ -703,6 +703,7 @@ async function dispatch(request, env, data, selector=null) {
         catch{await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});fail("Safepay could not create payment. Start a new bag.",502);}
         await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;p.status="pending";});
       }
+      if(payment.checkoutMode==="embedded"&&!result.created)return {paymentPending:true,paymentId:payment.id};
       const passport=await client.createPassport();
       if(payment.checkoutMode==="embedded")return {paymentPending:true,paymentId:payment.id,embedded:{provider:"safepay",environment:"sandbox",tracker,authToken:passport}};
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
