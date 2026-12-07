@@ -62,7 +62,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
     if(!canvasEdit)return guarded;
     const script="<script>(()=>{let from=null;const selector='[data-section]';function section(n){return n instanceof Element?n.closest(selector):null}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.section;if(!"+JSON.stringify(draft.order)+".includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const n=section(e.target);if(!n?.draggable)return;from=n.dataset.section;e.dataTransfer.setData('text/plain',from);});document.addEventListener('dragover',e=>{if(from&&section(e.target)?.draggable)e.preventDefault();});document.addEventListener('drop',e=>{const n=section(e.target);if(!from||!n?.draggable)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:n.dataset.section},'*');from=null;});document.addEventListener('dragend',()=>from=null);})();<"+"/script>";
     return guarded.replace("</body>",script+"</body>");
-  }, [source, brand, draft, group,customerKind,canvasEdit,slug]);
+  }, [source, brand, draft, group,customerKind,canvasEdit,slug,previewProducts]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
