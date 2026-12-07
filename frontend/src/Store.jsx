@@ -431,7 +431,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   );
   const hasDigital=items.some(x=>x.p?.productType==="digital");
   const physicalItems=items.filter(x=>x.p&&x.p.productType!=="digital");
-  const payments=data.payments.filter(p=>(!hasDigital||p.kind!=="cod")&&(p.kind!=="gateway"||location.origin==="https://storeengine-dev-web.pages.dev"));
+  const payments=data.payments.filter(p=>(!hasDigital||p.kind!=="cod")&&(p.kind!=="gateway"||p.checkoutOrigin===location.origin));
   const grams = physicalItems.reduce(
     (s, x) => s + Math.round((x.p?.weightKg || 0) * 1000) * x.qty,
     0,

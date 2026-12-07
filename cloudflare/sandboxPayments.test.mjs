@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {sandboxMethods,beginSandboxPayment,finishSandboxPayment,findSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
+import {sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,finishSandboxPayment,findSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
 const provider={id:"sp",name:"Safepay",environment:"sandbox",requestedEnabled:true,credentialVault:{}};
 const input={requestId:"order-ref",expectedTotal:50,country:"PK"},access="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const env={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",FIREBASE_PROJECT_ID:"buildzy-dev",PAYMENT_ENCRYPTION_SECRET:"a".repeat(32)};
@@ -10,3 +10,15 @@ const data={token:"track_123",environment:"sandbox",state:"TRACKER_ENDED",metada
 test("only DEV sandbox is advertised; quote does not mutate stock or order counter",()=>{const {shop,state}=setup();assert.equal(sandboxMethods(shop,env).length,1);assert.equal(sandboxMethods(shop,{...env,FIREBASE_PROJECT_ID:"buildzy-qa"}).length,0);const {session,created}=beginSandboxPayment(shop,state,input,provider,access,checkout);assert.equal(created,true);assert.equal(session.amount,5000);assert.equal(shop.stock,1);assert.equal(state.nextOrder,1);assert.equal(beginSandboxPayment(shop,state,input,provider,access,checkout).created,false);assert.throws(()=>findSandboxPayment(shop,input.requestId,"wrong"));});
 test("verified payment finalizes order once, never before capture",()=>{const {shop,state}=setup();const {session}=beginSandboxPayment(shop,state,input,provider,access,checkout);session.status="pending";session.transactionId="track_123";assert.equal(finishSandboxPayment(shop,state,session,provider,{...data,state:"TRACKER_STARTED"},checkout).status,"pending");assert.equal(shop.orders.length,0);const done=finishSandboxPayment(shop,state,session,provider,data,checkout);const committed=state.stores[0];assert.equal(committed.stock,0);assert.equal(committed.orders[0].paymentVerified,true);assert.equal(sandboxStatus(committed,done).order.id,1);assert.equal(finishSandboxPayment(committed,state,done,provider,data,checkout).status,"paid");assert.equal(committed.orders.length,1);});
 test("paid but stock unavailable is review, without partial order or inventory mutation",()=>{const {shop,state}=setup();const {session}=beginSandboxPayment(shop,state,input,provider,access,checkout);session.status="pending";session.transactionId="track_123";shop.stock=0;assert.equal(finishSandboxPayment(shop,state,session,provider,data,checkout).status,"review");assert.equal(shop.stock,0);assert.equal(shop.orders.length,0);assert.equal(state.nextOrder,1);});
+
+test("Sandbox return is limited to the canonical DEV or the store's active authorized custom domain",()=>{
+ const {shop}=setup();
+ shop.domainAddon={license:{status:"Approved"},domain:{status:"Active",hostname:"test-store.example"}};
+ assert.equal(sandboxCheckoutOrigin(shop,env,env.PAGES_ORIGIN),env.PAGES_ORIGIN);
+ assert.equal(sandboxCheckoutOrigin(shop,env,"https://test-store.example"),"https://test-store.example");
+ for(const origin of ["https://other-store.example","http://test-store.example","https://test-store.example:8443","https://test-store.example.evil.example"])assert.equal(sandboxCheckoutOrigin(shop,env,origin),"");
+ assert.equal(sandboxCheckoutOrigin(shop,{...env,FIREBASE_PROJECT_ID:"buildzy-qa"},"https://test-store.example"),"");
+ shop.domainAddon.domain.status="Pending";assert.equal(sandboxCheckoutOrigin(shop,env,"https://test-store.example"),"");
+ shop.domainAddon.domain.status="Active";shop.domainAddon.license.status="Pending";assert.equal(sandboxCheckoutOrigin(shop,env,"https://test-store.example"),"");
+ assert.equal(sandboxCheckoutOrigin(shop,{...env,CUSTOM_DOMAIN_SELF_SERVICE:"true"},"https://test-store.example"),"https://test-store.example");
+});

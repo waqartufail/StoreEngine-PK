@@ -25,7 +25,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {safepayClient,hostedCheckoutUrl} from "./safepayCheckout.mjs";
 import {signedSafepayEvent,validateSuccessEvent} from "./safepayEvidence.mjs";
-import {sandboxAvailable,sandboxMethods,beginSandboxPayment,findSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
+import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
 
 import {sealToken,openToken,bookingPayload,createBooking} from "./postex.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -674,10 +674,11 @@ async function dispatch(request, env, data, selector=null) {
       if(!customer.verified)fail("Verify your Firebase email before signing in.",403);
     }
     if(b.providerId){
-      if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
+      const checkoutOrigin=sandboxCheckoutOrigin(bySlug(state,slug),env,url.origin);
+      if(!checkoutOrigin)fail("Sandbox payment service unavailable on this storefront.",503);
       const result=await txn(true,d=>{
         const shop=bySlug(d,slug);
-        if(!active(shop))fail("Store unavailable.",404);
+        if(!active(shop)||!sandboxCheckoutOrigin(shop,env,checkoutOrigin))fail("Store unavailable.",404);
         if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
         const method=sandboxMethods(shop,env).find(p=>p.providerId===b.providerId&&p.name===order.paymentMethod);
         if(!method)fail("Gateway unavailable.",409);
@@ -697,8 +698,8 @@ async function dispatch(request, env, data, selector=null) {
         await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status!=="creating")fail("Payment session changed.",409);p.transactionId=tracker;p.status="pending";});
       }
       const passport=await client.createPassport();
-      const callback=new URL("/index.html",env.PAGES_ORIGIN);callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
-      return {paymentPending:true,paymentId:payment.id,checkoutUrl:hostedCheckoutUrl({environment:"sandbox",tracker,passport,successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:env.PAGES_ORIGIN})};
+      const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
+      return {paymentPending:true,paymentId:payment.id,checkoutUrl:hostedCheckoutUrl({environment:"sandbox",tracker,passport,successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
     const placed=await txn(true,d=>{
       const shop=bySlug(d,slug);
@@ -722,7 +723,7 @@ async function dispatch(request, env, data, selector=null) {
       (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     const result=await publicApi(api, method, b);
-    if(method==="GET"&&!action&&result?.brand){result.payments=[...(result.payments||[]),...sandboxMethods(bySlug(state,slug),env)];}
+    if(method==="GET"&&!action&&result?.brand){const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env).map(p=>({...p,checkoutOrigin}))];}
     if(method==="GET"&&!action&&result?.brand)result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(env.GOOGLE_CLIENT_ID||state.googleClientId||""):"";
     return result;
   }

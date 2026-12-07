@@ -1,6 +1,14 @@
 import {verifiedSafepayCapture,validateSuccessEvent} from "./safepayEvidence.mjs";
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 export const sandboxAvailable=env=>env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"&&typeof env.PAYMENT_ENCRYPTION_SECRET==="string"&&env.PAYMENT_ENCRYPTION_SECRET.length>=32;
+// Only the canonical DEV origin or this store's registered active HTTPS domain may receive a payment return.
+export function sandboxCheckoutOrigin(shop,env,origin){
+ if(!sandboxAvailable(env))return "";
+ if(origin===env.PAGES_ORIGIN)return origin;
+ const addon=shop?.domainAddon,domain=addon?.domain;
+ if(domain?.status!=="Active"||!(env.CUSTOM_DOMAIN_SELF_SERVICE==="true"||addon.license?.status==="Approved")||typeof domain.hostname!=="string"||!domain.hostname)return "";
+ try{const expected=new URL("https://"+domain.hostname);if(expected.host!==domain.hostname||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)return "";return origin===expected.origin?origin:"";}catch{return "";}
+}
 export const sandboxName=p=>p.name+" (Sandbox)";
 export function sandboxMethods(shop,env){
  if(!sandboxAvailable(env))return [];

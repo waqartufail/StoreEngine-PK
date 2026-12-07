@@ -52,7 +52,7 @@ export async function paymentProviders(state,shop,method,body,env){
  const rows=target.paymentProviders||[];
  if(method==="GET"){const enabled=new Set(shop&&env?sandboxMethods(shop,env).map(p=>p.providerId):[]);return rows.map(({credentialVault,...r})=>({...r,credentialsConfigured:!!credentialVault,enabled:enabled.has(r.id),connectionStatus:enabled.has(r.id)?"DEV Sandbox enabled":credentialVault?"Credentials saved — inactive":"Credentials required"}));}
  if(method==="PUT"){
-  if(body.action==="remove"){if(shop?.sandboxPayments?.some(p=>p.providerId===body.id&&["creating","pending","review"].includes(p.status)))registryError("Resolve pending sandbox payments before removing this provider.",409);target.paymentProviders=rows.filter(r=>r.id!==body.id);return paymentProviders(state,shop,"GET",{},env);}
+  if(body.action==="remove"){if(shop?.sandboxPayments?.some(p=>p.providerId===body.id&&["creating","pending","review"].includes(p.status)))registryError("Resolve pending sandbox payments before removing this provider.",409);target.paymentProviders=rows.filter(r=>r.id!==body.id);if(shop)shop.version=(shop.version||0)+1;return paymentProviders(state,shop,"GET",{},env);}
   if(body.action!=="save"||!["sandbox","live"].includes(body.environment)||!authTypes.includes(body.auth)||typeof body.requestedEnabled!=="boolean")registryError("Check provider configuration.");
   const id=body.id||crypto.randomUUID(),old=rows.find(r=>r.id===id);
   if(body.id&&!old)registryError("Provider unavailable.",404);
@@ -69,7 +69,7 @@ export async function paymentProviders(state,shop,method,body,env){
   if(body.credentials!==undefined){const v=body.credentials;if(!v||typeof v!=="object"||Array.isArray(v))registryError("Invalid credentials.");const credentials={};for(const k of ["apiKey","secretKey","webhookSecret"]){if(v[k]!==undefined&&v[k]!==""){if(typeof v[k]!=="string"||! /^[\x21-\x7e]{1,2048}$/.test(v[k]))registryError("Invalid credential format.");credentials[k]=v[k];}}if(!credentials.apiKey||!credentials.secretKey)registryError("Enter both API key and secret key.");credentialVault=await sealPaymentCredentials(env,shop?String(shop.id):"platform",id,body.environment,credentials);}
   if(body.clearCredentials===true)credentialVault=undefined;
   const record={credentialVault,id,name,environment:body.environment,auth:body.auth,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
-  target.paymentProviders=[...rows.filter(r=>r.id!==id),record];
+  target.paymentProviders=[...rows.filter(r=>r.id!==id),record];if(shop)shop.version=(shop.version||0)+1;
   return paymentProviders(state,shop,"GET",{},env);
  }
  registryError("Unavailable.",404);
