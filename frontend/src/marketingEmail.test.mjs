@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {emailDraft,emailCampaignTypes} from "./marketingEmail.mjs";
+test("all email campaign types produce editable store-specific text within backend limits",()=>{for(const t of emailCampaignTypes){const d=emailDraft({storeName:"Chai-Shai",type:t.id,details:"Explore green tea"});assert.ok(d.subject.includes("Chai-Shai"));assert.ok(d.message.includes("Explore green tea"));assert.ok(d.subject.length<=120);assert.ok(d.message.length<=1500);assert.notEqual(d.message,emailDraft({storeName:"Chai-Shai",type:t.id,details:"Explore green tea",index:1}).message);}});
+test("offer generator does not invent discount numbers or dates",()=>{const d=emailDraft({storeName:"Test",type:"sale"});assert.doesNotMatch(d.subject+d.message,/\d+%|expires|today only/i);assert.match(d.message,/offer terms/i);});
+test("sanitizes inputs and handles unknown template types",()=>{const d=emailDraft({storeName:"<b>Shop</b>\n",type:"__proto__",details:"x".repeat(10000),index:-1});assert.match(d.subject,/Shop/);assert.doesNotMatch(d.subject,/<b>|\n/);assert.ok(d.message.length<=1500);});

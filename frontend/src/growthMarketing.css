@@ -1,0 +1,14 @@
+/* Keep headings and data in the same alignment; scope to marketing tables. */
+.bzGrowthTableScroll{width:100%;min-width:0;max-width:100%;overflow-x:auto}
+.bzGrowthTableScroll .bzGrowthTable{display:table;width:100%;border-collapse:collapse;table-layout:auto;text-align:start}
+.bzGrowthTableScroll .bzGrowthTable th,.bzGrowthTableScroll .bzGrowthTable td{display:table-cell;padding:12px 14px;text-align:start;vertical-align:middle;border-bottom:1px solid var(--line,rgba(128,128,128,.24));overflow-wrap:anywhere}
+.bzGrowthTableScroll .bzGrowthTable th{font-weight:650;white-space:normal}
+.bzGrowthTableScroll .bzGrowthTable tr{display:table-row}
+.bzGrowthTableScroll .bzGrowthTable thead{display:table-header-group}
+.bzGrowthTableScroll .bzGrowthTable tbody{display:table-row-group}
+.bzGrowthTableScroll .bzCustomerBalances{table-layout:fixed;min-width:340px}
+.bzGrowthTableScroll .bzCustomerBalances th:nth-child(n+2),.bzGrowthTableScroll .bzCustomerBalances td:nth-child(n+2){text-align:center;font-variant-numeric:tabular-nums}
+.bzEmailDraftControls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;gap:12px;align-items:end}
+.bzEmailDraftControls>label{min-width:0}
+.bzEmailDraftControls>button{white-space:normal}
+@media(max-width:700px){.bzEmailDraftControls{grid-template-columns:minmax(0,1fr)}.bzGrowthTableScroll .bzGrowthTable th,.bzGrowthTableScroll .bzGrowthTable td{padding:9px 8px}}
