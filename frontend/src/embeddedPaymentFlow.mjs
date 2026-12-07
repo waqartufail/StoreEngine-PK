@@ -12,3 +12,7 @@ export function embeddedBilling(input){
  if(!street_1||!city||!state||!postal_code||!/^[A-Z]{2}$/.test(country))return null;
  return {street_1:street_1.slice(0,200),city:city.slice(0,100),country,state:state.slice(0,100),postal_code:postal_code.slice(0,20)};
 }
+
+export function embeddedPreparationAllowed({selected,checkout,finalStep,deliveryReady,validBag,preview,busy,pending}){
+ return !!(selected&&checkout&&finalStep&&deliveryReady&&validBag&&!preview&&!busy&&!pending);
+}

@@ -166,3 +166,11 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  assert.match(embeddedStatusMessage({status:"paid"},"verifying"),/Payment verified/);
  assert(!embeddedStatusMessage({providerState:"secret card data",nextAction:"bad token"},"validating").includes("secret card data"));
 }
+
+{
+ const {embeddedPreparationAllowed}=await import("../frontend/src/embeddedPaymentFlow.mjs");
+ const ready={selected:true,checkout:true,finalStep:true,deliveryReady:true,validBag:true,preview:false,busy:false,pending:false};
+ assert.equal(embeddedPreparationAllowed(ready),true);
+ for(const key of ["selected","checkout","finalStep","deliveryReady","validBag"])assert.equal(embeddedPreparationAllowed({...ready,[key]:false}),false);
+ for(const key of ["preview","busy","pending"])assert.equal(embeddedPreparationAllowed({...ready,[key]:true}),false);
+}
