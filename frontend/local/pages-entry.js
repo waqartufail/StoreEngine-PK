@@ -8,7 +8,7 @@ const connection = JSON.parse(
   document.getElementById("connection-data").textContent,
 );
 const preview =
-  location.href === "about:srcdoc" &&
+  window.parent !== window && location.protocol === "about:" &&
   typeof connection.preview === "string" &&
   /^[a-z][a-z0-9-]{0,85}$/.test(
     connection.preview,
@@ -52,6 +52,8 @@ async function connected(path, method = "GET", body) {
       "/stores/" + slug + "/customer/payments",
       "/stores/" + slug + "/customer/wishlist",
       "/stores/" + slug + "/search-analytics",
+      "/stores/" + slug + "/affiliate-click",
+      "/stores/" + slug + "/customer/rewards",
       "/stores/" + slug + "/abandoned",
       "/stores/" + slug + "/gift-card",
       "/stores/" + slug + "/tracking",
