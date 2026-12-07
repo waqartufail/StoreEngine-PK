@@ -1,4 +1,5 @@
-// Credentials are provisioned as Worker secrets, never stored in the workspace.
+import {sandboxMethods} from "./sandboxPayments.mjs";
+// Merchant credentials are encrypted; platform encryption key stays in Worker secrets.
 export function gatewayConfig(state,shop,method,body){
  const target=shop||state;
  if(method==="PUT"){
@@ -48,14 +49,14 @@ export async function testPaymentProvider(state,shop,body,env,fetcher=fetch){
  if(!response.ok)registryError(response.status===401||response.status===403?"Safepay rejected the secret key.":"Safepay connection test failed.",422);
  let data;try{data=await response.json();}catch{registryError("Invalid Safepay response.",502);}
  if(typeof data?.data!=="string"||!data.data)registryError("Safepay did not return an authentication token.",422);
- return {authenticated:true,environment:p.environment,checkedAt:new Date().toISOString(),message:"Secret key authenticated. Checkout and public key verification are not yet enabled."};
+ return {authenticated:true,environment:p.environment,checkedAt:new Date().toISOString(),message:"Secret key authenticated. Full checkout and capture verification require a Sandbox payment test."};
 }
 export async function paymentProviders(state,shop,method,body,env){
  const target=shop||state;
  const rows=target.paymentProviders||[];
- if(method==="GET")return rows.map(({credentialVault,...r})=>({...r,credentialsConfigured:!!credentialVault,enabled:false,connectionStatus:credentialVault?"Credentials saved — adapter pending":"Adapter review required"}));
+ if(method==="GET"){const enabled=new Set(shop&&env?sandboxMethods(shop,env).map(p=>p.providerId):[]);return rows.map(({credentialVault,...r})=>({...r,credentialsConfigured:!!credentialVault,enabled:enabled.has(r.id),connectionStatus:enabled.has(r.id)?"DEV Sandbox enabled":credentialVault?"Credentials saved — inactive":"Credentials required"}));}
  if(method==="PUT"){
-  if(body.action==="remove"){if(shop?.sandboxPayments?.some(p=>p.providerId===body.id&&["creating","pending","review"].includes(p.status)))registryError("Resolve pending sandbox payments before removing this provider.",409);target.paymentProviders=rows.filter(r=>r.id!==body.id);return paymentProviders(state,shop,"GET",{});}
+  if(body.action==="remove"){if(shop?.sandboxPayments?.some(p=>p.providerId===body.id&&["creating","pending","review"].includes(p.status)))registryError("Resolve pending sandbox payments before removing this provider.",409);target.paymentProviders=rows.filter(r=>r.id!==body.id);return paymentProviders(state,shop,"GET",{},env);}
   if(body.action!=="save"||!["sandbox","live"].includes(body.environment)||!authTypes.includes(body.auth)||typeof body.requestedEnabled!=="boolean")registryError("Check provider configuration.");
   const id=body.id||crypto.randomUUID(),old=rows.find(r=>r.id===id);
   if(body.id&&!old)registryError("Provider unavailable.",404);
@@ -73,14 +74,14 @@ export async function paymentProviders(state,shop,method,body,env){
   if(body.clearCredentials===true)credentialVault=undefined;
   const record={credentialVault,id,name,environment:body.environment,auth:body.auth,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
   target.paymentProviders=[...rows.filter(r=>r.id!==id),record];
-  return paymentProviders(state,shop,"GET",{});
+  return paymentProviders(state,shop,"GET",{},env);
  }
  registryError("Unavailable.",404);
 }
 
 // Read-only reconciliation view; external settlement confirmation is not inferred.
 export function reconciliation(shop){
- const rows=shop.orders.filter(o=>!o.isCod&&!o.giftCardId).map(o=>({orderId:o.id,method:o.paymentMethod,reference:o.paymentReference||"",expected:o.total,verified:!!o.paymentVerified,refunded:(o.refunds||[]).reduce((n,r)=>n+Number(r.amount||0),0),status:o.status}));
+ const rows=shop.orders.filter(o=>!o.isCod&&!o.giftCardId).map(o=>({orderId:o.id,method:o.paymentMethod,reference:o.paymentReference||"",expected:o.total,verified:!!o.paymentVerified,refunded:(o.refunds||[]).reduce((n,r)=>n+Number(r.amount||0),0),status:o.status,gatewayVerified:!!o.gatewayPayment&&!!o.paymentVerified}));
  const counts=new Map();for(const r of rows){if(r.reference){const k=r.method+":"+r.reference.trim().toLowerCase();counts.set(k,(counts.get(k)||0)+1);}}
  return rows.map(r=>({...r,duplicateReference:!!r.reference&&counts.get(r.method+":"+r.reference.trim().toLowerCase())>1,settlementStatus:"Not reconciled with provider"}));
 }

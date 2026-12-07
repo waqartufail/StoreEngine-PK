@@ -12,7 +12,7 @@ export async function onRequest({request,env}){
  const origin=request.headers.get("Origin");
  if(origin&&origin!==url.origin)return jsonError("Unknown Pages origin.",403);
  if(!["GET","POST","PUT","PATCH","DELETE","OPTIONS"].includes(request.method))return jsonError("Method unavailable.",405);
- if(!["GET","OPTIONS"].includes(request.method)&&request.headers.get("X-NW-Request")!=="portal")return jsonError("Missing request header.",403);
+ if(!["GET","OPTIONS"].includes(request.method)&&request.headers.get("X-NW-Request")!=="portal"&&!(environment==="dev"&&request.method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(url.pathname)))return jsonError("Missing request header.",403);
  if(!env.API)return jsonError("Buildzy "+environment.toUpperCase()+" API binding missing. Set API to storeengine-api-"+environment+" in Pages bindings.");
  const health=url.pathname==="/api/connection-health";
  if(health&&request.method!=="GET")return jsonError("Method unavailable.",405);

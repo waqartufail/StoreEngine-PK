@@ -304,7 +304,9 @@ async function bookPostEx(env,shopId,orderId){
 async function dispatch(request, env, data, selector=null) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
-  const webhookRaw=method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(path)?await request.clone().text():null;
+  const webhookRequest=method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(path);
+  if(webhookRequest&&Number(request.headers.get("Content-Length"))>65536)fail("Request too large.",413);
+  const webhookRaw=webhookRequest?await request.clone().text():null;
   const b = method === "GET" ? {} : await readBody(request,  path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
@@ -477,6 +479,18 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b,env));
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
+    if(api==="/admin/sandbox-payments/reconcile"&&method==="POST"){
+      if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
+      const shop=authorized(state,session);await throttle(db,"sandbox-reconcile:"+shop.id,30);
+      const p=shop.sandboxPayments?.find(p=>p.id===b.id);
+      if(!p||p.status!=="pending"||!p.transactionId)fail("Pending payment unavailable.",409);
+      const provider=shop.paymentProviders?.find(x=>x.id===p.providerId&&x.environment==="sandbox");
+      if(!provider)fail("Provider unavailable.",409);
+      const credentials=await openPaymentCredentials(shop,provider,env),evidence=await safepayClient("sandbox",credentials).fetchPayment(p.transactionId);
+      return txn(true,d=>{const s=authorized(d,session),current=s.sandboxPayments?.find(x=>x.id===p.id&&x.transactionId===p.transactionId);if(!current)fail("Payment unavailable.",404);
+        const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);});
+        return {status:done.status,orderId:done.orderId};});
+    }
     if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if(api==="/admin/couriers/postex/token"&&method==="PUT"){
@@ -674,8 +688,8 @@ async function dispatch(request, env, data, selector=null) {
       const {session:payment,provider}=result;
       if(payment.status==="paid"||payment.status==="review")return {paymentPending:true,paymentId:payment.id};
       if(!result.created&&payment.status!=="pending")fail("Payment session is not ready. Check payment status before creating another bag.",409);
-      const credentials=await openPaymentCredentials(bySlug(state,slug),provider,env);
-      const client=safepayClient("sandbox",credentials);
+      let client;
+      try{client=safepayClient("sandbox",await openPaymentCredentials(bySlug(state,slug),provider,env));}catch(e){if(result.created)await txn(true,d=>{const p=findSandboxPayment(bySlug(d,slug),payment.id,b.paymentAccess);if(p.status==="creating"){p.status="failed";delete p.input;}});throw e;}
       let tracker=payment.transactionId;
       if(result.created){
         try{tracker=await client.createTracker({...payment,status:"created"});}

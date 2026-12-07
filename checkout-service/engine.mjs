@@ -2659,6 +2659,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       r.status=b.status;r.updatedAt=new Date().toISOString();return r;
     }
     if(action==="refunds"&&method==="POST"){
+      if(o.gatewayPayment)fail("Provider refund verification is not yet available for this gateway order.",409);
       if(!text(b.requestId,80)||!text(b.reference,120)||!text(b.reason,500)||b.confirmed!==true)fail("Confirm an externally completed refund and enter its reference and reason.");
       if(o.giftCardId)fail("Gift card orders require separate balance reconciliation; cash refunds are disabled.",409);
       o.refunds??=[];
@@ -2686,6 +2687,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         return;
       }
       if (b.status === "Cancelled") {
+        if(o.gatewayPayment)fail("Gateway order cancellation requires verified refund handling.",409);
         if(o.returns?.some(r=>r.status!=="Rejected"))fail("Resolve returns separately; cancellation could restore stock twice.",409);
         const quantities = new Map(), allocations = new Map();
         function recordAllocation(key,qty,used){const list=allocations.get(key)||[];list.push(...(used||[{warehouseId:"main",quantity:qty}]));allocations.set(key,list);}

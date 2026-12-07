@@ -210,7 +210,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     const poll=async()=>{try{
       const r=await api(path+"/payment-status","POST",{id:paymentId,access});
       if(stopped)return;
-      if(r.status==="paid"&&r.order){const u=new URL(location.href);u.searchParams.delete("buildzyPayment");u.searchParams.delete("tracker");history.replaceState(history.state,"",u);sessionStorage.setItem(receiptKey,JSON.stringify(r.order));receiptUrl(r.order.id);sessionStorage.removeItem(key+".payment."+paymentId);accept(r.order);setBag(newBag());setGatewayMessage("Sandbox payment verified.");open(false);check(false);load();return;}
+      if(r.status==="paid"&&r.order){const u=new URL(location.href);u.searchParams.delete("buildzyPayment");u.searchParams.delete("tracker");history.replaceState(history.state,"",u);sessionStorage.setItem(receiptKey,JSON.stringify(r.order));receiptUrl(r.order.id);sessionStorage.removeItem(key+".payment."+paymentId);accept(r.order);setBag(current=>current.requestId===paymentId?newBag():current);setGatewayMessage("Sandbox payment verified.");open(false);check(false);load();return;}
       if(r.status==="review"){setGatewayMessage("Sandbox payment was captured but the order needs merchant review. Do not pay again.");return;}
       if(r.status==="failed"){setGatewayMessage("Sandbox session could not be created. No order was placed.");return;}
       setGatewayMessage("Awaiting Sandbox payment verification. Do not pay again.");
@@ -482,6 +482,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     e.preventDefault();
     if(window.NW_LOCAL?.preview||flow.mode!=="one"&&step!=="review")return;
     if(!delivery.customerName.trim()||!delivery.phone.trim()||!delivery.address.trim()||!normalizeCity(deliveryCity)||!method||!count||invalid||marketUnavailable||(!giftActive&&method.kind!=="cod"&&method.kind!=="gateway"&&!paymentReference.trim()))return;
+    if(giftActive&&method.kind==="gateway"){a.setMessage("Choose a manual payment method for a fully gift-card-paid order.");return;}
     const form = {...delivery,city:deliveryCity,paymentReference};
     await a.run(async () => {
       let gateway={};if(method.kind==="gateway"&&!giftActive){const storageKey=key+".payment."+bag.requestId;let access=sessionStorage.getItem(storageKey);if(!access){access=freshId();sessionStorage.setItem(storageKey,access);}gateway={providerId:method.providerId,paymentAccess:access};}
