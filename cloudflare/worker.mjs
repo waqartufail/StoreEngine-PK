@@ -32,7 +32,7 @@ import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
 import {sealToken} from "./postex.mjs";
-import {courierAdapter,courierCatalog} from "./courierAdapters.mjs";
+import {courierAdapter,courierCatalog,trackingSupported,dhlTrackingView,saveDhlTracking} from "./courierAdapters.mjs";
 import {reserveRefund,refundBalance,validateRefundAck,completeRefund} from "./gatewayRefunds.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 180000; // Bound D1 values stay below the 2 MB row limit.
@@ -309,11 +309,11 @@ async function bookPostEx(env,shopId,orderId){
 }
 async function syncPostExTracking(env,shopId,orderId){
  const snap=await readWorkspace(env.DB,{id:shopId}),shop=snap?.data.stores.find(s=>s.id===shopId),o=shop?.orders?.find(x=>x.id===orderId);
- if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Booked"||!o.tracking)fail("Booked shipment unavailable.",409);
+ if(!active(shop)||!o||!trackingSupported(o.courier)||o.booking!=="Booked"||!o.tracking)fail("Booked shipment unavailable.",409);
  let result;
  try{result=await courierAdapter(o.courier,env).track(shop,o.tracking);}
  catch{result={status:"",error:"Tracking lookup unavailable"};}
- return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
+ return transaction(env.DB,true,d=>{const current=d.stores.find(s=>s.id===shopId)?.orders?.find(x=>x.id===orderId);if(!current||current.courier!==o.courier||current.tracking!==o.tracking||current.booking!=="Booked")fail("Shipment changed.",409);current.courierCheckedAt=new Date().toISOString();if(result.status)current.courierStatus=result.status;current.courierTrackingError=result.error||"";return {status:current.courierStatus||"",checkedAt:current.courierCheckedAt,error:current.courierTrackingError};},{id:shopId});
 }
 async function runCommerceMaintenance(env){
  const db=env.DB;
@@ -524,6 +524,7 @@ async function dispatch(request, env, data, selector=null) {
       return txn(true,d=>{const s=authorized(d,session);const result=completeRefund(s,orderId,reserved.attempt.id,verified,error);if(verified)reconcileGrowth(s);return result;});
     }
     if(api==="/admin/couriers/catalog"&&method==="GET")return courierCatalog;
+    if(api==="/admin/couriers/dhl/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return dhlTrackingView(shop);await throttle(db,"dhl-config:"+shop.id,10);return txn(true,d=>saveDhlTracking(authorized(d,session),env,b));}
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
     if(api==="/admin/sandbox-payments/reconcile"&&method==="POST"){
       if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);

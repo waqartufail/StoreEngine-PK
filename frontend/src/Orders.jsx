@@ -253,7 +253,7 @@ export function Detail({ id, settings }) {
               {o.courier || "Unassigned"} · {o.booking}
               {o.tracking && " · " + o.tracking}
             </p>
-            {o.courierStatus&&<p>Courier status: {o.courierStatus} · {o.courierCheckedAt?new Date(o.courierCheckedAt).toLocaleString():""}</p>}{o.courierTrackingError&&<small>{o.courierTrackingError}</small>}{!local&&o.courier==="PostEx"&&o.booking==="Booked"&&o.tracking&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>action("sync-tracking",{})}>Sync courier tracking</button>}
+            {o.courierStatus&&<p>Courier status: {o.courierStatus} · {o.courierCheckedAt?new Date(o.courierCheckedAt).toLocaleString():""}</p>}{o.courierTrackingError&&<small>{o.courierTrackingError}</small>}{!local&&["postex","dhl","dhl express"].includes(String(o.courier||"").toLowerCase())&&o.booking==="Booked"&&o.tracking&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>action("sync-tracking",{})}>Sync courier tracking</button>}
             {local && o.courier === "PostEx" && (
               <small>
                 Live PostEx booking is available in the server edition. You can

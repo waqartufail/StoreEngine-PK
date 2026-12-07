@@ -6,7 +6,8 @@ export default function PostExToken({ settings }) {
     [email, setEmail] = useState(settings.adminEmail || ""),
     [configured, setConfigured] = useState(settings.postExConfigured);
   const a = useAction();
-  const [automation,setAutomation]=useState(null),[catalog,setCatalog]=useState([]);
+  const [automation,setAutomation]=useState(null),[catalog,setCatalog]=useState([]),[dhl,setDhl]=useState(null),[dhlKey,setDhlKey]=useState("");
+  useEffect(()=>{if(!local)api("/admin/couriers/dhl/tracking").then(setDhl).catch(()=>{});},[]);
   useEffect(()=>{if(!local)api("/admin/couriers/catalog").then(setCatalog).catch(()=>{});},[]);
   useEffect(()=>{if(!local)api("/admin/couriers/automation").then(setAutomation).catch(e=>a.setMessage(e.message));},[]);
   async function save(e) {
@@ -45,7 +46,7 @@ export default function PostExToken({ settings }) {
   }
   return (
     <section className="panel">
-      <h3>Courier adapter registry</h3>{catalog.map(p=><div className="row" key={p.id}><span>{p.name}</span><small>{p.status==="implemented"?"Domestic booking & tracking":"Adapter pending — no API execution"}</small></div>)}<h3>PostEx API token</h3>
+      <h3>Courier adapter registry</h3>{catalog.map(p=><div className="row" key={p.id}><span>{p.name}</span><small>{p.status==="implemented"?"Domestic booking & tracking":p.status==="tracking-implemented"?"Tracking only — booking pending":"Adapter pending — no API execution"}</small></div>)}{dhl&&<div className="form"><h3>DHL tracking configuration</h3><label>Environment<select value={dhl.environment} onChange={e=>setDhl(d=>({...d,environment:e.target.value}))}><option value="sandbox">Sandbox</option><option value="live">Live tracking</option></select></label><Field label="DHL API key" type="password" value={dhlKey} onChange={e=>setDhlKey(e.target.value)}/><label className="check"><input type="checkbox" checked={dhl.enabled} onChange={e=>setDhl(d=>({...d,enabled:e.target.checked}))}/>Enable DHL automatic tracking</label><button type="button" disabled={a.busy} onClick={()=>a.run(async()=>{setDhl(await api("/admin/couriers/dhl/tracking","PUT",{environment:dhl.environment,enabled:dhl.enabled,token:dhlKey}));setDhlKey("");a.setMessage("DHL tracking saved.");})}>Save DHL tracking</button><small>Tracking only. Use an existing DHL shipment and record its tracking number; rates and booking are not enabled.</small></div>}<h3>PostEx API token</h3>
       {automation&&<div className="form"><label className="check"><input type="checkbox" checked={automation.enabled} onChange={e=>{const enabled=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled})));}}/> Automatically book eligible PostEx checkout orders</label><label className="check"><input type="checkbox" checked={!!automation.tracking} onChange={e=>{const tracking=e.target.checked;a.run(async()=>setAutomation(await api("/admin/couriers/automation","PUT",{enabled:automation.enabled,tracking})));}}/> Automatically sync booked shipment tracking</label><small>Domestic COD or verified non-sandbox online payments only. Configure pickup code and token first. Ambiguous bookings require manual review. Tracking updates are stored separately from order status.</small></div>}
       <form className="form adminPostExGrid" onSubmit={save}>
         {local ? (
