@@ -174,3 +174,16 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  for(const key of ["selected","checkout","finalStep","deliveryReady","validBag"])assert.equal(embeddedPreparationAllowed({...ready,[key]:false}),false);
  for(const key of ["preview","busy","pending"])assert.equal(embeddedPreparationAllowed({...ready,[key]:true}),false);
 }
+
+{
+ const {mountConfiguredAtom,claimAuthentication,embeddedErrorCategory}=await import("../frontend/src/embeddedPaymentFlow.mjs");
+ const host={firstChild:null,appendChild(node){assert.equal(node.authToken,"test");assert.equal(node.tracker,"track_test");assert.equal(node.deviceDataCollectionJWT,"test-device");this.firstChild=node;}};
+ const doc={createElement(tag){return {tag};}};
+ const node=mountConfiguredAtom(doc,host,"safepay-payer-auth-atom",{authToken:"test",tracker:"track_test",deviceDataCollectionJWT:"test-device"});
+ assert.equal(node,host.firstChild);
+ assert.throws(()=>mountConfiguredAtom(doc,host,"safepay-payer-auth-atom",{}),/already mounted/);
+ const claim={current:false};assert.equal(claimAuthentication(claim),true);assert.equal(claimAuthentication(claim),false);
+ assert.equal(embeddedErrorCategory({status:{errors:["operation in progress"]}}),"Operation already in progress");
+ assert.equal(embeddedErrorCategory({errorMessage:"request is not authorized to perform this action"}),"Authorization rejected");
+ assert.equal(embeddedErrorCategory({errorMessage:"private token"}),"No recognized provider error code");
+}
