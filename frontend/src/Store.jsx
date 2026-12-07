@@ -36,6 +36,7 @@ import {
   sortProducts,
 } from "./categories";
 import { visibleLanguages, localeName, translator, direction } from "./storeLocale";
+import {marketShipping,marketWeightAllowed,convertedEstimate} from "../../checkout-service/marketRules.mjs";
 import SocialIcon from "./SocialIcon";
 import StoreBanner from "./StoreBanner";
 import StoreMenu from "./StoreMenu";
@@ -496,11 +497,12 @@ export default function Store({ slug, productId: requestedProduct }) {
   const combined=discountAmounts(subCents,rawCoupon,rawNewsletter,data.discountPolicy),couponCents=combined.coupon,discount=combined.newsletter;
   const reward=rewardAmount({subtotal:subCents,coupon:couponCents,newsletter:discount,balance:rewardBalance,requested:requestedPoints,policy:data.discountPolicy,redemption:data.rewards});
   const net=subCents-discount-couponCents-reward.cents;
-  const shipCents=market?(!physicalItems.length||fulfillment==="pickup"||market.freeShipping&&net>=Math.round(market.freeMinimum*100)?0:Math.round(market.base*100)+Math.max(0,Math.ceil((grams-Math.round(market.includedKg*1000))/1000))*Math.round(market.extraKg*100)):legacyShipCents;
+  const shipCents=market?(!physicalItems.length||fulfillment==="pickup"?0:marketShipping(market,grams,net)):legacyShipCents;
   const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
-  const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled)));
+  const marketUnavailable=marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled||!marketWeightAllowed(market,grams))));
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
+  const estimatedMarketTotal=convertedEstimate(market,total);
   const giftActive=flow.gift&&giftQuote&&giftQuote.balance>=total&&total>0;
   const wantsEmbedded=method?.kind==="gateway"&&method.checkoutMode==="embedded"&&!giftActive;
   const deliveryReady=!!(delivery.customerName.trim()&&delivery.phone.trim()&&delivery.address.trim()&&normalizeCity(deliveryCity));
@@ -567,7 +569,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         receiptUrl(r.id);
       } catch {}
       if (r.newsletterDiscount > 0) claim("");
-      analyticsEvent("purchase",{transaction_id:String(r.id),value:Number(r.total)||0,currency:country==="PK"?"PKR":market?.currency||"PKR",shipping:Number(r.shipping)||0,tax:Number(r.tax)||0,items:analyticsItems()});
+      analyticsEvent("purchase",{transaction_id:String(r.id),value:Number(r.total)||0,currency:"PKR",shipping:Number(r.shipping)||0,tax:Number(r.tax)||0,items:analyticsItems()});
       accept(summary);
       window.scrollTo(0, 0);
       setBag(newBag());
@@ -1063,6 +1065,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                 {flow.shippingLabel||(flow.mode==="sequential"?"Continue to Shipping":t("Checkout"))}
               </button>
             )}
+              {estimatedMarketTotal&&<small>Estimated total: {estimatedMarketTotal} · Actual charge in PKR. Merchant-configured exchange rate.</small>}{marketUnavailable&&<small role="status">Delivery or shipment weight is unavailable in this market.</small>}
             </aside></div>
             <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
             {fullJourney&&flow.footer&&<footer className="foot" data-section="footer"><b>{brand.name}</b><p>{home.footerText}</p></footer>}
