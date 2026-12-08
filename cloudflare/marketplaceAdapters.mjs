@@ -56,5 +56,18 @@ export async function submitManagedMetaCatalog(env,shop,attempt,guard){
  if(!c||c.revision!==attempt.connection)fail("Meta connection changed.",409);
  const token=dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(c.iv),additionalData:aad(id,"meta",c.revision,c.settings)},await key(env),bytes(c.cipher)));
  if(!await guard())return {status:"Review"};
+ if(attempt.kind==="remove")return removeManagedMetaItem(JSON.parse(c.settings),attempt,token,guard);
  return submitMarketplace("meta",JSON.parse(c.settings),attempt.payload,token);
+}
+
+export async function removeManagedMetaItem(c,a,token,guard,fetcher=fetch){
+ if(!numeric(c.catalog)||!numeric(a.reference)||!/^buildzy-[0-9]+-[0-9]+$/.test(a.sku))return {status:"Review"};
+ const url="https://graph.facebook.com/v27.0/"+a.reference,headers={Authorization:"Bearer "+token};
+ const options={headers,redirect:"manual",signal:AbortSignal.timeout(12000)};
+ const check=await fetcher(url+"?fields=id,retailer_id,product_catalog,visibility",options);
+ if(!check.ok)return {status:"Review"};
+ const item=await check.json();if(item.id!==a.reference||item.retailer_id!==a.sku||item.product_catalog?.id!==c.catalog||String(item.visibility).toLowerCase()!=="staging"||!await guard())return {status:"Review"};
+ const response=await fetcher(url,{...options,method:"DELETE",signal:AbortSignal.timeout(12000)});
+ if(!response.ok)return {status:"Review"};
+ const result=await response.json();return result.success===true?{status:"Removed",reference:a.reference}:{status:"Review"};
 }
