@@ -1,4 +1,4 @@
-import {externalInventorySale} from "../checkout-service/engine.mjs";
+import {externalInventorySale,externalInventoryRestore} from "../checkout-service/engine.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const channels=["amazon","tiktok"];
 const ready={amazon:new Set(["UNSHIPPED","PARTIALLY_SHIPPED","SHIPPED"]),tiktok:new Set(["AWAITING_SHIPMENT","PARTIALLY_SHIPPING","AWAITING_COLLECTION","IN_TRANSIT","DELIVERED","COMPLETED"])};
@@ -37,7 +37,7 @@ export function processChannelStock(s,channel,connection,orders){
   if(prior?.movements?.length){
    // Never deduct twice, even after a credential rotation, and never
    // replenish stock from cancellation status alone (physical return unknown).
-   if(["CANCELLED","UNFULFILLABLE","RETURNED"].includes(o.status)||fingerprint(o)!==prior.fingerprint)prior.status="Return / quantity review";
+   if(!prior.restoredAt&&(["CANCELLED","UNFULFILLABLE","RETURNED"].includes(o.status)||fingerprint(o)!==prior.fingerprint))prior.status="Return / quantity review";
    prior.providerStatus=o.status;prior.updatedAt=o.updatedAt;continue;
   }
   if(Date.parse(o.createdAt)<Date.parse(policy.cutoff)||!ready[channel].has(o.status)||!eligible(channel,o))continue;
@@ -56,4 +56,9 @@ export function retryStockObservation(s,b,connections){
  const connection=connections[b.channel],orders=b.channel==="amazon"?(s.amazonOrderObservations||[]).filter(o=>o.connectionRevision===connection):(s.otherOrderSync?.[b.channel]?.connection===connection?s.otherOrderSync[b.channel].rows:[]);
  const order=orders.find(o=>o.externalId===b.externalId);if(!order)fail("Refresh the provider order observation first.",409);
  processChannelStock(s,b.channel,connection,[order]);return stockLedgerView(s,connections);
+}
+
+export function restoreStockReceipt(s,b,connections){
+ const r=ledger(s).find(x=>x.channel===b.channel&&x.externalId===b.externalId);if(!r||r.status!=="Return / quantity review"||r.restoredAt||!r.movements.length||b.confirm!==true||!["CANCELLED","UNFULFILLABLE","RETURNED"].includes(r.providerStatus))fail("Only a reviewed cancelled/returned order with confirmed physical stock can be restored.",409);
+ externalInventoryRestore(s,r.movements,r.channel+":"+r.externalId);r.restoredAt=new Date().toISOString();r.status="Restored";r.message="Merchant confirmed all deducted units physically available.";return stockLedgerView(s,connections);
 }

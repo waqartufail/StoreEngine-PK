@@ -245,6 +245,14 @@ export function externalInventorySale(s,lines,reference){
  }
  refreshBundles(s);return movements;
 }
+export function externalInventoryRestore(s,movements,reference){
+ const plans=[];
+ for(const m of movements){const p=s.products.find(x=>x.id===m.productId);if(!p||p.productType==="bundle"||p.productType==="digital")fail("Original product unavailable.",409);const v=variantFor(p,m.variantId),row=v||p,map=allocation(row);
+  if(!Number.isSafeInteger(m.quantity)||m.quantity<1||!Array.isArray(m.warehouses)||m.warehouses.reduce((n,x)=>n+x.quantity,0)!==m.quantity||m.warehouses.some(x=>!Number.isSafeInteger(x.quantity)||x.quantity<1||!Object.hasOwn(map,x.warehouseId)))fail("Original warehouse allocation unavailable.",409);
+  if(!Number.isSafeInteger(row.stock)||!Number.isSafeInteger(p.stock)||!Number.isSafeInteger(p.stock+m.quantity)||Object.values(map).some(x=>!Number.isSafeInteger(x)||x<0)||Object.values(map).reduce((a,b)=>a+b,0)!==row.stock)fail("Inventory balance needs review.",409);plans.push({p,v,row,m});}
+ for(const {p,v,row,m} of plans){const before=p.stock;restoreWarehouse(row,m.quantity,m.warehouses);if(v)v.stock+=m.quantity;p.stock+=m.quantity;p.version++;inventoryMovement(p,before,p.stock,"Marketplace return",reference+(v?" / "+v.label:""));}
+ refreshBundles(s);
+}
 function variantFor(p, id) {
   const rows = p?.variants || [];
   if (!rows.length && !id) return null;
