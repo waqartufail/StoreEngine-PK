@@ -16,3 +16,19 @@ export function recoveryEligible(shop,job,cfg,now=Date.now()){
  const record=shop?.abandonedCheckouts?.find(x=>x.id===job.reference);
  return !!(cfg.recovery&&record?.smsConsent&&now-Date.parse(record.updatedAt)>=cfg.delay*60000&&now-Date.parse(record.updatedAt)<30*86400000&&!shop.orders.some(o=>o.requestId===job.reference)&&!shop.sandboxPayments?.some(p=>p.id===job.reference&&["creating","pending","paid","review"].includes(p.status)));
 }
+
+// Fixed rotation across configured channel job classes. Use a durable per-store
+// cursor; a clock-based modulo can starve stores that share the same cadence.
+export function nextChannelMaintenance(shop,previous=""){
+ const tasks=[
+ ["amazonOrders",!!shop.amazonAutoOrders?.enabled],
+ ["otherOrders",Object.values(shop.otherOrderSync||{}).some(x=>x.enabled)],
+ ["details",Object.values(shop.otherOrderSync||{}).some(x=>x.enabled)],
+ ["amazonWrites",!!(shop.amazonWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.amazonDecrease?.enabled))],
+ ["tiktokWrites",!!(shop.tiktokWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.tiktokDecrease?.enabled))],
+ ["ebayWrites",!!shop.ebaySandboxWrites?.some(j=>j.status==="Queued")],
+ ["googleCatalog",!!shop.googleCatalogSync?.enabled],
+ ["observations",!!shop.channelReconciliation?.some(r=>r.autoCheck)],
+ ["finance",Object.values(shop.channelFinanceSync||{}).some(x=>x.enabled)]];
+ const start=tasks.findIndex(([id])=>id===previous);for(let i=1;i<=tasks.length;i++){const [id,enabled]=tasks[(start+i)%tasks.length];if(enabled)return id;}return "";
+}

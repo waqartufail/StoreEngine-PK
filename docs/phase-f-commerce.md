@@ -29,3 +29,5 @@ Order details: scheduled Daraz order-item read, eBay sandbox shipping fulfillmen
 F13 scheduled provider finance: Amazon transaction pages staged until completed, TikTok Finance 202501 exact order statement read with provider currency and signed amounts, separate opt-in, per-connection identity, rotating schedule, no bank receipt/payout claims or local financial writes. Actual permission and account tests pending. Daraz/eBay/Meta finance adapters not implemented.
 
 eBay sandbox existing offer publication (matching stable Buildzy SKU), price patch using bulk_update_price_quantity, full unshipped sandbox order shipping fulfillment. Explicit merchant approval and durable review queue. No production API or credential mode, no new offer creation or production publication.
+
+Maintenance hardening: one marketplace job class per store visit with a durable round-robin cursor (other checkout/courier maintenance unchanged). Cadence depends on enabled tasks and active store count. Finance view handles unconfigured channels. Stock deduction/restoration uses staged product snapshots to avoid partial inventory mutation if validation fails.

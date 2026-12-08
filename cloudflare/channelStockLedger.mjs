@@ -37,7 +37,7 @@ export function processChannelStock(s,channel,connection,orders){
   if(prior?.movements?.length){
    // Never deduct twice, even after a credential rotation, and never
    // replenish stock from cancellation status alone (physical return unknown).
-   if(!prior.restoredAt&&(["CANCELLED","UNFULFILLABLE","RETURNED"].includes(o.status)||fingerprint(o)!==prior.fingerprint))prior.status="Return / quantity review";
+   if(prior.restoredAt&&ready[channel].has(o.status))prior.status="Reopened after restoration — review";else if(!prior.restoredAt&&(["CANCELLED","UNFULFILLABLE","RETURNED"].includes(o.status)||fingerprint(o)!==prior.fingerprint))prior.status="Return / quantity review";
    prior.providerStatus=o.status;prior.updatedAt=o.updatedAt;continue;
   }
   if(Date.parse(o.createdAt)<Date.parse(policy.cutoff)||!ready[channel].has(o.status)||!eligible(channel,o))continue;
@@ -45,7 +45,7 @@ export function processChannelStock(s,channel,connection,orders){
   if(!prior&&records.length>=2000){policy.enabled=false;policy.limitReached=true;break;}
   const row=prior||{channel,externalId:o.externalId,createdAt:o.createdAt,movements:[]};
   row.updatedAt=o.updatedAt;row.providerStatus=o.status;row.fingerprint=fingerprint(o);
-  try{const lines=plan(s,channel,connection,o);row.movements=externalInventorySale(s,lines,channel+":"+o.externalId);row.status="Deducted";row.message="";}catch(e){row.status="Review";row.message=e.status?String(e.message).slice(0,180):"Inventory operation needs review";if(!e.status)throw e;}
+  try{const lines=plan(s,channel,connection,o);const staged={...s,products:structuredClone(s.products)};row.movements=externalInventorySale(staged,lines,channel+":"+o.externalId);s.products=staged.products;row.status="Deducted";row.message="";}catch(e){row.status="Review";row.message=e.status?String(e.message).slice(0,180):"Inventory operation needs review";if(!e.status)throw e;}
   if(!prior)records.push(row);
  }
 }
@@ -60,5 +60,5 @@ export function retryStockObservation(s,b,connections){
 
 export function restoreStockReceipt(s,b,connections){
  const r=ledger(s).find(x=>x.channel===b.channel&&x.externalId===b.externalId);if(!r||r.status!=="Return / quantity review"||r.restoredAt||!r.movements.length||b.confirm!==true||!["CANCELLED","UNFULFILLABLE","RETURNED"].includes(r.providerStatus))fail("Only a reviewed cancelled/returned order with confirmed physical stock can be restored.",409);
- externalInventoryRestore(s,r.movements,r.channel+":"+r.externalId);r.restoredAt=new Date().toISOString();r.status="Restored";r.message="Merchant confirmed all deducted units physically available.";return stockLedgerView(s,connections);
+ const staged={...s,products:structuredClone(s.products)};externalInventoryRestore(staged,r.movements,r.channel+":"+r.externalId);s.products=staged.products;r.restoredAt=new Date().toISOString();r.status="Restored";r.message="Merchant confirmed all deducted units physically available.";return stockLedgerView(s,connections);
 }
