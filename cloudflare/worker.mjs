@@ -1,3 +1,4 @@
+import {recordPerformance,performanceReport} from "./performanceAnalytics.mjs";
 import {financialReport,changeFinancialReport} from "../checkout-service/financialReports.mjs";
 import {oauthView,oauthAction} from "./marketplaceOAuth.mjs";
 import {bankView,configureBank,nextBankRead,reserveBankRead,bankCredentials,readBankCredits,finishBankRead} from "./bankIntegration.mjs";
@@ -600,6 +601,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/design-schedule"&&["GET","POST"].includes(method))return scheduleAction(db,authorized(state,session),method,b);
     if(api==="/admin/search-console"&&["GET","POST"].includes(method))return searchConsole(env,authorized(state,session),method,b);
     if(api==="/admin/design-recovery"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>route(d,["admin","design-recovery"],url.searchParams,method,b,authorized(d,session)));
+    if(api==="/admin/performance-reports"&&method==="GET")return performanceReport(db,authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="GET")return financialReport(authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="POST")return txn(true,d=>changeFinancialReport(authorized(d,session),b));
     if(api==="/admin/search-analytics"&&method==="GET")return searchReport(db,authorized(state,session),url.searchParams.get("days")==="7"?7:30);
@@ -701,7 +703,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -743,6 +745,7 @@ async function dispatch(request, env, data, selector=null) {
     });
   }
   if(action==="affiliate-click"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"affiliate-click:"+shop.id,120);return txn(true,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);return recordAffiliateClick(s,b);});}
+  if(action==="performance-event"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"performance:"+shop.id,240);return recordPerformance(db,shop,b);}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {
     if(method!=="POST")fail("Unavailable.",404);
@@ -795,8 +798,9 @@ async function dispatch(request, env, data, selector=null) {
       const shop=bySlug(d,slug);if(!active(shop))fail("Store unavailable.",404);
       if(shop.orders.some(o=>o.requestId===b.id))return {saved:false};
       const items=b.items.map(i=>{const p=shop.products.find(p=>p.id===i.productId);if(!p||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check bag.");return {productId:p.id,productName:p.name,quantity:i.quantity};});
-      shop.abandonedCheckouts=(shop.abandonedCheckouts||[]).filter(r=>r.id!==b.id&&Date.now()-Date.parse(r.updatedAt)<30*86400000&&!shop.orders.some(o=>o.requestId===r.id)).slice(-199);
-      shop.abandonedCheckouts.push({id:b.id,phone:b.phone,items,smsConsent:b.smsConsent===true,updatedAt:new Date().toISOString()});return {saved:true};
+      const prior=(shop.abandonedCheckouts||[]).find(r=>r.id===b.id);const valueMinor=items.reduce((n,i)=>{const p=shop.products.find(p=>p.id===i.productId);return n+Math.round((p.salePrice??p.price)*100)*i.quantity;},0);
+      shop.abandonedCheckouts=(shop.abandonedCheckouts||[]).filter(r=>r.id!==b.id&&Date.now()-Date.parse(r.updatedAt)<30*86400000).slice(-199);
+      shop.abandonedCheckouts.push({id:b.id,phone:b.phone,items,smsConsent:b.smsConsent===true,firstObservedAt:prior?.firstObservedAt||prior?.updatedAt||new Date().toISOString(),valueMinor:Number.isSafeInteger(valueMinor)?valueMinor:null,updatedAt:new Date().toISOString()});return {saved:true};
     });if(saved.saved)await queueRecovery(env,bySlug(state,slug),{id:b.id,phone:b.phone,smsConsent:b.smsConsent===true}).catch(err=>console.error("Recovery queue unavailable",err.message));return saved;
   }
   if(action==="gift-card"&&method==="POST"){

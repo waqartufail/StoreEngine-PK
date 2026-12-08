@@ -11,7 +11,7 @@ export const adminModules=[
  {id:"marketing",name:"Marketing",items:["promotions","campaigns","newsletter","campaignReport","abandoned","marketingAutomation","growthRewards","giftCards"]},
  {id:"shipping",name:"Shipping & Tax",items:["shipping","markets"]},
  {id:"payments",name:"Payments",items:["payments"]},
- {id:"analytics",name:"Analytics & Reporting",items:["salesReports","profitLoss","traffic","cookieConsent"]},
+ {id:"analytics",name:"Analytics & Reporting",items:["salesReports","profitLoss","productPerformance","acquisitionReports","conversionReports","averageOrderValue","trafficSources","abandonedReports","traffic","cookieConsent"]},
  {id:"domains",name:"Custom Domain",items:["domainPayment","domainConfig"]},
  {id:"settings",name:"Store Settings",items:["publish","profile"]}
 ];
