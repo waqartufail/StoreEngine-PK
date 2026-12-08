@@ -1,4 +1,5 @@
 import {expandedBusinessTemplates,catalogDirections} from "./templatePresets.mjs";
+import {templatePhotography,templateTierLabel} from "./templatePhotography.mjs";
 // Original, deterministic category artwork. No network, paid imagery or merchant HTML.
 // SVGs contain only fixed artwork paths and trusted palette values.
 const profiles = {
@@ -124,7 +125,7 @@ export function templateArtwork(template){
  return {key,dark,accent,title,description,hero,slides:template?.experience?.style==="slider"?[direction?directionArt(key,direction,1):heroArt(key,1),direction?directionArt(key,direction,2):heroArt(key,2)]:[],background:patternArt(key),header:patternArt(key,true)};
 }
 export function applyTemplateArtwork(brand,template,design){
- const art=templateArtwork(template), current=brand.homepage||{};
+ const art=templateArtwork(template), current=brand.homepage||{},photo=templatePhotography(art.key,template),tier=templateTierLabel(template.collection);
  const studio={...design.studio,
   website:{base:{background:"image",image:art.background,fit:"auto",repeat:"repeat",position:"top"}},
   header:{base:{background:"image",image:art.header,fit:"auto",repeat:"repeat",position:"center",shadow:"soft"}},
@@ -135,6 +136,12 @@ export function applyTemplateArtwork(brand,template,design){
  const luxury=["couture","jewel","luxury","art","living"].includes(art.key),tech=["tech","phone","auto","digital"].includes(art.key);
  const direction=catalogDirections.find(d=>d.id===template?.artDirection);
  if(direction){studio.card={base:{radius:direction.radius,shadow:direction.collection==="premium"?"soft":"none"}};studio["hero-heading"]={base:{font:direction.collection==="premium"&&direction.id!=="executive"?"serif":"system",weight:"700"}};}
+ const isGold=tier==="Gold",isSilver=tier==="Silver";
+ // Apply photography and an actual storefront visual system, not just a thumbnail.
+ studio.website={base:{background:"theme"}};studio.header={base:{background:"theme",shadow:isGold?"none":"soft"}};
+ studio.footer={base:{background:"theme"}};
+ studio["hero-heading"]={base:{font:isGold?"serif":"system",weight:isGold?"600":"700",fontSize:isGold?56:isSilver?46:38}};
+ studio.card={base:{radius:isGold?4:isSilver?10:12,shadow:isGold?"none":"soft"}};
  const next={...design,studio,bannerFit:"cover",cardTemplate:luxury?"editorial":tech?"compact":"classic",cardPhotoRatio:luxury?"3/4":"1/1",cardSurface:luxury?"plain":tech?"outline":"solid",logoSize:luxury?"large":"normal",...(direction?{cardTemplate:direction.card,cardPhotoRatio:direction.ratio,cardSurface:direction.surface,logoSize:direction.collection==="premium"?"large":"normal"}:{})};
- return {...brand,banner:art.hero,bannerSlides:art.slides,promoVideo:"",homepage:{...current,heroKicker:template.industry||"Discover",heroTitle:art.title,heroAccent:"",heroText:art.description,heroButton:"Explore collection",layout:JSON.stringify(next)}};
+ return {...brand,banner:photo.hero,bannerSlides:template.experience?.style==="slider"?photo.slides:[],promoVideo:"",homepage:{...current,templatePhoto:{id:template.id,hero:photo.hero,story:photo.story,position:photo.position,fallback:art.hero,tier},heroKicker:template.industry||"Discover",heroTitle:art.title,heroAccent:"",heroText:art.description,heroButton:"Explore collection",categoryTitle:"Explore the collections",featuredTitle:"Featured selection",catalogTitle:"Shop the collection",collectionsVisible:"on",featuredVisible:"on",layout:JSON.stringify(next)}};
 }

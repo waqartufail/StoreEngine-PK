@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { logo } from "./navigation";
 export default function StoreBanner({ brand, t }) {
   const experience = brand.homepage?.templateExperience || {};
+  const photo=brand.homepage?.templatePhoto,templateActive=photo?.hero===brand.banner;
   const fallbackSlides = experience.style === "slider" ? [
     { title: brand.name, subtitle: "Discover the collection" },
     { title: "Made for your next favorite find", subtitle: "Explore new arrivals" },
@@ -21,9 +22,9 @@ export default function StoreBanner({ brand, t }) {
     [broken, mark] = useState([]);
   const visible = slides.filter((s) => !broken.includes(s)),
     count = visible.length;
-  const total = count || fallbackSlides.length;
+  const total = count || (templateActive&&photo.fallback?1:fallbackSlides.length);
   const pos = total ? index % total : 0,
-    src = visible[pos];
+    src = visible[pos] || (templateActive&&!broken.includes(photo.fallback)?photo.fallback:"");
   const seconds = Math.min(
     30,
     Math.max(2, Number(brand.homepage?.slideSeconds) || 5),
@@ -51,7 +52,7 @@ export default function StoreBanner({ brand, t }) {
           onError={fail}
         />
       ) : src ? (
-        <img src={src} onError={fail} alt={brand.name + " store banner"} />
+        <img src={src} onError={fail} style={templateActive?{objectPosition:photo.position}:undefined} alt={brand.name + " store banner"} />
       ) : fallbackSlides.length ? (
         <div className="templateGradientSlide" data-slide={pos % fallbackSlides.length}>
           <span className="templateGradientOrb" aria-hidden="true" />

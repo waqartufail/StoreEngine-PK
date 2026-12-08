@@ -1499,7 +1499,7 @@ function templateBrand(brand, template) {
 // local/templateMarket.js
 function availableTemplates(state) {
   const templates = [...businessTemplates, ...extraBusinessTemplates, ...expandedBusinessTemplates, ...(state.customTemplates || [])];
-  return templates.map((item) => {const merged={...item,...(state.templateOverrides?.[item.id]||{})};return {...merged,collection:merged.collection||"essential",free:feeFor(state,merged)===0};});
+  return templates.map((item) => {const merged={...item,...(state.templateOverrides?.[item.id]||{})};const fee=feeFor(state,merged);return {...merged,collection:(!merged.collection||merged.collection==="essential")&&fee>0?"professional":merged.collection||"essential",free:fee===0};});
 }
 function templateFor(state, id) {
   const item = availableTemplates(state).find((t) => t.id === id);
@@ -1617,6 +1617,7 @@ function executiveTemplates(state, method, b) {
         if (typeof b.fee !== "number" || !(b.fee > 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
           fail("Enter a positive PKR price with up to two decimal places.");
         if(next.free)fail("Choose paid availability to publish a price.");
+        if(next.collection==="essential")next.collection="professional";
         (state.templateLaunchPrices ??= {})[next.id] = b.fee;
       }
       if(next.free||(b.fee===null||b.fee===""))delete (state.templateLaunchPrices??={})[next.id];
@@ -1642,7 +1643,7 @@ function executiveTemplates(state, method, b) {
       const item = templateFor(state, b.id);
       if (typeof b.fee !== "number" || !(b.fee >= 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
         fail("Enter a PKR price from zero with up to two decimal places.");
-      if(b.fee===0)delete (state.templateLaunchPrices??={})[item.id];else (state.templateLaunchPrices??={})[item.id]=b.fee;
+      if(b.fee===0)delete (state.templateLaunchPrices??={})[item.id];else { (state.templateLaunchPrices??={})[item.id]=b.fee;if(item.collection==="essential"){const next={...item,collection:"professional"};if((state.customTemplates||[]).some(t=>t.id===item.id))state.customTemplates=state.customTemplates.map(t=>t.id===item.id?next:t);else (state.templateOverrides??={})[item.id]=next;}}
     } else {
       if (!["Approve", "Reject"].includes(b.action)) fail("Unknown decision.");
       const item = templateFor(state, b.id);

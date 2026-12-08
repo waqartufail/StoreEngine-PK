@@ -419,6 +419,8 @@ assert.equal(allTemplates.code, 200);
 assert.equal(allTemplates.data.catalog.length, 200);
 assert.equal(allTemplates.data.catalog.filter(t=>t.collection==="premium").length,75);
 assert.ok(allTemplates.data.catalog.every(t=>t.free));
+assert.equal(allTemplates.data.catalog.filter(t=>t.collection==="essential").length,75);
+assert.equal(allTemplates.data.catalog.filter(t=>t.collection==="professional").length,50);
 assert.equal(new Set(allTemplates.data.catalog.map((item) => item.id)).size, 200);
 const {templateArtwork,applyTemplateArtwork,isTemplatePattern,builtInArtworkIds}=await import("../checkout-service/templateArtwork.mjs");
 const {readDesign:readTemplateDesign}=await import("../frontend/src/storeDesign.js");
@@ -432,8 +434,8 @@ for(const item of allTemplates.data.catalog){
  assert.equal(art.slides.length,item.experience?.style==="slider"?2:0);
  const brand=applyTemplateArtwork({name:"Merchant",slug:"merchant",logo:"logo",homepage:{}},item,{...item.layout,studio:{}});
  assert.equal(brand.name,"Merchant");assert.equal(brand.logo,"logo");assert.equal(brand.slug,"merchant");
- assert.equal(brand.banner,art.hero);assert.equal(readTemplateDesign(brand.homepage.layout).studio.website.base.image,art.background);
- assert.equal(readTemplateDesign(brand.homepage.layout).studio.header.base.image,art.header);
+ assert.match(brand.banner,/^https:\/\/images\.pexels\.com\/photos\//);assert.equal(brand.homepage.templatePhoto.fallback,art.hero);
+ assert.equal(readTemplateDesign(brand.homepage.layout).studio.website.base.background,"theme");
 }
 assert.equal(isTemplatePattern("data:image/svg+xml;base64,PHN2Zy8+"),false);
 assert.equal(templateArtwork({industry:"Pet supplies"}).key,"pets");
@@ -471,9 +473,9 @@ assert.equal((await api("/admin/templates", "PUT", {
 }, merchant.data.token)).code, 200);
 assert.equal((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.templateExperience.style, "classic");
 const appliedArtwork=(await api("/admin/settings","GET",undefined,merchant.data.token)).data.brand;
-assert.equal(appliedArtwork.banner,templateArtwork(original).hero);
-assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.website.base.image,templateArtwork(original).background);
-assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.header.base.image,templateArtwork(original).header);
+assert.match(appliedArtwork.banner,/^https:\/\/images\.pexels\.com\/photos\//);
+assert.equal(appliedArtwork.homepage.templatePhoto.fallback,templateArtwork(original).hero);
+assert.equal(appliedArtwork.homepage.templatePhoto.tier,"Silver");
 const variantSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
 const variantLayout=JSON.parse(variantSettings.brand.homepage.layout);
 variantLayout.cardVariantMode="checkbox";

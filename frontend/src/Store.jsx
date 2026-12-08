@@ -837,8 +837,8 @@ export default function Store({ slug, productId: requestedProduct }) {
                     data-story={design.storyLayout}
                     data-align={design.storyAlign}
                   >
-                    <h2>{copy("storyTitle", "Our story")}</h2>
-                    <Description text={copy("storyText", "")} />
+                    {home.templatePhoto?.story&&<img className="bzTemplateStoryPhoto" src={home.templatePhoto.story} alt="" loading="lazy" onError={e=>{e.currentTarget.hidden=true;}}/>}<div><h2>{copy("storyTitle", "Our story")}</h2>
+                    <Description text={copy("storyText", "")} /></div>
                   </section>
                 )
               );
