@@ -73,3 +73,5 @@ F-C Amazon variation family: merchant-supplied category attributes and theme, ex
 F-C eBay multi-variant preparation: zero-stock inventory items, group and individual offers via bounded sequential durable steps; explicit group publication after exact group identity readback. Existing offers/items not overwritten. Provider-specific aspects and policies supplied by merchant. Real sandbox/production UAT required. https://developer.ebay.com/develop/guides/sell/listing-creation
 
 F-A Daraz bounded price policy (PKR, simple mapped SKU), decrease-only stock cap, packed package ready-to-ship queue with exact item read-back; guarded provider writes and uncertain results require review. Packing initiation, carrier handover and actual merchant contract validation remain separate.
+
+F-B supplier directory, exact product/variant-to-supplier SKU rules, automatic draft purchase order on physical stock threshold, duplicate open-order prevention, downloadable PO and confirmed partial/full warehouse receiving with inventory history and receipt idempotency. Supplier communication is manual; no external supplier API or automatic payment/placement.

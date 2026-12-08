@@ -255,6 +255,12 @@ export function externalInventoryRestore(s,movements,reference){
  for(const {p,v,row,m} of plans){const before=p.stock;restoreWarehouse(row,m.quantity,m.warehouses);if(v)v.stock+=m.quantity;p.stock+=m.quantity;p.version++;inventoryMovement(p,before,p.stock,"Marketplace return",reference+(v?" / "+v.label:""));}
  refreshBundles(s);
 }
+export function receiveSupplierInventory(s,line,reference){
+ const p=s.products.find(x=>x.id===line.productId);if(!p||["bundle","digital"].includes(p.productType)||!Number.isSafeInteger(line.quantity)||line.quantity<1||!warehouseList(s).some(w=>w.id===line.warehouseId))fail("Invalid supplier receipt.",409);
+ const v=variantFor(p,line.variantId),row=v||p,map={...allocation(row)};
+ if(!Number.isSafeInteger(row.stock)||!Number.isSafeInteger(p.stock)||p.stock+line.quantity>10000000||Object.values(map).some(x=>!Number.isSafeInteger(x)||x<0)||Object.values(map).reduce((a,b)=>a+b,0)!==row.stock||p.variants?.length&&p.variants.reduce((n,v)=>n+v.stock,0)!==p.stock)fail("Inventory balance needs review.",409);
+ const before=p.stock;map[line.warehouseId]=(map[line.warehouseId]||0)+line.quantity;row.warehouseStock=map;if(v)v.stock+=line.quantity;p.stock+=line.quantity;p.version++;inventoryMovement(p,before,p.stock,"Supplier receipt",reference);refreshBundles(s);
+}
 function variantFor(p, id) {
   const rows = p?.variants || [];
   if (!rows.length && !id) return null;
