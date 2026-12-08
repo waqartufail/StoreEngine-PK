@@ -24,7 +24,7 @@ export async function readOrderDetail(channel,c,o,fetcher=fetch){
  if(channel==="ebay"){
   const u=(c.environment==="production"?"https://api.ebay.com":"https://api.sandbox.ebay.com")+"/sell/fulfillment/v1/order/"+encodeURIComponent(o.externalId)+"/shipping_fulfillment",r=await json(await fetcher(u,{...opt(),headers:{Authorization:"Bearer "+c.token,Accept:"application/json"}}));
   if(!Array.isArray(r.fulfillments)||r.fulfillments.length>50)fail("eBay fulfillment schema requires review.",502);
-  const lineIds=new Set(o.items.map(i=>i.id));const packages=r.fulfillments.map(p=>{if(!id(p.fulfillmentId)||!Array.isArray(p.lineItems)||p.lineItems.some(i=>!lineIds.has(i.lineItemId)))fail("eBay package identity mismatch.",502);return {id:p.fulfillmentId,carrier:safe(p.shippingCarrierCode),tracking:safe(p.trackingNumber),status:"Shipment recorded"};});
+  const lineIds=new Set(o.items.map(i=>i.id));const packages=r.fulfillments.map(p=>{if(!id(p.fulfillmentId)||!Array.isArray(p.lineItems)||p.lineItems.some(i=>!lineIds.has(i.lineItemId)))fail("eBay package identity mismatch.",502);return {id:p.fulfillmentId,carrier:safe(p.shippingCarrierCode),tracking:safe(p.trackingNumber),status:"Shipment recorded",lineIds:p.lineItems.map(i=>i.lineItemId)};});
   return {packages,detailsComplete:true};
  }
  if(channel==="tiktok"){
