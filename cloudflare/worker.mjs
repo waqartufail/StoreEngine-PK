@@ -1,3 +1,4 @@
+import {retentionReport,customReport,savedReports,changeSavedReport} from "../checkout-service/advancedReports.mjs";
 import {recordPerformance,performanceReport} from "./performanceAnalytics.mjs";
 import {financialReport,changeFinancialReport} from "../checkout-service/financialReports.mjs";
 import {oauthView,oauthAction} from "./marketplaceOAuth.mjs";
@@ -601,6 +602,10 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/design-schedule"&&["GET","POST"].includes(method))return scheduleAction(db,authorized(state,session),method,b);
     if(api==="/admin/search-console"&&["GET","POST"].includes(method))return searchConsole(env,authorized(state,session),method,b);
     if(api==="/admin/design-recovery"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>route(d,["admin","design-recovery"],url.searchParams,method,b,authorized(d,session)));
+    if(api==="/admin/retention-report"&&method==="GET")return retentionReport(authorized(state,session),url.searchParams);
+    if(api==="/admin/custom-reports/run"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"custom-report:"+shop.id,60);return customReport(shop,b);}
+    if(api==="/admin/custom-reports"&&method==="GET")return savedReports(authorized(state,session));
+    if(api==="/admin/custom-reports"&&method==="POST")return txn(true,d=>changeSavedReport(authorized(d,session),b));
     if(api==="/admin/performance-reports"&&method==="GET")return performanceReport(db,authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="GET")return financialReport(authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="POST")return txn(true,d=>changeFinancialReport(authorized(d,session),b));
