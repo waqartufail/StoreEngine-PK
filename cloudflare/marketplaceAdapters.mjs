@@ -72,3 +72,7 @@ export async function removeManagedMetaItem(c,a,token,guard,fetcher=fetch){
  if(!response.ok)return {status:"Review"};
  const result=await response.json();return result.success===true?{status:"Removed",reference:a.reference}:{status:"Review"};
 }
+
+// Atomically detach the saved credential before revocation; do not refresh a
+// token that the merchant is trying to revoke. CAS protects concurrent changes.
+export async function detachMarketplaceForRevocation(env,shop,channel,expected){const db=env.DB,id=String(shop.id);await db.prepare(schema).run();const c=await db.prepare("SELECT * FROM marketplace_connections WHERE store_id=? AND channel=?").bind(id,channel).first();if(!c||c.revision!==expected)fail("Connection changed. Refresh before disconnecting.",409);const settings=JSON.parse(c.settings);let secret=null;try{const plain=dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(c.iv),additionalData:aad(id,c.channel,c.revision,c.settings)},await key(env),bytes(c.cipher)));secret=channel==="ebay"&&settings.authMode==="refresh"?JSON.parse(plain):{token:plain};}catch{}const deleted=await db.prepare("DELETE FROM marketplace_connections WHERE store_id=? AND channel=? AND revision=? AND iv=?").bind(id,channel,c.revision,c.iv).run();if(deleted.meta?.changes!==1)fail("Connection changed. Refresh before disconnecting.",409);return {settings,secret};}
