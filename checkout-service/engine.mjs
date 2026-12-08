@@ -1,3 +1,4 @@
+import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
@@ -207,11 +208,12 @@ function restoreWarehouse(row,qty,used){const map={...allocation(row)};for(const
 function visibleProduct(p) {
   return p.published !== false && (!p.publishAt || Date.parse(p.publishAt) <= Date.now());
 }
-function availableStock(s,p) {
-  if (p.productType !== "bundle") return p.stock;
+export function availableStock(s,p,v=null) {
+  if(v)return unreservedStock(s,p,v);
+  if (p.productType !== "bundle") return unreservedStock(s,p);
   return Math.min(...(p.bundleItems || []).map(i=>{
     const child=s.products.find(x=>x.id===i.productId);
-    return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(child.stock/i.quantity) : 0;
+    return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(unreservedStock(s,child)/i.quantity) : 0;
   }),10000000);
 }
 function refreshBundles(s) {
@@ -285,7 +287,7 @@ function checkout(s, state, b) {
     if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || (v ? v.stock : availableStock(s,p)) < quantity || seen.has(key))
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || availableStock(s,p,v) < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
     const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
@@ -293,7 +295,7 @@ function checkout(s, state, b) {
     if(bundleComponents){
       for(const i of bundleComponents){
         const child=s.products.find(x=>x.id===i.productId);
-        if(!child||child.stock<i.quantity) fail("Bundle stock changed.",409);
+        if(!child||availableStock(s,child)<i.quantity) fail("Bundle stock changed.",409);
         inventoryMovement(child,child.stock,child.stock-i.quantity,"Bundle sale",b.requestId);
         i.warehouses=takeWarehouse(child,i.quantity);
         child.stock-=i.quantity;child.version++;
@@ -486,7 +488,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
       if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
-      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > (v ? v.stock : availableStock(s,p)))
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > availableStock(s,p,v))
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
@@ -511,7 +513,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     shipping: s.config.shipping,
     marketRules:markets(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>v),stock:availableStock(s,publicProduct)}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct)}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {

@@ -1,3 +1,4 @@
+import {consumeReservation} from "../checkout-service/channelReservations.mjs";
 import {externalInventorySale,externalInventoryRestore} from "../checkout-service/engine.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const channels=["amazon","tiktok","ebay"];
@@ -22,7 +23,7 @@ function plan(s,channel,connection,o){
   if(channel==="ebay"){const p=s.products?.find(p=>"buildzy-"+s.id+"-"+p.id===i.sku&&!p.variants?.length&&p.productType!=="bundle"&&p.productType!=="digital");if(!p)fail("No exact Buildzy single-SKU eBay inventory item: "+i.sku,409);lines.push({productId:p.id,variantId:null,quantity:i.quantity});continue;}
   const matches=(s.channelReconciliation||[]).filter(r=>r.channel===channel&&r.connectionRevision===connection&&r.externalSku===i.sku&&(channel!=="amazon"||r.location==="DEFAULT"));
   if(matches.length!==1)fail("Missing or ambiguous SKU mapping: "+i.sku,409);
-  lines.push({productId:matches[0].productId,variantId:matches[0].variantId,quantity:i.quantity});
+  lines.push({productId:matches[0].productId,variantId:matches[0].variantId,mappingId:matches[0].id??null,quantity:i.quantity});
  }
  return lines;
 }
@@ -47,7 +48,7 @@ export function processChannelStock(s,channel,connection,orders){
   if(!prior&&records.length>=2000){policy.enabled=false;policy.limitReached=true;break;}
   const row=prior||{channel,externalId:o.externalId,createdAt:o.createdAt,movements:[]};
   row.updatedAt=o.updatedAt;row.providerStatus=o.status;row.fingerprint=fingerprint(o);
-  try{const lines=plan(s,channel,connection,o);const staged={...s,products:structuredClone(s.products)};row.movements=externalInventorySale(staged,lines,channel+":"+o.externalId);s.products=staged.products;row.status="Deducted";row.message="";}catch(e){row.status="Review";row.message=e.status?String(e.message).slice(0,180):"Inventory operation needs review";if(!e.status)throw e;}
+  try{const lines=plan(s,channel,connection,o);const staged={...s,products:structuredClone(s.products),channelReservations:structuredClone(s.channelReservations||[])};consumeReservation(staged,channel,connection,lines);row.movements=externalInventorySale(staged,lines,channel+":"+o.externalId);s.products=staged.products;s.channelReservations=staged.channelReservations;row.status="Deducted";row.message="";}catch(e){row.status="Review";row.message=e.status?String(e.message).slice(0,180):"Inventory operation needs review";if(!e.status)throw e;}
   if(!prior)records.push(row);
  }
 }
