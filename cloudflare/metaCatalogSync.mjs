@@ -8,12 +8,13 @@ export function metaCatalogView(s,connection,url){const c=s.metaCatalogSync||{en
 export function configureMetaCatalog(s,b,connection,url){
  const c=cfg(s);if(c.revision!==b.revision||typeof b.enabled!=="boolean"||!Array.isArray(b.entries)||b.entries.length>100)fail("Settings changed or invalid entries.",409);
  if(b.enabled&&(!connection||b.confirm!==true||!b.entries.length))fail("Connect Meta and confirm staged catalog updates.",409);
+ if(c.entries.some(e=>e.status==="Sending"&&Date.now()-Date.parse(e.lastAttempt)<15*60000))fail("Submission in progress.",409);
  const old=c.connection===connection?new Map(c.entries.map(e=>[e.productId,e])):new Map(),ids=new Set(),entries=[];
  for(const e of b.entries){if(!Number.isSafeInteger(e.productId)||ids.has(e.productId)||typeof e.brand!=="string"||!e.brand.trim()||e.brand.length>100||!["new","used","refurbished"].includes(e.condition))fail("Enter each product's actual brand and condition.");ids.add(e.productId);
   const prior=old.get(e.productId);const next={productId:e.productId,brand:e.brand.trim(),condition:e.condition,status:"Pending",lastAttempt:null};
-  if(b.enabled&&!payload(s,next,url))fail("Select eligible public products.",409);
+  if(b.enabled&&!payload(s,next,url)&&!prior?.sentFingerprint)fail("Select eligible public products.",409);
   if(prior?.status==="Sending"&&Date.now()-Date.parse(prior.lastAttempt)<15*60000)fail("Submission in progress.",409);
-  entries.push({...prior,...next,...(prior?{sentFingerprint:prior.sentFingerprint||null,status:b.retryReview&&["Review","Sending"].includes(prior.status)?"Pending":prior.status,lastAttempt:b.retryReview?null:prior.lastAttempt}:{} )});
+  entries.push({...prior,...next,...(prior?{sentFingerprint:prior.sentFingerprint||null,status:b.retryReview&&["Review","Sending"].includes(prior.status)?"Pending":prior.status==="Sending"?"Review":prior.status,lastAttempt:b.retryReview?null:prior.lastAttempt}:{} )});
  }
  c.enabled=b.enabled;c.connection=connection||"";c.revision++;c.entries=entries;return metaCatalogView(s,connection,url);
 }
