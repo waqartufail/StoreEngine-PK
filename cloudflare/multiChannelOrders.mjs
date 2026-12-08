@@ -36,7 +36,7 @@ export async function readOtherOrders(channel,c,window,fetcher=fetch,now=Date.no
   const count=Number(data.data.countTotal);return {rows,nextPage:rows.length===20&&(Number.isFinite(count)?offset+20<count:true)?offset+20:null};
  }
  // eBay remains SANDBOX only; OAuth token must have fulfillment read scope.
- const u=new URL("https://api.sandbox.ebay.com/sell/fulfillment/v1/order");u.searchParams.set("filter","lastmodifieddate:["+window.after+".."+window.before+"]");u.searchParams.set("limit","20");u.searchParams.set("offset",String(offset));
+ const u=new URL((c.environment==="production"?"https://api.ebay.com":"https://api.sandbox.ebay.com")+"/sell/fulfillment/v1/order");u.searchParams.set("filter","lastmodifieddate:["+window.after+".."+window.before+"]");u.searchParams.set("limit","20");u.searchParams.set("offset",String(offset));
  const data=await json(await fetcher(u.href,{...opts(),headers:{Authorization:"Bearer "+c.token,Accept:"application/json"}}));
  if(!Array.isArray(data.orders)||data.orders.length>20)fail("eBay order schema mismatch.",502);
  const rows=data.orders.map(o=>common({externalId:id(o.orderId),createdAt:iso(o.creationDate),updatedAt:iso(o.lastModifiedDate),status:safe(o.orderFulfillmentStatus),payment:amount(o.pricingSummary?.total?.value,o.pricingSummary?.total?.currency),items:(Array.isArray(o.lineItems)?o.lineItems:[]).slice(0,100).map(x=>({id:id(x.lineItemId),sku:safe(x.sku),quantity:qty(x.quantity)})),carrier:"",tracking:"",packages:[]}));

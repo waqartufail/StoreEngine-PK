@@ -4,7 +4,7 @@ import {Plus,FileDown} from "lucide-react";
 import ChannelIcon from "./ChannelIcon";
 import "./storefrontPolish.css";
 const caps=["product feed","inventory","orders","pricing","fulfillment"];
-const supported=[{id:"google",name:"Google Merchant Center",scope:"Product input sync"},{id:"meta",name:"Facebook & Instagram",scope:"Catalog staging"},{id:"ebay",name:"eBay",scope:"Sandbox inventory"},{id:"amazon",name:"Amazon",scope:"Read-only listing / stock"},{id:"tiktok",name:"TikTok Shop",scope:"Read-only listing / stock"},{id:"daraz",name:"Daraz",scope:"Read-only listing / stock"}];
+const supported=[{id:"google",name:"Google Merchant Center",scope:"Product input sync"},{id:"meta",name:"Facebook & Instagram",scope:"Catalog staging"},{id:"ebay",name:"eBay",scope:"Sandbox / production offers"},{id:"amazon",name:"Amazon",scope:"Order, stock & offer automation"},{id:"tiktok",name:"TikTok Shop",scope:"Order, stock & shipment automation"},{id:"daraz",name:"Daraz",scope:"Read-only listing / stock"}];
 export function ChannelDirectory({selected,onSelect,download,revision}){
  const a=useAction(),[connections,setConnections]=useState({}),[custom,setCustom]=useState([]),[open,setOpen]=useState(false),[kind,setKind]=useState("supported"),[choice,setChoice]=useState("google"),[name,setName]=useState(""),[website,setWebsite]=useState(""),[mode,setMode]=useState("request"),[capabilities,setCapabilities]=useState(["product feed"]);
  const load=async()=>{const [g,m,r,c]=await Promise.all([api("/admin/google-merchant"),api("/admin/marketplaces"),api("/admin/marketplace-read"),api("/admin/channel-requests")]);setConnections({google:!!g.configured,...Object.fromEntries([...(m.channels||[]),...(r.channels||[])].map(x=>[x.id,!!x.configured]))});setCustom(c.rows||[]);};
