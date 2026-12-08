@@ -1,3 +1,4 @@
+import {sessionSocialAttribution} from "../../checkout-service/socialAttribution.mjs";
 import {parseSafepayReturn} from "./safepayReturn.mjs";
 import {discountAmounts,rewardAmount} from "../../checkout-service/growthPolicy.mjs";
 import {useMerchantTracking,merchantEvent} from "./merchantTracking";
@@ -179,6 +180,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [rewardBalance,setRewardBalance]=useState(0),[requestedPoints,setRequestedPoints]=useState(0);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   useEffect(()=>{let live=true;setRewardBalance(0);setRequestedPoints(0);if(customerAccount&&data?.rewards)api(path+"/customer/rewards","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live)setRewardBalance(r.balance||0);}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,path,data?.rewards?.redeem]);
+  const socialSource=()=>{if(window.NW_LOCAL?.preview||window.NW_LOCAL?.simulated||!data?.brand)return null;const allowed=analyticsAllowed(slug,data.brand.homepage?.advancedStore?.consent?.enabled);let storage;try{storage=sessionStorage;}catch{}return sessionSocialAttribution({href:location.href,referrer:document.referrer,store:slug,allowed,storage});};
+  useEffect(()=>{socialSource();},[slug,data?.brand]);
   useEffect(()=>{const code=new URLSearchParams(location.search).get("affiliate");if(data?.affiliateEnabled&&/^[A-F0-9]{20}$/.test(code||""))try{sessionStorage.setItem("buildzy.affiliate."+slug,code);if(!window.NW_LOCAL?.preview&&!window.NW_LOCAL?.simulated&&analyticsAllowed(slug,data?.brand?.homepage?.advancedStore?.consent?.enabled)){const key="buildzy.affiliate.click."+slug+"."+code;const id=sessionStorage.getItem(key)||freshId();sessionStorage.setItem(key,id);api("/stores/"+slug+"/affiliate-click","POST",{code,id,analyticsConsent:true}).catch(()=>{});}}catch{}},[slug,data?.affiliateEnabled]);
   const wish=useWishlist(slug,customerAccount),[wishOpen,setWishOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false);
   const journey=useMemo(()=>readDesign(data?.brand?.homepage?.layout).journey,[data?.brand?.homepage?.layout]),flow=journey[window.NW_LOCAL?.preview?window.NW_LOCAL.previewCustomer||"guest":customerAccount?"signed":"guest"],steps=flowSteps(flow),step=steps[Math.min(journeyStep,steps.length-1)];
@@ -544,6 +547,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         paymentMethod: method.name,
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
+        socialAttribution:socialSource(),
         ...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),
         expectedTotal: giftActive?0:total,
         ...(giftActive?{giftCardCode:giftQuote.code}:{}),

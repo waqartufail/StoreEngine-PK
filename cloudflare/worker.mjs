@@ -1,3 +1,4 @@
+import {normalizeSocialAttribution} from "../checkout-service/socialAttribution.mjs";
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
 import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
 import {preferences} from "./marketingWorkflows.mjs";
@@ -815,6 +816,7 @@ async function dispatch(request, env, data, selector=null) {
     const order = Object.fromEntries(
       ["customerName", "phone", "city", "address", "paymentMethod", "paymentReference",
        "country", "fulfillment", "expectedTotal", "newsletterCode", "couponCode", "giftCardCode", "redeemPoints", "affiliateCode", "requestId", "items"].map((key) => [key, b[key]]));
+    order.socialAttribution=normalizeSocialAttribution(b.socialAttribution);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(order.requestId) ||
         !Array.isArray(order.items) || order.items.length > 100 || !Number.isFinite(order.expectedTotal))
       fail("Check order details.");

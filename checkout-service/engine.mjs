@@ -1,3 +1,4 @@
+import {normalizeSocialAttribution} from "./socialAttribution.mjs";
 import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
@@ -367,9 +368,10 @@ function checkout(s, state, b) {
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
   if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, ...delivery } = b;
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, ...delivery } = b;
   const o = {
     ...delivery,
+    socialAttribution:b.source==="Manual"?null:normalizeSocialAttribution(socialAttribution),
     newsletterDiscount: discount / 100,
     loyaltyDiscount:redemption.cents/100,loyaltyPoints:redemption.points,
     couponDiscount: couponCents / 100,
@@ -2664,7 +2666,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           else restore(item.productId??item.id,item.variantId,item.quantity,item.warehouses);
         }
         refreshBundles(s);
-        const replacement=checkout(s,state,{...input,source:o.source||"Manual"});
+        const replacement=checkout(s,state,{...input,source:o.source||"Manual",socialAttribution:o.socialAttribution});
         s.orders=s.orders.filter(row=>row!==replacement);
         for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;
