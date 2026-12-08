@@ -5,6 +5,7 @@ import { Owner } from "./Accounts";
 import { Admin, AccountPortal } from "./Management";
 import Store, { Directory } from "./Store";
 import "./style.css";
+import "./adminTables.css";
 function App() {
   const path = currentPath();
   if (path === "/owner" || path === "/owner.html")

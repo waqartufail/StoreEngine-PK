@@ -1,0 +1,50 @@
+/* Shared native-table geometry for operational Admin/Executive tables.
+   Do not restyle authored rich-text, invoice documents or storefront grids. */
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable,.detailTableScroll){min-width:0;max-width:100%;width:100%;overflow-x:auto;box-sizing:border-box}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table{display:table;width:100%;table-layout:auto;border-spacing:0}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>thead{display:table-header-group}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>tbody{display:table-row-group}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>tfoot{display:table-footer-group}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>:is(thead,tbody,tfoot)>tr{display:table-row}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>:is(thead,tbody,tfoot)>tr>:is(th,td){display:table-cell;box-sizing:border-box;padding:12px 14px;vertical-align:middle;overflow-wrap:anywhere}
+:is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.bzLaunchTable)>table>:is(thead,tbody,tfoot)>tr>:is(th,td){text-align:start;border-bottom:1px solid var(--line);white-space:normal}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table{min-width:480px}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table:is(.bzChannelStockTable,.bzChannelReportTable){min-width:960px}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table:is(.bzChannelOrdersTable,.bzAmazonOrdersTable,.bzChannelRequestsTable){min-width:740px}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table.bzCustomerBalances{table-layout:fixed;min-width:340px}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table>thead>tr>th{background:color-mix(in srgb,var(--soft,var(--surface)) 65%,var(--surface));color:var(--ink);font-weight:650}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table>tbody>tr:nth-child(even){background:color-mix(in srgb,var(--soft,var(--surface)) 28%,transparent)}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table>tbody>tr:hover{background:color-mix(in srgb,var(--soft,var(--surface)) 48%,transparent)}
+/* Match BOTH sides of each column, not just the header or individual value. */
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table.bzChannelOrdersTable>:is(thead,tbody)>tr>:is(th,td):nth-child(4),
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table.bzChannelReportTable>:is(thead,tbody)>tr>:is(th,td):nth-child(n+3),
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table.bzChannelStockTable>:is(thead,tbody)>tr>:is(th,td):nth-child(n+3):nth-child(-n+5),
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table.bzExternalStockTable>:is(thead,tbody)>tr>:is(th,td):nth-child(3),
+:is(.merchantMain,.executiveContent) .bzLaunchTable>table>:is(thead,tbody)>tr>:is(th,td):nth-child(2){text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(.merchantMain,.executiveContent) .bzGrowthTableScroll>table.bzCustomerBalances>:is(thead,tbody)>tr>:is(th,td):nth-child(n+2),
+:is(.merchantMain,.executiveContent) .bzLaunchTable>table>:is(thead,tbody)>tr>:is(th,td):nth-child(3){text-align:center;font-variant-numeric:tabular-nums}
+:is(.merchantMain,.executiveContent) .warehouseTableScroll>table:is(.bzCrmOrderTable,.bzCrmCustomerTable)>:is(thead,tbody)>tr>:is(th,td){text-align:start;white-space:normal}
+:is(.merchantMain,.executiveContent) .warehouseTableScroll>table.bzCrmOrderTable>:is(thead,tbody)>tr>:is(th,td):nth-child(4),
+:is(.merchantMain,.executiveContent) .warehouseTableScroll>table.bzCrmCustomerTable>:is(thead,tbody)>tr>:is(th,td):nth-child(5){text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+:is(.merchantMain,.executiveContent) .warehouseTableScroll>table.bzCrmCustomerTable>:is(thead,tbody)>tr>:is(th,td):nth-child(4){text-align:center}
+:is(.merchantMain,.executiveContent) table td.bzTableEmpty{padding:24px 14px!important;text-align:center!important;white-space:normal!important;color:var(--muted,var(--ink))}
+:is(.merchantMain,.executiveContent) .bzGrowthTable td>.bzChannelIdentity{align-items:center;min-width:0}
+:is(.merchantMain,.executiveContent) .bzGrowthTable td :is(button,select){max-width:100%;white-space:normal}
+:is(.merchantMain,.executiveContent) .bzGrowthTable td>button{margin-block:3px}
+:is(.merchantMain,.executiveContent) .bzGrowthTable td>.check{margin:0;align-items:center;white-space:nowrap}
+/* Bulk import controls: text field on its own row, actions below. */
+.bzBulkImport{width:100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px;box-sizing:border-box}
+.bzBulkImport>summary{cursor:pointer;color:var(--ink);font-weight:650}
+.bzBulkImportBody{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;margin-top:12px}
+.bzBulkImportBody>p{margin:0;color:var(--muted,var(--ink));line-height:1.5;overflow-wrap:anywhere}
+.bzBulkImportLabel{display:grid!important;gap:6px;min-width:0;color:var(--ink)}
+.bzBulkImportLabel>textarea{display:block;width:100%;max-width:100%;min-width:0;min-height:160px;box-sizing:border-box;resize:vertical;background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line);border-radius:9px;padding:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.875rem;line-height:1.5}
+.bzBulkImportLabel>textarea::placeholder{color:var(--muted,var(--ink))}
+.bzBulkImportActions.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0}
+.bzBulkImportActions>button{margin:0;min-height:44px;white-space:normal}
+.bzBulkImportActions>button:last-child{margin-inline-start:auto}
+@media(max-width:680px){
+ :is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>:is(thead,tbody,tfoot)>tr>:is(th,td){padding:10px}
+ .bzBulkImportActions.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bzBulkImportActions>button:last-child{grid-column:1/-1;margin-inline-start:0}
+}

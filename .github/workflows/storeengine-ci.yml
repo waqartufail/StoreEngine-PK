@@ -98,6 +98,12 @@ jobs:
         run: node cloudflare/test-worker.mjs
       - name: Firebase client tests
         run: node cloudflare/test-client.mjs
+      - name: Install Chromium for admin layout regression
+        working-directory: frontend
+        run: npx playwright-core install chromium
+      - name: Verify admin import and table alignment
+        working-directory: frontend
+        run: node tests/adminTableLayout.mjs
       - name: Build frontend
         run: npm run build:local --prefix frontend
       - name: Verify Pages build output
