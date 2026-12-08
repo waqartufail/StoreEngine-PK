@@ -182,7 +182,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     <div className="businessTemplateGrid">
       {filtered.slice(0,progressive.count).map(item => {
         const unlocked = item.free || item.status === "Approved" || data.last===item.id;
-        return <article className="businessTemplateCard" key={item.id}>
+        return <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
           <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={artworkPalette(item)}>
             <span className="businessTemplateWindow"><i/><i/><i/></span>
             <b>{item.name || item.id}</b>
@@ -352,7 +352,7 @@ export function ExecutiveBusinessTemplates() {
         <button type="button" key={id} aria-pressed={filter === id} className="secondary" onClick={() => setFilter(id)}>{label}</button>)}
     </div>
     <div className="bzTemplateFilters"><label>Search designs<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or industry"/></label><label>Collection<select value={collection} onChange={e=>setCollection(e.target.value)}><option value="">All</option><option value="premium">Premium</option><option value="professional">Professional</option><option value="essential">Essential</option></select></label></div><div className="businessTemplateStudioGrid">
-      {visible.slice(0,progressive.count).map(item => <article className="businessTemplateCard" key={item.id}>
+      {visible.slice(0,progressive.count).map(item => <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
         <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={artworkPalette(item)}>
           <span className="businessTemplateWindow"><i/><i/><i/></span>
           <b>{item.name}</b><small>{item.collection==="premium"?"✦ Premium · ":item.collection==="professional"?"Professional · ":""}{item.experience?.style || "Classic"} · {item.industry}</small>

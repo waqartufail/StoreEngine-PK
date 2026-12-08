@@ -506,6 +506,19 @@ assert.equal((await api("/owner/templates", "GET", undefined, owner.data.token))
 assert.equal((await api("/owner/templates", "PUT", {
   action: "Save", template: { ...studioBase, theme: "unsafe-injection", name: "Bad palette" },
 }, owner.data.token)).code, 400);
+// Free application grants a tenant-specific entitlement that survives repricing,
+// even after switching to a different design. An unpriced custom design can publish.
+const premiumId="bz-coffee-signature";
+const applyForTest=async(id)=>api("/admin/templates","PUT",{id,action:"Apply",version:(await api("/admin/settings","GET",undefined,merchant.data.token)).data.version},merchant.data.token);
+assert.equal((await applyForTest(premiumId)).code,200);
+assert.equal((await applyForTest("pantry")).code,200);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:2500},owner.data.token)).code,200);
+const repriced=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id===premiumId);
+assert.equal(repriced.free,false);assert.equal(repriced.status,"Approved");assert.equal(repriced.grantedFree,true);
+assert.equal((await applyForTest(premiumId)).code,200);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:0},owner.data.token)).code,200);
+assert.equal((await applyForTest("pantry")).code,200);
+
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
 // Duplicate checkout request must return the prior receipt, without a second deduction.
 const successful = a.code === 200 ? "0134b060-6a4c-413f-906b-22412ce0a111" : "0134b060-6a4c-413f-906b-22412ce0a222";
