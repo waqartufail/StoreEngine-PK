@@ -1,3 +1,4 @@
+import {sessionSocialAttribution,socialLanding} from "../../checkout-service/socialAttribution.mjs";
 import {parseSafepayReturn} from "./safepayReturn.mjs";
 import {discountAmounts,rewardAmount} from "../../checkout-service/growthPolicy.mjs";
 import {useMerchantTracking,merchantEvent} from "./merchantTracking";
@@ -179,6 +180,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [rewardBalance,setRewardBalance]=useState(0),[requestedPoints,setRequestedPoints]=useState(0);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
   useEffect(()=>{let live=true;setRewardBalance(0);setRequestedPoints(0);if(customerAccount&&data?.rewards)api(path+"/customer/rewards","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live)setRewardBalance(r.balance||0);}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,path,data?.rewards?.redeem]);
+  const socialSource=()=>{if(window.NW_LOCAL?.preview||window.NW_LOCAL?.simulated||!data?.brand)return null;const allowed=data.metaCheckout?.enabled!==false&&analyticsAllowed(slug,data.brand.homepage?.advancedStore?.consent?.enabled);let storage;try{storage=sessionStorage;}catch{}return sessionSocialAttribution({href:location.href,referrer:document.referrer,store:slug,allowed,storage});};
+  useEffect(()=>{socialSource();},[slug,data?.brand]);
   useEffect(()=>{const code=new URLSearchParams(location.search).get("affiliate");if(data?.affiliateEnabled&&/^[A-F0-9]{20}$/.test(code||""))try{sessionStorage.setItem("buildzy.affiliate."+slug,code);if(!window.NW_LOCAL?.preview&&!window.NW_LOCAL?.simulated&&analyticsAllowed(slug,data?.brand?.homepage?.advancedStore?.consent?.enabled)){const key="buildzy.affiliate.click."+slug+"."+code;const id=sessionStorage.getItem(key)||freshId();sessionStorage.setItem(key,id);api("/stores/"+slug+"/affiliate-click","POST",{code,id,analyticsConsent:true}).catch(()=>{});}}catch{}},[slug,data?.affiliateEnabled]);
   const wish=useWishlist(slug,customerAccount),[wishOpen,setWishOpen]=useState(false),[searchOpen,setSearchOpen]=useState(false);
   const journey=useMemo(()=>readDesign(data?.brand?.homepage?.layout).journey,[data?.brand?.homepage?.layout]),flow=journey[window.NW_LOCAL?.preview?window.NW_LOCAL.previewCustomer||"guest":customerAccount?"signed":"guest"],steps=flowSteps(flow),step=steps[Math.min(journeyStep,steps.length-1)];
@@ -544,6 +547,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         paymentMethod: method.name,
         paymentReference: form.paymentReference || "",
         requestId: bag.requestId,
+        socialAttribution:socialSource(),
         ...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),
         expectedTotal: giftActive?0:total,
         ...(giftActive?{giftCardCode:giftQuote.code}:{}),
@@ -973,7 +977,7 @@ export default function Store({ slug, productId: requestedProduct }) {
 <section data-journey="customer" hidden={!stepVisible("customer")}><StudioBanner design={design} target="journey-customer"/>
                 { [["customerName","Full name"],["phone","Phone number"]].map(([k,l])=><Field key={k} label={t(l)} name={k} required value={delivery[k]} onChange={e=>setDelivery(d=>({...d,[k]:e.target.value}))}/>)}
                 <StudioBanner design={design} target="journey-customer" position="below"/></section>
-                <section data-journey="shipping" hidden={!stepVisible("shipping")}><StudioBanner design={design} target="journey-shipping"/>
+                <section data-journey="shipping" hidden={!stepVisible("shipping")}>{data.metaCheckout?.enabled!==false&&data.metaCheckout?.showNotice&&socialLanding(location.href,document.referrer)&&<p className="bzGatewayNotice">You are checking out securely on this store. Your order, payment and delivery are managed by the store, not Facebook or Instagram.</p>}<StudioBanner design={design} target="journey-shipping"/>
                 <h3>{t("Delivery details")}</h3>{marketRules.length>0&&<><label>Country<select value={country} onChange={e=>{setCountry(e.target.value);setFulfillment("delivery");}}><option value="" disabled>Select country</option>{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name}</option>)}</select></label><label>Fulfillment<select value={fulfillment} onChange={e=>setFulfillment(e.target.value)}>{market?.shippingEnabled&&<option value="delivery">Shipping</option>}{market?.pickup&&<option value="pickup">Local pickup</option>}</select></label>{fulfillment==="pickup"&&<p>Pickup location: {market?.pickupAddress}</p>}{marketUnavailable&&<p role="alert">Select an enabled country and fulfillment method.</p>}</>}{savedAddresses.length>0&&<label>Use saved address<select defaultValue="" onChange={e=>{const r=savedAddresses.find(a=>a.id===e.target.value);if(r){setDelivery({customerName:r.customerName,phone:r.phone,address:r.address});setDeliveryCity(r.city);}}}><option value="">Enter manually</option>{savedAddresses.map(r=><option key={r.id} value={r.id}>{r.label} · {r.city}</option>)}</select></label>}
                 {hasDigital&&<p>Digital items require online payment and are delivered manually by the merchant after payment verification. {physicalItems.length===0?"No shipping charge.":""}</p>}
                 {window.NW_LOCAL?.simulated && (

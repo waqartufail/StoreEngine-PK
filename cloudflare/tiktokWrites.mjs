@@ -1,3 +1,4 @@
+import {channelReservationLimit} from "../checkout-service/channelReservations.mjs";
 import {reconciliationView} from "./channelReconciliation.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const enc=new TextEncoder(),digits=x=>typeof x==="string"&&/^[1-9]\d{0,29}$/.test(x),qty=x=>Number.isSafeInteger(x)&&x>=0&&x<=999999,price=x=>typeof x==="string"&&/^\d{1,9}(?:\.\d{1,2})?$/.test(x)&&Number(x)>0;
@@ -10,7 +11,7 @@ export async function tiktokRequest(c,path,body,fetcher=fetch,now=Date.now()){
 }
 function mapping(shop,id,connection){const r=reconciliationView(shop).rows.find(x=>x.id===id&&x.channel==="tiktok"&&x.connectionRevision===connection&&x.current);if(!r||!digits(r.listingId)||!digits(r.location))fail("Map an exact TikTok product SKU and warehouse first.",409);return r;}
 const list=s=>s.tiktokWrites??=[];
-function orders(s,connection){return s.otherOrderSync?.tiktok?.connection===connection?s.otherOrderSync.tiktok.rows:[];}
+function orders(s,connection){return connection&&s.otherOrderSync?.tiktok?.connection===connection?s.otherOrderSync.tiktok.rows||[]:[];}
 export function tiktokWriteView(s,connection){return {connected:!!connection,mappings:reconciliationView(s).rows.filter(x=>x.channel==="tiktok"&&x.connectionRevision===connection&&x.current).map(x=>({id:x.id,sku:x.externalSku,name:x.current.name,stock:x.current.stock,policy:x.tiktokDecrease||null})),packages:orders(s,connection).filter(o=>o.shippingType==="SELLER"&&o.fulfillmentType==="FULFILLMENT_BY_SELLER"&&o.status==="AWAITING_SHIPMENT").flatMap(o=>o.packages.map(id=>({id,orderId:o.externalId}))),jobs:list(s).filter(x=>x.connection===connection).map(({connection,...x})=>x)};}
 export function configureTikTokWrite(s,b,connection){
  if(!connection)fail("Connect TikTok first.",409);
@@ -33,10 +34,10 @@ export function configureTikTokWrite(s,b,connection){
 export function nextTikTokWrite(s,connection,now=Date.now()){
  if(!connection)return null;const job=list(s).find(j=>j.connection===connection&&j.status==="Queued");if(job)return {kind:"job",job:structuredClone(job)};
  const r=reconciliationView(s).rows.filter(x=>x.channel==="tiktok"&&x.connectionRevision===connection&&x.current&&digits(x.location)&&x.tiktokDecrease?.enabled&&!["Sending","Review"].includes(x.tiktokDecrease.status)&&(!x.tiktokDecrease.lastAttempt||now-Date.parse(x.tiktokDecrease.lastAttempt)>=3600000)).sort((a,b)=>String(a.tiktokDecrease.lastAttempt||"").localeCompare(String(b.tiktokDecrease.lastAttempt||"")))[0];
- return r?{kind:"stock",id:r.id,connection,productId:r.listingId,sku:r.externalSku,warehouse:r.location,maximum:Math.min(r.current.stock,r.tiktokDecrease.cap),version:r.current.version,lastAttempt:r.tiktokDecrease.lastAttempt}:null;
+ return r?{kind:"stock",id:r.id,connection,productId:r.listingId,sku:r.externalSku,warehouse:r.location,maximum:Math.min(channelReservationLimit(s,"tiktok",connection,r.productId,r.variantId,r.current.stock,r.id),r.tiktokDecrease.cap),version:r.current.version,lastAttempt:r.tiktokDecrease.lastAttempt}:null;
 }
 export function reserveTikTokWrite(s,expected,connection){const n=nextTikTokWrite(s,connection);if(!n||JSON.stringify(n)!==JSON.stringify(expected))return null;const at=new Date().toISOString();if(n.kind==="job"){const j=list(s).find(x=>x.id===n.job.id);j.status="Sending";j.attemptAt=at;}else{const p=s.channelReconciliation.find(x=>x.id===n.id).tiktokDecrease;p.lastAttempt=at;p.status="Sending";}return {...n,attemptAt:at};}
-export function tiktokWriteValid(s,a,connection){try{if(a.kind==="job"){const j=list(s).find(x=>x.id===a.job.id&&x.connection===connection);if(!j||j.status!=="Sending"||j.attemptAt!==a.attemptAt)return false;if(j.kind!=="shipment")mapping(s,j.input.mappingId,connection);return true;}const r=mapping(s,a.id,connection),p=r.tiktokDecrease;return p?.enabled&&p.status==="Sending"&&p.lastAttempt===a.attemptAt&&r.current.version===a.version&&Math.min(r.current.stock,p.cap)===a.maximum;}catch{return false;}}
+export function tiktokWriteValid(s,a,connection){try{if(a.kind==="job"){const j=list(s).find(x=>x.id===a.job.id&&x.connection===connection);if(!j||j.status!=="Sending"||j.attemptAt!==a.attemptAt)return false;if(j.kind!=="shipment")mapping(s,j.input.mappingId,connection);return true;}const r=mapping(s,a.id,connection),p=r.tiktokDecrease;return p?.enabled&&p.status==="Sending"&&p.lastAttempt===a.attemptAt&&r.current.version===a.version&&Math.min(channelReservationLimit(s,"tiktok",connection,r.productId,r.variantId,r.current.stock,r.id),p.cap)===a.maximum;}catch{return false;}}
 export function finishTikTokWrite(s,a,result){if(a.kind==="job"){const j=list(s).find(x=>x.id===a.job.id&&x.status==="Sending"&&x.attemptAt===a.attemptAt);if(j){j.status=result.status;j.reference=result.reference||"";}}else{const p=s.channelReconciliation?.find(x=>x.id===a.id)?.tiktokDecrease;if(p?.lastAttempt===a.attemptAt&&p.status==="Sending"){p.status=result.status;p.reference=result.reference||"";}}}
 const accepted=r=>typeof r.request_id==="string"&&r.request_id?{status:"Accepted",reference:r.request_id}:{status:"Review"};
 export async function executeTikTokWrite(c,a,guard,fetcher=fetch){

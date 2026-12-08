@@ -1,7 +1,8 @@
+import {consumeReservation} from "../checkout-service/channelReservations.mjs";
 import {externalInventorySale,externalInventoryRestore} from "../checkout-service/engine.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
-const channels=["amazon","tiktok"];
-const ready={amazon:new Set(["UNSHIPPED","PARTIALLY_SHIPPED","SHIPPED"]),tiktok:new Set(["AWAITING_SHIPMENT","PARTIALLY_SHIPPING","AWAITING_COLLECTION","IN_TRANSIT","DELIVERED","COMPLETED"])};
+const channels=["amazon","tiktok","ebay","daraz"];
+const ready={daraz:new Set(["DARAZ_VERIFIED"]),ebay:new Set(["NOT_STARTED","IN_PROGRESS","FULFILLED"]),amazon:new Set(["UNSHIPPED","PARTIALLY_SHIPPED","SHIPPED"]),tiktok:new Set(["AWAITING_SHIPMENT","PARTIALLY_SHIPPING","AWAITING_COLLECTION","IN_TRANSIT","DELIVERED","COMPLETED"])};
 const cfg=s=>s.channelStockPolicy??={};
 const ledger=s=>s.channelStockLedger??=[];
 export function stockLedgerView(s,connections){return {policies:channels.map(channel=>{const p=s.channelStockPolicy?.[channel];return {channel,connected:!!connections[channel],enabled:p?.enabled===true,cutoff:p?.cutoff||null,reconnect:!!p?.enabled&&p.connection!==connections[channel]};}),rows:(s.channelStockLedger||[]).slice().reverse().slice(0,150)};}
@@ -13,15 +14,17 @@ export function configureStockLedger(s,b,connections,now=new Date().toISOString(
  cfg(s)[b.channel]={enabled:b.enabled,connection:connection||"",cutoff:b.enabled&&previous?.enabled&&previous.connection===connection?previous.cutoff:now};
  return stockLedgerView(s,connections);
 }
-function eligible(channel,o){return channel==="amazon"?o.fulfilledBy==="MERCHANT"&&!o.programs?.length: o.shippingType==="SELLER"&&o.fulfillmentType==="FULFILLMENT_BY_SELLER";}
+function eligible(channel,o){if(channel==="daraz")return o.detailStatus==="Observed"&&o.detailObservedUpdate===o.updatedAt&&o.items?.length>0&&o.items.every(i=>i.sellerFulfilled===true&&["pending","packed","ready_to_ship","shipped","delivered","confirmed"].includes(String(i.status).toLowerCase()));if(channel==="ebay")return o.environment==="production"&&o.paymentStatus==="PAID"&&o.cancelState==="NONE_REQUESTED"&&o.sellerShipping===true;return channel==="amazon"?o.fulfilledBy==="MERCHANT"&&!o.programs?.length: o.shippingType==="SELLER"&&o.fulfillmentType==="FULFILLMENT_BY_SELLER";}
 function plan(s,channel,connection,o){
  if(o.itemsTruncated||!Array.isArray(o.items)||!o.items.length||o.items.length>100||!eligible(channel,o))fail("Order is not a complete supported seller-fulfilled order.",409);
  const seen=new Set(),lines=[];
  for(const i of o.items){
   if(!i.id||seen.has(i.id)||!i.sku||i.programs?.length||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Order item identity or quantity needs review.",409);seen.add(i.id);
-  const matches=(s.channelReconciliation||[]).filter(r=>r.channel===channel&&r.connectionRevision===connection&&r.externalSku===i.sku&&(channel!=="amazon"||r.location==="DEFAULT"));
+  if(channel==="ebay"){const p=s.products?.find(p=>"buildzy-"+s.id+"-"+p.id===i.sku&&!p.variants?.length&&p.productType!=="bundle"&&p.productType!=="digital");if(!p)fail("No exact Buildzy single-SKU eBay inventory item: "+i.sku,409);lines.push({productId:p.id,variantId:null,quantity:i.quantity});continue;}
+  const matches=(s.channelReconciliation||[]).filter(r=>r.channel===channel&&r.connectionRevision===connection&&r.externalSku===i.sku&&(channel!=="amazon"||r.location==="DEFAULT")&&(channel!=="daraz"||!r.location));
   if(matches.length!==1)fail("Missing or ambiguous SKU mapping: "+i.sku,409);
-  lines.push({productId:matches[0].productId,variantId:matches[0].variantId,quantity:i.quantity});
+  if(channel==="daraz"&&!s.channelReservations?.some(r=>r.channel==="daraz"&&r.connection===connection&&r.mappingId===matches[0].id&&r.quantity>=i.quantity))fail("Daraz item has no sufficient dedicated reservation.",409);
+  lines.push({productId:matches[0].productId,variantId:matches[0].variantId,mappingId:matches[0].id??null,quantity:i.quantity});
  }
  return lines;
 }
@@ -30,22 +33,25 @@ export function processChannelStock(s,channel,connection,orders){
  const policy=s.channelStockPolicy?.[channel];
  if(!policy?.enabled||!connection||policy.connection!==connection||!ready[channel])return;
  const records=ledger(s);
- for(const o of orders){
+ for(const observation of orders){
+  let o=observation;
+  if(channel==="ebay"&&o.environment!=="production")continue;
   if(!o.externalId||!Number.isFinite(Date.parse(o.createdAt))||!Number.isFinite(Date.parse(o.updatedAt)))continue;
+  if(channel==="daraz"){if(o.detailStatus!=="Observed"||o.detailObservedUpdate!==o.updatedAt)continue;const statuses=(o.items||[]).map(i=>String(i.status).toLowerCase());o={...o,status:eligible(channel,o)?"DARAZ_VERIFIED":statuses.length&&statuses.every(x=>x==="canceled"||x==="cancelled")?"CANCELLED":statuses.length&&statuses.every(x=>x==="returned")?"RETURNED":"DARAZ_REVIEW"};}
   const prior=records.find(r=>r.channel===channel&&r.externalId===o.externalId);
   if(prior&&Date.parse(o.updatedAt)<Date.parse(prior.updatedAt))continue;
   if(prior?.movements?.length){
    // Never deduct twice, even after a credential rotation, and never
    // replenish stock from cancellation status alone (physical return unknown).
-   if(prior.restoredAt&&ready[channel].has(o.status))prior.status="Reopened after restoration — review";else if(!prior.restoredAt&&(["CANCELLED","UNFULFILLABLE","RETURNED"].includes(o.status)||fingerprint(o)!==prior.fingerprint))prior.status="Return / quantity review";
-   prior.providerStatus=o.status;prior.updatedAt=o.updatedAt;continue;
+   if(prior.restoredAt&&ready[channel].has(o.status))prior.status="Reopened after restoration — review";else if(!prior.restoredAt&&(["CANCELLED","UNFULFILLABLE","RETURNED"].includes(o.status)||channel==="ebay"&&o.cancelState!=="NONE_REQUESTED"||channel==="daraz"&&o.status==="DARAZ_REVIEW"||fingerprint(o)!==prior.fingerprint))prior.status="Return / quantity review";
+   prior.providerStatus=channel==="ebay"&&o.cancelState==="CANCELED"?"CANCELLED":o.status;prior.updatedAt=o.updatedAt;continue;
   }
   if(Date.parse(o.createdAt)<Date.parse(policy.cutoff)||!ready[channel].has(o.status)||!eligible(channel,o))continue;
   // No eviction of idempotency receipts. Stop before an unsafe duplicate.
   if(!prior&&records.length>=2000){policy.enabled=false;policy.limitReached=true;break;}
   const row=prior||{channel,externalId:o.externalId,createdAt:o.createdAt,movements:[]};
   row.updatedAt=o.updatedAt;row.providerStatus=o.status;row.fingerprint=fingerprint(o);
-  try{const lines=plan(s,channel,connection,o);const staged={...s,products:structuredClone(s.products)};row.movements=externalInventorySale(staged,lines,channel+":"+o.externalId);s.products=staged.products;row.status="Deducted";row.message="";}catch(e){row.status="Review";row.message=e.status?String(e.message).slice(0,180):"Inventory operation needs review";if(!e.status)throw e;}
+  try{const lines=plan(s,channel,connection,o);const staged={...s,products:structuredClone(s.products),channelReservations:structuredClone(s.channelReservations||[])};consumeReservation(staged,channel,connection,lines);row.movements=externalInventorySale(staged,lines,channel+":"+o.externalId);s.products=staged.products;s.channelReservations=staged.channelReservations;row.status="Deducted";row.message="";}catch(e){row.status="Review";row.message=e.status?String(e.message).slice(0,180):"Inventory operation needs review";if(!e.status)throw e;}
   if(!prior)records.push(row);
  }
 }

@@ -26,9 +26,14 @@ export function nextChannelMaintenance(shop,previous=""){
  ["details",Object.values(shop.otherOrderSync||{}).some(x=>x.enabled)],
  ["amazonWrites",!!(shop.amazonWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.amazonDecrease?.enabled))],
  ["tiktokWrites",!!(shop.tiktokWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.tiktokDecrease?.enabled))],
+ ["bankRead",!!shop.bankIntegration?.accounts?.some(a=>a.enabled)],
+ ["courierFulfillment",!!shop.courierFulfillment?.some(r=>r.status==="Waiting")],
+ ["supplierApi",!!shop.supplierProcurement?.orders?.some(o=>o.status==="API queued")],
+ ["replenishment",!!shop.supplierProcurement?.rules?.some(r=>r.enabled)],
+ ["darazWrites",!!(shop.darazPacking?.enabled||shop.darazJobs?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.darazStock?.enabled))],
  ["ebayWrites",!!shop.ebaySandboxWrites?.some(j=>j.status==="Queued")],
  ["googleCatalog",!!shop.googleCatalogSync?.enabled],
  ["observations",!!shop.channelReconciliation?.some(r=>r.autoCheck)],
- ["finance",Object.values(shop.channelFinanceSync||{}).some(x=>x.enabled)]];
+ ["finance",Object.values(shop.channelFinanceSync||{}).some(x=>x.enabled)],["listingCreate",!!shop.channelListingCreates?.some(x=>x.status==="Queued")],["pricePolicy",!!shop.channelPricePolicies?.some(x=>x.enabled)],["metaCatalog",!!shop.metaCatalogSync?.enabled],["ebayStock",!!shop.ebayStockPolicies?.some(x=>x.enabled)],["ebayPayout",!!shop.ebayPayoutReconciliation?.enabled]];
  const start=tasks.findIndex(([id])=>id===previous);for(let i=1;i<=tasks.length;i++){const [id,enabled]=tasks[(start+i)%tasks.length];if(enabled)return id;}return "";
 }

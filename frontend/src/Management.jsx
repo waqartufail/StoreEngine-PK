@@ -1,3 +1,5 @@
+import ChannelIcon from "./ChannelIcon";
+import {channelMenu,channelTab,channelId} from "./commerceNavigation.mjs";
 import LaunchStudio from "./LaunchStudio";
 import ChannelFeed from "./ChannelFeed";
 import {Rocket} from "lucide-react";
@@ -53,7 +55,7 @@ import {readAllPages} from "./pagedRead.js";
 import Settings from "./Settings";
 import { Orders, Detail } from "./Orders";
 
-const paymentTab=key=>key==="gateway"?"payments":key;
+const paymentTab=key=>channelId(key)?"commerceChannels":key==="gateway"?"payments":key;
 const tabs = {
   dashboard: "Dashboard",
   launchStudio:"Launch Studio",
@@ -104,7 +106,12 @@ export function Admin({ settings, refresh, logout }) {
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
   const [paymentProviders,setPaymentProviders]=useState([]);
   const [selectedPayment,setSelectedPayment]=useState("");
-  useEffect(()=>{let live=true;const read=()=>api("/admin/payment-providers").then(rows=>{if(live)setPaymentProviders(rows);}).catch(()=>{});setPaymentProviders([]);setSelectedPayment("");read();window.addEventListener("buildzy-payment-providers",read);return()=>{live=false;window.removeEventListener("buildzy-payment-providers",read);};},[settings.brand.slug]);
+  const [selectedChannel,setSelectedChannel]=useState(()=>channelId(currentTab()));
+  const [customChannels,setCustomChannels]=useState([]);
+  const channelItems=channelMenu(customChannels);
+  const channelTitle=channelItems.find(c=>c.id===selectedChannel)?.name||"Marketplace & Product Feeds";
+  useEffect(()=>{let live=true;const read=()=>api("/admin/channel-requests").then(r=>{if(live)setCustomChannels(r.rows||[]);}).catch(()=>{});read();window.addEventListener("buildzy-channel-menu",read);return()=>{live=false;window.removeEventListener("buildzy-channel-menu",read);};},[settings.brand.slug]);
+  useEffect(()=>{let live=true;const read=(event)=>{if(event?.detail?.removedId){setSelectedPayment(old=>old===event.detail.removedId?"":old);if(Array.isArray(event.detail.rows)){setPaymentProviders(event.detail.rows);return;}}return api("/admin/payment-providers").then(rows=>{if(live){setPaymentProviders(rows);setSelectedPayment(old=>old&&old!=="new"&&!rows.some(r=>r.id===old)?"":old);}}).catch(()=>{});};setPaymentProviders([]);setSelectedPayment("");read();window.addEventListener("buildzy-payment-providers",read);return()=>{live=false;window.removeEventListener("buildzy-payment-providers",read);};},[settings.brand.slug]);
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [domainData,setDomainData]=useState(null);
@@ -194,6 +201,7 @@ export function Admin({ settings, refresh, logout }) {
   useEffect(() => {
     const cb = () => {
       const next=tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard";
+      setSelectedChannel(channelId(currentTab()));
       setTab(next);
       setExpanded(old=>[...new Set([...old,menuGroups.find(group=>group.items.includes(next))?.id].filter(Boolean))]);
     };
@@ -213,12 +221,13 @@ export function Admin({ settings, refresh, logout }) {
     });
   }
   function go(key) {
+    const destination=key,channel=channelId(key);setSelectedChannel(channel);
     key=paymentTab(key);
     if(domainData&&["domainPayment","domainConfig"].includes(key))key=domainTab;
     setMenuOpen(false);
     setExpanded(old=>[...new Set([...old,menuGroups.find(g=>g.items.includes(key))?.id].filter(Boolean))]);
-    if (id && !local) { location.href = "/admin#" + key; return; }
-    setTabLocation(key);
+    if (id && !local) { location.href = "/admin#" + (channel?destination:key); return; }
+    setTabLocation(channel?destination:key);
     setTab(key);
     window.scrollTo(0,0);
   }
@@ -241,7 +250,7 @@ export function Admin({ settings, refresh, logout }) {
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
                 <Icon size={17}/><span>{name}</span><ChevronDown className="groupChevron" size={16}/>
               </button>
-              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)} onClick={()=>{setSelectedPayment("");go(key);}}><span>{tabs[key]}</span></button>)}{groupId==="payments"&&paymentProviders.map(p=><button key={p.id} aria-pressed={tab==="payments"&&selectedPayment===p.id} onClick={()=>{go("payments");setSelectedPayment(p.id);}}><span>{p.name}</span></button>)}{groupId==="payments"&&<button aria-pressed={tab==="payments"&&selectedPayment==="new"} onClick={()=>{go("payments");setSelectedPayment("new");}}><span>+ Add Gateway</span></button>}</div>}
+              {isOpen && <div className="merchantSubmenu">{visibleItems.map(key=><button key={key} aria-pressed={key===(id?"orders":tab)&&!(key==="commerceChannels"&&selectedChannel)} onClick={()=>{setSelectedPayment("");go(key);}}><span className={key==="commerceChannels"?"bzChannelIdentity":undefined}>{key==="commerceChannels"&&<ChannelIcon small/>}{tabs[key]}</span></button>)}{groupId==="channels"&&channelItems.map(c=><button key={c.id} aria-pressed={tab==="commerceChannels"&&selectedChannel===c.id} onClick={()=>go(channelTab(c.id))}><span className="bzChannelIdentity"><ChannelIcon channel={c.id} small/>{c.name}</span></button>)}{groupId==="channels"&&<button aria-pressed={tab==="commerceChannels"&&selectedChannel==="new"} onClick={()=>go(channelTab("new"))}><span className="bzChannelIdentity"><span aria-hidden="true" style={{width:24,textAlign:"center",flexShrink:0}}>+</span>Add Channel</span></button>}{groupId==="payments"&&paymentProviders.map(p=><button key={p.id} aria-pressed={tab==="payments"&&selectedPayment===p.id} onClick={()=>{go("payments");setSelectedPayment(p.id);}}><span>{p.name}</span></button>)}{groupId==="payments"&&<button aria-pressed={tab==="payments"&&selectedPayment==="new"} onClick={()=>{go("payments");setSelectedPayment("new");}}><span>+ Add Gateway</span></button>}</div>}
             </div>;
           })}
           <div className="merchantNavDivider"/>
@@ -249,12 +258,12 @@ export function Admin({ settings, refresh, logout }) {
         </nav>
       </aside>
       <main className="merchantMain bzAdminArtworkMain"><PanelArtwork Icon={panelIcons[id?"orders":tab]}/>
-        <div className="portalHeaderRow"><WorkspaceRibbon role="admin" section={id?"Order details":tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
-        {!["announcement","headerDesigner"].includes(tab)&&<h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tabs[tab]}</h1>}
+        <div className="portalHeaderRow"><WorkspaceRibbon role="admin" section={id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
+        {!["announcement","headerDesigner"].includes(tab)&&<h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tab==="commerceChannels"?channelTitle:tabs[tab]}</h1>}
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {tab==="commerceChannels"?<ChannelFeed key={settings.brand.slug} products={products} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href}/>:tab==="launchStudio"?<LaunchStudio key={settings.brand.slug} settings={settings} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href} go={go}/>:["storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway key={settings.brand.slug+":"+selectedPayment} selectedProvider={selectedPayment} methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="marketingAutomation"?<MarketingAutomation key={settings.brand.slug} storeName={settings.brand.name}/>:tab==="growthRewards"?<GrowthAdmin key={settings.brand.slug}/>:tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","productDiscovery","footerDesigner","siteAppearance","sectionAnimations"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab==="designSchedule"?<DesignSchedule key={settings.brand.slug}/>:tab==="mobileTesting"?<MobileLayoutTesting key={settings.brand.slug} settings={settings}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "cookieConsent" ? <section className="panel form"><h2>Cookie Consent</h2><CookieConsentSettings key={settings.brand.slug} brand={settings.brand} onSaved={refresh}/></section> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
+            {tab==="commerceChannels"?<ChannelFeed key={settings.brand.slug+":"+selectedChannel} selectedChannel={selectedChannel} customChannel={channelItems.find(c=>c.id===selectedChannel&&c.custom)} onSelectChannel={c=>go(c?channelTab(c):"commerceChannels")} products={products} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href}/>:tab==="launchStudio"?<LaunchStudio key={settings.brand.slug} settings={settings} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href} go={go}/>:["storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway key={settings.brand.slug+":"+selectedPayment} selectedProvider={selectedPayment} methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="marketingAutomation"?<MarketingAutomation key={settings.brand.slug} storeName={settings.brand.name}/>:tab==="growthRewards"?<GrowthAdmin key={settings.brand.slug}/>:tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","productDiscovery","footerDesigner","siteAppearance","sectionAnimations"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab==="designSchedule"?<DesignSchedule key={settings.brand.slug}/>:tab==="mobileTesting"?<MobileLayoutTesting key={settings.brand.slug} settings={settings}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "cookieConsent" ? <section className="panel form"><h2>Cookie Consent</h2><CookieConsentSettings key={settings.brand.slug} brand={settings.brand} onSaved={refresh}/></section> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>

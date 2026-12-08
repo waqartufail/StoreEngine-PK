@@ -1,3 +1,5 @@
+import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
+import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
@@ -207,11 +209,12 @@ function restoreWarehouse(row,qty,used){const map={...allocation(row)};for(const
 function visibleProduct(p) {
   return p.published !== false && (!p.publishAt || Date.parse(p.publishAt) <= Date.now());
 }
-function availableStock(s,p) {
-  if (p.productType !== "bundle") return p.stock;
+export function availableStock(s,p,v=null) {
+  if(v)return unreservedStock(s,p,v);
+  if (p.productType !== "bundle") return unreservedStock(s,p);
   return Math.min(...(p.bundleItems || []).map(i=>{
     const child=s.products.find(x=>x.id===i.productId);
-    return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(child.stock/i.quantity) : 0;
+    return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(unreservedStock(s,child)/i.quantity) : 0;
   }),10000000);
 }
 function refreshBundles(s) {
@@ -253,6 +256,12 @@ export function externalInventoryRestore(s,movements,reference){
  for(const {p,v,row,m} of plans){const before=p.stock;restoreWarehouse(row,m.quantity,m.warehouses);if(v)v.stock+=m.quantity;p.stock+=m.quantity;p.version++;inventoryMovement(p,before,p.stock,"Marketplace return",reference+(v?" / "+v.label:""));}
  refreshBundles(s);
 }
+export function receiveSupplierInventory(s,line,reference){
+ const p=s.products.find(x=>x.id===line.productId);if(!p||["bundle","digital"].includes(p.productType)||!Number.isSafeInteger(line.quantity)||line.quantity<1||!warehouseList(s).some(w=>w.id===line.warehouseId))fail("Invalid supplier receipt.",409);
+ const v=variantFor(p,line.variantId),row=v||p,map={...allocation(row)};
+ if(!Number.isSafeInteger(row.stock)||!Number.isSafeInteger(p.stock)||p.stock+line.quantity>10000000||Object.values(map).some(x=>!Number.isSafeInteger(x)||x<0)||Object.values(map).reduce((a,b)=>a+b,0)!==row.stock||p.variants?.length&&p.variants.reduce((n,v)=>n+v.stock,0)!==p.stock)fail("Inventory balance needs review.",409);
+ const before=p.stock;map[line.warehouseId]=(map[line.warehouseId]||0)+line.quantity;row.warehouseStock=map;if(v)v.stock+=line.quantity;p.stock+=line.quantity;p.version++;inventoryMovement(p,before,p.stock,"Supplier receipt",reference);refreshBundles(s);
+}
 function variantFor(p, id) {
   const rows = p?.variants || [];
   if (!rows.length && !id) return null;
@@ -285,7 +294,7 @@ function checkout(s, state, b) {
     if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || (v ? v.stock : availableStock(s,p)) < quantity || seen.has(key))
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || availableStock(s,p,v) < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
     const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
@@ -293,7 +302,7 @@ function checkout(s, state, b) {
     if(bundleComponents){
       for(const i of bundleComponents){
         const child=s.products.find(x=>x.id===i.productId);
-        if(!child||child.stock<i.quantity) fail("Bundle stock changed.",409);
+        if(!child||availableStock(s,child)<i.quantity) fail("Bundle stock changed.",409);
         inventoryMovement(child,child.stock,child.stock-i.quantity,"Bundle sale",b.requestId);
         i.warehouses=takeWarehouse(child,i.quantity);
         child.stock-=i.quantity;child.version++;
@@ -359,9 +368,10 @@ function checkout(s, state, b) {
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
   if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, ...delivery } = b;
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, ...delivery } = b;
   const o = {
     ...delivery,
+    socialAttribution:b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
     newsletterDiscount: discount / 100,
     loyaltyDiscount:redemption.cents/100,loyaltyPoints:redemption.points,
     couponDiscount: couponCents / 100,
@@ -486,7 +496,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
       if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
-      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > (v ? v.stock : availableStock(s,p)))
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > availableStock(s,p,v))
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
       subtotal += Math.round(p.salePrice*100)*item.quantity;
@@ -505,13 +515,13 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
-    discountPolicy:discountPolicy(s.config.discountPolicy),rewards: s.growth?.config?.enabled?redemptionPolicy(s.growth.config):null,affiliateEnabled:s.growth?.config?.affiliateEnabled===true,
+    discountPolicy:discountPolicy(s.config.discountPolicy),rewards: s.growth?.config?.enabled?redemptionPolicy(s.growth.config):null,affiliateEnabled:s.growth?.config?.affiliateEnabled===true,metaCheckout:metaCheckoutSettings(s),
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
     marketRules:markets(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>v),stock:availableStock(s,publicProduct)}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct)}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -2656,7 +2666,7 @@ function route(state, parts, query, method, b, authorizedShop) {
           else restore(item.productId??item.id,item.variantId,item.quantity,item.warehouses);
         }
         refreshBundles(s);
-        const replacement=checkout(s,state,{...input,source:o.source||"Manual"});
+        const replacement=checkout(s,state,{...input,source:o.source||"Manual",socialAttribution:o.socialAttribution});
         s.orders=s.orders.filter(row=>row!==replacement);
         for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;

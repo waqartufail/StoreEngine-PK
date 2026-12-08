@@ -55,3 +55,29 @@
  .bzBulkImportEditor{padding:10px 12px 12px}
  .bzBulkImportBody>.bzBulkImportUtilities{gap:10px}
 }
+
+/* Commerce settings: details elements do not reliably honor the generic .form
+   grid gap in every browser. Space direct control groups and scroll tables. */
+.merchantMain .bzCommerceWorkspace :is(section.form,details.form,fieldset,.panel.form)>:is(label,.actions,.bzAdvancedFields,.bzGrowthTableScroll,button,h3,h4,p,small,fieldset,details){margin-block-start:0}
+.merchantMain .bzCommerceWorkspace :is(section.form,details.form,fieldset,.panel.form)>:is(label,.actions,.bzAdvancedFields,.bzGrowthTableScroll,button,h3,h4,p,small,fieldset,details)+:is(label,.actions,.bzAdvancedFields,.bzGrowthTableScroll,button,h3,h4,p,small,fieldset,details){margin-block-start:12px}
+.merchantMain .bzCommerceWorkspace .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll{margin-block:12px;min-width:0}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td button{margin:3px 6px 3px 0}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td input+button{margin-block-start:8px}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td.bzTableEmpty{text-align:center;padding:22px 14px;color:var(--muted,var(--ink))}
+.merchantMain .bzCommerceWorkspace .bzBulkImportSubmit{padding:10px 12px}
+
+/* Shared integration status palette, independent of merchant theme. */
+.bzIntegrationStatus{display:inline-flex;align-items:center;align-self:flex-start;justify-self:start;max-width:100%;width:fit-content;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:650;line-height:1.5;white-space:normal;border:1px solid currentColor;color:#475569;background:#f1f5f9}
+.bzIntegrationStatus[data-status="configured"]{color:#1d4ed8;background:#dbeafe}
+.bzIntegrationStatus[data-status="connected"]{color:#166534;background:#dcfce7}
+.bzIntegrationStatus[data-status="reconnect"]{color:#9a3412;background:#ffedd5}
+.bzIntegrationStatus[data-status="error"]{color:#b91c1c;background:#fee2e2}
+
+/* Status belongs in the section header, not between input borders and help text. */
+.merchantMain .bzCommerceWorkspace details.form>summary .bzIntegrationHeading{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:calc(100% - 20px);vertical-align:middle}
+.merchantMain .bzCommerceWorkspace .bzIntegrationHeading>.bzIntegrationStatus{flex:0 0 auto;align-self:center;margin:0}
+.merchantMain .bzCommerceWorkspace .bzAdvancedFields+small{display:block;margin-block:12px 0}
+.merchantMain .bzCommerceWorkspace .bzAdvancedFields+.bzIntegrationStatus{margin-block:12px 4px}
+
+.bzConnectionHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block:4px 12px}.bzConnectionHeading>:is(h2,h3,h4){margin:0}.bzConnectionHeading>.bzIntegrationStatus{margin:0;flex:0 0 auto;align-self:center}

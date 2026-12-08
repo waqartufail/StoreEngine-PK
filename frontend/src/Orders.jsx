@@ -1,3 +1,4 @@
+import {orderSourceLabel,socialOrderTotals} from "../../checkout-service/socialAttribution.mjs";
 import NetSize from "./NetSize";
 import ManualOrders from "./ManualOrders";
 import OrderReturns from "./OrderReturns";
@@ -14,7 +15,7 @@ import {
   statuses,
   useAction,
 } from "./ui";
-const empty = { number: "", product: "", from: "", to: "", status: "All" };
+const empty = { number: "", product: "", from: "", to: "", status: "All", source:"All" };
 function confirmStatus(order,status) {
   if(status !== "Cancelled" || order.status === "Cancelled") return true;
   const shipped = ["Shipped","Delivered"].includes(order.status) || ["Booked","Sending","Queued","Review"].includes(order.booking);
@@ -42,7 +43,7 @@ export function Orders({ orders, reload }) {
       ) &&
       (!f.from || dayLocal(o.createdAt) >= f.from) &&
       (!f.to || dayLocal(o.createdAt) <= f.to) &&
-      (f.status === "All" || o.status === f.status),
+      (f.status === "All" || o.status === f.status) && (f.source==="All"||orderSourceLabel(o)===f.source),
   );
   return (
     <section className="panel">
@@ -71,10 +72,12 @@ export function Orders({ orders, reload }) {
           value={f.status}
           onChange={(e) => change("status", e.target.value)}
         />
+        <Select label="Order source" values={["All","Facebook","Instagram","Meta (unspecified)","Direct / unknown","Manual"]} value={f.source} onChange={e=>change("source",e.target.value)}/>
         <button className="cta" onClick={() => set(empty)}>
           Clear filters
         </button>
       </div>
+      <details className="panel"><summary>Order source report (current filters)</summary><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Source</th><th>Orders</th><th>Non-cancelled</th><th>Non-cancelled order value (PKR)</th></tr></thead><tbody>{Object.entries(socialOrderTotals(filtered)).map(([source,r])=><tr key={source}><td>{source}</td><td>{r.orders}</td><td>{r.activeOrders}</td><td>{money(r.gross)}</td></tr>)}</tbody></table></div><small>Client-reported attribution; order value is not verified revenue or net of refunds.</small></details>
       <div className="orderBulkActions"><label className="check"><input type="checkbox" checked={filtered.length>0&&filtered.filter(o=>o.status!=="Cancelled").every(o=>selected.includes(o.id))} onChange={e=>setSelected(e.target.checked?filtered.filter(o=>o.status!=="Cancelled").slice(0,50).map(o=>o.id):[])}/> Select visible (max 50)</label><Select label="Bulk status" values={["Confirmed","Processing","Shipped","Delivered"]} value={bulkStatus} onChange={e=>setBulkStatus(e.target.value)}/><button className="cta" disabled={a.busy||!selected.length} onClick={()=>confirm("Update "+selected.length+" selected orders?")&&a.run(async()=>{await api("/admin/orders/bulk","POST",{ids:selected,status:bulkStatus});setSelected([]);await reload();})}>Update selected ({selected.length})</button></div>
       {filtered.map((o) => (
         <div className="row orderStatusRow" key={o.id}>
@@ -85,14 +88,14 @@ export function Orders({ orders, reload }) {
             </a>
             <small>
               {new Date(o.createdAt).toLocaleString()} · {o.city} ·{" "}
-              {o.paymentMethod} · {money(o.total)}
+              {o.paymentMethod} · {money(o.total)} · {orderSourceLabel(o)}
             </small>
             <small>
               {o.items
                 .map((x) => x.productName + " × " + x.quantity)
                 .join(", ")}
             </small>
-            <InventoryRestoration order={o}/>
+            {o.socialAttribution?.campaign&&<small>Campaign: {o.socialAttribution.campaign}</small>}<InventoryRestoration order={o}/>
           </div>
           <select
             aria-label={"Status for order " + o.id}
