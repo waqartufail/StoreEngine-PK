@@ -111,7 +111,7 @@ export function Admin({ settings, refresh, logout }) {
   const channelItems=channelMenu(customChannels);
   const channelTitle=channelItems.find(c=>c.id===selectedChannel)?.name||"Marketplace & Product Feeds";
   useEffect(()=>{let live=true;const read=()=>api("/admin/channel-requests").then(r=>{if(live)setCustomChannels(r.rows||[]);}).catch(()=>{});read();window.addEventListener("buildzy-channel-menu",read);return()=>{live=false;window.removeEventListener("buildzy-channel-menu",read);};},[settings.brand.slug]);
-  useEffect(()=>{let live=true;const read=()=>api("/admin/payment-providers").then(rows=>{if(live)setPaymentProviders(rows);}).catch(()=>{});setPaymentProviders([]);setSelectedPayment("");read();window.addEventListener("buildzy-payment-providers",read);return()=>{live=false;window.removeEventListener("buildzy-payment-providers",read);};},[settings.brand.slug]);
+  useEffect(()=>{let live=true;const read=(event)=>{if(event?.detail?.removedId){setSelectedPayment(old=>old===event.detail.removedId?"":old);if(Array.isArray(event.detail.rows)){setPaymentProviders(event.detail.rows);return;}}return api("/admin/payment-providers").then(rows=>{if(live){setPaymentProviders(rows);setSelectedPayment(old=>old&&old!=="new"&&!rows.some(r=>r.id===old)?"":old);}}).catch(()=>{});};setPaymentProviders([]);setSelectedPayment("");read();window.addEventListener("buildzy-payment-providers",read);return()=>{live=false;window.removeEventListener("buildzy-payment-providers",read);};},[settings.brand.slug]);
   const [syncError,setSyncError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [domainData,setDomainData]=useState(null);

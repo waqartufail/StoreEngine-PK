@@ -79,3 +79,5 @@
 .merchantMain .bzCommerceWorkspace .bzIntegrationHeading>.bzIntegrationStatus{flex:0 0 auto;align-self:center;margin:0}
 .merchantMain .bzCommerceWorkspace .bzAdvancedFields+small{display:block;margin-block:12px 0}
 .merchantMain .bzCommerceWorkspace .bzAdvancedFields+.bzIntegrationStatus{margin-block:12px 4px}
+
+.bzConnectionHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block:4px 12px}.bzConnectionHeading>:is(h2,h3,h4){margin:0}.bzConnectionHeading>.bzIntegrationStatus{margin:0;flex:0 0 auto;align-self:center}

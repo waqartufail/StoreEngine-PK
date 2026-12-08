@@ -1,26 +1,27 @@
+import ConnectionStatus from "./ConnectionStatus";
 import React, { useEffect, useState } from "react";
 import { api, Field, Message, useAction } from "./ui";
 export default function OwnerGoogle() {
   const [id, setId] = useState(""),
-    [loaded, setLoaded] = useState(false);
+    [loaded, setLoaded] = useState(false),[savedId,setSavedId]=useState("");
   const a = useAction();
   useEffect(() => {
     a.run(async () => {
       const v = await api("/owner/google");
-      setId(v.clientId);
+      setId(v.clientId);setSavedId(v.clientId);
       setLoaded(true);
     });
   }, []);
   return (
     <section className="panel">
-      <h2>Platform Google sign-in</h2>
+      <div className="bzConnectionHeading"><h2>Platform Google sign-in</h2><ConnectionStatus loaded={loaded||!!a.message} configured={!!savedId} settingsUnknown={!loaded&&!!a.message}/></div>
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
           a.run(async () => {
             await api("/owner/google", "PUT", { clientId: id.trim() });
-            a.setMessage("Platform Google settings saved.");
+            setSavedId(id.trim());a.setMessage("Platform Google settings saved.");
           });
         }}
       >
