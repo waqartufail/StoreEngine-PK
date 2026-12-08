@@ -7,7 +7,7 @@ export function supportedModes(provider,env){
  const item=catalogEntry(adapterId(provider));
  return sandboxRuntime(env)&&provider?.environment==="sandbox"&&item?.status==="sandbox-test"?item.modes:[];
 }
-export function executableProvider(provider,env){return !!(provider?.requestedEnabled&&provider.credentialVault&&supportedModes(provider,env).includes(checkoutMode(provider)));}
+export function executableProvider(provider,env){return !!(provider?.requestedEnabled&&!provider.removedAt&&provider.credentialVault&&supportedModes(provider,env).includes(checkoutMode(provider)));}
 export function paymentAdapter(provider,credentials,fetcher=fetch){
  const id=adapterId(provider);
  if(id!=="safepay")fail("Payment adapter not implemented.");

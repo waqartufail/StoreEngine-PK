@@ -43,7 +43,7 @@ export async function openPaymentCredentials(shop,p,env){
 }
 export async function testPaymentProvider(state,shop,body,env,fetcher=fetch){
  const p=(shop||state).paymentProviders?.find(x=>x.id===body.id);
- if(!p||adapterId(p)!=="safepay")registryError("Connection test requires an implemented adapter.",400);
+ if(!p||p.removedAt||adapterId(p)!=="safepay")registryError("Connection test requires an implemented adapter.",400);
  const credentials=await openPaymentCredentials(shop,p,env);
  await paymentAdapter(p,credentials,fetcher).testConnection();
  return {authenticated:true,environment:p.environment,checkedAt:new Date().toISOString(),message:"Secret key authenticated. Full checkout and capture verification require a Sandbox payment test."};
@@ -51,14 +51,14 @@ export async function testPaymentProvider(state,shop,body,env,fetcher=fetch){
 export async function paymentProviders(state,shop,method,body,env){
  const target=shop||state;
  const rows=target.paymentProviders||[];
- if(method==="GET"){const enabled=new Set(shop&&env?sandboxMethods(shop,env).map(p=>p.providerId):[]);return rows.map(({credentialVault,...r})=>({...r,adapterId:adapterId(r),checkoutMode:providerCheckoutMode(r),adapterStatus:catalogEntry(adapterId(r))?.status||"review-required",supportedCheckoutModes:shop?supportedModes(r,env):[],capabilities:catalogEntry(adapterId(r))?.capabilities||[],credentialsConfigured:!!credentialVault,enabled:enabled.has(r.id),connectionStatus:enabled.has(r.id)?"DEV Sandbox enabled":credentialVault?"Credentials saved — inactive":"Credentials required"}));}
+ if(method==="GET"){const enabled=new Set(shop&&env?sandboxMethods(shop,env).map(p=>p.providerId):[]);return rows.filter(r=>!r.removedAt).map(({credentialVault,...r})=>({...r,adapterId:adapterId(r),checkoutMode:providerCheckoutMode(r),adapterStatus:catalogEntry(adapterId(r))?.status||"review-required",supportedCheckoutModes:shop?supportedModes(r,env):[],capabilities:catalogEntry(adapterId(r))?.capabilities||[],credentialsConfigured:!!credentialVault,enabled:enabled.has(r.id),connectionStatus:enabled.has(r.id)?"DEV Sandbox enabled":credentialVault?"Credentials saved — inactive":"Credentials required"}));}
  if(method==="PUT"){
-  if(body.action==="remove"){if(shop?.sandboxPayments?.some(p=>p.providerId===body.id&&["creating","pending","review"].includes(p.status)))registryError("Resolve pending sandbox payments before removing this provider.",409);target.paymentProviders=rows.filter(r=>r.id!==body.id);if(shop)shop.version=(shop.version||0)+1;return paymentProviders(state,shop,"GET",{},env);}
+  if(body.action==="remove"){if(typeof body.id!=="string"||!body.id)registryError("Select a payment gateway.");const existing=rows.find(r=>r.id===body.id);if(existing&&!existing.removedAt){const referenced=!!shop&&(shop.sandboxPayments?.some(x=>x.providerId===body.id)||shop.orders?.some(x=>x.gatewayPayment?.providerId===body.id));target.paymentProviders=referenced?rows.map(r=>r.id===body.id?{...r,requestedEnabled:false,removedAt:new Date().toISOString()}:r):rows.filter(r=>r.id!==body.id);if(shop)shop.version=(shop.version||0)+1;}return paymentProviders(state,shop,"GET",{},env);}
   if(body.action!=="save"||!["sandbox","live"].includes(body.environment)||!authTypes.includes(body.auth)||typeof body.requestedEnabled!=="boolean")registryError("Check provider configuration.");
   const id=body.id||crypto.randomUUID(),old=rows.find(r=>r.id===id);
-  if(body.id&&!old)registryError("Provider unavailable.",404);
-  if(!old&&rows.length>=30)registryError("Maximum 30 integration specifications.",409);
-  const name=field(body.name,64);if(!name||rows.some(r=>r.id!==id&&r.name.toLowerCase()===name.toLowerCase()))registryError("Enter a unique provider name.");
+  if(body.id&&(!old||old.removedAt))registryError("Provider unavailable.",404);
+  if(!old&&rows.filter(r=>!r.removedAt).length>=30)registryError("Maximum 30 integration specifications.",409);
+  const name=field(body.name,64);if(!name||rows.some(r=>!r.removedAt&&r.id!==id&&r.name.toLowerCase()===name.toLowerCase()))registryError("Enter a unique provider name.");
   const chosenAdapter=body.adapterId??(old?adapterId(old):adapterId({name}));
   if(!catalogEntry(chosenAdapter))registryError("Unknown payment adapter.");
   if(old&&adapterId(old)!==chosenAdapter)registryError("Create a new configuration to change adapters.",409);
