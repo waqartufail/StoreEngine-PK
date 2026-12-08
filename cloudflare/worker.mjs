@@ -612,7 +612,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-reports"&&method==="GET")return savedReports(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="POST")return txn(true,d=>changeSavedReport(authorized(d,session),b));
     if(api==="/admin/acquisition-recovery"&&method==="GET")return acquisitionRecoveryReport(db,authorized(state,session),url.searchParams);
-    if(api==="/admin/advertising-spend"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return adView(db,shop);await throttle(db,"advertising-spend:"+shop.id,10);return configureAds(env,shop,b);}
+    if(api==="/admin/advertising-spend"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET")return adView(db,shop);await throttle(db,"advertising-spend:"+shop.id,10);if(method==="POST"){if(b.action!=="sync")fail("Choose synchronization action.");const result=await runAdSpend(env,shop,Date.now(),b);return {...await adView(db,shop),syncResult:result};}return configureAds(env,shop,b);}
     if(api==="/admin/acquisition-spend"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"acquisition-spend:"+shop.id,60);return changeAcquisitionSpend(db,shop,b);}
     if(api==="/admin/performance-reports"&&method==="GET")return performanceReport(db,authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="GET")return financialReport(authorized(state,session),url.searchParams);
