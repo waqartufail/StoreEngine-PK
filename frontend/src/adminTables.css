@@ -73,3 +73,9 @@
 .bzIntegrationStatus[data-status="connected"]{color:#166534;background:#dcfce7}
 .bzIntegrationStatus[data-status="reconnect"]{color:#9a3412;background:#ffedd5}
 .bzIntegrationStatus[data-status="error"]{color:#b91c1c;background:#fee2e2}
+
+/* Status belongs in the section header, not between input borders and help text. */
+.merchantMain .bzCommerceWorkspace details.form>summary .bzIntegrationHeading{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;width:calc(100% - 20px);vertical-align:middle}
+.merchantMain .bzCommerceWorkspace .bzIntegrationHeading>.bzIntegrationStatus{flex:0 0 auto;align-self:center;margin:0}
+.merchantMain .bzCommerceWorkspace .bzAdvancedFields+small{display:block;margin-block:12px 0}
+.merchantMain .bzCommerceWorkspace .bzAdvancedFields+.bzIntegrationStatus{margin-block:12px 4px}
