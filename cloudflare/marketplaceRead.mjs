@@ -37,5 +37,6 @@ export async function readAmazonOrders(env,shop,b,expectedRevision){
  try{return await amazonOrderRead(c,b);}catch(e){if(e.status)throw e;fail("Amazon order lookup unavailable.",502);}
 }
 
+export async function providerReadCredentials(env,shop,channel,revision){const db=env.DB,id=String(shop.id);await db.prepare(schema).run();const row=await db.prepare("SELECT * FROM marketplace_read_credentials WHERE store_id=? AND channel=?").bind(id,channel).first();if(!row||row.revision!==revision)fail("Channel connection changed.",409);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(row.iv),additionalData:aad(id,channel,row.revision)},await key(env),bytes(row.cipher))));}
 export async function amazonCredentials(env,shop,revision){const db=env.DB,id=String(shop.id);await db.prepare(schema).run();const row=await db.prepare("SELECT * FROM marketplace_read_credentials WHERE store_id=? AND channel=?").bind(id,"amazon").first();if(!row||row.revision!==revision)fail("Amazon connection changed.",409);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(row.iv),additionalData:aad(id,"amazon",row.revision)},await key(env),bytes(row.cipher))));}
 export async function readAmazonFinance(env,shop,request,revision){return amazonFinancialRead(await amazonCredentials(env,shop,revision),request);}
