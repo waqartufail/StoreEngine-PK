@@ -1,3 +1,4 @@
+import {recordCart,acquisitionRecoveryReport,changeAcquisitionSpend} from "./acquisitionRecovery.mjs";
 import {retentionReport,customReport,savedReports,changeSavedReport} from "../checkout-service/advancedReports.mjs";
 import {recordPerformance,performanceReport} from "./performanceAnalytics.mjs";
 import {financialReport,changeFinancialReport} from "../checkout-service/financialReports.mjs";
@@ -606,6 +607,8 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-reports/run"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"custom-report:"+shop.id,60);return customReport(shop,b);}
     if(api==="/admin/custom-reports"&&method==="GET")return savedReports(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="POST")return txn(true,d=>changeSavedReport(authorized(d,session),b));
+    if(api==="/admin/acquisition-recovery"&&method==="GET")return acquisitionRecoveryReport(db,authorized(state,session),url.searchParams);
+    if(api==="/admin/acquisition-spend"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"acquisition-spend:"+shop.id,60);return changeAcquisitionSpend(db,shop,b);}
     if(api==="/admin/performance-reports"&&method==="GET")return performanceReport(db,authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="GET")return financialReport(authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="POST")return txn(true,d=>changeFinancialReport(authorized(d,session),b));
@@ -708,7 +711,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -750,6 +753,7 @@ async function dispatch(request, env, data, selector=null) {
     });
   }
   if(action==="affiliate-click"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"affiliate-click:"+shop.id,120);return txn(true,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);return recordAffiliateClick(s,b);});}
+  if(action==="cart-observation"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"cart-observation:"+shop.id,240);return recordCart(db,shop,b);}
   if(action==="performance-event"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"performance:"+shop.id,240);return recordPerformance(db,shop,b);}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {

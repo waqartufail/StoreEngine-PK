@@ -1,3 +1,4 @@
+import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
 import {sessionSocialAttribution,socialLanding} from "../../checkout-service/socialAttribution.mjs";
 import {parseSafepayReturn} from "./safepayReturn.mjs";
@@ -202,6 +203,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
   useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout&&flow.savedAddress)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path,flow.savedAddress]);
   useStoreVisit(data?.brand?.slug === slug ? slug : null);
+  useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const send=()=>{const allowed=analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled);cartSource(slug,allowed);observeCart(slug,allowed,bag,checkout);};send();window.addEventListener("buildzy-consent",send);return()=>window.removeEventListener("buildzy-consent",send);},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled,bag,checkout]);
   useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const visit=()=>trackPerformance(slug,analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled),"visit");visit();window.addEventListener("buildzy-consent",visit);return()=>window.removeEventListener("buildzy-consent",visit);},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled]);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
