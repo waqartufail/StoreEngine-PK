@@ -140,7 +140,7 @@ export function applyTemplateArtwork(brand,template,design){
  // Apply photography and an actual storefront visual system, not just a thumbnail.
  studio.website={base:{background:"theme"}};studio.header={base:{background:"theme",shadow:isGold?"none":"soft"}};
  studio.footer={base:{background:"theme"}};
- studio["hero-heading"]={base:{font:isGold?"serif":"system",weight:isGold?"600":"700",fontSize:isGold?56:isSilver?46:38}};
+ studio["hero-heading"]={base:{font:isGold?"serif":"system",weight:isGold?"600":"700",fontSize:isGold?56:isSilver?46:38},mobile:{fontSize:isGold?34:isSilver?31:29}};
  studio.card={base:{radius:isGold?4:isSilver?10:12,shadow:isGold?"none":"soft"}};
  const next={...design,studio,bannerFit:"cover",cardTemplate:luxury?"editorial":tech?"compact":"classic",cardPhotoRatio:luxury?"3/4":"1/1",cardSurface:luxury?"plain":tech?"outline":"solid",logoSize:luxury?"large":"normal",...(direction?{cardTemplate:direction.card,cardPhotoRatio:direction.ratio,cardSurface:direction.surface,logoSize:direction.collection==="premium"?"large":"normal"}:{})};
  return {...brand,banner:photo.hero,bannerSlides:template.experience?.style==="slider"?photo.slides:[],promoVideo:"",homepage:{...current,templatePhoto:{id:template.id,hero:photo.hero,story:photo.story,position:photo.position,fallback:art.hero,tier},heroKicker:template.industry||"Discover",heroTitle:art.title,heroAccent:"",heroText:art.description,heroButton:"Explore collection",categoryTitle:"Explore the collections",featuredTitle:"Featured selection",catalogTitle:"Shop the collection",collectionsVisible:"on",featuredVisible:"on",layout:JSON.stringify(next)}};

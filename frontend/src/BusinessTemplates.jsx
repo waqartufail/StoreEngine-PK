@@ -288,10 +288,7 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
           </select></label>
         </div>
         <div className="businessTemplateStudioPreview">
-          <div className="businessTemplateArt" data-theme={item.theme} data-style={style} style={artworkPalette(item)}>
-            <span className="businessTemplateWindow"><i/><i/><i/></span>
-            <b>{item.name || "New design"}</b><small>{item.industry || "Business category"}</small>
-          </div>
+          <TemplateSiteCard item={item}/>
           <small>Instant palette preview. Admin Preview shows the complete live storefront before applying.</small>
           <p><strong>{item.free ? "Free" : fee ? price(Number(fee)) : "Free until priced"}</strong> · {item.published ? "Published" : "Draft"}</p>
           <button type="submit" className="cta" disabled={busy}>{busy ? "Saving…" : "Save template"}</button>
@@ -305,7 +302,7 @@ export function ExecutiveBusinessTemplates() {
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState({});
   const [editor, setEditor] = useState(null);
-  const [filter,setFilter]=useState("all"),[collection,setCollection]=useState(""),[search,setSearch]=useState("");
+  const [filter,setFilter]=useState("all"),[collection,setCollection]=useState("essential"),[search,setSearch]=useState("");
   const a = useAction();
   const read = async () => {
     const next = await api("/owner/templates");
@@ -347,11 +344,8 @@ export function ExecutiveBusinessTemplates() {
     </div>
     <Message text={a.message}/>
     {!ready && <p className="businessTemplateNote">The updated Cloudflare Worker must be deployed before Template Studio can manage the catalogue.</p>}
-    <div className="businessTemplateStudioFilters" role="group" aria-label="Filter templates">
-      {[["all", "All"], ["free", "Free"], ["paid", "Paid"], ["hidden", "Hidden / drafts"]].map(([id, label]) =>
-        <button type="button" key={id} aria-pressed={filter === id} className="secondary" onClick={() => setFilter(id)}>{label}</button>)}
-    </div>
-    <div className="bzTemplateFilters"><label>Search designs<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or industry"/></label><label>Collection<select value={collection} onChange={e=>setCollection(e.target.value)}><option value="">All</option><option value="premium">Gold</option><option value="professional">Silver</option><option value="essential">Basic</option></select></label></div><div className="businessTemplateStudioGrid">
+    <div className="bzAttachedTabs" role="tablist" aria-label="Template tiers">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={collection===id} onClick={()=>setCollection(id)}>{label} ({catalog.filter(x=>(x.collection||"essential")===id).length})</button>)}</div>
+    <div className="bzTemplateFilters"><label>Search designs<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or industry"/></label><label>Availability<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All templates</option><option value="free">Free</option><option value="paid">Paid</option><option value="hidden">Hidden / drafts</option></select></label></div><div className="businessTemplateStudioGrid">
       {visible.slice(0,progressive.count).map(item => <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
         <TemplateSiteCard item={item}/>
         <div className="businessTemplateBody">
