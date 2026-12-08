@@ -33,7 +33,8 @@ export function processChannelStock(s,channel,connection,orders){
  const policy=s.channelStockPolicy?.[channel];
  if(!policy?.enabled||!connection||policy.connection!==connection||!ready[channel])return;
  const records=ledger(s);
- for(const o of orders){
+ for(const observation of orders){
+  let o=observation;
   if(channel==="ebay"&&o.environment!=="production")continue;
   if(!o.externalId||!Number.isFinite(Date.parse(o.createdAt))||!Number.isFinite(Date.parse(o.updatedAt)))continue;
   if(channel==="daraz"){if(o.detailStatus!=="Observed"||o.detailObservedUpdate!==o.updatedAt)continue;const statuses=(o.items||[]).map(i=>String(i.status).toLowerCase());o={...o,status:eligible(channel,o)?"DARAZ_VERIFIED":statuses.length&&statuses.every(x=>x==="canceled"||x==="cancelled")?"CANCELLED":statuses.length&&statuses.every(x=>x==="returned")?"RETURNED":"DARAZ_REVIEW"};}
