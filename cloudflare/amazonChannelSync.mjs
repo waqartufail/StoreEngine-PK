@@ -1,4 +1,5 @@
 import {saveProviderOrderObservations,providerOrderView} from "./channelOperations.mjs";
+import {processChannelStock} from "./channelStockLedger.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const iso=n=>new Date(n).toISOString();
 const cfg=shop=>shop.amazonAutoOrders??={enabled:false,revision:0,connection:"",cursor:null,window:null,lastAttempt:null,status:"Disabled"};
@@ -26,6 +27,7 @@ export function finishOrderSync(shop,attempt,result){
  if(!result){c.status="Review";return;}
  if(result.nextPage&&result.nextPage===attempt.window.page){c.status="Review";return;}
  saveProviderOrderObservations(shop,attempt.connection,result);
+ processChannelStock(shop,"amazon",attempt.connection,result.rows);
  if(result.nextPage){c.window={...attempt.window,page:result.nextPage};c.status="More pages";}
  else{c.cursor=iso(Math.max(Date.parse(attempt.window.after)+1,Date.parse(attempt.window.before)-120000));c.window=null;c.status="Observed";}
 }

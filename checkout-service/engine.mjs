@@ -220,6 +220,31 @@ function refreshBundles(s) {
     if(p.stock!==stock){inventoryMovement(p,p.stock,stock,"Bundle availability");p.stock=stock;p.version++;}
   }
 }
+// Apply an already validated marketplace stock movement using the same
+// warehouse, product-version, history and bundle rules as checkout.
+export function externalInventorySale(s,lines,reference){
+ const plans=new Map(), totals=new Map();
+ for(const line of lines){
+  const p=s.products.find(x=>x.id===line.productId);
+  if(!p||p.productType==="bundle"||p.productType==="digital"||!Number.isSafeInteger(line.quantity)||line.quantity<1)fail("Invalid marketplace stock item.",409);
+  const v=variantFor(p,line.variantId),row=v||p,key=JSON.stringify([p.id,v?.id??null]);
+  const plan=plans.get(key)||{p,v,row,quantity:0};
+  plan.quantity+=line.quantity;plans.set(key,plan);totals.set(p.id,(totals.get(p.id)||0)+line.quantity);
+ }
+ // Check the whole order before mutating ANY stock.
+ for(const {p,row,quantity} of plans.values()){
+  const allocations=allocation(row),values=Object.values(allocations);
+  if(!Number.isSafeInteger(row.stock)||row.stock<quantity||!values.every(x=>Number.isSafeInteger(x)&&x>=0)||values.reduce((a,b)=>a+b,0)!==row.stock||!Number.isSafeInteger(p.stock)||p.stock<totals.get(p.id))fail("Insufficient or inconsistent warehouse stock.",409);
+  if(p.variants?.length&&p.variants.reduce((n,v)=>n+v.stock,0)!==p.stock)fail("Variant stock requires review.",409);
+ }
+ const movements=[];
+ for(const {p,v,row,quantity} of plans.values()){
+  const before=p.stock,warehouses=takeWarehouse(row,quantity);if(v)v.stock-=quantity;p.stock-=quantity;p.version++;
+  inventoryMovement(p,before,p.stock,"Marketplace sale",reference+(v?" / "+v.label:""));
+  movements.push({productId:p.id,variantId:v?.id??null,quantity,warehouses});
+ }
+ refreshBundles(s);return movements;
+}
 function variantFor(p, id) {
   const rows = p?.variants || [];
   if (!rows.length && !id) return null;
