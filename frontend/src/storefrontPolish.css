@@ -528,3 +528,33 @@
 
 /* Exactly three template tabs on a single row, without altering other attached tabs. */
 .bzTemplateTierTabs,.bzHasAttachedTabs>.bzAttachedTabs.bzTemplateTierTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;width:100%;min-width:0;align-items:stretch}.bzTemplateTierTabs>button{width:100%;min-width:0;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;min-height:44px;margin:0;padding-inline:8px}.bzTemplateTierTabs>button[aria-pressed=true],.bzTemplateTierTabs>button[aria-selected=true]{font-weight:700;box-shadow:inset 0 3px 0 var(--accent,#087b99)}.bzChannelCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}.bzChannelCard{display:grid!important;gap:6px;text-align:left;min-width:0;justify-items:start;padding:14px!important;white-space:normal}.bzChannelCard[aria-pressed=true]{outline:2px solid var(--accent,#087b99)}.bzChannelDirectory>.actions{justify-content:space-between}.bzChannelDirectory>.actions h3{margin-right:auto}@media(max-width:480px){.bzTemplateTierTabs>button{font-size:.78rem;padding-inline:4px!important}}
+
+/* Shared template search: explicit theme tokens even outside .form wrappers. */
+.bzTemplateSearchField{position:relative;min-width:0;width:100%;color:var(--ink,inherit)}
+.bzTemplateSearchLabel{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%;color:var(--ink,inherit);margin:0}
+.bzTemplateSearchControl{display:flex;align-items:center;min-width:0;width:100%;position:relative}
+.bzTemplateSearchControl>svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--accent,var(--ink));pointer-events:none;z-index:1}
+.bzTemplateSearchField .bzTemplateSearchInput,.bzTemplateFilters>label>select{appearance:none;box-sizing:border-box;width:100%;min-width:0;min-height:44px;border-radius:9px;border:1px solid var(--line,#bbc8cf);background:var(--surface,var(--paper,#fff))!important;color:var(--ink,#172b3a)!important;caret-color:var(--accent,var(--ink));font:inherit;box-shadow:none}
+.bzTemplateSearchField .bzTemplateSearchInput{padding:10px 37px 10px 38px!important;outline-offset:2px}
+.bzTemplateSearchField .bzTemplateSearchInput::placeholder{color:var(--muted,var(--ink));opacity:1}
+.bzTemplateSearchField .bzTemplateSearchInput::-webkit-search-cancel-button{appearance:none}
+.bzTemplateSearchField .bzTemplateSearchInput:focus-visible,.bzTemplateFilters>label>select:focus-visible{outline:2px solid var(--accent,#087b99);outline-offset:2px;border-color:var(--accent,#087b99)}
+.bzTemplateFilters>label>select{appearance:auto;padding:10px 12px}
+.bzTemplateSearchField .bzTemplateSearchClear{position:absolute;right:6px;bottom:6px;min-width:30px;min-height:30px;display:grid;place-items:center;padding:4px;border:0;border-radius:6px;background:transparent;color:var(--muted,var(--ink));box-shadow:none;cursor:pointer}
+.bzTemplateSearchClear:hover{background:var(--soft,var(--surface));color:var(--ink)}
+/* Colorful local vector marks with theme-aware glass tile surfaces. */
+.bzChannelIdentity{display:flex!important;align-items:center;gap:10px;min-width:0;text-align:left;color:var(--ink,inherit)}
+.bzChannelIdentity>strong,.bzChannelIdentity>span:not(.bzChannelIcon){min-width:0;overflow-wrap:anywhere}
+.bzChannelIdentity p{margin:3px 0 0;color:var(--muted,var(--ink))}
+.bzChannelIcon{width:44px;height:44px;flex:0 0 44px;display:inline-grid;place-items:center;border-radius:12px;border:1px solid color-mix(in srgb,var(--channel-color) 35%,var(--line));background:linear-gradient(145deg,color-mix(in srgb,var(--surface,#fff) 86%,var(--channel-color)),color-mix(in srgb,var(--soft,#eef2f6) 78%,var(--channel-color)));box-shadow:inset 0 1px 0 #ffffff22,0 3px 9px color-mix(in srgb,var(--channel-color) 13%,transparent);color:var(--ink,#172b3a)}
+.bzChannelIcon>svg{width:28px;height:28px;display:block;flex:none}
+.bzChannelIcon[data-channel=meta]>svg,.bzChannelIcon[data-channel=ebay]>svg{width:35px}
+.bzChannelIcon[data-small=true]{width:30px;height:30px;flex-basis:30px;border-radius:8px}
+.bzChannelIcon[data-small=true]>svg{width:21px;height:21px}
+.bzChannelIcon[data-small=true][data-channel=meta]>svg,.bzChannelIcon[data-small=true][data-channel=ebay]>svg{width:25px}
+.bzChannelCards>.bzChannelCard{background:linear-gradient(135deg,var(--surface,var(--paper)),color-mix(in srgb,var(--soft,var(--surface)) 60%,var(--surface)))!important;color:var(--ink)!important;border:1px solid var(--line);gap:7px}
+.bzChannelCards>.bzChannelCard[aria-pressed=true]{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:1px}
+.bzChannelCards>.bzChannelCard:hover{border-color:var(--accent)}
+.bzChannelCard>small{color:var(--muted,var(--ink))}
+.bzChannelCard .bzChannelIdentity{width:100%}
+.bzChannelIdentity>div{min-width:0}

@@ -1,6 +1,7 @@
 import {useProgressiveList} from "./useProgressiveList.js";
 import {applyTemplateArtwork,templateArtwork} from "../../checkout-service/templateArtwork.mjs";
 import {templatePhotography,templateTierLabel,templateTiers} from "../../checkout-service/templatePhotography.mjs";
+import TemplateSearchField from "./TemplateSearchField";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, Message, useAction } from "./ui";
@@ -182,7 +183,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
     <Message text={a.message}/>
     {!data && !a.message && <p>Loading templates…</p>}
-    <p>{rows.length} designs available · Basic is free. Silver and Gold are free until Executive publishes their price.</p><div className="bzTemplateFilters"><label>Search templates<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search design or business"/></label><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
+    <p>{rows.length} designs available · Basic is free. Silver and Gold are free until Executive publishes their price.</p><div className="bzTemplateFilters"><TemplateSearchField value={search} onChange={setSearch} placeholder="Search design or business"/><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
     <div className="businessTemplateGrid">
       {filtered.slice(0,progressive.count).map(item => {
         const unlocked = item.free || item.status === "Approved" || data.last===item.id;
@@ -345,7 +346,7 @@ export function ExecutiveBusinessTemplates() {
     <Message text={a.message}/>
     {!ready && <p className="businessTemplateNote">The updated Cloudflare Worker must be deployed before Template Studio can manage the catalogue.</p>}
     <div className="bzAttachedTabs bzTemplateTierTabs" role="tablist" aria-label="Template tiers">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={collection===id} onClick={()=>setCollection(id)}>{label} ({catalog.filter(x=>(x.collection||"essential")===id).length})</button>)}</div>
-    <div className="bzTemplateFilters"><label>Search designs<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or industry"/></label><label>Availability<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All templates</option><option value="free">Free</option><option value="paid">Paid</option><option value="hidden">Hidden / drafts</option></select></label></div><div className="businessTemplateStudioGrid">
+    <div className="bzTemplateFilters"><TemplateSearchField label="Search designs" value={search} onChange={setSearch} placeholder="Name or industry"/><label>Availability<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All templates</option><option value="free">Free</option><option value="paid">Paid</option><option value="hidden">Hidden / drafts</option></select></label></div><div className="businessTemplateStudioGrid">
       {visible.slice(0,progressive.count).map(item => <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
         <TemplateSiteCard item={item}/>
         <div className="businessTemplateBody">
