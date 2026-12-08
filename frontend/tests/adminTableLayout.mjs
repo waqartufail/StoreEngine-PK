@@ -5,9 +5,10 @@ const entry=String.raw`import React from "react";
 import {createRoot} from "react-dom/client";
 import ChannelOperations from "./src/ChannelOperations.jsx";
 import "./src/growthMarketing.css";
+import "./src/storefrontPolish.css";
 import "./src/style.css";
 import "./src/adminTables.css";
-createRoot(document.getElementById("root")).render(<main className="merchantMain"><ChannelOperations/></main>);`;
+createRoot(document.getElementById("root")).render(<main className="merchantMain" style={{width:"100%",maxWidth:innerWidth>1000?innerWidth-280:innerWidth-24,margin:"0 auto",minWidth:0}}><section className="panel form"><ChannelOperations/></section></main>);`;
 const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"layout.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"'}});
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 const orders=[{id:"a",externalId:"EXT-001",channel:"amazon",date:"2026-12-08",status:"Shipped",currency:"PKR",sales:150000,fees:10000,shipping:5000,refunds:0,cost:90000,carrier:"DHL",tracking:"TRACK-123",revision:1}];
@@ -20,8 +21,12 @@ try{
   await page.getByText("Bulk import JSON (maximum 100 rows)",{exact:true}).click();
   await page.getByRole("button",{name:"Show example format"}).click();
   assert.match(await page.getByRole("textbox",{name:"JSON order records"}).inputValue(),/EXAMPLE-001/);
-  const geom=await page.locator(".bzBulkImportBody").evaluate(el=>{const t=el.querySelector("textarea").getBoundingClientRect(),a=el.querySelector(".bzBulkImportActions").getBoundingClientRect(),b=el.getBoundingClientRect();return {width:t.width,parent:b.width,bottom:t.bottom,actionTop:a.top};});
-  assert.ok(geom.width>=geom.parent-3,"Textarea full width at "+width);assert.ok(geom.actionTop>=geom.bottom+5,"Actions below input at "+width);
+  const geom=await page.locator(".bzBulkImportBody").evaluate(el=>{const rect=q=>el.querySelector(q).getBoundingClientRect(),t=rect("textarea"),a=rect(".bzBulkImportActions"),b=el.getBoundingClientRect(),clear=rect(".bzBulkImportUtilities button:last-child"),submit=rect(".bzBulkImportSubmit button"),example=rect(".bzBulkImportUtilities button:first-child");return {width:t.width,parent:b.width,bottom:t.bottom,actionTop:a.top,actionRight:a.right,actionLeft:a.left,submitTop:submit.top,submitLeft:submit.left,submitRight:submit.right,clearRight:clear.right,clearBottom:clear.bottom,clearTop:clear.top,exampleBottom:example.bottom};});
+  assert.ok(geom.width>=geom.parent-3,"Textarea full width at "+width);
+  assert.ok(geom.submitTop-geom.bottom>=20,"Import button must have at least 20px textarea clearance at "+width);
+  assert.ok(Math.abs(geom.submitRight-geom.actionRight)<=2,"Import must be at far right of action row at "+width);
+  if(width===1280){assert.ok(geom.submitLeft-geom.clearRight>=24,"Import separated from Clear on desktop");assert.ok(Math.abs(geom.submitTop-geom.clearTop)<=2,"Desktop buttons share a baseline");}else if(geom.submitTop>geom.clearTop+3){assert.ok(geom.submitTop-Math.max(geom.clearBottom,geom.exampleBottom)>=12,"Stacked submit must be separated from utility buttons");}else{assert.ok(geom.submitLeft-geom.clearRight>=24,"Import separated from Clear");}
+  console.log("Bulk import geometry",width,JSON.stringify(geom));
   await page.getByRole("button",{name:"Clear",exact:true}).last().click();assert.equal(await page.getByRole("textbox",{name:"JSON order records"}).inputValue(),"");
   async function aligned(selector){const result=await page.locator(selector).evaluate(table=>{const h=[...table.tHead.rows[0].cells],r=[...table.tBodies[0].rows[0].cells];return {count:h.length===r.length,columns:h.every((c,i)=>{const a=c.getBoundingClientRect(),b=r[i].getBoundingClientRect();return Math.abs(a.x-b.x)<1&&Math.abs(a.width-b.width)<1&&getComputedStyle(c).textAlign===getComputedStyle(r[i]).textAlign;}),scroll:table.parentElement.scrollWidth>=table.offsetWidth-1};});assert.ok(result.count&&result.columns&&result.scroll,"Header / values must align at "+width+" "+selector);}
   await aligned(".bzChannelOrdersTable");await page.getByRole("button",{name:"Analytics & profitability"}).click();await aligned(".bzChannelReportTable");

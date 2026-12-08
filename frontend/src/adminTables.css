@@ -40,11 +40,23 @@
 .bzBulkImportLabel{display:grid!important;gap:6px;min-width:0;color:var(--ink)}
 .bzBulkImportLabel>textarea{display:block;width:100%;max-width:100%;min-width:0;min-height:160px;box-sizing:border-box;resize:vertical;background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line);border-radius:9px;padding:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.875rem;line-height:1.5}
 .bzBulkImportLabel>textarea::placeholder{color:var(--muted,var(--ink))}
-.bzBulkImportActions.actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0}
-.bzBulkImportActions>button{margin:0;min-height:44px;white-space:normal}
-.bzBulkImportActions>button:last-child{margin-inline-start:auto}
+/* Separate utility controls from the primary action. No shared .actions
+   class or auto-margin reliance: the two grid tracks own their positions. */
+.bzBulkImport .bzBulkImportBody>.bzBulkImportActions{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;column-gap:24px;row-gap:16px;width:100%;box-sizing:border-box;margin:10px 0 0;padding:10px 0 4px;border-top:1px solid var(--line);min-width:0}
+.bzBulkImportActions .bzBulkImportUtilities{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:12px;min-width:0}
+.bzBulkImportActions .bzBulkImportSubmit{display:flex;justify-content:flex-end;align-items:center;min-width:0}
+.bzBulkImportActions :is(.bzBulkImportUtilities,.bzBulkImportSubmit)>button{box-sizing:border-box;width:auto;max-width:100%;margin:0;min-height:44px;padding-inline:18px;white-space:normal}
+.bzBulkImportActions .bzBulkImportSubmit>button{min-width:150px}
+.bzBulkImport{container-type:inline-size}
+@container (max-width:550px){
+ .bzBulkImport .bzBulkImportBody>.bzBulkImportActions{grid-template-columns:minmax(0,1fr);row-gap:16px}
+ .bzBulkImportActions .bzBulkImportSubmit{justify-content:flex-end}
+}
+@container (max-width:320px){
+ .bzBulkImportActions .bzBulkImportUtilities{display:grid;grid-template-columns:minmax(0,1fr)}
+ .bzBulkImportActions .bzBulkImportSubmit>button{width:100%;min-width:0}
+}
 @media(max-width:680px){
  :is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>:is(thead,tbody,tfoot)>tr>:is(th,td){padding:10px}
- .bzBulkImportActions.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .bzBulkImportActions>button:last-child{grid-column:1/-1;margin-inline-start:0}
+ .bzBulkImport .bzBulkImportBody>.bzBulkImportActions{grid-template-columns:minmax(0,1fr);row-gap:16px}
 }
