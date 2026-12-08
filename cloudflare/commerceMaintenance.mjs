@@ -27,7 +27,7 @@ export function nextChannelMaintenance(shop,previous=""){
  ["amazonWrites",!!(shop.amazonWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.amazonDecrease?.enabled))],
  ["tiktokWrites",!!(shop.tiktokWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.tiktokDecrease?.enabled))],
  ["replenishment",!!shop.supplierProcurement?.rules?.some(r=>r.enabled)],
- ["darazWrites",!!(shop.darazJobs?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.darazStock?.enabled))],
+ ["darazWrites",!!(shop.darazPacking?.enabled||shop.darazJobs?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.darazStock?.enabled))],
  ["ebayWrites",!!shop.ebaySandboxWrites?.some(j=>j.status==="Queued")],
  ["googleCatalog",!!shop.googleCatalogSync?.enabled],
  ["observations",!!shop.channelReconciliation?.some(r=>r.autoCheck)],
