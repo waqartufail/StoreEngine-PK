@@ -20,8 +20,9 @@ export default function TemplateExperience({ brand, productId }) {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.templateLook = look;
-    return () => { delete root.dataset.templateLook; };
-  }, [look]);
+    const tier=brand?.homepage?.templatePhoto?.tier;if(["Basic","Silver","Gold"].includes(tier))root.dataset.templateTier=tier;else delete root.dataset.templateTier;
+    return () => { delete root.dataset.templateLook;delete root.dataset.templateTier; };
+  }, [look,brand?.homepage?.templatePhoto?.tier]);
   useEffect(() => {
     if (look !== "popup" || productId || !title) { setOpen(false); return; }
     try { if (sessionStorage.getItem(storageKey)) return; } catch {}

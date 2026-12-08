@@ -1,3 +1,5 @@
+import {expandedBusinessTemplates,catalogDirections} from "./templatePresets.mjs";
+import {templatePhotography,templateTierLabel} from "./templatePhotography.mjs";
 // Original, deterministic category artwork. No network, paid imagery or merchant HTML.
 // SVGs contain only fixed artwork paths and trusted palette values.
 const profiles = {
@@ -78,10 +80,11 @@ const shapes={
  flower:'<circle cx="53" cy="53" r="12"/><path d="M53 41Q21 6 53 9Q85 6 53 41M65 53Q100 21 97 53Q100 85 65 53M53 65Q85 100 53 97Q21 100 53 65M41 53Q6 85 9 53Q6 21 41 53"/>',
  sun:'<circle cx="53" cy="53" r="23"/><path d="M53 8V21M53 85V98M8 53H21M85 53H98M21 21L31 31M75 75L85 85M85 21L75 31M31 75L21 85"/>'
 };
-export const builtInArtworkIds=Object.freeze(Object.keys(ids));
+const expandedIds=Object.fromEntries(expandedBusinessTemplates.map(t=>[t.id,t.artworkKey]));
+export const builtInArtworkIds=Object.freeze([...Object.keys(ids),...Object.keys(expandedIds)]);
 export function artworkProfile(template){
  const industry=String(template?.industry||"");
- return festivals[template?.experience?.festival] && template?.experience?.style==="festival" ? festivals[template.experience.festival] : ids[template?.id] || patterns.find(([re])=>re.test(industry))?.[1] || "retail";
+ return festivals[template?.experience?.festival] && template?.experience?.style==="festival" ? festivals[template.experience.festival] : ids[template?.id] || expandedIds[template?.id] || (Object.hasOwn(profiles,template?.artworkKey||"")?template.artworkKey:"") || patterns.find(([re])=>re.test(industry))?.[1] || "retail";
 }
 const uri=svg=>"data:image/svg+xml;base64,"+btoa(svg);
 function svgStart(w,h){return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'">';}
@@ -89,6 +92,23 @@ function heroArt(key,variant=0){
  const [dark,accent,,,shape]=profiles[key];
  const x=[720,540,850][variant], y=[125,155,110][variant];
  return uri(svgStart(1200,620)+'<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="'+dark+'"/><stop offset="1" stop-color="'+accent+'"/></linearGradient><radialGradient id="r"><stop stop-color="'+accent+'" stop-opacity=".6"/><stop offset="1" stop-color="'+dark+'" stop-opacity="0"/></radialGradient><pattern id="p" width="80" height="80" patternUnits="userSpaceOnUse"><circle cx="6" cy="6" r="1.5" fill="#fff" opacity=".17"/></pattern></defs><rect width="1200" height="620" fill="'+dark+'"/><rect width="1200" height="620" fill="url(#g)" opacity=".38"/><rect width="1200" height="620" fill="url(#p)"/><circle cx="'+(x+160)+'" cy="310" r="350" fill="url(#r)"/><circle cx="'+(x+145)+'" cy="310" r="218" fill="none" stroke="'+accent+'" opacity=".4" stroke-width="2"/><circle cx="'+(x+145)+'" cy="310" r="178" fill="'+dark+'" fill-opacity=".5" stroke="#fff" stroke-opacity=".22"/><g transform="translate('+x+' '+y+') scale(3.1)" fill="none" stroke="'+accent+'" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">'+shapes[shape]+'</g><g fill="'+accent+'" opacity=".7"><circle cx="94" cy="95" r="5"/><circle cx="167" cy="495" r="8"/><circle cx="1070" cy="100" r="6"/><circle cx="1130" cy="505" r="4"/></g><path d="M0 560Q300 470 600 570T1200 520V620H0Z" fill="'+dark+'" opacity=".4"/></svg>');
+}
+// Six original compositions. The sector emblem and its color palette remain
+// category-specific; no stock images, external URLs, merchant SVG or script.
+function directionArt(key,direction,variant=0){
+ const [dark,accent,,,shape]=profiles[key],i=catalogDirections.findIndex(x=>x.id===direction);
+ if(i<0)return heroArt(key,variant);
+ const palettes=[["#15171d","#f4e7cd"],["#13253e","#d5e5fa"],["#f4eee4","#594b3b"],["#142b40","#edf3f7"],["#102d35","#c8eedc"],["#f5f4ee","#37473e"]];
+ const [base,ink]=palettes[i],x=[810,725,165,870,770,820][i]+(variant?variant===1?-95:50:0);
+ const shapesByDirection=[
+ '<path d="M620 0H1200V620H690Z" fill="'+dark+'"/><path d="M650 0H1200V620H650Z" fill="none" stroke="'+accent+'" stroke-width="2"/><rect x="675" y="40" width="470" height="540" rx="4" fill="none" stroke="'+accent+'" opacity=".6"/>',
+ '<circle cx="965" cy="130" r="330" fill="'+accent+'" opacity=".25"/><circle cx="780" cy="480" r="310" fill="'+dark+'" opacity=".7"/><rect x="600" y="70" width="545" height="480" rx="42" fill="#fff" fill-opacity=".09" stroke="#fff" stroke-opacity=".4"/>',
+ '<path d="M0 0H540V620H0Z" fill="'+dark+'"/><path d="M50 580V40H490V580Z" stroke="'+accent+'" stroke-width="2" fill="none"/><path d="M0 550H1200" stroke="'+accent+'" opacity=".8"/>',
+ '<path d="M680 0H1200V620H680Z" fill="'+dark+'"/><g stroke="'+accent+'" stroke-opacity=".3"><path d="M700 100H1200M700 200H1200M700 300H1200M700 400H1200M700 500H1200M800 0V620M900 0V620M1000 0V620M1100 0V620"/></g>',
+ '<path d="M500 620L900 0H1200V620Z" fill="'+dark+'"/><path d="M600 620L1000 0H1200L800 620Z" fill="'+accent+'" opacity=".2"/><path d="M700 620L1100 0" stroke="'+accent+'" stroke-width="8" opacity=".6"/>',
+ '<circle cx="950" cy="310" r="230" fill="'+dark+'"/><circle cx="950" cy="310" r="265" fill="none" stroke="'+accent+'" stroke-width="2"/><circle cx="1080" cy="80" r="80" fill="'+accent+'" opacity=".38"/>'
+ ];
+ return uri(svgStart(1200,620)+'<rect width="1200" height="620" fill="'+base+'"/>'+shapesByDirection[i]+'<g transform="translate('+x+' 170) scale(2.7)" fill="none" stroke="'+accent+'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'+shapes[shape]+'</g><g fill="'+ink+'" opacity=".55"><rect x="50" y="45" width="60" height="3"/><rect x="50" y="53" width="30" height="3"/><rect x="1090" y="573" width="60" height="3"/></g></svg>');
 }
 function patternArt(key,header=false){
  const [dark,accent,,,shape]=profiles[key];
@@ -100,10 +120,12 @@ const approved=new Set(Object.keys(profiles).flatMap(key=>[patternArt(key),patte
 export function isTemplatePattern(value){return typeof value==="string"&&approved.has(value);}
 export function templateArtwork(template){
  const key=artworkProfile(template),[dark,accent,title,description]=profiles[key];
- return {key,dark,accent,title,description,hero:heroArt(key),slides:template?.experience?.style==="slider"?[heroArt(key,1),heroArt(key,2)]:[],background:patternArt(key),header:patternArt(key,true)};
+ const direction=template?.artDirection||expandedBusinessTemplates.find(t=>t.id===template?.id)?.artDirection;
+ const hero=direction?directionArt(key,direction):heroArt(key);
+ return {key,dark,accent,title,description,hero,slides:template?.experience?.style==="slider"?[direction?directionArt(key,direction,1):heroArt(key,1),direction?directionArt(key,direction,2):heroArt(key,2)]:[],background:patternArt(key),header:patternArt(key,true)};
 }
 export function applyTemplateArtwork(brand,template,design){
- const art=templateArtwork(template), current=brand.homepage||{};
+ const art=templateArtwork(template), current=brand.homepage||{},photo=templatePhotography(art.key,template),tier=templateTierLabel(template.collection);
  const studio={...design.studio,
   website:{base:{background:"image",image:art.background,fit:"auto",repeat:"repeat",position:"top"}},
   header:{base:{background:"image",image:art.header,fit:"auto",repeat:"repeat",position:"center",shadow:"soft"}},
@@ -112,6 +134,14 @@ export function applyTemplateArtwork(brand,template,design){
   footer:{base:{background:"image",image:art.header,fit:"auto",repeat:"repeat",position:"center"}}
  };
  const luxury=["couture","jewel","luxury","art","living"].includes(art.key),tech=["tech","phone","auto","digital"].includes(art.key);
- const next={...design,studio,bannerFit:"cover",cardTemplate:luxury?"editorial":tech?"compact":"classic",cardPhotoRatio:luxury?"3/4":"1/1",cardSurface:luxury?"plain":tech?"outline":"solid",logoSize:luxury?"large":"normal"};
- return {...brand,banner:art.hero,bannerSlides:art.slides,promoVideo:"",homepage:{...current,heroKicker:template.industry||"Discover",heroTitle:art.title,heroAccent:"",heroText:art.description,heroButton:"Explore collection",layout:JSON.stringify(next)}};
+ const direction=catalogDirections.find(d=>d.id===template?.artDirection);
+ if(direction){studio.card={base:{radius:direction.radius,shadow:direction.collection==="premium"?"soft":"none"}};studio["hero-heading"]={base:{font:direction.collection==="premium"&&direction.id!=="executive"?"serif":"system",weight:"700"}};}
+ const isGold=tier==="Gold",isSilver=tier==="Silver";
+ // Apply photography and an actual storefront visual system, not just a thumbnail.
+ studio.website={base:{background:"theme"}};studio.header={base:{background:"theme",shadow:isGold?"none":"soft"}};
+ studio.footer={base:{background:"theme"}};
+ studio["hero-heading"]={base:{font:isGold?"serif":"system",weight:isGold?"600":"700",fontSize:isGold?56:isSilver?46:38},mobile:{fontSize:isGold?34:isSilver?31:29}};
+ studio.card={base:{radius:isGold?4:isSilver?10:12,shadow:isGold?"none":"soft"}};
+ const next={...design,studio,bannerFit:"cover",cardTemplate:luxury?"editorial":tech?"compact":"classic",cardPhotoRatio:luxury?"3/4":"1/1",cardSurface:luxury?"plain":tech?"outline":"solid",logoSize:luxury?"large":"normal",...(direction?{cardTemplate:direction.card,cardPhotoRatio:direction.ratio,cardSurface:direction.surface,logoSize:direction.collection==="premium"?"large":"normal"}:{})};
+ return {...brand,banner:photo.hero,bannerSlides:template.experience?.style==="slider"?photo.slides:[],promoVideo:"",homepage:{...current,templatePhoto:{id:template.id,hero:photo.hero,story:photo.story,position:photo.position,fallback:art.hero,tier},heroKicker:template.industry||"Discover",heroTitle:art.title,heroAccent:"",heroText:art.description,heroButton:"Explore collection",categoryTitle:"Explore the collections",featuredTitle:"Featured selection",catalogTitle:"Shop the collection",collectionsVisible:"on",featuredVisible:"on",layout:JSON.stringify(next)}};
 }

@@ -416,8 +416,12 @@ assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token))
 // Template Studio persists only catalogue settings. It cannot mutate stock or orders.
 const allTemplates = await api("/owner/templates", "GET", undefined, owner.data.token);
 assert.equal(allTemplates.code, 200);
-assert.equal(allTemplates.data.catalog.length, 50);
-assert.equal(new Set(allTemplates.data.catalog.map((item) => item.id)).size, 50);
+assert.equal(allTemplates.data.catalog.length, 200);
+assert.equal(allTemplates.data.catalog.filter(t=>t.collection==="premium").length,75);
+assert.ok(allTemplates.data.catalog.every(t=>t.free));
+assert.equal(allTemplates.data.catalog.filter(t=>t.collection==="essential").length,75);
+assert.equal(allTemplates.data.catalog.filter(t=>t.collection==="professional").length,50);
+assert.equal(new Set(allTemplates.data.catalog.map((item) => item.id)).size, 200);
 const {templateArtwork,applyTemplateArtwork,isTemplatePattern,builtInArtworkIds}=await import("../checkout-service/templateArtwork.mjs");
 const {readDesign:readTemplateDesign}=await import("../frontend/src/storeDesign.js");
 assert.deepEqual([...builtInArtworkIds].sort(),allTemplates.data.catalog.map(x=>x.id).sort());
@@ -430,21 +434,28 @@ for(const item of allTemplates.data.catalog){
  assert.equal(art.slides.length,item.experience?.style==="slider"?2:0);
  const brand=applyTemplateArtwork({name:"Merchant",slug:"merchant",logo:"logo",homepage:{}},item,{...item.layout,studio:{}});
  assert.equal(brand.name,"Merchant");assert.equal(brand.logo,"logo");assert.equal(brand.slug,"merchant");
- assert.equal(brand.banner,art.hero);assert.equal(readTemplateDesign(brand.homepage.layout).studio.website.base.image,art.background);
- assert.equal(readTemplateDesign(brand.homepage.layout).studio.header.base.image,art.header);
+ assert.match(brand.banner,/^https:\/\/images\.pexels\.com\/photos\//);assert.equal(brand.homepage.templatePhoto.fallback,art.hero);
+ assert.equal(readTemplateDesign(brand.homepage.layout).studio.website.base.background,"theme");
 }
 assert.equal(isTemplatePattern("data:image/svg+xml;base64,PHN2Zy8+"),false);
 assert.equal(templateArtwork({industry:"Pet supplies"}).key,"pets");
 assert.notEqual(templateArtwork({id:"pantry"}).hero,templateArtwork({id:"tech"}).hero);
 
 assert.equal((await api("/owner/templates")).code, 401);
+const newPresets=allTemplates.data.catalog.filter(t=>t.id.startsWith("bz-"));
+assert.equal(new Set(newPresets.map(t=>templateArtwork(t).hero)).size,150);
+assert.equal(new Set(newPresets.map(t=>t.industry)).size,25);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:"bz-coffee-signature",fee:1500},owner.data.token)).code,200);
+assert.equal((await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature").free,false);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:"bz-coffee-signature",fee:0},owner.data.token)).code,200);
+assert.equal((await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature").free,true);
 const original = allTemplates.data.catalog.find((item) => item.id === "pantry");
 const paidPantry = { ...original, free: false, name: "Pantry Plus", published: true };
 assert.equal((await api("/owner/templates", "PUT", {
   action: "Save", id: "pantry", template: paidPantry, fee: 1200,
 }, owner.data.token)).code, 200);
 const merchantGallery = (await api("/admin/templates", "GET", undefined, merchant.data.token)).data;
-assert.equal(merchantGallery.rows.length, 50);
+assert.equal(merchantGallery.rows.length, 200);
 assert.equal(merchantGallery.rows.find((item) => item.id === "pantry").fee, 1200);
 assert.equal(merchantGallery.rows.find((item) => item.id === "pantry").free, false);
 assert.equal((await api("/admin/templates", "PUT", {
@@ -462,9 +473,9 @@ assert.equal((await api("/admin/templates", "PUT", {
 }, merchant.data.token)).code, 200);
 assert.equal((await api("/admin/settings", "GET", undefined, merchant.data.token)).data.brand.homepage.templateExperience.style, "classic");
 const appliedArtwork=(await api("/admin/settings","GET",undefined,merchant.data.token)).data.brand;
-assert.equal(appliedArtwork.banner,templateArtwork(original).hero);
-assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.website.base.image,templateArtwork(original).background);
-assert.equal(readTemplateDesign(appliedArtwork.homepage.layout).studio.header.base.image,templateArtwork(original).header);
+assert.match(appliedArtwork.banner,/^https:\/\/images\.pexels\.com\/photos\//);
+assert.equal(appliedArtwork.homepage.templatePhoto.fallback,templateArtwork(original).hero);
+assert.equal(appliedArtwork.homepage.templatePhoto.tier,"Silver");
 const variantSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
 const variantLayout=JSON.parse(variantSettings.brand.homepage.layout);
 variantLayout.cardVariantMode="checkbox";
@@ -484,7 +495,7 @@ assert.equal((await api("/owner/templates", "PUT", {
   action: "Save", template: { ...studioBase, name: "Custom Glass Studio", published: false },
 }, owner.data.token)).code, 200);
 const customCatalog = (await api("/owner/templates", "GET", undefined, owner.data.token)).data.catalog;
-assert.equal(customCatalog.length, 51);
+assert.equal(customCatalog.length, 201);
 const custom = customCatalog.find((item) => item.name === "Custom Glass Studio");
 assert.ok(custom?.id.startsWith("custom-"));
 assert.equal((await api("/admin/templates", "GET", undefined, merchant.data.token)).data.rows.some((item) => item.id === custom.id), false);
@@ -493,10 +504,23 @@ assert.equal((await api("/owner/templates", "PUT", {
 }, owner.data.token)).code, 200);
 assert.equal((await api("/admin/templates", "GET", undefined, merchant.data.token)).data.rows.some((item) => item.id === custom.id), true);
 assert.equal((await api("/owner/templates", "PUT", { action: "Duplicate", id: custom.id }, owner.data.token)).code, 200);
-assert.equal((await api("/owner/templates", "GET", undefined, owner.data.token)).data.catalog.length, 52);
+assert.equal((await api("/owner/templates", "GET", undefined, owner.data.token)).data.catalog.length, 202);
 assert.equal((await api("/owner/templates", "PUT", {
   action: "Save", template: { ...studioBase, theme: "unsafe-injection", name: "Bad palette" },
 }, owner.data.token)).code, 400);
+// Free application grants a tenant-specific entitlement that survives repricing,
+// even after switching to a different design. An unpriced custom design can publish.
+const premiumId="bz-coffee-signature";
+const applyForTest=async(id)=>api("/admin/templates","PUT",{id,action:"Apply",version:(await api("/admin/settings","GET",undefined,merchant.data.token)).data.version},merchant.data.token);
+assert.equal((await applyForTest(premiumId)).code,200);
+assert.equal((await applyForTest("pantry")).code,200);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:2500},owner.data.token)).code,200);
+const repriced=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id===premiumId);
+assert.equal(repriced.free,false);assert.equal(repriced.status,"Approved");assert.equal(repriced.grantedFree,true);
+assert.equal((await applyForTest(premiumId)).code,200);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:0},owner.data.token)).code,200);
+assert.equal((await applyForTest("pantry")).code,200);
+
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
 // Duplicate checkout request must return the prior receipt, without a second deduction.
 const successful = a.code === 200 ? "0134b060-6a4c-413f-906b-22412ce0a111" : "0134b060-6a4c-413f-906b-22412ce0a222";
@@ -883,7 +907,7 @@ assert.equal(readAdminBrand(brandStorage,adminBrandKey("https://qa.example.com",
 assert.equal(cleanAdminBrand({...merchantBrand,logo:"javascript:alert(1)"}).logo,"");
 writeAdminBrand(brandStorage,brandKey,null,"session-a");
 assert.equal(readAdminBrand(brandStorage,brandKey,"session-a"),null);
-console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 50-template studio passed.");
+console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 200-template studio passed.");
 
 {
  const {recoverRead,probeDatabase,monitorService,healthHistory}=await import("./recovery.mjs");

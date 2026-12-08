@@ -1,0 +1,81 @@
+// Existing MFN listings only. Automatic quantity sync is decrease-only,
+// explicitly capped per SKU. Shipping is an approved, actual handover, not booking.
+// Accepted writes never imply delivery, payment, or a fully published listing.
+import {amazonToken} from "./amazonChannelSync.mjs";
+import {amazonOrderRead} from "./amazonOrderRead.mjs";
+import {reconciliationView} from "./channelReconciliation.mjs";
+import {providerOrderView} from "./channelOperations.mjs";
+const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
+const hosts={na:"https://sellingpartnerapi-na.amazon.com",eu:"https://sellingpartnerapi-eu.amazon.com",fe:"https://sellingpartnerapi-fe.amazon.com"};
+const opt=()=>({redirect:"manual",signal:AbortSignal.timeout(12000)});
+const str=(x,n=100)=>typeof x==="string"&&x.length>0&&x.length<=n&&/^[\x20-\x7e]+$/.test(x);
+const qty=x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000;
+const list=shop=>shop.amazonWrites??=[];
+function mapping(shop,id,connection){const r=reconciliationView(shop).rows.find(x=>x.id===id);if(!r||!r.current||r.channel!=="amazon"||r.location!=="DEFAULT"||r.connectionRevision!==connection||r.listingId!==r.externalSku)fail("Map an Amazon seller-fulfilled DEFAULT stock row first.",409);return r;}
+export function amazonWriteView(shop,connection){
+ const mappings=reconciliationView(shop).rows.filter(r=>r.channel==="amazon"&&r.location==="DEFAULT"&&r.connectionRevision===connection&&r.current).map(r=>({id:r.id,name:r.current.name,sku:r.externalSku,stock:r.current.stock,auto:r.amazonDecrease||null}));
+ return {connected:!!connection,mappings,orders:providerOrderView(shop,connection).rows.filter(o=>o.fulfilledBy==="MERCHANT"&&o.status==="UNSHIPPED"&&!o.packages.length&&!o.itemsTruncated&&!o.programs?.length&&!o.items.some(x=>x.programs?.length)).map(o=>({id:o.externalId,items:o.items})),jobs:(shop.amazonWrites||[]).filter(x=>x.connection===connection).map(({connection,...x})=>x)};
+}
+export function configureAmazonDecrease(shop,b,connection){
+ const r=mapping(shop,b.mappingId,connection),row=shop.channelReconciliation.find(x=>x.id===r.id);if(row.amazonDecrease?.status==="Sending")fail("Stock submission is in progress or uncertain. Check Seller Central before changing it.",409);if(typeof b.enabled!=="boolean"||b.enabled&&(!qty(b.cap)||b.confirm!==true))fail("Confirm the maximum allocated stock.");
+ row.amazonDecrease={enabled:b.enabled,cap:b.enabled?b.cap:0,lastAttempt:null,status:b.enabled?"Pending":"Disabled"};return amazonWriteView(shop,connection);
+}
+export function nextDecrease(shop,connection,now=Date.now()){
+ const rows=reconciliationView(shop).rows.filter(r=>r.channel==="amazon"&&r.location==="DEFAULT"&&r.connectionRevision===connection&&r.current&&r.amazonDecrease?.enabled&&!["Review","Sending"].includes(r.amazonDecrease.status)&&(!r.amazonDecrease.lastAttempt||now-Date.parse(r.amazonDecrease.lastAttempt)>=3600000));
+ const r=rows.sort((a,b)=>String(a.amazonDecrease.lastAttempt||"").localeCompare(String(b.amazonDecrease.lastAttempt||"")))[0];return r?{id:r.id,connection,version:r.current.version,maximum:Math.min(r.current.stock,r.amazonDecrease.cap),sku:r.externalSku,previous:r.amazonDecrease.lastAttempt}:null;
+}
+export function reserveDecrease(shop,expected,connection,now=new Date().toISOString()){const n=nextDecrease(shop,connection,Date.parse(now));if(!n||JSON.stringify(n)!==JSON.stringify(expected))return null;const r=shop.channelReconciliation.find(x=>x.id===n.id);r.amazonDecrease.lastAttempt=now;r.amazonDecrease.status="Sending";return {...n,attemptAt:now};}
+export function decreaseStillValid(shop,attempt){try{const r=mapping(shop,attempt.id,attempt.connection);return r.amazonDecrease?.enabled&&r.amazonDecrease.lastAttempt===attempt.attemptAt&&r.amazonDecrease.status==="Sending"&&r.current.version===attempt.version&&Math.min(r.current.stock,r.amazonDecrease.cap)===attempt.maximum;}catch{return false;}}
+export function finishDecrease(shop,attempt,result){const r=shop.channelReconciliation?.find(x=>x.id===attempt.id);if(r?.connectionRevision===attempt.connection&&r.amazonDecrease?.lastAttempt===attempt.attemptAt){r.amazonDecrease.status=result.status;r.amazonDecrease.reference=result.reference||"";r.amazonDecrease.lastQuantity=result.quantity??null;}}
+async function listing(c,sku,access,fetcher){if(!Object.hasOwn(hosts,c.region)||!str(sku,80))fail("Invalid listing identity.");const u=new URL(hosts[c.region]+"/listings/2021-08-01/items/"+encodeURIComponent(c.sellerId)+"/"+encodeURIComponent(sku));u.searchParams.set("marketplaceIds",c.marketplaceId);u.searchParams.set("includedData","summaries,attributes,offers,fulfillmentAvailability");const res=await fetcher(u.href,{...opt(),headers:{"x-amz-access-token":access,"User-Agent":"Buildzy/1.0"}});if(!res.ok)fail("Listing read failed.",502);const data=await res.json();if(data.sku!==sku||!data.summaries?.some(x=>x.marketplaceId===c.marketplaceId))fail("Listing identity mismatch.",502);return {u,data};}
+async function patch(c,sku,u,access,patches,fetcher){u.searchParams.delete("includedData");const r=await fetcher(u.href,{...opt(),method:"PATCH",headers:{"x-amz-access-token":access,"User-Agent":"Buildzy/1.0","Content-Type":"application/json"},body:JSON.stringify({productType:"PRODUCT",patches})});if(!r.ok)return {status:"Review"};const data=await r.json();return data.sku===sku&&data.status==="ACCEPTED"&&str(data.submissionId,200)?{status:"Accepted",reference:data.submissionId}:{status:"Review"};}
+export async function writeDecrease(c,attempt,fetcher=fetch,guard=async()=>true){
+ const access=await amazonToken(c,fetcher),{u,data}=await listing(c,attempt.sku,access,fetcher);
+ const entries=(data.fulfillmentAvailability||[]).filter(x=>x.fulfillmentChannelCode==="DEFAULT");if(entries.length!==1||!qty(entries[0].quantity)||!qty(attempt.maximum))return {status:"Review"};
+ const current=entries[0].quantity;if(current<=attempt.maximum)return {status:"Within allocation",quantity:current};
+ if(!await guard())return {status:"Review"};
+ const r=await patch(c,attempt.sku,u,access,[{op:"merge",path:"/attributes/fulfillment_availability",value:[{fulfillment_channel_code:"DEFAULT",marketplace_id:c.marketplaceId,quantity:attempt.maximum}]}],fetcher);return {...r,quantity:attempt.maximum};
+}
+const price=v=>typeof v==="string"&&/^\d{1,9}(?:\.\d{1,2})?$/.test(v)&&Number(v)>0;
+export function queueAmazonWrite(shop,b,connection){
+ if(!connection||b.confirm!==true||!["price","shipment"].includes(b.kind))fail("Connect Amazon and confirm the exact operation.",409);
+ const jobs=list(shop);if(jobs.length>=100)fail("Review the existing queue first (100 operations).",409);
+ let input;
+ if(b.kind==="price"){const r=mapping(shop,b.mappingId,connection);if(!price(b.price)||!price(b.expectedPrice)||typeof b.currency!=="string"||!/^[A-Z]{3}$/.test(b.currency))fail("Enter current and new prices in the listing currency.");input={mappingId:r.id,sku:r.externalSku,price:b.price,expectedPrice:b.expectedPrice,currency:b.currency};}
+ else{const order=providerOrderView(shop,connection).rows.find(o=>o.externalId===b.externalId);if(!order||order.fulfilledBy!=="MERCHANT"||order.status!=="UNSHIPPED"||order.packages.length||order.itemsTruncated||order.programs?.length||order.items.some(x=>x.programs?.length)||!order.items.length||order.items.some(x=>!x.id||!qty(x.quantity)||!x.quantity))fail("Choose a verified unshipped merchant-fulfilled order.",409);
+ if(!str(b.carrier,50)||!str(b.tracking,120)||!str(b.service,80)||typeof b.shipDate!=="string"||!Number.isFinite(Date.parse(b.shipDate))||Date.parse(b.shipDate)>Date.now()||Date.now()-Date.parse(b.shipDate)>7*86400000)fail("Enter actual carrier code, service, tracking and handover date.");
+ if(b.carrier==="Other"&&!str(b.carrierName,80))fail("Enter the carrier name.");
+ input={externalId:order.externalId,carrier:b.carrier,carrierName:b.carrier==="Other"?b.carrierName:"",tracking:b.tracking,service:b.service,shipDate:new Date(b.shipDate).toISOString(),items:order.items.map(x=>({orderItemId:x.id,quantity:x.quantity}))};
+ }
+ if(jobs.some(j=>j.connection===connection&&j.kind===b.kind&&(b.kind==="price"?j.input.sku===input.sku:j.input.externalId===input.externalId)&&(["Queued","Sending","Review"].includes(j.status)||b.kind==="shipment"&&j.status==="Accepted")))fail("An operation for this identity is already queued or requires review.",409);
+ jobs.push({id:crypto.randomUUID(),connection,kind:b.kind,input,status:"Queued",createdAt:new Date().toISOString(),reference:""});return amazonWriteView(shop,connection);
+}
+export function reviewAmazonWrite(shop,b,connection){if(b.confirm!==true)fail("Verify the operation in Seller Central before closing review.");const j=list(shop).find(x=>x.id===b.id&&x.connection===connection);if(j){if(j.status!=="Review"&&!(j.status==="Sending"&&Date.now()-Date.parse(j.attemptAt)>15*60000))fail("Operation is not ready for review.",409);j.status="Reviewed";j.reference="Merchant reviewed externally; no success inferred";return amazonWriteView(shop,connection);}const r=mapping(shop,b.id,connection),row=shop.channelReconciliation.find(x=>x.id===r.id);if(!row.amazonDecrease||row.amazonDecrease.status!=="Review"&&!(row.amazonDecrease.status==="Sending"&&Date.now()-Date.parse(row.amazonDecrease.lastAttempt)>15*60000))fail("Stock operation is not ready for review.",409);row.amazonDecrease={...row.amazonDecrease,enabled:false,status:"Reviewed"};return amazonWriteView(shop,connection);}
+export function cancelAmazonWrite(shop,id,connection){const j=list(shop).find(x=>x.id===id&&x.connection===connection);if(!j||j.status!=="Queued")fail("Only unsent operations can be cancelled.",409);j.status="Cancelled";return amazonWriteView(shop,connection);}
+export function nextAmazonWrite(shop,connection){return (shop.amazonWrites||[]).find(j=>j.connection===connection&&j.status==="Queued")||null;}
+export function reserveAmazonWrite(shop,expected,connection){const j=nextAmazonWrite(shop,connection);if(!j||JSON.stringify(j)!==JSON.stringify(expected))return null;j.status="Sending";j.attemptAt=new Date().toISOString();return structuredClone(j);}
+export function amazonWriteStillValid(shop,attempt){const j=shop.amazonWrites?.find(x=>x.id===attempt.id);if(!j||j.status!=="Sending"||j.connection!==attempt.connection||j.attemptAt!==attempt.attemptAt)return false;if(j.kind==="price"){try{return mapping(shop,j.input.mappingId,j.connection).externalSku===j.input.sku;}catch{return false;}}return true;}
+export function finishAmazonWrite(shop,attempt,result){const j=shop.amazonWrites?.find(x=>x.id===attempt.id);if(j&&j.status==="Sending"&&j.connection===attempt.connection&&j.attemptAt===attempt.attemptAt){j.status=result.status;j.reference=result.reference||"";j.finishedAt=new Date().toISOString();}}
+export async function performAmazonWrite(c,j,fetcher=fetch,guard=async()=>true){
+ const x=j.input,access=await amazonToken(c,fetcher);
+ if(j.kind==="price"){
+  const {u,data}=await listing(c,x.sku,access,fetcher),offers=data.attributes?.purchasable_offer;
+  // Only simple single-currency, single-price offers: never overwrite
+  // promotions, B2B tiers, schedules or another marketplace's offer.
+  if(!Array.isArray(offers)||offers.length!==1)return {status:"Review"};
+  const o=offers[0],p=o.our_price;if(o.marketplace_id!==c.marketplaceId||o.currency!==x.currency||o.audience&&o.audience!=="ALL"||Object.keys(o).some(k=>!["marketplace_id","currency","audience","our_price"].includes(k))||!Array.isArray(p)||p.length!==1||!Array.isArray(p[0].schedule)||p[0].schedule.length!==1||Object.keys(p[0]).some(k=>k!=="schedule")||Object.keys(p[0].schedule[0]).some(k=>k!=="value_with_tax")||Number(p[0].schedule[0].value_with_tax)!==Number(x.expectedPrice))return {status:"Review"};
+  if(!await guard())return {status:"Review"};const value=[{...o,our_price:[{schedule:[{value_with_tax:Number(x.price)}]}]}];return patch(c,x.sku,u,access,[{op:"replace",path:"/attributes/purchasable_offer",value}],fetcher);
+ }
+ if(j.kind==="shipment"){
+  // Read the fresh order before any write. All items in one actual package;
+  // special-program or already partially shipped orders need Seller Central.
+  const read=await amazonOrderRead(c,{action:"lookup",externalId:x.externalId},fetcher),o=read.rows[0];
+  if(o.fulfilledBy!=="MERCHANT"||o.status!=="UNSHIPPED"||o.packages.length||o.itemsTruncated||o.programs?.length||o.items.some(x=>x.programs?.length)||Date.now()-Date.parse(x.shipDate)>7*86400000||JSON.stringify(o.items.map(z=>({orderItemId:z.id,quantity:z.quantity})))!==JSON.stringify(x.items))return {status:"Review"};
+  if(!await guard())return {status:"Review"};
+  const u=hosts[c.region]+"/orders/v0/orders/"+encodeURIComponent(x.externalId)+"/shipmentConfirmation";
+  const body={marketplaceId:c.marketplaceId,packageDetail:{packageReferenceId:"1",carrierCode:x.carrier,...(x.carrierName?{carrierName:x.carrierName}:{}),shippingMethod:x.service,trackingNumber:x.tracking,shipDate:x.shipDate,orderItems:x.items}};
+  const res=await fetcher(u,{...opt(),method:"POST",headers:{"x-amz-access-token":access,"User-Agent":"Buildzy/1.0","Content-Type":"application/json"},body:JSON.stringify(body)});
+  return res.status===204?{status:"Accepted",reference:"Shipment confirmation submitted"}:{status:"Review"};
+ }
+ return {status:"Review"};
+}

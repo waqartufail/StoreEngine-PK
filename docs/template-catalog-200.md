@@ -1,0 +1,5 @@
+# Buildzy 200-template catalogue
+
+50 existing IDs retained. 150 additional deterministic business design presets (25 industries × 6 layout/art directions), including 75 Premium, 50 Professional and 25 Essential. Each direction has distinct layout, product-card presentation and artwork; no paid external asset dependencies. These are configurable generated presets, not 150 independently hand-designed websites or photo packs.
+
+All templates start free under the new launch pricing schedule. Historical templateFees are preserved but not active until an Executive republishes a positive price. Zero or blank means Free; positive price means Paid and normal Executive approval. Free applies create a free entitlement so pricing later does not revoke access. Approved licenses and live stores remain unchanged; stale pending quotes cannot be approved at a different price. Custom templates and existing hidden statuses preserved. Gallery and Launch Studio offer collection and search filters and progressive loading; Executive has searchable pricing for every design.

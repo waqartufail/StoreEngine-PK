@@ -4,6 +4,7 @@ import { Admin, AccountPortal } from "../src/Management";
 import { Owner } from "../src/Accounts";
 import { currentPath } from "../src/navigation";
 import "../src/style.css";
+import "../src/adminTables.css";
 const subscribe = (fn) => {
   window.addEventListener("hashchange", fn);
   return () => window.removeEventListener("hashchange", fn);

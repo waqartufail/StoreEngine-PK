@@ -5,6 +5,7 @@ import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
+import {ExecutiveChannelRequests} from "./ChannelDirectory";
 import ExecutivePlans from "./ExecutivePlans";
 import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
 import {ExecutiveDomains} from "./CustomDomains";
@@ -217,6 +218,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const executiveSections = [
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
     {key:"Global Markets",label:"Global markets",Icon:Settings2},
+    {key:"Channel Requests",label:"Channel requests",Icon:Settings2},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment gateway",label:"Payment gateways",Icon:CreditCard},
     {key:"Custom domains",label:"Custom domains",Icon:Settings2},
@@ -249,6 +251,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         <Message text={a.message} />
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}
+        {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}

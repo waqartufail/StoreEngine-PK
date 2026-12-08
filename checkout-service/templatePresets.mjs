@@ -78,3 +78,48 @@ export const extraBusinessTemplates = looks.map(([id, name, industry, theme, sty
     },
   };
 });
+
+// 25 business verticals, six distinct art directions each. Stable IDs are part
+// of the template licensing contract. Never reorder or rename an existing ID.
+export const catalogDirections = Object.freeze([
+ {id:"signature",name:"Signature",collection:"premium",style:"editorial",hero:"left",align:"left",menu:"editorial",placement:"top",featured:"grid",products:"grid",filters:"left",card:"luxury",ratio:"3/4",surface:"plain",radius:4},
+ {id:"executive",name:"Executive",collection:"premium",style:"glass",hero:"cover",align:"center",menu:"glass",placement:"top",featured:"horizontal",products:"grid",filters:"top",card:"editorial",ratio:"4/3",surface:"glass",radius:20},
+ {id:"atelier",name:"Atelier",collection:"premium",style:"classic",hero:"right",align:"left",menu:"outline",placement:"top",featured:"vertical",products:"grid",filters:"right",card:"luxury",ratio:"3/4",surface:"outline",radius:8},
+ {id:"commerce",name:"Commerce Pro",collection:"professional",style:"classic",hero:"right",align:"left",menu:"compact",placement:"left",featured:"grid",products:"vertical",filters:"left",card:"compact",ratio:"1/1",surface:"solid",radius:6},
+ {id:"motion",name:"Motion Pro",collection:"professional",style:"slider",hero:"cover",align:"left",menu:"bar",placement:"top",featured:"horizontal",products:"grid",filters:"top",card:"quick",ratio:"4/3",surface:"solid",radius:14},
+ {id:"essential",name:"Essentials",collection:"essential",style:"gradient",hero:"left",align:"center",menu:"pills",placement:"top",featured:"grid",products:"grid",filters:"top",card:"classic",ratio:"1/1",surface:"outline",radius:12},
+]);
+const sectors=[
+ ["grocery","Grocery","grocery","Fresh Market",["meadow","glacier","sage","emerald","seafoam","marigold"]],
+ ["fashion","Clothing","clothing","Style House",["editorial","orchid","denim","minimal","royal","coral"]],
+ ["mobile","Phones & accessories","phone","Mobile Hub",["midnight","glacier","cobalt","ocean","neon","lagoon"]],
+ ["craft","Handmade goods","craft","Craft House",["terracotta","pearl","copper","amber","rose","coral"]],
+ ["retail","General retail","retail","Market House",["minimal","royal","pearl","cobalt","sunset","seafoam"]],
+ ["couture","Designer fashion","couture","Maison Couture",["editorial","midnight","orchid","denim","berry","lavender"]],
+ ["jewellery","Jewellery","jewel","Lumiere Jewels",["copper","pearl","midnight","editorial","royal","rose"]],
+ ["beauty","Beauty & skincare","beauty","Beauty Ritual",["rose","orchid","pearl","terracotta","berry","lavender"]],
+ ["electronics","Electronics","tech","Circuit House",["midnight","glacier","cobalt","ocean","neon","lagoon"]],
+ ["home","Furniture","living","Form House",["pearl","editorial","terracotta","sage","meadow","seafoam"]],
+ ["bakery","Bakery","bakery","Bakehouse",["terracotta","pearl","amber","marigold","sunset","coral"]],
+ ["sports","Sportswear","fitness","Motion Athletics",["midnight","neon","denim","cobalt","emerald","ocean"]],
+ ["books","Books & stationery","books","Paper & Ink",["editorial","pearl","copper","denim","amber","lavender"]],
+ ["garden","Plants & gardening","garden","Greenhouse",["sage","seafoam","meadow","emerald","lagoon","marigold"]],
+ ["kids","Baby & kids","kids","Little House",["pearl","lavender","rose","coral","amber","seafoam"]],
+ ["pets","Pet supplies","pets","Paw & Co",["terracotta","pearl","amber","sage","marigold","coral"]],
+ ["coffee","Coffee & tea","coffee","Roast & Leaf",["copper","pearl","terracotta","sage","amber","meadow"]],
+ ["outdoor","Camping & outdoors","outdoor","Trail House",["emerald","glacier","sage","denim","ocean","marigold"]],
+ ["art","Art & prints","art","Gallery House",["editorial","orchid","pearl","terracotta","berry","lavender"]],
+ ["auto","Automotive","auto","Motor Works",["midnight","glacier","cobalt","denim","copper","ocean"]],
+ ["digital","Digital products","digital","Digital Studio",["editorial","orchid","midnight","cobalt","neon","lavender"]],
+ ["travel","Travel & outdoor","travel","Voyage House",["ocean","glacier","lagoon","denim","emerald","seafoam"]],
+ ["luxury","Luxury","luxury","Prestige House",["midnight","pearl","copper","editorial","royal","minimal"]],
+ ["deals","Flash sales","sale","Smart Deals",["copper","royal","amber","cobalt","neon","sunset"]],
+ ["launch","New arrivals","launch","New Edition",["berry","orchid","rose","editorial","coral","lavender"]],
+];
+export const expandedBusinessTemplates=sectors.flatMap(([sector,industry,artworkKey,name,palettes])=>catalogDirections.map((d,i)=>({
+ id:"bz-"+sector+"-"+d.id,name:name+" "+d.name,industry,theme:palettes[i],free:true,published:true,collection:d.collection,artworkKey,artDirection:d.id,
+ layout:{order:i===0?["hero","featured","collections","story","catalog"]:i===1?["hero","collections","featured","catalog","story"]:i===2?["hero","story","featured","collections","catalog"]:i===3?["collections","catalog","hero","featured","story"]:i===4?["hero","featured","catalog","collections","story"]:["hero","collections","catalog","featured","story"],heroStyle:d.hero,heroAlign:d.align,logoAlign:d.align,featuredLayout:d.featured,productLayout:d.products,filterPosition:d.filters,filterStyle:i===3||i===0?"select":"chips",storyLayout:i===0||i===2?"horizontal":"vertical"},
+ menu:{style:d.menu,placement:d.placement,alignment:d.align},
+ experience:{style:d.style,festival:"",popupTitle:"",popupBody:"",slideSeconds:6}
+})));
+export const templateCollections=["essential","professional","premium"];
