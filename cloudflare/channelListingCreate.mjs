@@ -2,8 +2,9 @@
 // stock separately. Category-specific provider attributes are merchant supplied.
 import {amazonToken} from "./amazonChannelSync.mjs";
 import {tiktokRequest} from "./tiktokWrites.mjs";
+import {darazRequest} from "./orderDetails.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
-const channels=["amazon","tiktok"],hosts={na:"https://sellingpartnerapi-na.amazon.com",eu:"https://sellingpartnerapi-eu.amazon.com",fe:"https://sellingpartnerapi-fe.amazon.com"};
+const channels=["amazon","tiktok","daraz"],hosts={na:"https://sellingpartnerapi-na.amazon.com",eu:"https://sellingpartnerapi-eu.amazon.com",fe:"https://sellingpartnerapi-fe.amazon.com"};
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
 const digits=x=>typeof x==="string"&&/^[1-9]\d{0,29}$/.test(x);
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
@@ -26,6 +27,8 @@ export function configureListingCreate(s,b,connections){
    for(const k of ["fulfillment_availability","merchant_shipping_group","parentage_level","child_parent_sku_relationship","variation_theme"])if(Object.hasOwn(a,k))fail("Remove fulfillment/variation attributes; initial stock is managed by Buildzy.");
    a.fulfillment_availability=[{fulfillment_channel_code:"DEFAULT",quantity:0}];
    payload={productType:body.productType,requirements:"LISTING",attributes:a};
+  }else if(channel==="daraz"){
+   payload=darazCreatePayload(p,key,body);
   }else{
    if(!digits(body.category_id)||!Array.isArray(body.main_images)||!body.main_images.length||body.main_images.length>9||body.main_images.some(x=>!obj(x)||typeof x.uri!=="string"||!/^tos-[A-Za-z0-9/_-]{1,300}$/.test(x.uri))||!Array.isArray(body.skus)||body.skus.length!==1)fail("Specify category, TikTok-uploaded image URIs and one SKU.");
    const row=body.skus[0];if(!obj(row)||!Array.isArray(row.inventory)||row.inventory.length!==1||!digits(row.inventory[0].warehouse_id)||!obj(row.price)||!(/^\d{1,9}(?:\.\d{1,2})?$/.test(row.price.amount||""))||Number(row.price.amount)<=0||!/^[A-Z]{3}$/.test(row.price.currency||""))fail("Enter exact TikTok warehouse and price.");
@@ -41,6 +44,15 @@ export function configureListingCreate(s,b,connections){
  else fail("Unknown listing action.");
  return listingCreateView(s,connections);
 }
+export function darazCreatePayload(p,key,b){
+ const scalar=v=>typeof v==="string"&&v.length<=2000&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v),xml=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/\x27/g,"&apos;"),tag=(k,v)=>"<"+k+">"+xml(v)+"</"+k+">";
+ if(!digits(b.category_id)||!obj(b.attributes)||!obj(b.sku_attributes)||!Array.isArray(b.images)||!b.images.length||b.images.length>8||b.images.some(v=>typeof v!=="string"||v.length>1000||!/^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9/?&=._%+-]+$/.test(v))||typeof b.price!=="string"||!/^\d{1,9}(?:\.\d{1,2})?$/.test(b.price)||Number(b.price)<=0)fail("Enter Daraz leaf category, hosted image URLs, attributes and PKR price.");
+ const fields=(o,reserved)=>Object.entries(o).map(([k,v])=>{if(!/^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(k)||reserved.some(x=>x.toLowerCase()===k.toLowerCase())||!scalar(v))fail("Invalid or reserved Daraz category attribute: "+k);return tag(k,v);}).join("");
+ if(!scalar(b.attributes.brand)||!b.attributes.brand.trim()||!["package_length","package_width","package_height","package_weight","package_content"].every(k=>scalar(b.sku_attributes[k])&&b.sku_attributes[k].trim())||!["package_length","package_width","package_height","package_weight"].every(k=>Number.isFinite(Number(b.sku_attributes[k]))&&Number(b.sku_attributes[k])>0))fail("Actual brand and package measurements/content required.");
+ const attributes=tag("name",String(p.name||"").slice(0,250))+tag("short_description",String(p.description||p.name||"").slice(0,2000))+fields(b.attributes,["name","short_description","delivery_option_sof","status","quantity","SellerSku"]);
+ const skus=tag("SellerSku",key)+tag("quantity",0)+tag("price",b.price)+fields(b.sku_attributes,["SellerSku","quantity","price","special_price","special_from_date","special_to_date","SkuId","ItemId","status","inventory","stock","warehouse"]);
+ return {category_id:b.category_id,xml:"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Request><Product>"+tag("PrimaryCategory",b.category_id)+"<Images>"+b.images.map(v=>tag("Image",v)).join("")+"</Images><Attributes>"+attributes+"</Attributes><Skus><Sku>"+skus+"</Sku></Skus></Product></Request>"};
+}
 export function nextListingCreate(s,connections){return list(s).find(j=>j.status==="Queued"&&connections[j.channel]===j.connection)||null;}
 export function reserveListingCreate(s,expected,connections){const j=nextListingCreate(s,connections);if(!j||JSON.stringify(j)!==JSON.stringify(expected))return null;j.status="Sending";j.attemptAt=new Date().toISOString();return structuredClone(j);}
 export function listingCreateValid(s,a,connection){const j=list(s).find(x=>x.id===a.id),p=products(s).find(x=>x.id===a.productId);return !!j&&j.status==="Sending"&&j.attemptAt===a.attemptAt&&j.connection===connection&&!!p&&p.version===j.productVersion&&(p.sku||"buildzy-"+s.id+"-"+p.id)===j.sku;}
@@ -54,6 +66,7 @@ export async function executeListingCreate(c,a,guard,fetcher=fetch){
   u.searchParams.set("mode","VALIDATION_PREVIEW");const body=JSON.stringify(a.payload),preview=await fetcher(u.href,{...opts,method:"PUT",body});if(!preview.ok)return {status:"Review"};const v=await preview.json(),issues=(v.issues||[]).slice(0,20).map(x=>String(x.code||"")+" "+String(x.message||"").slice(0,200));if(v.sku!==a.sku||v.status!=="VALID"||(v.issues||[]).some(x=>x.severity==="ERROR")||!await guard())return {status:"Review",issues};
   u.searchParams.delete("mode");const r=await fetcher(u.href,{...opts,method:"PUT",body});if(!r.ok)return {status:"Review"};const x=await r.json();return x.sku===a.sku&&x.status==="ACCEPTED"&&typeof x.submissionId==="string"?{status:"Accepted",reference:x.submissionId,issues}:{status:"Review",issues};
  }
+ if(a.channel==="daraz"){if(!await guard())return {status:"Review"};const r=await darazRequest(c,"/product/create",{payload:a.payload.xml},fetcher,Date.now(),"POST"),x=r.data;return digits(String(x?.item_id||""))&&Array.isArray(x.sku_list)&&x.sku_list.length===1&&x.sku_list[0].seller_sku===a.sku&&digits(String(x.sku_list[0].sku_id||""))?{status:"Accepted",reference:String(x.item_id)}:{status:"Review"};}
  if(a.channel==="tiktok"){
   if(!await guard())return {status:"Review"};const r=await tiktokRequest(c,"/product/202309/products",a.payload,fetcher);const d=r.data;return digits(d?.product_id)&&d.skus?.length===1&&d.skus[0].seller_sku===a.sku?{status:"Draft created",reference:d.product_id}:{status:"Review"};
  }
