@@ -66,3 +66,10 @@
 .merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td input+button{margin-block-start:8px}
 .merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td.bzTableEmpty{text-align:center;padding:22px 14px;color:var(--muted,var(--ink))}
 .merchantMain .bzCommerceWorkspace .bzBulkImportSubmit{padding:10px 12px}
+
+/* Shared integration status palette, independent of merchant theme. */
+.bzIntegrationStatus{display:inline-flex;align-items:center;align-self:flex-start;justify-self:start;max-width:100%;width:fit-content;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:650;line-height:1.5;white-space:normal;border:1px solid currentColor;color:#475569;background:#f1f5f9}
+.bzIntegrationStatus[data-status="configured"]{color:#1d4ed8;background:#dbeafe}
+.bzIntegrationStatus[data-status="connected"]{color:#166534;background:#dcfce7}
+.bzIntegrationStatus[data-status="reconnect"]{color:#9a3412;background:#ffedd5}
+.bzIntegrationStatus[data-status="error"]{color:#b91c1c;background:#fee2e2}
