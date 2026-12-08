@@ -29,6 +29,6 @@ export function nextChannelMaintenance(shop,previous=""){
  ["ebayWrites",!!shop.ebaySandboxWrites?.some(j=>j.status==="Queued")],
  ["googleCatalog",!!shop.googleCatalogSync?.enabled],
  ["observations",!!shop.channelReconciliation?.some(r=>r.autoCheck)],
- ["finance",Object.values(shop.channelFinanceSync||{}).some(x=>x.enabled)],["listingCreate",!!shop.channelListingCreates?.some(x=>x.status==="Queued")]];
+ ["finance",Object.values(shop.channelFinanceSync||{}).some(x=>x.enabled)],["listingCreate",!!shop.channelListingCreates?.some(x=>x.status==="Queued")],["pricePolicy",!!shop.channelPricePolicies?.some(x=>x.enabled)]];
  const start=tasks.findIndex(([id])=>id===previous);for(let i=1;i<=tasks.length;i++){const [id,enabled]=tasks[(start+i)%tasks.length];if(enabled)return id;}return "";
 }

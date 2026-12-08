@@ -1,0 +1,47 @@
+// Opt-in bounded price propagation, independent of manual write queues.
+import {reconciliationView} from "./channelReconciliation.mjs";
+import {performAmazonWrite} from "./amazonWrites.mjs";
+import {executeTikTokWrite} from "./tiktokWrites.mjs";
+import {executeEbayWrite} from "./ebaySandboxWrites.mjs";
+const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
+const channels=["amazon","tiktok","ebay"],amount=x=>typeof x==="string"&&/^\d{1,9}(?:\.\d{1,2})?$/.test(x)&&Number(x)>0,factor=x=>typeof x==="string"&&/^\d{1,5}(?:\.\d{1,8})?$/.test(x)&&Number(x)>0;
+const policies=s=>s.channelPricePolicies??=[];
+function resolve(s,p,connections){
+ if(!connections[p.channel]||p.connection!==connections[p.channel])return null;
+ let product,input;
+ if(p.channel==="ebay"){product=s.products?.find(x=>x.id===p.productId&&!x.variants?.length);input={productId:p.productId,sku:"buildzy-"+s.id+"-"+p.productId,offerId:p.offerId};}
+ else {const r=reconciliationView(s).rows.find(r=>r.id===p.mappingId&&r.channel===p.channel&&r.connectionRevision===p.connection&&r.current&&(p.channel!=="amazon"||r.location==="DEFAULT"));if(!r)return null;product=s.products?.find(x=>x.id===r.productId);input={mappingId:r.id,sku:r.externalSku,productId:r.listingId,warehouse:r.location};if(product?.variants?.length)return null;}
+ if(!product||product.productType==="digital"||product.productType==="bundle"||product.published===false||!Number.isFinite(product.salePrice)||product.salePrice<=0)return null;
+ const target=(Math.round(product.salePrice*Number(p.factor)*100)/100).toFixed(2);
+ if(!amount(target)||Number(target)<Number(p.minimum)||Number(target)>Number(p.maximum))return {product,input,blocked:true,target};
+ return {product,input,target};
+}
+export function pricePolicyView(s,connections){return {policies:policies(s).map(p=>{const r=resolve(s,p,connections);const {connection,...safe}=p;return {...safe,connected:connections[p.channel]===connection,productName:r?.product.name||"Unavailable",localPrice:r?.product.salePrice??null,target:r?.target??null,outsideBounds:r?.blocked===true};}),mappings:reconciliationView(s).rows.filter(r=>channels.includes(r.channel)&&connections[r.channel]===r.connectionRevision&&r.current&&!s.products.find(p=>p.id===r.productId)?.variants?.length&&(r.channel!=="amazon"||r.location==="DEFAULT")).map(r=>({id:r.id,channel:r.channel,name:r.current.name,sku:r.externalSku})),products:(s.products||[]).filter(p=>p.published!==false&&!p.variants?.length&&p.productType!=="bundle"&&p.productType!=="digital").map(p=>({id:p.id,name:p.name,price:p.salePrice})),channels:channels.map(id=>({id,connected:!!connections[id]}))};}
+export function configurePricePolicy(s,b,connections){
+ const list=policies(s);
+ if(b.action==="disable"){const p=list.find(x=>x.id===b.id);if(!p)fail("Policy unavailable.",404);p.enabled=false;p.revision++;if(p.status!=="Sending")p.status="Disabled";return pricePolicyView(s,connections);}
+ if(b.action!=="save"||!channels.includes(b.channel)||!connections[b.channel]||b.confirm!==true||!amount(b.currentPrice)||!factor(b.factor)||!amount(b.minimum)||!amount(b.maximum)||Number(b.minimum)>Number(b.maximum)||!/^[A-Z]{3}$/.test(b.currency||""))fail("Confirm exact current price, currency, positive conversion factor and bounds.");
+ if(!["USD","GBP","EUR","AUD","CAD","PKR","AED","SAR","MYR","SGD","THB","PHP","PLN","BRL","MXN"].includes(b.currency))fail("Choose supported two-decimal currency.");
+ const identity=b.channel==="ebay"?String(b.offerId):String(b.mappingId);
+ if(b.channel==="ebay"&&(!Number.isSafeInteger(b.productId)||!/^[A-Za-z0-9_-]{1,100}$/.test(b.offerId||"")))fail("Choose exact eBay offer.");
+ const old=list.find(p=>p.channel===b.channel&&p.identity===identity);
+ if(old?.status==="Sending"&&Date.now()-Date.parse(old.lastAttempt)<15*60000)fail("Submission in progress. Review in seller portal before editing.",409);
+ if(!old&&list.length>=200)fail("Policy limit reached.",409);
+ const p={id:old?.id||crypto.randomUUID(),revision:(old?.revision||0)+1,channel:b.channel,identity,connection:connections[b.channel],mappingId:b.channel==="ebay"?null:b.mappingId,productId:b.channel==="ebay"?b.productId:null,offerId:b.channel==="ebay"?b.offerId:null,currency:b.currency,expectedPrice:Number(b.currentPrice).toFixed(2),factor:b.factor,minimum:b.minimum,maximum:b.maximum,enabled:true,status:"Pending",lastAttempt:null};
+ const resolved=resolve(s,p,connections);if(!resolved||resolved.blocked)fail("Product or mapping unavailable, or computed target exceeds bounds.",409);
+ if(old)Object.assign(old,p);else list.push(p);return pricePolicyView(s,connections);
+}
+export function nextPricePolicy(s,connections,now=Date.now()){
+ const candidates=policies(s).flatMap(p=>{if(!p.enabled||["Review","Sending"].includes(p.status)||p.lastAttempt&&now-Date.parse(p.lastAttempt)<3600000)return [];const r=resolve(s,p,connections);if(!r||r.blocked||Number(r.target)===Number(p.expectedPrice))return [];const manual=p.channel==="amazon"?s.amazonWrites:p.channel==="tiktok"?s.tiktokWrites:s.ebaySandboxWrites;if((manual||[]).some(j=>j.kind==="price"&&j.connection===p.connection&&["Queued","Sending","Review"].includes(j.status)&&(p.channel==="ebay"?j.input.offerId===p.offerId:j.input.mappingId===p.mappingId)))return [];return [{id:p.id,revision:p.revision,connection:p.connection,channel:p.channel,version:r.product.version,previous:p.lastAttempt,input:{...r.input,expectedPrice:p.expectedPrice,price:r.target,currency:p.currency}}];});
+ return candidates.sort((a,b)=>String(a.previous||"").localeCompare(String(b.previous||"")))[0]||null;
+}
+export function reservePricePolicy(s,a,connections,now=new Date().toISOString()){const n=nextPricePolicy(s,connections,Date.parse(now));if(!n||JSON.stringify(n)!==JSON.stringify(a))return null;const p=policies(s).find(x=>x.id===a.id);p.status="Sending";p.lastAttempt=now;return {...a,attemptAt:now};}
+export function pricePolicyValid(s,a,connection){const p=policies(s).find(x=>x.id===a.id);if(!p?.enabled||p.revision!==a.revision||p.connection!==connection||p.status!=="Sending"||p.lastAttempt!==a.attemptAt)return false;const r=resolve(s,p,{[p.channel]:connection});return !!r&&!r.blocked&&r.product.version===a.version&&r.target===a.input.price&&p.expectedPrice===a.input.expectedPrice;}
+export function finishPricePolicy(s,a,result){const p=policies(s).find(x=>x.id===a.id);if(!p||p.revision!==a.revision||p.lastAttempt!==a.attemptAt||p.status!=="Sending")return;p.status=result.status==="Accepted"?"Accepted":"Review";p.reference=result.reference||"";if(p.status==="Accepted")p.expectedPrice=a.input.price;}
+export async function executePricePolicy(credentials,a,guard,fetcher=fetch){
+ const j={kind:"price",input:a.input,environment:credentials.environment||"sandbox"};
+ if(a.channel==="amazon")return performAmazonWrite(credentials,j,fetcher,guard);
+ if(a.channel==="tiktok")return executeTikTokWrite(credentials,{kind:"job",job:j},guard,fetcher);
+ if(a.channel==="ebay")return executeEbayWrite(credentials,j,guard,fetcher);
+ return {status:"Review"};
+}
