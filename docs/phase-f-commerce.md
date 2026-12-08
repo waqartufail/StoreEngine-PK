@@ -71,3 +71,5 @@ F-C TikTok multi-variant drafts: all exact local variant IDs, unique SKUs and at
 F-C Amazon variation family: merchant-supplied category attributes and theme, exact marketplace, parent first then zero-stock children, one guarded preview/submission per maintenance visit with durable per-SKU receipts; stops on uncertainty. Provider acceptance is not listing approval. Live UAT required. https://developer-docs.amazon/sp-api/docs/submit-listings-data
 
 F-C eBay multi-variant preparation: zero-stock inventory items, group and individual offers via bounded sequential durable steps; explicit group publication after exact group identity readback. Existing offers/items not overwritten. Provider-specific aspects and policies supplied by merchant. Real sandbox/production UAT required. https://developer.ebay.com/develop/guides/sell/listing-creation
+
+F-A Daraz bounded price policy (PKR, simple mapped SKU), decrease-only stock cap, packed package ready-to-ship queue with exact item read-back; guarded provider writes and uncertain results require review. Packing initiation, carrier handover and actual merchant contract validation remain separate.

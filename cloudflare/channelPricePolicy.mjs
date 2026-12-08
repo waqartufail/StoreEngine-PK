@@ -1,10 +1,11 @@
 // Opt-in bounded price propagation, independent of manual write queues.
+import {executeDarazPrice} from "./darazWrites.mjs";
 import {reconciliationView} from "./channelReconciliation.mjs";
 import {performAmazonWrite} from "./amazonWrites.mjs";
 import {executeTikTokWrite} from "./tiktokWrites.mjs";
 import {executeEbayWrite} from "./ebaySandboxWrites.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
-const channels=["amazon","tiktok","ebay"],amount=x=>typeof x==="string"&&/^\d{1,9}(?:\.\d{1,2})?$/.test(x)&&Number(x)>0,factor=x=>typeof x==="string"&&/^\d{1,5}(?:\.\d{1,8})?$/.test(x)&&Number(x)>0;
+const channels=["amazon","tiktok","ebay","daraz"],amount=x=>typeof x==="string"&&/^\d{1,9}(?:\.\d{1,2})?$/.test(x)&&Number(x)>0,factor=x=>typeof x==="string"&&/^\d{1,5}(?:\.\d{1,8})?$/.test(x)&&Number(x)>0;
 const policies=s=>s.channelPricePolicies??=[];
 function resolve(s,p,connections){
  if(!connections[p.channel]||p.connection!==connections[p.channel])return null;
@@ -21,6 +22,7 @@ export function configurePricePolicy(s,b,connections){
  const list=policies(s);
  if(b.action==="disable"){const p=list.find(x=>x.id===b.id);if(!p)fail("Policy unavailable.",404);p.enabled=false;p.revision++;if(p.status!=="Sending")p.status="Disabled";return pricePolicyView(s,connections);}
  if(b.action!=="save"||!channels.includes(b.channel)||!connections[b.channel]||b.confirm!==true||!amount(b.currentPrice)||!factor(b.factor)||!amount(b.minimum)||!amount(b.maximum)||Number(b.minimum)>Number(b.maximum)||!/^[A-Z]{3}$/.test(b.currency||""))fail("Confirm exact current price, currency, positive conversion factor and bounds.");
+ if(b.channel==="daraz"&&b.currency!=="PKR")fail("Daraz Pakistan uses PKR.");
  if(!["USD","GBP","EUR","AUD","CAD","PKR","AED","SAR","MYR","SGD","THB","PHP","PLN","BRL","MXN"].includes(b.currency))fail("Choose supported two-decimal currency.");
  const identity=b.channel==="ebay"?String(b.offerId):String(b.mappingId);
  if(b.channel==="ebay"&&(!Number.isSafeInteger(b.productId)||!/^[A-Za-z0-9_-]{1,100}$/.test(b.offerId||"")))fail("Choose exact eBay offer.");
@@ -42,6 +44,7 @@ export async function executePricePolicy(credentials,a,guard,fetcher=fetch){
  const j={kind:"price",input:a.input,environment:credentials.environment||"sandbox"};
  if(a.channel==="amazon")return performAmazonWrite(credentials,j,fetcher,guard);
  if(a.channel==="tiktok")return executeTikTokWrite(credentials,{kind:"job",job:j},guard,fetcher);
+ if(a.channel==="daraz")return executeDarazPrice(credentials,a.input,guard,fetcher);
  if(a.channel==="ebay")return executeEbayWrite(credentials,j,guard,fetcher);
  return {status:"Review"};
 }
