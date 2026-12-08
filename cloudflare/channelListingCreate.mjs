@@ -40,7 +40,8 @@ export function configureListingCreate(s,b,connections){
    payload.save_mode="AS_DRAFT";payload.external_product_id=String(p.id);payload.skus=[{seller_sku:key,external_sku_id:String(p.id),price:{amount:row.price.amount,currency:row.price.currency},inventory:[{warehouse_id:row.inventory[0].warehouse_id,quantity:0}]}];
   }
   list(s).push({id:crypto.randomUUID(),channel,connection,productId:p.id,productVersion:p.version,sku:key,payload,status:"Queued",createdAt:new Date().toISOString()});
- }else if(b.action==="cancel"){const j=list(s).find(x=>x.id===b.id&&x.connection===connections[x.channel]);if(!j||j.status!=="Queued")fail("Only unsent submissions can be cancelled.",409);j.status="Cancelled";}
+ }else if(b.action==="publishDraft"){const j=list(s).find(x=>x.id===b.id&&x.channel==="tiktok"&&x.connection===connections.tiktok),p=j&&products(s).find(x=>x.id===j.productId);if(!j||j.status!=="Draft created"||!digits(j.reference)||!p||p.version!==j.productVersion||b.confirm!==true)fail("Choose an unchanged Buildzy-created draft and approve listing audit.",409);j.draftId=j.reference;j.operation="publishDraft";j.status="Queued";
+ }else if(b.action==="cancel"){const j=list(s).find(x=>x.id===b.id&&x.connection===connections[x.channel]);if(!j||j.status!=="Queued")fail("Only unsent submissions can be cancelled.",409);j.status=j.operation==="publishDraft"?"Draft created":"Cancelled";if(j.operation==="publishDraft")delete j.operation;}
  else fail("Unknown listing action.");
  return listingCreateView(s,connections);
 }
@@ -68,6 +69,7 @@ export async function executeListingCreate(c,a,guard,fetcher=fetch){
  }
  if(a.channel==="daraz"){if(!await guard())return {status:"Review"};const r=await darazRequest(c,"/product/create",{payload:a.payload.xml},fetcher,Date.now(),"POST"),x=r.data;return digits(String(x?.item_id||""))&&Array.isArray(x.sku_list)&&x.sku_list.length===1&&x.sku_list[0].seller_sku===a.sku&&digits(String(x.sku_list[0].sku_id||""))?{status:"Accepted",reference:String(x.item_id)}:{status:"Review"};}
  if(a.channel==="tiktok"){
+  if(a.operation==="publishDraft"){if(!digits(a.draftId))return {status:"Review"};const p=(await tiktokRequest(c,"/product/202309/products/"+a.draftId,null,fetcher)).data;const sk=p?.skus?.[0];if(p?.id!==a.draftId||p.status!=="DRAFT"||p.skus?.length!==1||sk?.seller_sku!==a.sku||!Array.isArray(sk.inventory)||sk.inventory.length!==1||sk.inventory[0].quantity!==0||Number(sk.inventory[0].backorder_quantity||0)!==0||!await guard())return {status:"Review",reference:a.draftId};const r=await tiktokRequest(c,"/product/202509/products/"+a.draftId+"/partial_edit",{save_mode:"LISTING"},fetcher);return r.data?.product_id===a.draftId&&r.data?.skus?.length===1&&r.data.skus[0].seller_sku===a.sku?{status:"Submitted for audit",reference:a.draftId}:{status:"Review",reference:a.draftId};}
   if(!await guard())return {status:"Review"};const r=await tiktokRequest(c,"/product/202309/products",a.payload,fetcher);const d=r.data;return digits(d?.product_id)&&d.skus?.length===1&&d.skus[0].seller_sku===a.sku?{status:"Draft created",reference:d.product_id}:{status:"Review"};
  }
  return {status:"Review"};
