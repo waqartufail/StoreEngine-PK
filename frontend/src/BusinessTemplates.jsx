@@ -178,7 +178,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     a.setMessage(action === "Apply" ? item.name + " applied to your store." :
       "Template request sent to Executive for approval.");
   });
-  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{label} ({rows.filter(x=>(x.collection||"essential")===id).length})</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={templateTierLabel(tier)+" templates"}>
+  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs bzTemplateTierTabs" role="tablist" aria-label="Template type">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{label} ({rows.filter(x=>(x.collection||"essential")===id).length})</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={templateTierLabel(tier)+" templates"}>
     <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
     <Message text={a.message}/>
     {!data && !a.message && <p>Loading templates…</p>}
@@ -344,7 +344,7 @@ export function ExecutiveBusinessTemplates() {
     </div>
     <Message text={a.message}/>
     {!ready && <p className="businessTemplateNote">The updated Cloudflare Worker must be deployed before Template Studio can manage the catalogue.</p>}
-    <div className="bzAttachedTabs" role="tablist" aria-label="Template tiers">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={collection===id} onClick={()=>setCollection(id)}>{label} ({catalog.filter(x=>(x.collection||"essential")===id).length})</button>)}</div>
+    <div className="bzAttachedTabs bzTemplateTierTabs" role="tablist" aria-label="Template tiers">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={collection===id} onClick={()=>setCollection(id)}>{label} ({catalog.filter(x=>(x.collection||"essential")===id).length})</button>)}</div>
     <div className="bzTemplateFilters"><label>Search designs<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or industry"/></label><label>Availability<select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All templates</option><option value="free">Free</option><option value="paid">Paid</option><option value="hidden">Hidden / drafts</option></select></label></div><div className="businessTemplateStudioGrid">
       {visible.slice(0,progressive.count).map(item => <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
         <TemplateSiteCard item={item}/>

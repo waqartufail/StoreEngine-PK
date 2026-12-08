@@ -5,6 +5,7 @@ import {googleMerchantAction} from "./googleMerchant.mjs";
 import {launchAction} from "./launchStudio.mjs";
 import {marketplaceAction} from "./marketplaceAdapters.mjs";
 import {readMarketplaceAction,marketplaceConnectionRevision} from "./marketplaceRead.mjs";
+import {merchantChannelRequests,executiveChannelRequests} from "./channelRequests.mjs";
 import {reconciliationView,saveMapping,removeMapping,mappingFor,recordObservation} from "./channelReconciliation.mjs";
 import {payoutView,savePayoutConfig,reserveTestTransfer,executeTestTransfer,finishTestTransfer} from "./payoutAdapters.mjs";
 import {marketingProviderView,saveMarketingProvider} from "./marketingProviders.mjs";
@@ -429,6 +430,7 @@ async function dispatch(request, env, data, selector=null) {
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
+    if(api==="/owner/channel-requests"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>executiveChannelRequests(d,method,b));
     if(api==="/owner/global-markets"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>method==="GET"?globalMarkets(d):saveGlobalMarket(d,b));
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);return testPaymentProvider(state,null,b,env);}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
@@ -509,6 +511,7 @@ async function dispatch(request, env, data, selector=null) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if(api==="/admin/launch-studio"&&["GET","PUT"].includes(method)){return txn(method==="PUT",d=>launchAction(d,authorized(d,session),method,b,route,env));}
+    if(api==="/admin/channel-requests"&&["GET","PUT"].includes(method)){if(method==="PUT")await throttle(db,"channel-requests:"+authorized(state,session).id,12);return txn(method==="PUT",d=>merchantChannelRequests(authorized(d,session),method,b));}
     if(api==="/admin/channel-reconciliation"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET"){const v=reconciliationView(shop);const connections=await Promise.all([...new Set(v.rows.map(r=>r.channel))].map(async c=>[c,await marketplaceConnectionRevision(env,shop,c)]));const revisions=Object.fromEntries(connections);return {rows:v.rows.map(r=>{const {connectionRevision,...rest}=r;return {...rest,status:revisions[r.channel]!==connectionRevision?"Reconnect mapping":r.status};})};}await throttle(db,"channel-reconciliation:"+shop.id,20);if(method==="PUT"){if(b.action==="remove")return txn(true,d=>removeMapping(authorized(d,session),b.id));if(b.action!=="add")fail("Unknown mapping action.");const revision=await marketplaceConnectionRevision(env,shop,b.channel);return txn(true,d=>saveMapping(authorized(d,session),b,revision));}if(b.action!=="check")fail("Unknown reconciliation action.");const mapping=mappingFor(shop,b.id),revision=await marketplaceConnectionRevision(env,shop,mapping.channel);if(!revision||revision!==mapping.connectionRevision)fail("Channel credentials changed. Recreate the mapping.",409);const result=await readMarketplaceAction(env,shop,"POST",{channel:mapping.channel,listingId:mapping.listingId});if(await marketplaceConnectionRevision(env,shop,mapping.channel)!==revision)fail("Channel credentials changed during lookup.",409);return txn(true,d=>recordObservation(authorized(d,session),mapping,revision,result));}
     if(api==="/admin/marketplace-read"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);return readMarketplaceAction(env,shop,method,b);}
     if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
