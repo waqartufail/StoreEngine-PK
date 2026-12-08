@@ -55,3 +55,14 @@
  .bzBulkImportEditor{padding:10px 12px 12px}
  .bzBulkImportBody>.bzBulkImportUtilities{gap:10px}
 }
+
+/* Commerce settings: details elements do not reliably honor the generic .form
+   grid gap in every browser. Space direct control groups and scroll tables. */
+.merchantMain .bzCommerceWorkspace :is(section.form,details.form,fieldset,.panel.form)>:is(label,.actions,.bzAdvancedFields,.bzGrowthTableScroll,button,h3,h4,p,small,fieldset,details){margin-block-start:0}
+.merchantMain .bzCommerceWorkspace :is(section.form,details.form,fieldset,.panel.form)>:is(label,.actions,.bzAdvancedFields,.bzGrowthTableScroll,button,h3,h4,p,small,fieldset,details)+:is(label,.actions,.bzAdvancedFields,.bzGrowthTableScroll,button,h3,h4,p,small,fieldset,details){margin-block-start:12px}
+.merchantMain .bzCommerceWorkspace .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll{margin-block:12px;min-width:0}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td button{margin:3px 6px 3px 0}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td input+button{margin-block-start:8px}
+.merchantMain .bzCommerceWorkspace .bzGrowthTableScroll td.bzTableEmpty{text-align:center;padding:22px 14px;color:var(--muted,var(--ink))}
+.merchantMain .bzCommerceWorkspace .bzBulkImportSubmit{padding:10px 12px}

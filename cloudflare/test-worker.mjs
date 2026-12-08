@@ -168,6 +168,13 @@ database.db.exec("UPDATE admin_presence SET last_seen=last_seen-120000 WHERE sto
 assert.equal((await presence()).adminOnline,false);
 assert.equal((await presence()).lastLogoutAt,null);
 assert.equal((await api("/admin/access","GET",undefined,merchant.data.token)).code,204);
+for(const [path,field] of [["/admin/marketplace-oauth","providers"],["/admin/bank-integration","accounts"],["/admin/meta-checkout","enabled"],["/admin/supplier-procurement","rules"],["/admin/supplier-api","connections"]]){
+ const result=await api(path,"GET",undefined,merchant.data.token);
+ assert.equal(result.code,200,path+" authenticated GET: "+JSON.stringify(result.data));
+ assert.ok(Object.hasOwn(result.data,field),path+" response must expose "+field);
+ assert.equal((await api(path)).code,401,path+" requires authentication");
+}
+
 {
  const settings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
  const body={version:settings.version,seo:settings.brand.seo||{}};
