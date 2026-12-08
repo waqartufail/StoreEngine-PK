@@ -154,14 +154,14 @@ return { html: fillTemplate(previewTemplate, {
 export function MerchantBusinessTemplates({ settings, refresh }) {
   const [data, setData] = useState(null);
   const [previewId, setPreviewId] = useState("");
-  const [tier,setTier]=useState("free"),[category,setCategory]=useState("");
+  const [tier,setTier]=useState("free"),[category,setCategory]=useState(""),[collection,setCollection]=useState(""),[search,setSearch]=useState("");
   const a = useAction();
   const read = async () => setData(await api("/admin/templates"));
   useEffect(() => { a.run(read); }, []);
   const rows = (data?.rows || []).map(item => ({ ...CATALOG_BY_ID.get(item.id), ...item }));
   const categories=[...new Set(rows.map(item=>item.industry||"Online store"))].sort((a,b)=>a.localeCompare(b));
-  const filtered=rows.filter(item=>(tier==="free"?item.free:!item.free)&&(!category||(item.industry||"Online store")===category));
-  const progressive=useProgressiveList(filtered.length,5,true,JSON.stringify([tier,category]));
+  const filtered=rows.filter(item=>(tier==="free"?item.free:!item.free)&&(!category||(item.industry||"Online store")===category)&&(!collection||item.collection===collection)&&(!search||[item.name,item.industry].join(" ").toLowerCase().includes(search.toLowerCase())));
+  const progressive=useProgressiveList(filtered.length,5,true,JSON.stringify([tier,category,collection,search]));
   const previewItem = rows.find(item => item.id === previewId);
   const perform = (item, action) => a.run(async () => {
     if (action === "Apply" && !window.confirm("Apply " + item.name + " to your store? Your design, hero images, slides and promotional video will be replaced. Products, orders and store identity stay intact.")) return;
@@ -174,14 +174,14 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
     a.setMessage(action === "Apply" ? item.name + " applied to your store." :
       "Template request sent to Executive for approval.");
   });
-  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{["free","paid"].map(id=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{id==="free"?"Free":"Paid"}</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={tier==="free"?"Free templates":"Paid templates"}>
+  return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist" aria-label="Template type">{["free","paid"].map(id=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{id==="free"?"Free":"Paid"} ({rows.filter(x=>x.free===(id==="free")).length})</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={tier==="free"?"Free templates":"Paid templates"}>
     <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
     <Message text={a.message}/>
     {!data && !a.message && <p>Loading templates…</p>}
-    <label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+    <p>{rows.length} designs available · Premium describes design quality, not price. Unpriced designs are free.</p><div className="bzTemplateFilters"><label>Search templates<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search design or business"/></label><label>Design collection<select value={collection} onChange={e=>setCollection(e.target.value)}><option value="">All collections</option><option value="premium">Premium</option><option value="professional">Professional</option><option value="essential">Essential</option></select></label><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
     <div className="businessTemplateGrid">
       {filtered.slice(0,progressive.count).map(item => {
-        const unlocked = item.free || item.status === "Approved";
+        const unlocked = item.free || item.status === "Approved" || data.last===item.id;
         return <article className="businessTemplateCard" key={item.id}>
           <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={artworkPalette(item)}>
             <span className="businessTemplateWindow"><i/><i/><i/></span>
@@ -193,7 +193,7 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
               <strong>{item.name || item.id}</strong>
               <span>{item.free ? "Free" : price(item.fee)}</span>
             </div>
-            <small className="businessTemplateStyle">{item.experience?.style || "Classic"} design{item.published === false ? " · Retired" : ""}</small>
+            <small className="businessTemplateStyle">{item.collection==="premium"?"✦ Premium · ":item.collection==="professional"?"Professional · ":""}{item.experience?.style || "Classic"} design{item.published === false ? " · Retired" : ""}</small>
             {item.status && <small className="businessTemplateStatus">{item.status}{item.status === "Pending" ? " · Awaiting Executive" : ""}</small>}
             {data.last === item.id && <small className="businessTemplateStatus">Currently applied</small>}
             <div className="businessTemplateActions">
@@ -251,7 +251,7 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
       <form className="businessTemplateStudioForm" onSubmit={e => {
         e.preventDefault();
         const amount = fee === "" ? null : Number(fee);
-        if (!item.free && item.published && (!amount || amount <= 0)) { alert("Set a PKR price before publishing a paid template."); return; }
+        if(amount!==null&&(!Number.isFinite(amount)||amount<=0)){alert("Enter a positive price or leave blank for Free.");return;}
         onSave({ ...item, experience: { ...item.experience, style } }, amount);
       }}>
         <div className="businessTemplateStudioFields">
@@ -278,10 +278,10 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
               {values.map(value => <option key={value} value={value}>{value.replaceAll("-", " ")}</option>)}
             </select>
           </label>)}
-          <label>Availability<select value={item.free ? "free" : "paid"} onChange={e => edit("free", e.target.value === "free")}>
-            <option value="free">Free</option><option value="paid">Paid</option>
+          <label>Design collection<select value={item.collection||"essential"} onChange={e=>edit("collection",e.target.value)}><option value="essential">Essential</option><option value="professional">Professional</option><option value="premium">Premium</option></select></label><label>Availability<select value={item.free ? "free" : "paid"} onChange={e => edit("free", e.target.value === "free")}>
+            <option value="free">Free</option><option value="paid">Set price (optional)</option>
           </select></label>
-          {!item.free && <label>Price (PKR)<input type="number" min="0.01" max="10000000" step="0.01" placeholder="e.g. 1500"
+          {!item.free && <label>Price (PKR)<input type="number" min="0.01" max="10000000" step="0.01" placeholder="Blank = Free"
             value={fee} onChange={e => setFee(e.target.value)}/></label>}
           <label>Store gallery<select value={item.published ? "published" : "hidden"} onChange={e => edit("published", e.target.value === "published")}>
             <option value="published">Published</option><option value="hidden">Hidden / draft</option>
@@ -293,7 +293,7 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
             <b>{item.name || "New design"}</b><small>{item.industry || "Business category"}</small>
           </div>
           <small>Instant palette preview. Admin Preview shows the complete live storefront before applying.</small>
-          <p><strong>{item.free ? "Free" : fee ? price(Number(fee)) : "Price required"}</strong> · {item.published ? "Published" : "Draft"}</p>
+          <p><strong>{item.free ? "Free" : fee ? price(Number(fee)) : "Free until priced"}</strong> · {item.published ? "Published" : "Draft"}</p>
           <button type="submit" className="cta" disabled={busy}>{busy ? "Saving…" : "Save template"}</button>
         </div>
       </form>
@@ -305,7 +305,7 @@ export function ExecutiveBusinessTemplates() {
   const [data, setData] = useState(null);
   const [draft, setDraft] = useState({});
   const [editor, setEditor] = useState(null);
-  const [filter, setFilter] = useState("all");
+  const [filter,setFilter]=useState("all"),[collection,setCollection]=useState(""),[search,setSearch]=useState("");
   const a = useAction();
   const read = async () => {
     const next = await api("/owner/templates");
@@ -316,9 +316,9 @@ export function ExecutiveBusinessTemplates() {
   useEffect(() => { a.run(read); }, []);
   const catalog = data?.catalog?.length ? data.catalog : paidCatalog;
   const ready = catalog.some(item => typeof item.free === "boolean" && item.layout && item.menu);
-  const paid = catalog.filter(item => item.free === false);
-  const visible = catalog.filter(item => filter === "all" || (filter === "paid" && !item.free) ||
-    (filter === "free" && item.free) || (filter === "hidden" && !item.published));
+  const paid = catalog.filter(item=>item.free===false);
+  const visible = catalog.filter(item=>(filter==="all"||filter==="paid"&&!item.free||filter==="free"&&item.free||filter==="hidden"&&!item.published)&&(!collection||item.collection===collection)&&(!search||[item.name,item.industry].join(" ").toLowerCase().includes(search.toLowerCase())));
+  const progressive=useProgressiveList(visible.length,12,true,JSON.stringify([filter,collection,search]));
   const update = (body, message) => a.run(async () => {
     await api("/owner/templates", "PUT", body);
     await read();
@@ -333,7 +333,7 @@ export function ExecutiveBusinessTemplates() {
   };
   const save = (item, amount) => a.run(async () => {
     const body = { action: "Save", ...(editor.id ? { id: editor.id } : {}), template: item,
-      ...(!item.free && amount != null ? { fee: amount } : {}) };
+      fee:item.free?null:amount };
     await api("/owner/templates", "PUT", body);
     await read();
     setEditor(null);
@@ -342,7 +342,7 @@ export function ExecutiveBusinessTemplates() {
   return <section className="panel">
     <div className="businessTemplateStudioHeading">
       <div><h2>Template Studio · Executive</h2>
-        <p>{catalog.length} designs · Set Free/Paid, create and edit designs, duplicate presets, publish or hide. Existing stores are protected.</p></div>
+        <p>{catalog.length} designs · {catalog.filter(t=>t.free).length} Free · {paid.length} Paid · {catalog.filter(t=>t.collection==="premium").length} Premium. Price a design or leave it free.</p></div>
       <button type="button" className="cta" disabled={!ready || a.busy} onClick={create}>+ Create template</button>
     </div>
     <Message text={a.message}/>
@@ -351,11 +351,11 @@ export function ExecutiveBusinessTemplates() {
       {[["all", "All"], ["free", "Free"], ["paid", "Paid"], ["hidden", "Hidden / drafts"]].map(([id, label]) =>
         <button type="button" key={id} aria-pressed={filter === id} className="secondary" onClick={() => setFilter(id)}>{label}</button>)}
     </div>
-    <div className="businessTemplateStudioGrid">
-      {visible.map(item => <article className="businessTemplateCard" key={item.id}>
+    <div className="bzTemplateFilters"><label>Search designs<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name or industry"/></label><label>Collection<select value={collection} onChange={e=>setCollection(e.target.value)}><option value="">All</option><option value="premium">Premium</option><option value="professional">Professional</option><option value="essential">Essential</option></select></label></div><div className="businessTemplateStudioGrid">
+      {visible.slice(0,progressive.count).map(item => <article className="businessTemplateCard" key={item.id}>
         <div className="businessTemplateArt" data-theme={item.theme || "minimal"} data-style={item.experience?.style || "classic"} style={artworkPalette(item)}>
           <span className="businessTemplateWindow"><i/><i/><i/></span>
-          <b>{item.name}</b><small>{item.experience?.style || "Classic"} · {item.industry}</small>
+          <b>{item.name}</b><small>{item.collection==="premium"?"✦ Premium · ":item.collection==="professional"?"Professional · ":""}{item.experience?.style || "Classic"} · {item.industry}</small>
         </div>
         <div className="businessTemplateBody">
           <div className="businessTemplateMeta"><strong>{item.free ? "Free" : price(data?.fees?.[item.id])}</strong><span>{item.published ? "Live" : "Hidden"}</span></div>
@@ -367,16 +367,17 @@ export function ExecutiveBusinessTemplates() {
         </div>
       </article>)}
     </div>
-    <h3>Paid template prices ({paid.length})</h3>
+    {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>Load more templates</button><small>{progressive.count} / {visible.length}</small></div>}
+    <h3>Template pricing ({visible.length} matching designs)</h3><p>Set a positive price to move a template to Paid. Set zero to make it Free again. Merchants who already applied a free template retain access.</p>
     <div className="businessTemplatePriceGrid">
-      {paid.map(item => <form className="businessTemplatePrice" key={item.id} onSubmit={e => {
+      {visible.slice(0,progressive.count).map(item => <form className="businessTemplatePrice" key={item.id} onSubmit={e => {
         e.preventDefault();
-        const fee = Number(draft[item.id]);
-        if (!Number.isFinite(fee) || fee <= 0) { a.setMessage("Enter a positive PKR amount."); return; }
+        const fee = Number(draft[item.id]||0);
+        if (!Number.isFinite(fee) || fee < 0) { a.setMessage("Enter a non-negative PKR amount."); return; }
         update({ action: "Price", id: item.id, fee }, item.name + " price published.");
       }}>
-        <label><strong>{item.name}</strong><small>{item.industry}</small>
-          <input aria-label={item.name + " price in PKR"} type="number" min="0.01" step="0.01" max="10000000" required
+        <label><strong>{item.name}</strong><small>{item.industry} · {item.free?"Free":price(data?.fees?.[item.id])}</small>
+          <input aria-label={item.name + " price in PKR"} type="number" min="0" step="0.01" max="10000000" placeholder="0 = Free"
             value={draft[item.id] ?? ""} onChange={e => setDraft(old => ({ ...old, [item.id]: e.target.value }))}/>
         </label>
         <button className="secondary" type="submit" disabled={a.busy}>Publish price</button>

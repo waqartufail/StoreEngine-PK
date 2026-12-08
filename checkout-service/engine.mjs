@@ -3,7 +3,7 @@ import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./p
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
 import {businessCountry,requireStoreActivation} from "./globalMarkets.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
-import { extraBusinessTemplates, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
+import { extraBusinessTemplates, expandedBusinessTemplates, templateCollections, catalogDirections, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
 import {cleanAdvancedStore} from "./advancedStore.mjs";
 import {cleanCustomerAuth} from "./customerAuthDesign.mjs";
@@ -1498,8 +1498,8 @@ function templateBrand(brand, template) {
 
 // local/templateMarket.js
 function availableTemplates(state) {
-  const templates = [...businessTemplates, ...extraBusinessTemplates, ...(state.customTemplates || [])];
-  return templates.map((item) => ({ ...item, ...(state.templateOverrides?.[item.id] || {}) }));
+  const templates = [...businessTemplates, ...extraBusinessTemplates, ...expandedBusinessTemplates, ...(state.customTemplates || [])];
+  return templates.map((item) => {const merged={...item,...(state.templateOverrides?.[item.id]||{})};return {...merged,collection:merged.collection||"essential",free:feeFor(state,merged)===0};});
 }
 function templateFor(state, id) {
   const item = availableTemplates(state).find((t) => t.id === id);
@@ -1507,7 +1507,9 @@ function templateFor(state, id) {
   return item;
 }
 function feeFor(state, item) {
-  return item.free ? 0 : state.templateFees?.[item.id] ?? null;
+  // Launch pricing schedule: legacy fees are retained for audit, but not charged until republished.
+  const price=state.templateLaunchPrices?.[item.id];
+  return typeof price==="number"&&Number.isFinite(price)&&price>0?price:0;
 }
 const validTemplateChoices = {
   heroStyle: ["cover", "left", "right"], heroAlign: ["left", "center", "right"],
@@ -1554,6 +1556,8 @@ function studioTemplate(value, base) {
   return {
     id: base?.id || "custom-" + freshId(), name, industry, theme: value.theme,
     free: value.free, published: value.published, layout, menu,
+    collection:templateCollections.includes(value.collection)?value.collection:base?.collection||"essential",
+    artworkKey:base?.artworkKey||"",artDirection:catalogDirections.some(d=>d.id===value.artDirection)?value.artDirection:base?.artDirection||"",
     experience: {
       style, festival: style === "festival" ? festival : "",
       popupTitle: templateText(value.experience?.popupTitle || "", 90, "popup title"),
@@ -1567,11 +1571,12 @@ function merchantTemplates(state, shop, method, b) {
     const item = templateFor(state, b.id);
     const fee = feeFor(state, item);
     const licenses = shop.templateLicenses ??= {};
-    const owned = item.free || shop.lastTemplate === item.id || licenses[item.id]?.status === "Approved";
+    const owned = fee===0 || shop.lastTemplate === item.id || licenses[item.id]?.status === "Approved";
+    if(item.published===false&&shop.lastTemplate!==item.id&&licenses[item.id]?.status!=="Approved")fail("This template is not published.",409);
     if (b.action === "Request") {
       if (item.published === false) fail("This template is no longer available for new requests.", 409);
-      if (!owned && licenses[item.id]?.status !== "Pending") {
-        if (fee === null || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
+      if (!owned && (licenses[item.id]?.status !== "Pending"||licenses[item.id]?.fee!==fee)) {
+        if (fee <= 0 || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
         licenses[item.id] = { fee, status: "Pending", requestId: crypto.randomUUID() };
       }
     } else if (b.action === "Apply") {
@@ -1581,6 +1586,7 @@ function merchantTemplates(state, shop, method, b) {
       if (brand.homepage.menu.length>12e3||brand.homepage.layout.length>48e3) fail("Shorten the current menu or layout before applying.");
       shop.brand = brand;
       shop.lastTemplate = item.id;
+      if(fee===0&&licenses[item.id]?.status!=="Approved")licenses[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       shop.version++;
     } else fail("Unknown template action.");
   }
@@ -1589,12 +1595,14 @@ function merchantTemplates(state, shop, method, b) {
     name: t.name,
     industry: t.industry,
     free: t.free,
+    collection:t.collection,artDirection:t.artDirection,artworkKey:t.artworkKey,
     published: t.published !== false,
     theme: t.theme,
     layout: t.layout,
     menu: t.menu,
     experience: t.experience || { style: "classic" },
     ...shop.templateLicenses?.[t.id],
+    ...(shop.templateLicenses?.[t.id]?.status==="Pending"&&shop.templateLicenses[t.id].fee!==feeFor(state,t)?{status:undefined}:{}),
     fee: feeFor(state, t),
     quote: shop.templateLicenses?.[t.id]?.fee ?? null
   })) };
@@ -1608,10 +1616,10 @@ function executiveTemplates(state, method, b) {
       if (b.fee != null && b.fee !== "") {
         if (typeof b.fee !== "number" || !(b.fee > 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
           fail("Enter a positive PKR price with up to two decimal places.");
-        (state.templateFees ??= {})[next.id] = b.fee;
+        if(next.free)fail("Choose paid availability to publish a price.");
+        (state.templateLaunchPrices ??= {})[next.id] = b.fee;
       }
-      if (!next.free && next.published && feeFor(state, next) === null && !previous)
-        fail("Set a PKR fee before publishing a new paid template.");
+      if(next.free||(b.fee===null||b.fee===""))delete (state.templateLaunchPrices??={})[next.id];
       if (previous && !(state.customTemplates || []).some((t) => t.id === previous.id))
         (state.templateOverrides ??= {})[previous.id] = next;
       else if (previous) state.customTemplates = state.customTemplates.map((t) => t.id === previous.id ? next : t);
@@ -1621,30 +1629,30 @@ function executiveTemplates(state, method, b) {
       if ((state.customTemplates?.length || 0) >= 100) fail("Custom template limit reached.");
       const copy = { ...item, id: "custom-" + freshId(), name: (item.name + " Copy").slice(0, 80), published: false };
       (state.customTemplates ??= []).push(copy);
-      if (!item.free && feeFor(state, item) !== null) (state.templateFees ??= {})[copy.id] = feeFor(state, item);
+      // A duplicated design begins free until Executive publishes its own price.
     } else if (b.action === "Visibility") {
       const item = templateFor(state, b.id);
       if (typeof b.published !== "boolean") fail("Invalid publish status.");
-      if (b.published && !item.free && feeFor(state, item) === null) fail("Publish a PKR fee before showing this paid template.");
+
       const updated = { ...item, published: b.published };
       if ((state.customTemplates || []).some((t) => t.id === item.id))
         state.customTemplates = state.customTemplates.map((t) => t.id === item.id ? updated : t);
       else (state.templateOverrides ??= {})[item.id] = updated;
     } else if (b.action === "Price") {
       const item = templateFor(state, b.id);
-      if (item.free) fail("Free templates do not have a fee.");
-      if (typeof b.fee !== "number" || !(b.fee > 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
-        fail("Enter a positive PKR price with up to two decimal places.");
-      (state.templateFees ??= {})[item.id] = b.fee;
+      if (typeof b.fee !== "number" || !(b.fee >= 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
+        fail("Enter a PKR price from zero with up to two decimal places.");
+      if(b.fee===0)delete (state.templateLaunchPrices??={})[item.id];else (state.templateLaunchPrices??={})[item.id]=b.fee;
     } else {
       if (!["Approve", "Reject"].includes(b.action)) fail("Unknown decision.");
       const item = templateFor(state, b.id);
       const license = state.stores.find((s) => s.id === b.shopId)?.templateLicenses?.[item.id];
       if (!license || license.requestId !== b.requestId || license.status !== "Pending") fail("Refresh the pending requests.", 409);
+      if(b.action==="Approve"&&(feeFor(state,item)<=0||license.fee!==feeFor(state,item)))fail("The quoted price is no longer current. Ask the merchant to refresh or apply free.",409);
       license.status = b.action === "Approve" ? "Approved" : "Rejected";
     }
   }
-  return { catalog: availableTemplates(state).map((item) => ({ ...item, published: item.published !== false })), fees: state.templateFees || {}, requests: state.stores.flatMap((shop) => Object.entries(shop.templateLicenses || {}).filter(([, v]) => v.status === "Pending").map(([id, v]) => ({ id, shopId: shop.id, store: shop.name, ...v }))) };
+  return { catalog: availableTemplates(state).map((item) => ({ ...item, published: item.published !== false })), fees: state.templateLaunchPrices || {}, requests: state.stores.flatMap((shop) => Object.entries(shop.templateLicenses || {}).filter(([id,v])=>v.status==="Pending"&&Number(state.templateLaunchPrices?.[id])>0&&v.fee===state.templateLaunchPrices[id]).map(([id,v])=>({id,shopId:shop.id,store:shop.name,...v}))) };
 }
 
 // local/database.js
