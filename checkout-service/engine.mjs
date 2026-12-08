@@ -1,3 +1,4 @@
+import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
 import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
@@ -400,6 +401,7 @@ function checkout(s, state, b) {
   o.orderNumber=formatOrderNumber(o.id,o.createdAt,readJourney(journey).number);
   if(redemption.points)s.growth.ledger.push({key:"redeem:"+o.id,uid:b.customerUid,points:-redemption.points,reason:"Checkout redemption",at:o.createdAt});
   const affiliate=s.growth?.affiliates?.find(x=>x.code===affiliateCode&&x.status==="Active"&&x.uid!==b.customerUid);if(s.growth?.config?.affiliateEnabled&&affiliate){o.affiliateCode=affiliate.code;o.affiliateCommission=Math.round(Math.max(0,subtotal-discount-couponCents-redemption.cents)*(affiliate.kind==="fixed"?0:affiliate.rate)/100)/100;if(affiliate.kind==="fixed")o.affiliateCommission=Math.min((subtotal-discount-couponCents-redemption.cents)/100,affiliate.rate);}
+  (s.reportCosts??={})[String(o.id)]=snapshotCost(s,items);
   s.orders.unshift(o);
   return o;
 }
@@ -2668,6 +2670,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         refreshBundles(s);
         const replacement=checkout(s,state,{...input,source:o.source||"Manual",socialAttribution:o.socialAttribution});
         s.orders=s.orders.filter(row=>row!==replacement);
+        if(s.reportCosts){s.reportCosts[String(o.id)]=s.reportCosts[String(replacement.id)];delete s.reportCosts[String(replacement.id)];}
         for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;
       }else if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Use item editing to recalculate shipping or create a replacement order.",409);
