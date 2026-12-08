@@ -202,9 +202,12 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
   useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout&&flow.savedAddress)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path,flow.savedAddress]);
-  useStoreVisit(data?.brand?.slug === slug ? slug : null);
+  const [analyticsChoice,setAnalyticsChoice]=useState(0);
+  useEffect(()=>{const changed=()=>setAnalyticsChoice(n=>n+1);window.addEventListener("buildzy-consent",changed);return()=>window.removeEventListener("buildzy-consent",changed);},[]);
+  const analyticsGranted=!!data?.brand&&analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled);
+  useStoreVisit(data?.brand?.slug === slug ? slug : null,analyticsGranted);
   useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const send=()=>{const allowed=analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled);cartSource(slug,allowed);observeCart(slug,allowed,bag,checkout);};send();window.addEventListener("buildzy-consent",send);return()=>window.removeEventListener("buildzy-consent",send);},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled,bag,checkout]);
-  useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const visit=()=>trackPerformance(slug,analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled),"visit");visit();window.addEventListener("buildzy-consent",visit);return()=>window.removeEventListener("buildzy-consent",visit);},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled]);
+  useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const visit=()=>{if(!document.hidden)trackPerformance(slug,analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled),"visit");};visit();const timer=setInterval(visit,30000);window.addEventListener("buildzy-consent",visit);document.addEventListener("visibilitychange",visit);return()=>{clearInterval(timer);window.removeEventListener("buildzy-consent",visit);document.removeEventListener("visibilitychange",visit);};},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled]);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
     ),

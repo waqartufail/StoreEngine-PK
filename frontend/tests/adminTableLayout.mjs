@@ -4,11 +4,12 @@ import {chromium} from "playwright-core";
 const entry=String.raw`import React from "react";
 import {createRoot} from "react-dom/client";
 import ChannelOperations from "./src/ChannelOperations.jsx";
+import {AnalyticsTable} from "./src/AnalyticsTable.jsx";
 import "./src/growthMarketing.css";
 import "./src/storefrontPolish.css";
 import "./src/style.css";
 import "./src/adminTables.css";
-createRoot(document.getElementById("root")).render(<main className="merchantMain" style={{width:"100%",maxWidth:innerWidth>1000?innerWidth-280:innerWidth-24,margin:"0 auto",minWidth:0}}><section className="panel form"><ChannelOperations/></section></main>);`;
+createRoot(document.getElementById("root")).render(<main className="merchantMain" style={{width:"100%",maxWidth:innerWidth>1000?innerWidth-280:innerWidth-24,margin:"0 auto",minWidth:0}}><section className="panel form"><ChannelOperations/></section><section className="panel bzAnalyticsWorkspace"><AnalyticsTable headers={["Date","Source","Campaign","Reference","Orders","Order value","CAC","ROAS"]} rows={[["2026-12-08","Paid","Very long campaign name with words","Long reference string",2,"PKR 1,000","PKR 50","2.0x"]]}/></section></main>);`;
 const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"layout.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"'}});
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 const orders=[{id:"a",externalId:"EXT-001",channel:"amazon",date:"2026-12-08",status:"Shipped",currency:"PKR",sales:150000,fees:10000,shipping:5000,refunds:0,cost:90000,carrier:"DHL",tracking:"TRACK-123",revision:1}];
@@ -38,6 +39,7 @@ try{
   await page.locator(".bzBulkImportUtilities").getByRole("button",{name:"Clear",exact:true}).click();assert.equal(await page.getByRole("textbox",{name:"JSON order records"}).inputValue(),"");assert.ok(await page.getByRole("button",{name:"Import records",exact:true}).isDisabled());
   async function aligned(selector){const result=await page.locator(selector).evaluate(table=>{const h=[...table.tHead.rows[0].cells],r=[...table.tBodies[0].rows[0].cells];return {count:h.length===r.length,columns:h.every((c,i)=>{const a=c.getBoundingClientRect(),b=r[i].getBoundingClientRect();return Math.abs(a.x-b.x)<1&&Math.abs(a.width-b.width)<1&&getComputedStyle(c).textAlign===getComputedStyle(r[i]).textAlign;}),scroll:table.parentElement.scrollWidth>=table.offsetWidth-1};});assert.ok(result.count&&result.columns&&result.scroll,"Header / values must align at "+width+" "+selector);}
   await aligned(".bzChannelOrdersTable");await page.getByRole("button",{name:"Analytics & profitability"}).click();await aligned(".bzChannelReportTable");
+  await aligned(".bzAnalyticsTable");const analytics=await page.locator(".bzAnalyticsTable").evaluate(t=>({left:[...t.tBodies[0].rows[0].cells].slice(0,4).every(c=>getComputedStyle(c).textAlign==="left"),right:[...t.tBodies[0].rows[0].cells].slice(4).every(c=>getComputedStyle(c).textAlign==="right"),contained:t.parentElement.getBoundingClientRect().right<=t.closest(".merchantMain").getBoundingClientRect().right+1}));assert.ok(analytics.left&&analytics.right&&analytics.contained,"Analytics alignment and containment at "+width);
   await page.close();console.log("Admin import and table alignment verified at "+width+"px");
  }
 }finally{await browser.close();}

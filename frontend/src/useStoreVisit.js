@@ -2,10 +2,10 @@ import { useEffect, useRef } from "react";
 import { freshId } from "./freshId";
 import { api } from "./ui";
 
-export function useStoreVisit(slug) {
+export function useStoreVisit(slug,allowed=true) {
   const memory = useRef({});
   useEffect(() => {
-    if (!slug || window.NW_LOCAL?.preview || window.NW_LOCAL?.simulated) return;
+    if (!slug || !allowed || window.NW_LOCAL?.preview || window.NW_LOCAL?.simulated) return;
     const key = "store-visit:" + slug;
     let id = memory.current[slug] ||= freshId();
     try {
@@ -16,7 +16,7 @@ export function useStoreVisit(slug) {
     async function pulse() {
       if (document.hidden || pending) return;
       pending = true;
-      try { await api("/stores/" + slug + "/traffic", "POST", { id }); }
+      try { await api("/stores/" + slug + "/traffic", "POST", { id,analyticsConsent:true }); }
       catch { /* Store browsing stays available during a metrics outage. */ }
       finally { pending = false; }
     }
@@ -24,5 +24,5 @@ export function useStoreVisit(slug) {
     const timer = setInterval(pulse, 30000);
     document.addEventListener("visibilitychange", pulse);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", pulse); };
-  }, [slug]);
+  }, [slug,allowed]);
 }
