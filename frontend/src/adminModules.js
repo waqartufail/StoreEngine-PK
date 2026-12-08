@@ -3,6 +3,7 @@ export const adminModules=[
  {id:"home",name:"Overview",items:["dashboard","plan"]},
  {id:"launch",name:"Launch Studio",items:["launchStudio"]},
  {id:"products",name:"Products",items:["products","details","warehouses"]},
+ {id:"channels",name:"Commerce Channels",items:["commerceChannels"]},
  {id:"sales",name:"Order Management",items:["orders","manualOrders"]},
  {id:"customers",name:"Customers & CRM",items:["customers"]},
  {id:"design",name:"Store Designer",items:["headerDesigner","designer","journey","customerAuth","menu","store","businessTemplates","hero","collections","featured","collectionDesigner","wishlistDesigner","productDiscovery","siteAppearance","sectionAnimations","designSchedule","mobileTesting","catalog","story","footer","languages"]},
