@@ -1,10 +1,11 @@
 // New single-SKU seller listings. Start at ZERO stock: merchant must allocate
 // stock separately. Category-specific provider attributes are merchant supplied.
+import {ebayHost} from "./marketplaceAdapters.mjs";
 import {amazonToken} from "./amazonChannelSync.mjs";
 import {tiktokRequest} from "./tiktokWrites.mjs";
 import {darazRequest} from "./orderDetails.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
-const channels=["amazon","tiktok","daraz"],hosts={na:"https://sellingpartnerapi-na.amazon.com",eu:"https://sellingpartnerapi-eu.amazon.com",fe:"https://sellingpartnerapi-fe.amazon.com"};
+const channels=["amazon","tiktok","daraz","ebay"],hosts={na:"https://sellingpartnerapi-na.amazon.com",eu:"https://sellingpartnerapi-eu.amazon.com",fe:"https://sellingpartnerapi-fe.amazon.com"};
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
 const digits=x=>typeof x==="string"&&/^[1-9]\d{0,29}$/.test(x);
 const token=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
@@ -35,6 +36,8 @@ export function configureListingCreate(s,b,connections){
    a.fulfillment_availability=[{fulfillment_channel_code:"DEFAULT",quantity:0}];
    payload={productType:body.productType,requirements:"LISTING",attributes:a};
    }
+  }else if(channel==="ebay"){
+   payload=ebayVariantPayload(s,p,key,body);
   }else if(channel==="daraz"){
    payload=darazCreatePayload(p,key,body);
   }else{
@@ -60,8 +63,9 @@ export function configureListingCreate(s,b,connections){
   const identities=payload.family?.map(x=>x.sku)||payload.expectedSkus||payload.skus?.map(x=>x.seller_sku)||[key];
   if(list(s).some(j=>j.channel===channel&&j.status!=="Cancelled"&&(j.payload.family?.map(x=>x.sku)||j.payload.expectedSkus||j.payload.skus?.map(x=>x.seller_sku)||[j.sku]).some(k=>identities.includes(k))))fail("A seller SKU is already in another listing submission.",409);
   list(s).push({id:crypto.randomUUID(),channel,connection,productId:p.id,productVersion:p.version,sku:key,payload,status:"Queued",createdAt:new Date().toISOString()});
+ }else if(b.action==="publishEbayGroup"){const j=list(s).find(x=>x.id===b.id&&x.channel==="ebay"&&x.connection===connections.ebay),p=j&&products(s).find(x=>x.id===j.productId);if(!j||j.status!=="Group prepared"||!p||p.version!==j.productVersion||b.confirm!==true)fail("Select an unchanged prepared group and explicitly approve publication.",409);j.operation="publishEbayGroup";j.status="Queued";
  }else if(b.action==="publishDraft"){const j=list(s).find(x=>x.id===b.id&&x.channel==="tiktok"&&x.connection===connections.tiktok),p=j&&products(s).find(x=>x.id===j.productId);if(!j||j.status!=="Draft created"||!digits(j.reference)||!p||p.version!==j.productVersion||b.confirm!==true)fail("Choose an unchanged Buildzy-created draft and approve listing audit.",409);j.draftId=j.reference;j.operation="publishDraft";j.status="Queued";
- }else if(b.action==="cancel"){const j=list(s).find(x=>x.id===b.id&&x.connection===connections[x.channel]);if(!j||j.status!=="Queued")fail("Only unsent submissions can be cancelled.",409);j.status=j.operation==="publishDraft"?"Draft created":"Cancelled";if(j.operation==="publishDraft")delete j.operation;}
+ }else if(b.action==="cancel"){const j=list(s).find(x=>x.id===b.id&&x.connection===connections[x.channel]);if(!j||j.status!=="Queued")fail("Only unsent submissions can be cancelled.",409);if(j.payload.ebaySteps&&j.familyIndex>0&&j.operation!=="publishEbayGroup")fail("Partially prepared group cannot be cancelled; review seller portal.",409);j.status=j.operation==="publishDraft"?"Draft created":j.operation==="publishEbayGroup"?"Group prepared":"Cancelled";if(j.operation)delete j.operation;}
  else fail("Unknown listing action.");
  return listingCreateView(s,connections);
 }
@@ -81,9 +85,10 @@ export function darazCreatePayload(p,key,b){
 export function nextListingCreate(s,connections){return list(s).find(j=>j.status==="Queued"&&connections[j.channel]===j.connection)||null;}
 export function reserveListingCreate(s,expected,connections){const j=nextListingCreate(s,connections);if(!j||JSON.stringify(j)!==JSON.stringify(expected))return null;j.status="Sending";j.attemptAt=new Date().toISOString();return structuredClone(j);}
 export function listingCreateValid(s,a,connection){const j=list(s).find(x=>x.id===a.id),p=products(s).find(x=>x.id===a.productId);return !!j&&j.status==="Sending"&&j.attemptAt===a.attemptAt&&j.connection===connection&&!!p&&p.version===j.productVersion&&(p.sku||"buildzy-"+s.id+"-"+p.id)===j.sku;}
-export function finishListingCreate(s,a,result){const j=list(s).find(x=>x.id===a.id&&x.connection===a.connection&&x.status==="Sending"&&x.attemptAt===a.attemptAt);if(j){j.status=result.status;j.reference=result.reference||"";j.issues=result.issues||[];if(j.payload.family&&result.status==="Accepted"){j.familyReceipts=[...(j.familyReceipts||[]),{sku:j.payload.family[j.familyIndex||0].sku,reference:j.reference}];j.familyIndex=(j.familyIndex||0)+1;if(j.familyIndex<j.payload.family.length)j.status="Queued";}}}
+export function finishListingCreate(s,a,result){const j=list(s).find(x=>x.id===a.id&&x.connection===a.connection&&x.status==="Sending"&&x.attemptAt===a.attemptAt);if(j){j.status=result.status;j.reference=result.reference||"";j.issues=result.issues||[];if(j.payload.ebaySteps&&j.operation!=="publishEbayGroup"&&result.status==="Accepted"){j.familyReceipts=[...(j.familyReceipts||[]),{step:j.familyIndex||0,reference:j.reference}];j.familyIndex=(j.familyIndex||0)+1;j.status=j.familyIndex<j.payload.ebaySteps.length?"Queued":"Group prepared";}if(j.payload.family&&result.status==="Accepted"){j.familyReceipts=[...(j.familyReceipts||[]),{sku:j.payload.family[j.familyIndex||0].sku,reference:j.reference}];j.familyIndex=(j.familyIndex||0)+1;if(j.familyIndex<j.payload.family.length)j.status="Queued";}}}
 function exactSkuSet(rows,expected){return Array.isArray(rows)&&rows.length===expected.length&&new Set(rows.map(v=>v.seller_sku)).size===rows.length&&rows.every(v=>expected.includes(v.seller_sku));}
 export async function executeListingCreate(c,a,guard,fetcher=fetch){
+ if(a.channel==="ebay")return executeEbayVariant(c,a,guard,fetcher);
  if(a.channel==="amazon"){
   if(a.payload.family){if(c.marketplaceId!==a.payload.marketplaceId)return {status:"Review"};const item=a.payload.family[a.familyIndex||0];if(!item)return {status:"Review"};a={...a,sku:item.sku,payload:{productType:a.payload.productType,requirements:"LISTING",attributes:item.attributes}};}
   if(!Object.hasOwn(hosts,c.region))return {status:"Review"};const access=await amazonToken(c,fetcher),u=new URL(hosts[c.region]+"/listings/2021-08-01/items/"+encodeURIComponent(c.sellerId)+"/"+encodeURIComponent(a.sku));u.searchParams.set("marketplaceIds",c.marketplaceId);
@@ -99,4 +104,34 @@ export async function executeListingCreate(c,a,guard,fetcher=fetch){
   if(!await guard())return {status:"Review"};const r=await tiktokRequest(c,"/product/202309/products",a.payload,fetcher);const d=r.data;return digits(d?.product_id)&&exactSkuSet(d.skus,(a.payload.skus||[{seller_sku:a.sku}]).map(v=>v.seller_sku))?{status:"Draft created",reference:d.product_id}:{status:"Review"};
  }
  return {status:"Review"};
+}
+
+export function ebayVariantPayload(s,p,key,b){
+ const currencies={EBAY_US:"USD",EBAY_GB:"GBP",EBAY_DE:"EUR",EBAY_AU:"AUD",EBAY_CA:"CAD"};
+ const txt=(x,n=100)=>typeof x==="string"&&x.trim()&&x.length<=n;
+ const images=x=>Array.isArray(x)&&x.length>0&&x.length<=12&&x.every(v=>typeof v==="string"&&v.length<=1000&&/^https:\/\/[^\s]+$/.test(v));
+ if(!p.variants?.length||p.variants.length>30||!Array.isArray(b.variants)||b.variants.length!==p.variants.length||!currencies[b.marketplace]||currencies[b.marketplace]!==b.currency||!["categoryId","locationKey","paymentPolicyId","returnPolicyId","fulfillmentPolicyId"].every(k=>token(b[k]))||!images(b.imageUrls)||!["NEW","USED_GOOD","SELLER_REFURBISHED"].includes(b.condition)||!Array.isArray(b.dimensions)||!b.dimensions.length||b.dimensions.length>5||new Set(b.dimensions).size!==b.dimensions.length||!b.dimensions.every(v=>txt(v)))fail("Enter eBay category, policies, location, currency, images and variation dimensions.");
+ const ids=new Set(),keys=new Set(),combos=new Set(),values=new Map(b.dimensions.map(v=>[v,new Set()]));
+ const aspects=x=>{if(!obj(x)||Object.entries(x).some(([k,v])=>!txt(k)||!Array.isArray(v)||!v.length||v.length>30||!v.every(y=>txt(y))))fail("Invalid eBay aspects.");return x;};
+ const shared=aspects(b.aspects||{}),title=String(p.name||"").slice(0,80),description=String(p.description||p.name||"").slice(0,4000);
+ if(b.dimensions.some(x=>Object.hasOwn(shared,x)))fail("Variation dimensions must not be shared aspects.");
+ const rows=b.variants.map(r=>{const v=p.variants.find(x=>x.id===r.variantId);if(!v||ids.has(v.id))fail("Select every variant exactly once.");ids.add(v.id);const k=v.sku||key+"-"+v.id;if(!sku(k)||keys.has(k))fail("Duplicate variant SKU.");keys.add(k);
+ const a=aspects(r.aspects);if(Object.keys(a).length!==b.dimensions.length||b.dimensions.some(x=>a[x]?.length!==1)||typeof r.price!=="string"||!/^\d{1,9}(?:\.\d{1,2})?$/.test(r.price)||Number(r.price)<=0)fail("Every variant needs one value per dimension and positive price.");
+ const combo=JSON.stringify(b.dimensions.map(x=>a[x][0]));if(combos.has(combo))fail("Duplicate variant combination.");combos.add(combo);b.dimensions.forEach(x=>values.get(x).add(a[x][0]));
+ return {sku:k,inventory:{availability:{shipToLocationAvailability:{quantity:0}},condition:b.condition,product:{title,description,aspects:{...shared,...a},imageUrls:b.imageUrls}},offer:{sku:k,marketplaceId:b.marketplace,format:"FIXED_PRICE",availableQuantity:0,categoryId:b.categoryId,merchantLocationKey:b.locationKey,listingPolicies:{paymentPolicyId:b.paymentPolicyId,returnPolicyId:b.returnPolicyId,fulfillmentPolicyId:b.fulfillmentPolicyId},pricingSummary:{price:{value:r.price,currency:b.currency}},listingDescription:description,listingDuration:"GTC"}};});
+ const groupKey="buildzy-group-"+s.id+"-"+p.id,group={title,description,imageUrls:b.imageUrls,aspects:shared,variantSKUs:[...keys],variesBy:{specifications:b.dimensions.map(name=>({name,values:[...values.get(name)]}))}};
+ return {category_id:b.categoryId,expectedSkus:[...keys],marketplace:b.marketplace,groupKey,group,ebaySteps:[...rows.map(r=>({kind:"inventory",sku:r.sku,body:r.inventory})),{kind:"group",body:group},...rows.map(r=>({kind:"offer",sku:r.sku,body:r.offer}))]};
+}
+async function executeEbayVariant(c,a,guard,fetcher){
+ const p=a.payload,base=ebayHost(c)+"/sell/inventory/v1",options=()=>({redirect:"manual",signal:AbortSignal.timeout(12000),headers:{Authorization:"Bearer "+c.token,"Content-Type":"application/json","Content-Language":"en-US"}});
+ const call=(path,method="GET",body)=>fetcher(base+path,{...options(),method,...(body?{body:JSON.stringify(body)}:{})});
+ const groupPath="/inventory_item_group/"+encodeURIComponent(p.groupKey),review={status:"Review"};
+ if(a.operation==="publishEbayGroup"){
+  const r=await call(groupPath);if(!r.ok)return review;const g=await r.json();if(!Array.isArray(g.variantSKUs)||g.variantSKUs.length!==p.expectedSkus.length||new Set(g.variantSKUs).size!==g.variantSKUs.length||!g.variantSKUs.every(x=>p.expectedSkus.includes(x)))return review;
+  const out=await (async()=>{if(!await guard())return null;return call("/offer/publish_by_inventory_item_group","POST",{inventoryItemGroupKey:p.groupKey,marketplaceId:p.marketplace});})();if(!out?.ok)return review;const x=await out.json();return token(x.listingId)?{status:"Published",reference:x.listingId}:review;
+ }
+ const step=p.ebaySteps?.[a.familyIndex||0];if(!step)return review;
+ if(step.kind==="inventory"||step.kind==="group"){const path=step.kind==="group"?groupPath:"/inventory_item/"+encodeURIComponent(step.sku);const existing=await call(path);if(existing.status!==404||!await guard())return review;const r=await call(path,"PUT",step.body);return r.status===204?{status:"Accepted",reference:step.sku||p.groupKey}:review;}
+ if(step.kind==="offer"){const r=await call("/offer?"+new URLSearchParams({sku:step.sku,marketplace_id:p.marketplace}));if(!r.ok&&r.status!==404)return review;if(r.ok){const x=await r.json();if(!Array.isArray(x.offers)||x.offers.length)return review;}if(!await guard())return review;const out=await call("/offer","POST",step.body);if(out.status!==201)return review;const x=await out.json();return token(x.offerId)?{status:"Accepted",reference:x.offerId}:review;}
+ return review;
 }
