@@ -21,13 +21,21 @@ try{
   await page.getByText("Bulk import JSON (maximum 100 rows)",{exact:true}).click();
   await page.getByRole("button",{name:"Show example format"}).click();
   assert.match(await page.getByRole("textbox",{name:"JSON order records"}).inputValue(),/EXAMPLE-001/);
-  const geom=await page.locator(".bzBulkImportBody").evaluate(el=>{const rect=q=>el.querySelector(q).getBoundingClientRect(),t=rect("textarea"),a=rect(".bzBulkImportActions"),b=el.getBoundingClientRect(),clear=rect(".bzBulkImportUtilities button:last-child"),submit=rect(".bzBulkImportSubmit button"),example=rect(".bzBulkImportUtilities button:first-child");return {width:t.width,parent:b.width,bottom:t.bottom,actionTop:a.top,actionRight:a.right,actionLeft:a.left,submitTop:submit.top,submitLeft:submit.left,submitRight:submit.right,clearRight:clear.right,clearBottom:clear.bottom,clearTop:clear.top,exampleBottom:example.bottom};});
-  assert.ok(geom.width>=geom.parent-3,"Textarea full width at "+width);
-  assert.ok(geom.submitTop-geom.bottom>=20,"Import button must have at least 20px textarea clearance at "+width);
-  assert.ok(Math.abs(geom.submitRight-geom.actionRight)<=2,"Import must be at far right of action row at "+width);
-  if(width===1280){assert.ok(geom.submitLeft-geom.clearRight>=24,"Import separated from Clear on desktop");assert.ok(Math.abs(geom.submitTop-geom.clearTop)<=2,"Desktop buttons share a baseline");}else if(geom.submitTop>geom.clearTop+3){assert.ok(geom.submitTop-Math.max(geom.clearBottom,geom.exampleBottom)>=12,"Stacked submit must be separated from utility buttons");}else{assert.ok(geom.submitLeft-geom.clearRight>=24,"Import separated from Clear");}
-  console.log("Bulk import geometry",width,JSON.stringify(geom));
-  await page.getByRole("button",{name:"Clear",exact:true}).last().click();assert.equal(await page.getByRole("textbox",{name:"JSON order records"}).inputValue(),"");
+  async function geometry(){
+   const g=await page.locator(".bzBulkImportBody").evaluate(el=>{const rect=q=>el.querySelector(q).getBoundingClientRect(),editor=rect(".bzBulkImportEditor"),t=rect("textarea"),submit=rect(".bzBulkImportSubmit button"),clear=rect(".bzBulkImportUtilities button:last-child"),example=rect(".bzBulkImportUtilities button:first-child");return {width:editor.width,parent:el.getBoundingClientRect().width,editorTop:editor.top,editorBottom:editor.bottom,editorLeft:editor.left,editorRight:editor.right,textareaBottom:t.bottom,submitTop:submit.top,submitBottom:submit.bottom,submitLeft:submit.left,submitRight:submit.right,clearTop:clear.top,exampleTop:example.top,clearLeft:clear.left,exampleRight:example.right};});
+   assert.ok(g.width>=g.parent-3,"Editor full width at "+width);
+   assert.ok(g.editorRight-g.submitRight>=11&&g.editorRight-g.submitRight<=19,"Right inset at "+width);
+   assert.ok(g.editorBottom-g.submitBottom>=11&&g.editorBottom-g.submitBottom<=19,"Bottom inset at "+width);
+   assert.ok(g.submitTop-g.textareaBottom>=10,"No overlap with JSON at "+width);
+   assert.ok(g.submitLeft>=g.editorLeft+10,"Button stays within editor at "+width);
+   assert.ok(Math.min(g.clearTop,g.exampleTop)-g.editorBottom>=12,"Utilities separated from editor at "+width);
+   if(Math.abs(g.clearTop-g.exampleTop)<2)assert.ok(g.clearLeft-g.exampleRight>=9,"Utility button gap at "+width);
+   console.log("Bulk import editor geometry",width,JSON.stringify(g));
+  }
+  await geometry();
+  await page.getByRole("textbox",{name:"JSON order records"}).evaluate(el=>{el.style.height="320px";});
+  await geometry();
+  await page.locator(".bzBulkImportUtilities").getByRole("button",{name:"Clear",exact:true}).click();assert.equal(await page.getByRole("textbox",{name:"JSON order records"}).inputValue(),"");assert.ok(await page.getByRole("button",{name:"Import records",exact:true}).isDisabled());
   async function aligned(selector){const result=await page.locator(selector).evaluate(table=>{const h=[...table.tHead.rows[0].cells],r=[...table.tBodies[0].rows[0].cells];return {count:h.length===r.length,columns:h.every((c,i)=>{const a=c.getBoundingClientRect(),b=r[i].getBoundingClientRect();return Math.abs(a.x-b.x)<1&&Math.abs(a.width-b.width)<1&&getComputedStyle(c).textAlign===getComputedStyle(r[i]).textAlign;}),scroll:table.parentElement.scrollWidth>=table.offsetWidth-1};});assert.ok(result.count&&result.columns&&result.scroll,"Header / values must align at "+width+" "+selector);}
   await aligned(".bzChannelOrdersTable");await page.getByRole("button",{name:"Analytics & profitability"}).click();await aligned(".bzChannelReportTable");
   await page.close();console.log("Admin import and table alignment verified at "+width+"px");

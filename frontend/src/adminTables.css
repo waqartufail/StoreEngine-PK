@@ -32,31 +32,26 @@
 :is(.merchantMain,.executiveContent) .bzGrowthTable td :is(button,select){max-width:100%;white-space:normal}
 :is(.merchantMain,.executiveContent) .bzGrowthTable td>button{margin-block:3px}
 :is(.merchantMain,.executiveContent) .bzGrowthTable td>.check{margin:0;align-items:center;white-space:nowrap}
-/* Bulk import controls: text field on its own row, actions below. */
+/* Bulk import: a single outlined editor with a non-overlapping action area.
+   The primary button sits INSIDE the outline at the lower right. The actual
+   textarea ends before the action area so scrollable JSON is never obscured. */
 .bzBulkImport{width:100%;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:14px;box-sizing:border-box}
 .bzBulkImport>summary{cursor:pointer;color:var(--ink);font-weight:650}
-.bzBulkImportBody{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;margin-top:12px}
+.bzBulkImportBody{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0;margin-top:12px}
 .bzBulkImportBody>p{margin:0;color:var(--muted,var(--ink));line-height:1.5;overflow-wrap:anywhere}
-.bzBulkImportLabel{display:grid!important;gap:6px;min-width:0;color:var(--ink)}
-.bzBulkImportLabel>textarea{display:block;width:100%;max-width:100%;min-width:0;min-height:160px;box-sizing:border-box;resize:vertical;background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line);border-radius:9px;padding:12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.875rem;line-height:1.5}
-.bzBulkImportLabel>textarea::placeholder{color:var(--muted,var(--ink))}
-/* Separate utility controls from the primary action. No shared .actions
-   class or auto-margin reliance: the two grid tracks own their positions. */
-.bzBulkImport .bzBulkImportBody>.bzBulkImportActions{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;column-gap:24px;row-gap:16px;width:100%;box-sizing:border-box;margin:10px 0 0;padding:10px 0 4px;border-top:1px solid var(--line);min-width:0}
-.bzBulkImportActions .bzBulkImportUtilities{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:12px;min-width:0}
-.bzBulkImportActions .bzBulkImportSubmit{display:flex;justify-content:flex-end;align-items:center;min-width:0}
-.bzBulkImportActions :is(.bzBulkImportUtilities,.bzBulkImportSubmit)>button{box-sizing:border-box;width:auto;max-width:100%;margin:0;min-height:44px;padding-inline:18px;white-space:normal}
-.bzBulkImportActions .bzBulkImportSubmit>button{min-width:150px}
-.bzBulkImport{container-type:inline-size}
-@container (max-width:550px){
- .bzBulkImport .bzBulkImportBody>.bzBulkImportActions{grid-template-columns:minmax(0,1fr);row-gap:16px}
- .bzBulkImportActions .bzBulkImportSubmit{justify-content:flex-end}
-}
-@container (max-width:320px){
- .bzBulkImportActions .bzBulkImportUtilities{display:grid;grid-template-columns:minmax(0,1fr)}
- .bzBulkImportActions .bzBulkImportSubmit>button{width:100%;min-width:0}
-}
+.bzBulkImportField{display:grid;gap:8px;min-width:0;width:100%}
+.bzBulkImportField>.bzBulkImportLabel{display:block;margin:0;color:var(--ink)}
+.bzBulkImportEditor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:12px 16px 16px;overflow:hidden}
+.bzBulkImportEditor:focus-within{border-color:var(--accent)}
+.bzBulkImportEditor>textarea{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:160px;resize:vertical;margin:0!important;padding:4px 0 8px!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ink)!important;box-shadow:none!important;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.875rem;line-height:1.5}
+.bzBulkImportEditor>textarea:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bzBulkImportEditor>textarea::placeholder{color:var(--muted,var(--ink))}
+.bzBulkImportEditor>.bzBulkImportSubmit{display:flex;justify-content:flex-end;align-items:center;min-width:0;width:100%;margin:0}
+.bzBulkImportEditor>.bzBulkImportSubmit>button{box-sizing:border-box;width:auto;min-width:min(150px,100%);max-width:100%;min-height:44px;margin:0!important;padding:10px 18px;white-space:normal}
+.bzBulkImportBody>.bzBulkImportUtilities{display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:12px;min-width:0;width:100%;margin:0 0 4px}
+.bzBulkImportUtilities>button{box-sizing:border-box;width:auto;max-width:100%;min-height:44px;margin:0!important;padding:10px 16px;white-space:normal}
 @media(max-width:680px){
  :is(.merchantMain,.executiveContent) :is(.bzGrowthTableScroll,.warehouseTableScroll,.bzLaunchTable,.searchAnalyticsTable)>table>:is(thead,tbody,tfoot)>tr>:is(th,td){padding:10px}
- .bzBulkImport .bzBulkImportBody>.bzBulkImportActions{grid-template-columns:minmax(0,1fr);row-gap:16px}
+ .bzBulkImportEditor{padding:10px 12px 12px}
+ .bzBulkImportBody>.bzBulkImportUtilities{gap:10px}
 }

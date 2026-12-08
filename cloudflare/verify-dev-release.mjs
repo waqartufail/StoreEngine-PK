@@ -24,6 +24,13 @@ export async function verify(fetcher=fetch){
  await checkFrontend("/index.html","bzPriceSlider");
  await checkFrontend("/index.html","shareStyle");
  await checkFrontend("/admin.html","searchAnalyticsRefresh");
+ // Live private portal CSS must be present in the published artifact, not only in JS class names.
+ const adminHtml=await (await get("/admin.html")).text();
+ const inlineCss=[...adminHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join("\n");
+ let portalCss=inlineCss;
+ for(const m of adminHtml.matchAll(/<link\b[^>]*>/gi)){if(!/rel=["\x27]stylesheet["\x27]/i.test(m[0]))continue;const href=m[0].match(/href=["\x27]([^"\x27]+)["\x27]/i)?.[1];if(!href)continue;const u=new URL(href,base);if(u.origin===base)portalCss+="\n"+await (await get(u.pathname+u.search)).text();}
+ for(const marker of [".bzBulkImportEditor",".bzBulkImportSubmit",".bzChannelOrdersTable"])assert.ok(portalCss.includes(marker),"Published Admin stylesheet missing "+marker);
+ console.log("Live Admin bulk import and table CSS present");
  await checkFrontend("/executive.html","System health & recovery");
 }
 if(process.argv[1]&&import.meta.url===new URL(process.argv[1],"file:").href){
