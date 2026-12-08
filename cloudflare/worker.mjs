@@ -1,3 +1,4 @@
+import {adView,configureAds,runAdSpend} from "./advertisingSpend.mjs";
 import {replenishmentView,configureReplenishment} from "./marketplaceReplenishment.mjs";
 import {recordCart,acquisitionRecoveryReport,changeAcquisitionSpend} from "./acquisitionRecovery.mjs";
 import {retentionReport,customReport,savedReports,changeSavedReport} from "../checkout-service/advancedReports.mjs";
@@ -368,6 +369,7 @@ async function runCommerceMaintenance(env){
  await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
  const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
  try{await queueWorkflows(env,shop);}catch{}
+ try{await runAdSpend(env,shop);}catch{}
  let channelTask="";try{await db.prepare("CREATE TABLE IF NOT EXISTS channel_maintenance_cursor(store_id INTEGER PRIMARY KEY,task TEXT NOT NULL)").run();const prior=await db.prepare("SELECT task FROM channel_maintenance_cursor WHERE store_id=?").bind(shop.id).first();channelTask=nextChannelMaintenance(shop,prior?.task);if(channelTask)await db.prepare("INSERT INTO channel_maintenance_cursor VALUES(?,?) ON CONFLICT(store_id) DO UPDATE SET task=excluded.task").bind(shop.id,channelTask).run();}catch{channelTask="";}
  if(channelTask==="bankRead"){try{const candidate=nextBankRead(shop);if(candidate){const attempt=await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===shop.id);return active(s)?reserveBankRead(s,candidate):null;},{id:shop.id});if(attempt){let result=null;try{const account=shop.bankIntegration.accounts.find(x=>x.id===attempt.id&&x.revision===attempt.revision);if(account)result=await readBankCredits(await bankCredentials(env,shop,account),attempt);}catch{}await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===shop.id);if(active(s))finishBankRead(s,attempt,result);},{id:shop.id});}}}catch{}}
  if(channelTask==="courierFulfillment"){try{const connections={amazon:await marketplaceConnectionRevision(env,shop,"amazon"),tiktok:await marketplaceConnectionRevision(env,shop,"tiktok"),ebay:await ebayOrderConnectionRevision(env,shop)},environment=await ebayConnectionMode(env,shop)||"sandbox",candidate=nextCourierFulfillment(shop);if(candidate){const attempt=await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===shop.id);return active(s)?reserveCourierFulfillment(s,candidate,connections,environment):null;},{id:shop.id});if(attempt){let result=null;try{result=await courierAdapter(attempt.courier,env).track(shop,attempt.tracking);}catch{}const current={...connections,[attempt.channel]:attempt.channel==="ebay"?await ebayOrderConnectionRevision(env,shop):await marketplaceConnectionRevision(env,shop,attempt.channel)};await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===shop.id);if(active(s))finishCourierFulfillment(s,attempt,result,current,environment);},{id:shop.id});}}}catch{}}
@@ -610,6 +612,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/custom-reports"&&method==="GET")return savedReports(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="POST")return txn(true,d=>changeSavedReport(authorized(d,session),b));
     if(api==="/admin/acquisition-recovery"&&method==="GET")return acquisitionRecoveryReport(db,authorized(state,session),url.searchParams);
+    if(api==="/admin/advertising-spend"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return adView(db,shop);await throttle(db,"advertising-spend:"+shop.id,10);return configureAds(env,shop,b);}
     if(api==="/admin/acquisition-spend"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"acquisition-spend:"+shop.id,60);return changeAcquisitionSpend(db,shop,b);}
     if(api==="/admin/performance-reports"&&method==="GET")return performanceReport(db,authorized(state,session),url.searchParams);
     if(api==="/admin/financial-reports"&&method==="GET")return financialReport(authorized(state,session),url.searchParams);
