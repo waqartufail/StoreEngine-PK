@@ -67,3 +67,5 @@ F-C managed Meta removal: explicit merchant opt-in for previously read-back stag
 F-C Daraz multi-variant creation: exact local variant IDs, distinct seller SKU and provider category attributes per variant, zero quantity, exact returned SKU set validation; other providers remain single-SKU. Seller account UAT required.
 
 F-C TikTok multi-variant drafts: all exact local variant IDs, unique SKUs and attribute combinations, shared sales-attribute dimensions, zero quantity, exact SKU set read-back before audit submission. Amazon/eBay variation grouping remains separate. Live seller UAT required.
+
+F-C Amazon variation family: merchant-supplied category attributes and theme, exact marketplace, parent first then zero-stock children, one guarded preview/submission per maintenance visit with durable per-SKU receipts; stops on uncertainty. Provider acceptance is not listing approval. Live UAT required. https://developer-docs.amazon/sp-api/docs/submit-listings-data

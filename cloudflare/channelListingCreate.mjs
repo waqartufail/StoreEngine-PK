@@ -17,17 +17,24 @@ export function configureListingCreate(s,b,connections){
  if(b.action==="queue"){
   const channel=b.channel,connection=connections[channel],p=products(s).find(x=>x.id===b.productId),body=b.payload;
   if(!channels.includes(channel)||!connection||!p||b.confirm!==true||!obj(body)||JSON.stringify(body).length>30000)fail("Choose connected channel, single-SKU product and valid listing details.");
-  if(p.variants?.length&&channel==="amazon")fail("Amazon variation family creation requires a separate parent/child workflow.");
   bounded(body);const key=p.sku||"buildzy-"+s.id+"-"+p.id;if(!sku(key))fail("Product SKU must be a valid provider SKU.");
-  if(list(s).length>=100||list(s).some(j=>j.channel===channel&&j.sku===key&&j.status!=="Cancelled"))fail("An existing submission or review for this SKU must be resolved externally.",409);
+  if(list(s).length>=100||list(s).some(j=>j.channel===channel&&(j.productId===p.id||j.sku===key)&&j.status!=="Cancelled"))fail("An existing submission or review for this SKU must be resolved externally.",409);
   let payload;
   if(channel==="amazon"){
    if(!token(body.productType)||!obj(body.attributes))fail("Enter Amazon product type and category attributes.");
+   if(p.variants?.length){
+    if(!token(body.marketplaceId)||typeof body.variationTheme!=="string"||!/^[A-Za-z0-9_/. -]{1,100}$/.test(body.variationTheme)||!Array.isArray(body.variants)||body.variants.length!==p.variants.length||body.variants.length>30)fail("Enter marketplace, variation theme and each local variant.");
+    const seen=new Set([key]),ids=new Set(),reserved=["fulfillment_availability","merchant_shipping_group","parentage_level","child_parent_sku_relationship","variation_theme"];
+    const attrs=(source,parent)=>{if(!obj(source)||reserved.some(k=>Object.hasOwn(source,k)))fail("Remove managed fulfillment and relationship attributes.");const out=structuredClone(source);if(parent&&["purchasable_offer","list_price","fulfillment_availability"].some(k=>Object.hasOwn(out,k)))fail("Parent listing must not contain price or inventory.");out.parentage_level=[{value:parent?"parent":"child",marketplace_id:body.marketplaceId}];out.variation_theme=[{name:body.variationTheme,marketplace_id:body.marketplaceId}];out.child_parent_sku_relationship=[{child_relationship_type:"variation",marketplace_id:body.marketplaceId,...(parent?{}:{parent_sku:key})}];if(!parent)out.fulfillment_availability=[{fulfillment_channel_code:"DEFAULT",quantity:0}];return out;};
+    const family=[{sku:key,attributes:attrs(body.attributes,true)},...body.variants.map(row=>{const v=p.variants.find(x=>x.id===row.variantId);if(!v||ids.has(v.id))fail("Select each local variant once.");const k=v.sku||key+"-"+v.id;if(!sku(k)||seen.has(k))fail("Invalid or duplicate child SKU.");ids.add(v.id);seen.add(k);return {sku:k,attributes:attrs(row.attributes,false)};})];
+    payload={productType:body.productType,marketplaceId:body.marketplaceId,family};
+   }else{
    const a=structuredClone(body.attributes);
    // No arbitrary fulfillment channels, variation relationships or quantity.
    for(const k of ["fulfillment_availability","merchant_shipping_group","parentage_level","child_parent_sku_relationship","variation_theme"])if(Object.hasOwn(a,k))fail("Remove fulfillment/variation attributes; initial stock is managed by Buildzy.");
    a.fulfillment_availability=[{fulfillment_channel_code:"DEFAULT",quantity:0}];
    payload={productType:body.productType,requirements:"LISTING",attributes:a};
+   }
   }else if(channel==="daraz"){
    payload=darazCreatePayload(p,key,body);
   }else{
@@ -50,6 +57,8 @@ export function configureListingCreate(s,b,connections){
      const combo=JSON.stringify(result.sales_attributes.map(x=>[x.name.toLowerCase(),x.value_id||x.value_name.toLowerCase()]).sort((a,b)=>a[0].localeCompare(b[0])));if(combinations.has(combo))fail("Duplicate variant combination.");combinations.add(combo);
     }return result;});
   }
+  const identities=payload.family?.map(x=>x.sku)||payload.expectedSkus||payload.skus?.map(x=>x.seller_sku)||[key];
+  if(list(s).some(j=>j.channel===channel&&j.status!=="Cancelled"&&(j.payload.family?.map(x=>x.sku)||j.payload.expectedSkus||j.payload.skus?.map(x=>x.seller_sku)||[j.sku]).some(k=>identities.includes(k))))fail("A seller SKU is already in another listing submission.",409);
   list(s).push({id:crypto.randomUUID(),channel,connection,productId:p.id,productVersion:p.version,sku:key,payload,status:"Queued",createdAt:new Date().toISOString()});
  }else if(b.action==="publishDraft"){const j=list(s).find(x=>x.id===b.id&&x.channel==="tiktok"&&x.connection===connections.tiktok),p=j&&products(s).find(x=>x.id===j.productId);if(!j||j.status!=="Draft created"||!digits(j.reference)||!p||p.version!==j.productVersion||b.confirm!==true)fail("Choose an unchanged Buildzy-created draft and approve listing audit.",409);j.draftId=j.reference;j.operation="publishDraft";j.status="Queued";
  }else if(b.action==="cancel"){const j=list(s).find(x=>x.id===b.id&&x.connection===connections[x.channel]);if(!j||j.status!=="Queued")fail("Only unsent submissions can be cancelled.",409);j.status=j.operation==="publishDraft"?"Draft created":"Cancelled";if(j.operation==="publishDraft")delete j.operation;}
@@ -72,10 +81,11 @@ export function darazCreatePayload(p,key,b){
 export function nextListingCreate(s,connections){return list(s).find(j=>j.status==="Queued"&&connections[j.channel]===j.connection)||null;}
 export function reserveListingCreate(s,expected,connections){const j=nextListingCreate(s,connections);if(!j||JSON.stringify(j)!==JSON.stringify(expected))return null;j.status="Sending";j.attemptAt=new Date().toISOString();return structuredClone(j);}
 export function listingCreateValid(s,a,connection){const j=list(s).find(x=>x.id===a.id),p=products(s).find(x=>x.id===a.productId);return !!j&&j.status==="Sending"&&j.attemptAt===a.attemptAt&&j.connection===connection&&!!p&&p.version===j.productVersion&&(p.sku||"buildzy-"+s.id+"-"+p.id)===j.sku;}
-export function finishListingCreate(s,a,result){const j=list(s).find(x=>x.id===a.id&&x.connection===a.connection&&x.status==="Sending"&&x.attemptAt===a.attemptAt);if(j){j.status=result.status;j.reference=result.reference||"";j.issues=result.issues||[];}}
+export function finishListingCreate(s,a,result){const j=list(s).find(x=>x.id===a.id&&x.connection===a.connection&&x.status==="Sending"&&x.attemptAt===a.attemptAt);if(j){j.status=result.status;j.reference=result.reference||"";j.issues=result.issues||[];if(j.payload.family&&result.status==="Accepted"){j.familyReceipts=[...(j.familyReceipts||[]),{sku:j.payload.family[j.familyIndex||0].sku,reference:j.reference}];j.familyIndex=(j.familyIndex||0)+1;if(j.familyIndex<j.payload.family.length)j.status="Queued";}}}
 function exactSkuSet(rows,expected){return Array.isArray(rows)&&rows.length===expected.length&&new Set(rows.map(v=>v.seller_sku)).size===rows.length&&rows.every(v=>expected.includes(v.seller_sku));}
 export async function executeListingCreate(c,a,guard,fetcher=fetch){
  if(a.channel==="amazon"){
+  if(a.payload.family){if(c.marketplaceId!==a.payload.marketplaceId)return {status:"Review"};const item=a.payload.family[a.familyIndex||0];if(!item)return {status:"Review"};a={...a,sku:item.sku,payload:{productType:a.payload.productType,requirements:"LISTING",attributes:item.attributes}};}
   if(!Object.hasOwn(hosts,c.region))return {status:"Review"};const access=await amazonToken(c,fetcher),u=new URL(hosts[c.region]+"/listings/2021-08-01/items/"+encodeURIComponent(c.sellerId)+"/"+encodeURIComponent(a.sku));u.searchParams.set("marketplaceIds",c.marketplaceId);
   const opts={redirect:"manual",signal:AbortSignal.timeout(12000),headers:{"x-amz-access-token":access,"User-Agent":"Buildzy/1.0","Content-Type":"application/json"}};
   // Check for an existing listing first. Never use PUT to replace one.
