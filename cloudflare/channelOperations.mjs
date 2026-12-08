@@ -37,3 +37,14 @@ export function markAutoAttempt(shop,expected,now=new Date().toISOString()){
  const r=shop.channelReconciliation?.find(x=>x.id===expected.id);if(!r||!r.autoCheck||JSON.stringify(r)!==JSON.stringify(expected))return null;r.lastAttemptAt=now;r.autoStatus="Checking";return structuredClone(r);
 }
 export function finishAutoAttempt(shop,expected,status){const r=shop.channelReconciliation?.find(x=>x.id===expected.id);if(r&&r.lastAttemptAt===expected.lastAttemptAt&&r.connectionRevision===expected.connectionRevision&&r.autoCheck)r.autoStatus=status;}
+
+// Read-back evidence is separate from merchant financial data. Never interpret
+// unprovided revenue, fees or payment status as zero or as paid.
+export function providerOrderView(shop,revision){const rows=(shop.amazonOrderObservations||[]).filter(r=>revision&&r.connectionRevision===revision).map(({connectionRevision,...r})=>r);return {rows,connected:!!revision};}
+export function saveProviderOrderObservations(shop,revision,result){
+ if(!revision||!Array.isArray(result.rows)||result.rows.length>25)fail("Invalid provider observation.",502);
+ const all=(shop.amazonOrderObservations||[]).filter(x=>x.connectionRevision===revision);
+ const byId=new Map(all.map(x=>[x.externalId,x]));for(const row of result.rows){const prior=byId.get(row.externalId);if(!prior||Date.parse(prior.updatedAt)<=Date.parse(row.updatedAt))byId.set(row.externalId,{...row,connectionRevision:revision,observedAt:new Date().toISOString()});}
+ shop.amazonOrderObservations=[...byId.values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,500);
+ return {...providerOrderView(shop,revision),received:result.rows.length,more:result.more===true};
+}

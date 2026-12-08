@@ -1,4 +1,5 @@
 // Read-only external listing inspection. No inventory or price writes.
+import {amazonOrderRead} from "./amazonOrderRead.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const enc=new TextEncoder(),dec=new TextDecoder(),b64=v=>btoa(String.fromCharCode(...new Uint8Array(v))),bytes=v=>Uint8Array.from(atob(v),c=>c.charCodeAt(0));
 const hosts={na:"https://sellingpartnerapi-na.amazon.com",eu:"https://sellingpartnerapi-eu.amazon.com",fe:"https://sellingpartnerapi-fe.amazon.com"};
@@ -27,3 +28,10 @@ export async function readExternalListing(channel,c,listingId,fetcher=fetch,now=
 export async function marketplaceConnectionRevision(env,shop,channel){await env.DB.prepare(schema).run();const row=await env.DB.prepare("SELECT revision FROM marketplace_read_credentials WHERE store_id=? AND channel=?").bind(String(shop.id),channel).first();return row?.revision||null;}
 export async function readMarketplaceAction(env,shop,method,b){const db=env.DB,id=String(shop.id);await db.prepare(schema).run();if(method==="GET"){const r=await db.prepare("SELECT channel FROM marketplace_read_credentials WHERE store_id=?").bind(id).all();return {channels:readCatalog.map(c=>({...c,configured:r.results.some(x=>x.channel===c.id)}))};}const channel=b.channel;if(!readCatalog.some(c=>c.id===channel))fail("Unsupported channel.");if(method==="PUT"){if(b.clear===true){await db.prepare("DELETE FROM marketplace_read_credentials WHERE store_id=? AND channel=?").bind(id,channel).run();return {configured:false};}const c=validateReadConnection(channel,b),revision=crypto.randomUUID(),iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(id,channel,revision)},await key(env),enc.encode(JSON.stringify(c)));await db.prepare("INSERT INTO marketplace_read_credentials VALUES(?,?,?,?,?) ON CONFLICT(store_id,channel) DO UPDATE SET revision=excluded.revision,iv=excluded.iv,cipher=excluded.cipher").bind(id,channel,revision,b64(iv),b64(cipher)).run();return {configured:true};}
  if(method!=="POST"||typeof b.listingId!=="string")fail("Enter an external listing ID.");const row=await db.prepare("SELECT * FROM marketplace_read_credentials WHERE store_id=? AND channel=?").bind(id,channel).first();if(!row)fail("Save channel credentials first.",409);const c=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(row.iv),additionalData:aad(id,channel,row.revision)},await key(env),bytes(row.cipher))));try{return await readExternalListing(channel,c,b.listingId);}catch(e){if(e.status)throw e;fail("Provider lookup unavailable; check account permissions.",502);}}
+
+export async function readAmazonOrders(env,shop,b,expectedRevision){
+ const db=env.DB,id=String(shop.id);await db.prepare(schema).run();const row=await db.prepare("SELECT * FROM marketplace_read_credentials WHERE store_id=? AND channel=?").bind(id,"amazon").first();
+ if(!row||row.revision!==expectedRevision)fail("Connect or refresh Amazon credentials first.",409);
+ const c=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(row.iv),additionalData:aad(id,"amazon",row.revision)},await key(env),bytes(row.cipher))));
+ try{return await amazonOrderRead(c,b);}catch(e){if(e.status)throw e;fail("Amazon order lookup unavailable.",502);}
+}
