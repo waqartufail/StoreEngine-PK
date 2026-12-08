@@ -21,3 +21,12 @@ export async function ebayOrderConnectionRevision(env,shop){await env.DB.prepare
 export async function ebayOrderCredentials(env,shop,revision){const db=env.DB,id=String(shop.id);await db.prepare(schema).run();const c=await db.prepare("SELECT * FROM marketplace_connections WHERE store_id=? AND channel=?").bind(id,"ebay").first();if(!c||c.revision!==revision)fail("eBay connection changed.",409);const token=dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(c.iv),additionalData:aad(id,"ebay",c.revision,c.settings)},await key(env),bytes(c.cipher)));return {token,environment:JSON.parse(c.settings).environment||"sandbox"};}
 
 export async function ebayConnectionMode(env,shop){await env.DB.prepare(schema).run();const r=await env.DB.prepare("SELECT settings FROM marketplace_connections WHERE store_id=? AND channel=?").bind(String(shop.id),"ebay").first();return r?JSON.parse(r.settings).environment||"sandbox":null;}
+
+export async function metaCatalogConnectionRevision(env,shop){await env.DB.prepare(schema).run();const r=await env.DB.prepare("SELECT revision FROM marketplace_connections WHERE store_id=? AND channel=?").bind(String(shop.id),"meta").first();return r?.revision||null;}
+export async function submitManagedMetaCatalog(env,shop,attempt,guard){
+ const id=String(shop.id);await env.DB.prepare(schema).run();const c=await env.DB.prepare("SELECT * FROM marketplace_connections WHERE store_id=? AND channel=?").bind(id,"meta").first();
+ if(!c||c.revision!==attempt.connection)fail("Meta connection changed.",409);
+ const token=dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(c.iv),additionalData:aad(id,"meta",c.revision,c.settings)},await key(env),bytes(c.cipher)));
+ if(!await guard())return {status:"Review"};
+ return submitMarketplace("meta",JSON.parse(c.settings),attempt.payload,token);
+}
