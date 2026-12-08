@@ -11,7 +11,7 @@ export async function tiktokRequest(c,path,body,fetcher=fetch,now=Date.now()){
 }
 function mapping(shop,id,connection){const r=reconciliationView(shop).rows.find(x=>x.id===id&&x.channel==="tiktok"&&x.connectionRevision===connection&&x.current);if(!r||!digits(r.listingId)||!digits(r.location))fail("Map an exact TikTok product SKU and warehouse first.",409);return r;}
 const list=s=>s.tiktokWrites??=[];
-function orders(s,connection){return s.otherOrderSync?.tiktok?.connection===connection?s.otherOrderSync.tiktok.rows:[];}
+function orders(s,connection){return connection&&s.otherOrderSync?.tiktok?.connection===connection?s.otherOrderSync.tiktok.rows||[]:[];}
 export function tiktokWriteView(s,connection){return {connected:!!connection,mappings:reconciliationView(s).rows.filter(x=>x.channel==="tiktok"&&x.connectionRevision===connection&&x.current).map(x=>({id:x.id,sku:x.externalSku,name:x.current.name,stock:x.current.stock,policy:x.tiktokDecrease||null})),packages:orders(s,connection).filter(o=>o.shippingType==="SELLER"&&o.fulfillmentType==="FULFILLMENT_BY_SELLER"&&o.status==="AWAITING_SHIPMENT").flatMap(o=>o.packages.map(id=>({id,orderId:o.externalId}))),jobs:list(s).filter(x=>x.connection===connection).map(({connection,...x})=>x)};}
 export function configureTikTokWrite(s,b,connection){
  if(!connection)fail("Connect TikTok first.",409);

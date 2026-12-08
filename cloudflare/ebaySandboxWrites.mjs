@@ -5,7 +5,7 @@ const id=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
 const text=(x,n)=>typeof x==="string"&&x.length>0&&x.length<=n&&/^[\x20-\x7e]+$/.test(x);
 const price=x=>typeof x==="string"&&/^\d{1,9}(?:\.\d{1,2})?$/.test(x)&&Number(x)>0;
 const jobs=s=>s.ebaySandboxWrites??=[];
-const orders=(s,connection)=>s.otherOrderSync?.ebay?.connection===connection?s.otherOrderSync.ebay.rows:[];
+const orders=(s,connection)=>connection&&s.otherOrderSync?.ebay?.connection===connection?s.otherOrderSync.ebay.rows||[]:[];
 const units=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000;
 function remainingEbay(o,prior,queued=[]){
  if(!Array.isArray(o.items)||!o.items.length||new Set(o.items.map(i=>i.id)).size!==o.items.length||o.items.some(i=>!id(i.id)||!units(i.quantity)))return null;
