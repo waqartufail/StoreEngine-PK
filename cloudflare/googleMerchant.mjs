@@ -19,3 +19,19 @@ export async function googleMerchantAction(env,shop,method,b,storeUrl,expectedRe
  if(!prior||expectedRevision!==null&&prior.iv!==expectedRevision)fail("Configure or refresh Google Merchant Center first.",409);const rows=buildChannelFeed((shop.products||[]).filter(p=>b.ids.includes(p.id)),storeUrl).rows;if(rows.length!==b.ids.length)fail("All selected products must be eligible public physical products.",409);
  const pem=dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(prior.iv),additionalData:aad(id,prior)},await key(env),bytes(prior.cipher)));const access=await token(prior,pem);const results=[];for(const row of rows){let result;try{result=await insertMerchantProduct(prior,merchantInput(row,shop.id,prior),access);}catch{result={status:"Review"};}results.push({id:row.id,...result});}return {results};
 }
+
+export async function deleteMerchantProduct(c,shopId,productId,name,access,fetcher=fetch){
+ if(!digits(c.account)||!digits(c.source)||!Number.isSafeInteger(shopId)||!Number.isSafeInteger(productId))fail("Invalid input identity.");
+ const raw=c.language+"~"+c.label+"~buildzy-"+shopId+"-"+productId,encoded=b64url(enc.encode(raw)),prefix="accounts/"+c.account+"/productInputs/";
+ if(name!==prefix+raw&&name!==prefix+encoded)fail("Saved product input identity mismatch.",409);
+ const u=new URL("https://merchantapi.googleapis.com/products/v1/"+prefix+encodeURIComponent(name.slice(prefix.length)));u.searchParams.set("dataSource","accounts/"+c.account+"/dataSources/"+c.source);
+ const r=await fetcher(u.href,{method:"DELETE",headers:{Authorization:"Bearer "+access},redirect:"manual",signal:AbortSignal.timeout(12000)});
+ return r.ok?{status:"Removed"}:{status:"Review"};
+}
+export async function removeManagedMerchantInput(env,shop,attempt,guard){
+ const db=env.DB,id=String(shop.id);await db.prepare(schema).run();const c=await db.prepare("SELECT * FROM merchant_channel_google WHERE store_id=?").bind(id).first();
+ if(!c||c.iv!==attempt.connection)fail("Google connection changed.",409);
+ const pem=dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(c.iv),additionalData:aad(id,c)},await key(env),bytes(c.cipher)));const access=await token(c,pem);
+ if(!await guard())return {status:"Review"};
+ return deleteMerchantProduct(c,shop.id,attempt.productId,attempt.name,access);
+}
