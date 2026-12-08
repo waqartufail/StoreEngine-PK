@@ -1,4 +1,4 @@
-import {normalizeSocialAttribution} from "../checkout-service/socialAttribution.mjs";
+import {normalizeSocialAttribution,metaCheckoutSettings,configureMetaCheckout,metaOrderReport} from "../checkout-service/socialAttribution.mjs";
 import {adminGrowth,customerGrowth,affiliateAdmin,customerAffiliate,reconcileGrowth,recordAffiliateClick} from "./growth.mjs";
 import {marketingAction,queueRecovery,runMarketing,queueWorkflows} from "./marketingAutomation.mjs";
 import {preferences} from "./marketingWorkflows.mjs";
@@ -554,6 +554,8 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/launch-studio"&&["GET","PUT"].includes(method)){return txn(method==="PUT",d=>launchAction(d,authorized(d,session),method,b,route,env));}
     if(api==="/admin/channel-requests"&&["GET","PUT"].includes(method)){if(method==="PUT")await throttle(db,"channel-requests:"+authorized(state,session).id,12);return txn(method==="PUT",d=>merchantChannelRequests(authorized(d,session),method,b));}
     if(api==="/admin/google-catalog-sync"&&["GET","PUT"].includes(method)){const shop=authorized(state,session),connection=await googleMerchantConnectionRevision(env,shop);if(method==="GET")return catalogSyncView(shop,connection,channelStoreUrl(shop,env));await throttle(db,"google-catalog-sync:"+shop.id,12);return txn(true,d=>{const s=authorized(d,session);return configureCatalogSync(s,b,connection,channelStoreUrl(s,env));});}
+    if(api==="/admin/meta-checkout"&&["GET","PUT"].includes(method)){const s=authorized(state,session);if(method==="GET")return {...metaCheckoutSettings(s),storeUrl:channelStoreUrl(s,env)};await throttle(db,"meta-checkout:"+s.id,12);return txn(true,d=>{const shop=authorized(d,session);return {...configureMetaCheckout(shop,b),storeUrl:channelStoreUrl(shop,env)};});}
+    if(api==="/admin/meta-order-report"&&method==="POST"){const s=authorized(state,session);await throttle(db,"meta-order-report:"+s.id,60);return metaOrderReport(s,b);}
     if(api==="/admin/meta-catalog-sync"&&["GET","PUT"].includes(method)){const s=authorized(state,session),connection=await metaCatalogConnectionRevision(env,s);if(method==="GET")return metaCatalogView(s,connection,channelStoreUrl(s,env));await throttle(db,"meta-catalog-sync:"+s.id,12);return txn(true,d=>{const shop=authorized(d,session);return configureMetaCatalog(shop,b,connection,channelStoreUrl(shop,env));});}
     if(api==="/admin/ebay-stock-sync"&&["GET","PUT"].includes(method)){const s=authorized(state,session),connection=await ebayOrderConnectionRevision(env,s),environment=await ebayConnectionMode(env,s)||"sandbox";if(method==="GET")return ebayStockView(s,connection,environment);await throttle(db,"ebay-stock-sync:"+s.id,12);return txn(true,d=>configureEbayStock(authorized(d,session),b,connection,environment));}
     if(api==="/admin/supplier-api"&&["GET","PUT"].includes(method)){const s=authorized(state,session);if(method==="GET")return supplierConnectionView(env,s);await throttle(db,"supplier-api:"+s.id,12);return configureSupplierConnection(env,s,b);}
@@ -836,7 +838,7 @@ async function dispatch(request, env, data, selector=null) {
         const method=sandboxMethods(shop,env).find(p=>p.providerId===b.providerId&&p.name===order.paymentMethod&&gatewaySupportsMarket(p.adapterId,order.country,"PKR"));
         if(!method)fail("Gateway unavailable.",409);
         const provider=shop.paymentProviders.find(p=>p.id===method.providerId);
-        const input={...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null};
+        const input={...order,socialAttribution:metaCheckoutSettings(shop).enabled?order.socialAttribution:null,customerUid:customer?.uid||null,customerEmail:customer?.email||null};
         return {...beginSandboxPayment(shop,d,input,provider,b.paymentAccess,customerCheckout,paymentPrepare),provider};
       });
       const {session:payment,provider}=result;

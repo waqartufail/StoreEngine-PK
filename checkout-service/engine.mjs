@@ -1,4 +1,4 @@
-import {normalizeSocialAttribution} from "./socialAttribution.mjs";
+import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
 import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
@@ -371,7 +371,7 @@ function checkout(s, state, b) {
   const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, ...delivery } = b;
   const o = {
     ...delivery,
-    socialAttribution:b.source==="Manual"?null:normalizeSocialAttribution(socialAttribution),
+    socialAttribution:b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
     newsletterDiscount: discount / 100,
     loyaltyDiscount:redemption.cents/100,loyaltyPoints:redemption.points,
     couponDiscount: couponCents / 100,
@@ -515,7 +515,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     revision,
     brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
     newsletter: effectiveNewsletter(state, s, defaultOffer),
-    discountPolicy:discountPolicy(s.config.discountPolicy),rewards: s.growth?.config?.enabled?redemptionPolicy(s.growth.config):null,affiliateEnabled:s.growth?.config?.affiliateEnabled===true,
+    discountPolicy:discountPolicy(s.config.discountPolicy),rewards: s.growth?.config?.enabled?redemptionPolicy(s.growth.config):null,affiliateEnabled:s.growth?.config?.affiliateEnabled===true,metaCheckout:metaCheckoutSettings(s),
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
