@@ -1,4 +1,5 @@
 import {tiktokRequest} from "./tiktokWrites.mjs";
+import {ebayFinanceHeaders} from "./marketplaceAdapters.mjs";
 import {amazonFinancialRead} from "./amazonChannelSync.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const channels=["amazon","tiktok","ebay"];
@@ -32,7 +33,7 @@ export async function readEbayFinance(c,a,fetcher=fetch){
  if(c.environment!=="production"||!/^[-A-Za-z0-9]{1,100}$/.test(a.externalId))fail("Production eBay finance account required.",409);
  const offset=a.page??0;if(!Number.isSafeInteger(offset)||offset<0||offset>10000)fail("Invalid transaction continuation.");
  const u=new URL("https://apiz.ebay.com/sell/finances/v1/transaction");u.searchParams.set("filter","orderId:{"+a.externalId+"}");u.searchParams.set("limit","50");u.searchParams.set("offset",String(offset));
- const res=await fetcher(u.href,{redirect:"manual",signal:AbortSignal.timeout(12000),headers:{Authorization:"Bearer "+c.token,Accept:"application/json"}});
+ const res=await fetcher(u.href,{redirect:"manual",signal:AbortSignal.timeout(12000),headers:{Authorization:"Bearer "+c.token,Accept:"application/json",...await ebayFinanceHeaders(u.href,c.signing)}});
  if(!res.ok)fail("eBay finance permission or signature requirement needs review.",502);const data=await res.json();
  if(!Array.isArray(data.transactions)||data.transactions.length>50||!Number.isSafeInteger(data.total)||data.total<0)fail("Unexpected eBay transaction response.",502);
  const rows=data.transactions.map(x=>{const v=decimal(x.amount?.value);if(x.orderId!==a.externalId||!safe(x.transactionId)||v===null||Number(v)<0||!["CREDIT","DEBIT"].includes(x.bookingEntry)||!/^[A-Z]{3}$/.test(x.amount?.currency||""))fail("Transaction identity or amount mismatch.",502);return {id:safe(x.transactionId),type:safe(x.transactionType),status:safe(x.transactionStatus),postedAt:safe(x.transactionDate),currency:x.amount.currency,amount:x.bookingEntry==="DEBIT"&&Number(v)!==0?"-"+v:v,bookingEntry:x.bookingEntry,fee:decimal(x.totalFeeAmount?.value),feeCurrency:safe(x.totalFeeAmount?.currency),payoutId:safe(x.payoutId)};});
