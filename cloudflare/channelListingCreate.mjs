@@ -17,7 +17,7 @@ export function configureListingCreate(s,b,connections){
  if(b.action==="queue"){
   const channel=b.channel,connection=connections[channel],p=products(s).find(x=>x.id===b.productId),body=b.payload;
   if(!channels.includes(channel)||!connection||!p||b.confirm!==true||!obj(body)||JSON.stringify(body).length>30000)fail("Choose connected channel, single-SKU product and valid listing details.");
-  if(p.variants?.length&&channel!=="daraz")fail("Multi-variant creation is currently supported for Daraz only.");
+  if(p.variants?.length&&channel==="amazon")fail("Amazon variation family creation requires a separate parent/child workflow.");
   bounded(body);const key=p.sku||"buildzy-"+s.id+"-"+p.id;if(!sku(key))fail("Product SKU must be a valid provider SKU.");
   if(list(s).length>=100||list(s).some(j=>j.channel===channel&&j.sku===key&&j.status!=="Cancelled"))fail("An existing submission or review for this SKU must be resolved externally.",409);
   let payload;
@@ -31,14 +31,24 @@ export function configureListingCreate(s,b,connections){
   }else if(channel==="daraz"){
    payload=darazCreatePayload(p,key,body);
   }else{
-   if(!digits(body.category_id)||!Array.isArray(body.main_images)||!body.main_images.length||body.main_images.length>9||body.main_images.some(x=>!obj(x)||typeof x.uri!=="string"||!/^tos-[A-Za-z0-9/_-]{1,300}$/.test(x.uri))||!Array.isArray(body.skus)||body.skus.length!==1)fail("Specify category, TikTok-uploaded image URIs and one SKU.");
-   const row=body.skus[0];if(!obj(row)||!Array.isArray(row.inventory)||row.inventory.length!==1||!digits(row.inventory[0].warehouse_id)||!obj(row.price)||!(/^\d{1,9}(?:\.\d{1,2})?$/.test(row.price.amount||""))||Number(row.price.amount)<=0||!/^[A-Z]{3}$/.test(row.price.currency||""))fail("Enter exact TikTok warehouse and price.");
+   if(!digits(body.category_id)||!Array.isArray(body.main_images)||!body.main_images.length||body.main_images.length>9||body.main_images.some(x=>!obj(x)||typeof x.uri!=="string"||!/^tos-[A-Za-z0-9/_-]{1,300}$/.test(x.uri))||!Array.isArray(body.skus)||body.skus.length!==(p.variants?.length||1)||body.skus.length>30)fail("Specify category, TikTok-uploaded images and every local SKU (maximum 30).");
+   const rows=body.skus;for(const row of rows)if(!obj(row)||!Array.isArray(row.inventory)||row.inventory.length!==1||!digits(row.inventory[0].warehouse_id)||!obj(row.price)||!(/^\d{1,9}(?:\.\d{1,2})?$/.test(row.price.amount||""))||Number(row.price.amount)<=0||!/^[A-Z]{3}$/.test(row.price.currency||""))fail("Enter exact TikTok warehouse and price.");
    // Allow category-required fields but not caller-controlled sale/backorder,
    // cross-platform, virtual bundle, SKU/stock or publish mode.
    const allowed=["category_id","category_version","brand_id","main_images","product_attributes","package_dimensions","package_weight","certifications","size_chart","manufacturer_ids","responsible_person_ids","product_compliance"];
    payload=Object.fromEntries(allowed.filter(k=>Object.hasOwn(body,k)).map(k=>[k,body[k]]));
    payload.title=String(p.name||"").slice(0,255);payload.description="<p>"+String(p.description||p.name||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").slice(0,10000)+"</p>";
-   payload.save_mode="AS_DRAFT";payload.external_product_id=String(p.id);payload.skus=[{seller_sku:key,external_sku_id:String(p.id),price:{amount:row.price.amount,currency:row.price.currency},inventory:[{warehouse_id:row.inventory[0].warehouse_id,quantity:0}]}];
+   payload.save_mode="AS_DRAFT";payload.external_product_id=String(p.id);const seen=new Set(),ids=new Set(),combinations=new Set();let dimensions=null;
+   payload.skus=rows.map(row=>{const variant=p.variants?.length?p.variants.find(v=>v.id===row.variantId):null;
+    if(p.variants?.length&&(!variant||ids.has(variant.id)))fail("Choose each local variant exactly once.");
+    const sellerSku=variant?(variant.sku||key+"-"+variant.id):key;
+    if(!sku(sellerSku)||seen.has(sellerSku))fail("Duplicate or invalid seller SKU.");seen.add(sellerSku);ids.add(variant?.id);
+    const result={seller_sku:sellerSku,external_sku_id:variant?String(p.id)+"-"+variant.id:String(p.id),price:{amount:row.price.amount,currency:row.price.currency},inventory:[{warehouse_id:row.inventory[0].warehouse_id,quantity:0}]};
+    if(variant){if(!Array.isArray(row.sales_attributes)||!row.sales_attributes.length||row.sales_attributes.length>3)fail("Provide category sales attributes for each variant.");
+     const names=new Set();result.sales_attributes=row.sales_attributes.map(x=>{if(!obj(x)||typeof x.name!=="string"||!x.name.trim()||x.name.length>100||names.has(x.name.trim().toLowerCase())||(!digits(x.value_id)&&(typeof x.value_name!=="string"||!x.value_name.trim()||x.value_name.length>100))||(x.id!==undefined&&!digits(x.id)))fail("Invalid or duplicate sales attribute.");names.add(x.name.trim().toLowerCase());return {...(x.id?{id:x.id}:{}),name:x.name.trim(),...(digits(x.value_id)?{value_id:x.value_id}:{value_name:x.value_name.trim()})};});
+     const dim=JSON.stringify([...names].sort());if(dimensions!==null&&dim!==dimensions)fail("All variants must share the same sales attribute dimensions.");dimensions=dim;
+     const combo=JSON.stringify(result.sales_attributes.map(x=>[x.name.toLowerCase(),x.value_id||x.value_name.toLowerCase()]).sort((a,b)=>a[0].localeCompare(b[0])));if(combinations.has(combo))fail("Duplicate variant combination.");combinations.add(combo);
+    }return result;});
   }
   list(s).push({id:crypto.randomUUID(),channel,connection,productId:p.id,productVersion:p.version,sku:key,payload,status:"Queued",createdAt:new Date().toISOString()});
  }else if(b.action==="publishDraft"){const j=list(s).find(x=>x.id===b.id&&x.channel==="tiktok"&&x.connection===connections.tiktok),p=j&&products(s).find(x=>x.id===j.productId);if(!j||j.status!=="Draft created"||!digits(j.reference)||!p||p.version!==j.productVersion||b.confirm!==true)fail("Choose an unchanged Buildzy-created draft and approve listing audit.",409);j.draftId=j.reference;j.operation="publishDraft";j.status="Queued";
@@ -63,6 +73,7 @@ export function nextListingCreate(s,connections){return list(s).find(j=>j.status
 export function reserveListingCreate(s,expected,connections){const j=nextListingCreate(s,connections);if(!j||JSON.stringify(j)!==JSON.stringify(expected))return null;j.status="Sending";j.attemptAt=new Date().toISOString();return structuredClone(j);}
 export function listingCreateValid(s,a,connection){const j=list(s).find(x=>x.id===a.id),p=products(s).find(x=>x.id===a.productId);return !!j&&j.status==="Sending"&&j.attemptAt===a.attemptAt&&j.connection===connection&&!!p&&p.version===j.productVersion&&(p.sku||"buildzy-"+s.id+"-"+p.id)===j.sku;}
 export function finishListingCreate(s,a,result){const j=list(s).find(x=>x.id===a.id&&x.connection===a.connection&&x.status==="Sending"&&x.attemptAt===a.attemptAt);if(j){j.status=result.status;j.reference=result.reference||"";j.issues=result.issues||[];}}
+function exactSkuSet(rows,expected){return Array.isArray(rows)&&rows.length===expected.length&&new Set(rows.map(v=>v.seller_sku)).size===rows.length&&rows.every(v=>expected.includes(v.seller_sku));}
 export async function executeListingCreate(c,a,guard,fetcher=fetch){
  if(a.channel==="amazon"){
   if(!Object.hasOwn(hosts,c.region))return {status:"Review"};const access=await amazonToken(c,fetcher),u=new URL(hosts[c.region]+"/listings/2021-08-01/items/"+encodeURIComponent(c.sellerId)+"/"+encodeURIComponent(a.sku));u.searchParams.set("marketplaceIds",c.marketplaceId);
@@ -74,8 +85,8 @@ export async function executeListingCreate(c,a,guard,fetcher=fetch){
  }
  if(a.channel==="daraz"){if(!await guard())return {status:"Review"};const r=await darazRequest(c,"/product/create",{payload:a.payload.xml},fetcher,Date.now(),"POST"),x=r.data;return digits(String(x?.item_id||""))&&Array.isArray(x.sku_list)&&x.sku_list.length===(a.payload.expectedSkus||[a.sku]).length&&new Set(x.sku_list.map(v=>v.seller_sku)).size===x.sku_list.length&&x.sku_list.every(v=>(a.payload.expectedSkus||[a.sku]).includes(v.seller_sku)&&digits(String(v.sku_id||"")) )&&new Set(x.sku_list.map(v=>String(v.sku_id))).size===x.sku_list.length?{status:"Accepted",reference:String(x.item_id)}:{status:"Review"};}
  if(a.channel==="tiktok"){
-  if(a.operation==="publishDraft"){if(!digits(a.draftId))return {status:"Review"};const p=(await tiktokRequest(c,"/product/202309/products/"+a.draftId,null,fetcher)).data;const sk=p?.skus?.[0];if(p?.id!==a.draftId||p.status!=="DRAFT"||p.skus?.length!==1||sk?.seller_sku!==a.sku||!Array.isArray(sk.inventory)||sk.inventory.length!==1||sk.inventory[0].quantity!==0||Number(sk.inventory[0].backorder_quantity||0)!==0||!await guard())return {status:"Review",reference:a.draftId};const r=await tiktokRequest(c,"/product/202509/products/"+a.draftId+"/partial_edit",{save_mode:"LISTING"},fetcher);return r.data?.product_id===a.draftId&&r.data?.skus?.length===1&&r.data.skus[0].seller_sku===a.sku?{status:"Submitted for audit",reference:a.draftId}:{status:"Review",reference:a.draftId};}
-  if(!await guard())return {status:"Review"};const r=await tiktokRequest(c,"/product/202309/products",a.payload,fetcher);const d=r.data;return digits(d?.product_id)&&d.skus?.length===1&&d.skus[0].seller_sku===a.sku?{status:"Draft created",reference:d.product_id}:{status:"Review"};
+  if(a.operation==="publishDraft"){if(!digits(a.draftId))return {status:"Review"};const p=(await tiktokRequest(c,"/product/202309/products/"+a.draftId,null,fetcher)).data;const expected=(a.payload.skus||[{seller_sku:a.sku}]).map(v=>v.seller_sku);if(p?.id!==a.draftId||p.status!=="DRAFT"||!exactSkuSet(p.skus,expected)||p.skus.some(sk=>!Array.isArray(sk.inventory)||sk.inventory.length!==1||sk.inventory[0].quantity!==0||Number(sk.inventory[0].backorder_quantity||0)!==0)||!await guard())return {status:"Review",reference:a.draftId};const r=await tiktokRequest(c,"/product/202509/products/"+a.draftId+"/partial_edit",{save_mode:"LISTING"},fetcher);return r.data?.product_id===a.draftId&&exactSkuSet(r.data?.skus,expected)?{status:"Submitted for audit",reference:a.draftId}:{status:"Review",reference:a.draftId};}
+  if(!await guard())return {status:"Review"};const r=await tiktokRequest(c,"/product/202309/products",a.payload,fetcher);const d=r.data;return digits(d?.product_id)&&exactSkuSet(d.skus,(a.payload.skus||[{seller_sku:a.sku}]).map(v=>v.seller_sku))?{status:"Draft created",reference:d.product_id}:{status:"Review"};
  }
  return {status:"Review"};
 }

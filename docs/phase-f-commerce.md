@@ -65,3 +65,5 @@ F-B/F14 dedicated stock reservation core: optional exact Amazon/TikTok mapped SK
 F-C managed Meta removal: explicit merchant opt-in for previously read-back staging item IDs, same connection revision, exact catalog and retailer identity, only deleted/unpublished local products. Fresh guard before DELETE, uncertain results require review; legacy receipts without managed ID and non-staging items are manual. Live account acceptance remains unverified. Reference https://developers.facebook.com/docs/marketing-api/reference/product-item/.
 
 F-C Daraz multi-variant creation: exact local variant IDs, distinct seller SKU and provider category attributes per variant, zero quantity, exact returned SKU set validation; other providers remain single-SKU. Seller account UAT required.
+
+F-C TikTok multi-variant drafts: all exact local variant IDs, unique SKUs and attribute combinations, shared sales-attribute dimensions, zero quantity, exact SKU set read-back before audit submission. Amazon/eBay variation grouping remains separate. Live seller UAT required.
