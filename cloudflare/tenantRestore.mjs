@@ -1,5 +1,6 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
+import {dependentRecordIssues,inventoryConsistencyIssues} from "./recoveryIntegrity.mjs";
 import {restorableTenantTables,preservedTenantTables,derivedTenantTables} from "./tenantTableSchemas.mjs";
 const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","ad_spend_history","search_daily","marketing_jobs","design_schedule","marketing_rules","gsc_keywords","marketplace_oauth_revocation_history"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
@@ -275,6 +276,7 @@ export function validateRecoveredStore(current,archived){
  const variants=p.variants||[];for(const row of variants.length?variants:[p])if(Object.entries(row.warehouseStock||{}).some(([id,n])=>n>0&&!knownWarehouses.has(id)))errors.push("Unknown warehouse allocation: "+p.id);if(variants.length){if(new Set(variants.map(v=>v.id)).size!==variants.length||variants.some(v=>!validAllocation(v))||variants.reduce((n,v)=>n+v.stock,0)!==p.stock)errors.push("Invalid variant stock: "+p.id);}else if(!validAllocation(p))errors.push("Invalid warehouse stock: "+p.id);
  }
  for(const o of archived.orders){const changed=!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o));if(changed){if(!validDigital(o))errors.push("Invalid digital fulfillment: "+o.id);if(o.customerUid&&!(archived.customerAccounts||[]).some(a=>a.uid===o.customerUid))errors.push("Missing customer identity: "+o.id);if(o.giftCardId&&!(archived.giftCards||[]).some(a=>a.id===o.giftCardId))errors.push("Missing gift card: "+o.id);}for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
+ errors.push(...dependentRecordIssues(current,archived),...inventoryConsistencyIssues(current,archived));
  return {status:errors.length?"Review":"Match",issues:errors.slice(0,100),issueCount:errors.length};
 }
 export function tenantTablePolicy(name){
