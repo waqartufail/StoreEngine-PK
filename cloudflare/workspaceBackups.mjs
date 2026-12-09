@@ -15,7 +15,7 @@ async function lock(db){const token=crypto.randomUUID(),now=Date.now(),r=await d
 async function unlock(db,token){await db.prepare("DELETE FROM workspace_backup_lock WHERE id=1 AND token=?").bind(token).run();}
 
 const tenantChildren=new Set(["account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"]);
-const tenantExcluded=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","workspace_backup_history","workspace_restore_history","workspace_transactional_recovery","workspace_recovery_commit_guard","workspace_tenant_external_recovery","commerce_maintenance_cursor","partition_directory","partition_slugs"]);
+const tenantExcluded=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enum_scheduler","workspace_backup_history","workspace_restore_history","workspace_transactional_recovery","workspace_recovery_commit_guard","workspace_tenant_external_recovery","commerce_maintenance_cursor","partition_directory","partition_slugs"]);
 const ident=n=>{if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n))fail("Unsupported database identifier.",409);return '"'+n+'"';};
 export function tenantBackupQueries(columns,storeId){
  if(!Number.isSafeInteger(storeId)||storeId<1)fail("Invalid store ID.");

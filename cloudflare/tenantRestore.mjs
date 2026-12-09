@@ -183,10 +183,11 @@ export function validateRecoveredStore(current,archived){
  for(const o of archived.orders){for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
  return {status:errors.length?"Review":"Match",issues:errors.slice(0,100),issueCount:errors.length};
 }
-const derivedTenantTables=new Set(["entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enumeration_cursor"]);
+const derivedTenantTables=new Set(["account_enum_scheduler","entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enumeration_cursor"]);
 const protectedTenantTables=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","portal_audit","portal_audit_v2","analytics_sessions","marketplace_read_credentials","ad_spend_connections","account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"]);
 export function tenantTablePolicy(name){
  if(allowed.has(name))return "Insert missing historical rows";
+ if(["account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"].includes(name))return "Completed enumeration — verified provider evidence only";
  if(["store_media","store_fonts","public_media"].includes(name))return "Validated asset recovery";
  if(derivedTenantTables.has(name))return "Rebuild from current state";
  if(protectedTenantTables.has(name))return "Preserve live security / operational evidence";
@@ -194,29 +195,38 @@ export function tenantTablePolicy(name){
 }
 export function tenantTableComparison(archived,current){
  if(!archived)return [];
- return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name],policy=tenantTablePolicy(name),supported=allowed.has(name)||["store_media","store_fonts","public_media"].includes(name);return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:supported,policy,status:!Array.isArray(live)?"Schema missing":supported?policy:stable(rows)===stable(live)?"Preserved":policy};});
+ return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name],policy=tenantTablePolicy(name),supported=allowed.has(name)||["store_media","store_fonts","public_media","account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"].includes(name);return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:supported,policy,status:!Array.isArray(live)?"Schema missing":supported?policy:stable(rows)===stable(live)?"Preserved":policy};});
 }
 // A later stock history can replace the archived stock only if it extends the
 // authenticated history continuously and keeps product/variant identity intact.
 export function continuousRecoveryStock(live,archived){
  if(!live||!archived||live.id!==archived.id||live.productType!==archived.productType||live.productType==="bundle"||live.productType==="digital")return false;
  const a=archived.inventoryHistory,b=live.inventoryHistory;
- if(!Array.isArray(a)||!a.length||!Array.isArray(b)||b.length<=a.length||a.at(-1).after!==archived.stock||b.at(-1).after!==live.stock)return false;
- if(a.some((x,i)=>stable(x)!==stable(b[i])))return false;
+ if(!Array.isArray(a)||!a.length||!Array.isArray(b)||!b.length||a.at(-1).after!==archived.stock||b.at(-1).after!==live.stock)return false;
+ // Inventory history is capped at 500 events. Accept only an exact archived suffix / live prefix overlap.
+ let overlap=0;for(let n=Math.min(a.length,b.length-1);n>0;n--){if(a.slice(-n).every((x,i)=>stable(x)===stable(b[i]))){overlap=n;break;}}if(!overlap)return false;
  const variants=live.variants||[],oldVariants=archived.variants||[];
  if(stable(variants.map(v=>[v.id,v.label]))!==stable(oldVariants.map(v=>[v.id,v.label])))return false;
  if(variants.length){if(variants.some(v=>!validAllocation(v))||oldVariants.some(v=>!validAllocation(v))||variants.reduce((n,v)=>n+v.stock,0)!==live.stock||oldVariants.reduce((n,v)=>n+v.stock,0)!==archived.stock)return false;}
  else if(!validAllocation(live)||!validAllocation(archived))return false;
  let stock=archived.stock,at=Date.parse(a.at(-1).at);if(!Number.isFinite(at))return false;
- for(const h of b.slice(a.length)){const time=Date.parse(h.at);if(!Number.isFinite(time)||time<at||h.before!==stock||!Number.isSafeInteger(h.after)||h.after<0||h.after-h.before!==h.delta||!h.reason)return false;stock=h.after;at=time;}
+ for(const h of b.slice(overlap)){const time=Date.parse(h.at);if(!Number.isFinite(time)||time<at||h.before!==stock||!Number.isSafeInteger(h.after)||h.after<0||h.after-h.before!==h.delta||!h.reason)return false;stock=h.after;at=time;}
  return stock===live.stock;
 }
 // Keep newer transactions and their inventory intact when recovering an older archive.
 // The authenticated archive stays unchanged; this deterministic overlay is derived from
 // the revision-bound live snapshot before external verification and atomic publication.
+// Order cost snapshots are historical per-line minor units, not current catalog prices.
+export function mergeRecoveryCosts(current,archive,orders){
+ const all=new Map(orders.map(o=>[String(o.id),o])),out={};
+ for(const source of [archive.reportCosts||{},current.reportCosts||{}]){
+ if(typeof source!=="object"||Array.isArray(source))fail("Invalid order cost ledger.");
+ for(const [id,costs] of Object.entries(source)){const o=all.get(id);if(!o)continue;if(!Array.isArray(costs)||costs.length!==o.items?.length||costs.some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0)))fail("Invalid order cost snapshot: "+id);out[id]=structuredClone(costs);}
+ }return out;
+}
 export function mergeNewerTenantRecords(current,archive){
  const next=structuredClone(archive),archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
- if(!newer.length&&!current.products.some(p=>!archive.products.some(a=>a.id===p.id)))return next;
+ if(!newer.length&&!current.products.some(p=>!archive.products.some(a=>a.id===p.id))){if(current.reportCosts||archive.reportCosts)next.reportCosts=mergeRecoveryCosts(current,archive,next.orders);return next;}
  const touched=new Set(),changed=new Set(),liveProducts=new Map(current.products.map(p=>[p.id,p])),oldProducts=new Map(archive.products.map(p=>[p.id,p]));
  const collect=(o,set)=>{for(const i of o.items||[]){set.add(i.productId??i.id);for(const c of i.bundleComponents||[])set.add(c.productId);}};
  for(const o of newer)collect(o,touched);
@@ -228,11 +238,12 @@ export function mergeNewerTenantRecords(current,archive){
  next.products=archive.products.map(a=>{const p=liveProducts.get(a.id);return p&&(!changed.has(a.id)||continued.has(a.id))&&stable(stockProjection(p))!==stable(stockProjection(a))?structuredClone(p):structuredClone(a);});
  for(const p of current.products)if(!oldProducts.has(p.id))next.products.push(structuredClone(p));
  next.orders=[...next.orders,...structuredClone(newer)];
+ if(current.reportCosts||archive.reportCosts)next.reportCosts=mergeRecoveryCosts(current,archive,next.orders);
  if(continued.size){for(const o of archive.orders){if(stable(currentOrders.get(o.id))===stable(o))continue;const ids=new Set();collect(o,ids);if([...ids].some(id=>continued.has(id))){reconcileOrderInventory(o,archive.products,archive.products);reconcileOrderInventory(o,next.products,next.products);}}}
  const keyFields=["customers","warehouses","categories","collections"];
  for(const key of keyFields){const a=archive[key],c=current[key];if(!Array.isArray(a)||!Array.isArray(c))continue;if([...a,...c].some(x=>x?.id==null))fail("Cannot merge records without stable identity: "+key);const old=new Map(a.map(x=>[x.id,x]));for(const row of c)old.set(row.id,row);next[key]=structuredClone([...old.values()]);}
  // Preserve current operational and financial data; restored paid sessions are separately verified.
- const known=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments"]);
+ const known=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments","reportCosts"]);
  for(const key of new Set([...Object.keys(current),...Object.keys(next)])){if(known.has(key))continue;if(stable(current[key])!==stable(next[key]))fail("Newer operational state differs: "+key);}
  const oldSessions=archive.sandboxPayments||[],liveSessions=current.sandboxPayments||[],ids=new Set(oldSessions.map(x=>x.id));
  if(new Set(liveSessions.map(x=>x.id)).size!==liveSessions.length||new Set(oldSessions.map(x=>x.id)).size!==oldSessions.length)fail("Duplicate payment session identity");
