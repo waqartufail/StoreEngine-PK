@@ -29,12 +29,21 @@ export function merchantLedgerEvidence(source,target,row){
 }
 // All recognized provider transaction rows must reconcile the merchant net.
  // Individual merchant cost/fee buckets are not asserted to be provider verified.
+ function darazBuckets(tx,order,row,minor){
+ const known=new Map([["13",["Item Price Credit","sales",1]],["14",["Reversal Item Price","refunds",-1]],["16",["Commission","fees",-1]],["3",["Payment Fee","fees",-1]],["15",["Reversal Commission","fees",1]],["4",["Payment Fee Credit","fees",1]],["7",["Shipping Fee Paid by Seller","shipping",-1]],["8",["Shipping Fee (Paid By Customer)","sales",1]],["142",["Reversal shipping Fee (Paid by Customer)","refunds",-1]],["143",["Reversal Shipping Fee Paid by Seller","shipping",1]]]);
+ // Legacy net-only observations have no category identity. They may be
+ // matched only if no deductions are claimed and every amount is positive.
+ if(tx.every(z=>z.feeType===undefined))return !row.fees&&!row.shipping&&!row.refunds&&tx.every(z=>BigInt(z.amount)>=0n&&(z.withholding===null||BigInt(z.withholding)===0n));
+ const sums={sales:0n,fees:0n,shipping:0n,refunds:0n};
+ for(const z of tx){const k=known.get(z.feeType),n=BigInt(z.amount);if(!k||z.feeName!==k[0]||n===0n||(n>0n?1:-1)!==k[2]||z.withholding===null||BigInt(z.withholding)!==0n||!z.orderItemId||!order.items?.some(i=>i.id===z.orderItemId&&(!z.sku||z.sku===i.sku)))return false;sums[k[1]]+=k[1]==="sales"?n:-n;}
+ return Object.keys(sums).every(k=>sums[k]===minor(row[k]));
+ }
  export function merchantLedgerNetEvidence(shop,row){try{
  const ch=row.channel;if(!["amazon","ebay","daraz"].includes(ch))return false;
  const obs=observations(shop,ch).filter(x=>x.externalId===row.externalId),entries=(shop.channelFinanceSync?.[ch]?.entries||[]).filter(e=>e.externalId===row.externalId&&e.status==="Observed"&&e.page==null&&e.staged==null);
  if(obs.length!==1||entries.length!==1||obs[0].createdAt.slice(0,10)!==row.date)return false;
  const state=String(obs[0].status).toLowerCase().replace(/[_ -]/g,""),allowed={Pending:["pending","unshipped","unpaid","notstarted"],Ready:["ready","readytoship","awaitingshipment"],Shipped:["shipped","intransit","fulfilled"],Delivered:["delivered"],Cancelled:["cancelled","canceled"],Returned:["returned","refunded"]};
- if(!allowed[row.status]?.includes(state))return false;
+ const darazStates={Pending:["darazverified"],Ready:["darazverified"],Shipped:["darazverified"],Delivered:["darazverified"],Cancelled:["darazreview"],Returned:["darazreview"]};if(!allowed[row.status]?.includes(state)){if(ch!=="daraz"||!darazStates[row.status]?.includes(state)||!obs[0].items?.length||!obs[0].items.every(i=>({Pending:["pending","confirmed"],Ready:["packed","ready_to_ship"],Shipped:["shipped"],Delivered:["delivered"],Cancelled:["cancelled","canceled"],Returned:["returned"]}[row.status]||[]).includes(String(i.status).toLowerCase())))return false;}
  const tx=projectFinanceTransactions(ch,entries[0].transactions),minor=v=>{if(!Number.isSafeInteger(v)||v<0)throw Error("Invalid merchant amount");return BigInt(v)*10000n;};
  if(!tx.length||tx.some(z=>z.currency!==row.currency))return false;
  const net=tx.reduce((n,z)=>n+BigInt(z.amount),0n),expected=minor(row.sales)-minor(row.fees)-minor(row.shipping)-minor(row.refunds);
@@ -44,7 +53,7 @@ export function merchantLedgerEvidence(source,target,row){
  if(ch!=="amazon"&&(obs[0].payment?.currency!==row.currency||BigInt(exactDecimal(obs[0].payment.amount))!==minor(row.sales)))return false;
  if(ch==="amazon"&&(row.fees||row.shipping||row.refunds||tx.some(z=>z.breakdowns.length!==0)))return false;
  // For eBay/Daraz require exact per-bucket evidence, not merely net equality.
- if(ch==="daraz"&&(row.fees||row.shipping||row.refunds||tx.some(z=>BigInt(z.amount)<0n||z.withholding!==null&&BigInt(z.withholding)!==0n)))return false;
+ if(ch==="daraz"&&!darazBuckets(tx,obs[0],row,minor))return false;
  if(ch==="ebay"){
  let gross=0n,fees=0n,shipping=0n,refunds=0n;
  for(const z of tx){const n=BigInt(z.amount);if(z.type==="SALE"&&z.bookingEntry==="CREDIT"&&z.fee!==null&&z.feeCurrency===row.currency&&BigInt(z.fee)>=0n){gross+=n+BigInt(z.fee);fees+=BigInt(z.fee);}else if(z.type==="SHIPPING_LABEL"&&z.bookingEntry==="DEBIT"&&n<0n&&z.fee===null)shipping-=n;else if(z.type==="REFUND"&&z.bookingEntry==="DEBIT"&&n<0n&&z.fee!==null&&BigInt(z.fee)===0n)refunds-=n;else return false;}

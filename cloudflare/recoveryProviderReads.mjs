@@ -1,6 +1,6 @@
 // Fixed-host, read-only recovery APIs. OAuth token exchange is the only authentication write.
 const fail=m=>{throw Error(m);},id=(v,re)=>typeof v==="string"&&re.test(v),minor=v=>Number.isSafeInteger(v)&&v>=0;
-export const recoveryReadAdapters=["safepay","stripe","paypal","razorpay"];
+export const recoveryReadAdapters=["safepay","stripe","paypal","razorpay","cashfree","paytabs","moyasar"];
 const currencies=new Set(["PKR","USD","GBP","EUR","AUD","CAD","INR","AED","SAR","SGD","NZD","HKD","MYR","THB","PHP","CHF","SEK","NOK","DKK","PLN","CZK","MXN","BRL"]);
 export function twoDecimalCurrency(c){return currencies.has(c);}
 const money=(m,c)=>{if(m?.currency_code!==c||typeof m.value!=="string"||!/^\d{1,12}(?:\.\d{1,2})?$/.test(m.value))fail("PayPal currency or amount invalid");const [a,b=""]=m.value.split(".");const n=Number(BigInt(a)*100n+BigInt(b.padEnd(2,"0")));if(!minor(n))fail("Amount overflow");return n;};
@@ -43,3 +43,40 @@ export async function razorpayDiscovery(p,c,t,target,state,fetcher=fetch){
  if(res.count===100)return {status:"Continue",continuation:{skip:skip+100,seen:[...seen]}};
  return {status:"Match",reason:"Razorpay account payment listing traversed"};
 }
+
+// Cashfree uses the original merchant order ID, complete payment list and
+// complete refund list. A second successful payment is never silently ignored.
+const decimalMinor=v=>{const s=typeof v==="number"?String(v):v;if(typeof s!=="string"||!/^\d{1,12}(?:\.\d{1,2})?$/.test(s))fail("Exact decimal amount required");const [a,b=""]=s.split(".");const n=Number(BigInt(a)*100n+BigInt(b.padEnd(2,"0")));if(!minor(n))fail("Amount overflow");return n;};
+const numericId=v=>typeof v==="string"&&/^\d{1,30}$/.test(v)?v:Number.isSafeInteger(v)&&v>0?String(v):"";
+export async function cashfreeRecovery(p,o,c,fetcher=fetch){
+ if(!["live","sandbox"].includes(p.environment)||!twoDecimalCurrency(p.currency)||p.id!==p.transactionId||!id(p.transactionId,/^[A-Za-z0-9_-]{3,45}$/)||!numericId(p.captureId)||!id(c.apiKey,/^[\x21-\x7e]{1,2048}$/)||!id(c.secretKey,/^[\x21-\x7e]{1,2048}$/))fail("Cashfree order/capture identity incomplete");
+ const base=p.environment==="live"?"https://api.cashfree.com/pg":"https://sandbox.cashfree.com/pg",get=path=>request(base+path,{method:"GET",headers:{"x-client-id":c.apiKey,"x-client-secret":c.secretKey,"x-api-version":"2025-01-01",Accept:"application/json"}},fetcher),path="/orders/"+encodeURIComponent(p.transactionId);
+ const order=await get(path),payments=await get(path+"/payments"),refunds=await get(path+"/refunds"),expected=expectedRefunds(o,p,/^\d{1,30}$/);
+ if(order.order_id!==p.id||order.order_status!=="PAID"||order.order_currency!==p.currency||decimalMinor(order.order_amount)!==p.amount||!Array.isArray(payments)||payments.length>1000||!Array.isArray(refunds)||refunds.length>1000)fail("Cashfree order evidence incomplete");
+ const seen=new Set(),captures=[];for(const z of payments){const k=numericId(z.cf_payment_id);if(!k||seen.has(k)||z.order_id!==p.id)fail("Cashfree payment identity differs");seen.add(k);if(z.payment_status==="SUCCESS"){if(z.is_captured!==true||z.payment_currency!==p.currency||z.order_currency!==p.currency||decimalMinor(z.payment_amount)!==p.amount||decimalMinor(z.order_amount)!==p.amount)fail("Cashfree capture amount differs");captures.push(k);}else if(!["FAILED","USER_DROPPED","CANCELLED","VOID"].includes(z.payment_status))fail("Cashfree payment attempt unresolved");}
+ if(captures.length!==1||captures[0]!==p.captureId)fail("Cashfree capture missing or duplicate");
+ const rseen=new Set();for(const z of refunds){const k=numericId(z.cf_refund_id);if(!k||rseen.has(k)||z.order_id!==p.id||numericId(z.cf_payment_id)!==p.captureId||z.refund_currency!==p.currency||z.refund_status!=="SUCCESS"||!expected.map.has(k)||decimalMinor(z.refund_amount)!==expected.map.get(k))fail("Cashfree refund identity or status differs");rseen.add(k);}
+ if(rseen.size!==expected.map.size)fail("Cashfree refund missing");return p.amount-expected.total;
+}
+const paytabsHosts=new Set(["secure.paytabs.sa","secure.paytabs.com","secure-egypt.paytabs.com","secure-oman.paytabs.com","secure-jordan.paytabs.com","secure-kuwait.paytabs.com","secure-iraq.paytabs.com","secure-morocco.paytabs.com","secure-doha.paytabs.com","secure-global.paytabs.com"]);
+export async function paytabsRecovery(p,o,provider,c,fetcher=fetch){
+ // PayTabs query-by-cart is informational, not the payment/request endpoint.
+ // Only direct Sale is supported; authorisation/capture chains require original
+ // capture-chain evidence. Do not derive an environment from arbitrary URLs.
+ if(!twoDecimalCurrency(p.currency)||!id(p.id,/^[A-Za-z0-9_#-]{1,100}$/)||p.transactionId!==p.captureId||!id(p.captureId,p.environment==="sandbox"?/^TST[A-Za-z0-9]{8,80}$/:/^T[0-9][A-Za-z0-9]{7,80}$/)||!id(c.apiKey,/^\d{1,12}$/)||!id(c.secretKey,/^[\x21-\x7e]{1,2048}$/))fail("PayTabs direct sale/profile identity incomplete");
+ const url=new URL(provider.verifyUrl);if(url.protocol!=="https:"||url.port||url.username||url.password||url.search||url.hash||!paytabsHosts.has(url.hostname)||url.pathname!=="/payment/query")fail("PayTabs region query endpoint not approved");
+ const profile=Number(c.apiKey);if(!Number.isSafeInteger(profile)||profile<1)fail("Invalid profile");
+ const rows=await request(url.href,{method:"POST",headers:{Authorization:c.secretKey,"Content-Type":"application/json",Accept:"application/json"},body:JSON.stringify({profile_id:profile,cart_id:p.id})},fetcher),expected=expectedRefunds(o,p,p.environment==="sandbox"?/^TST[A-Za-z0-9]{8,80}$/:/^T[0-9][A-Za-z0-9]{7,80}$/);
+ if(!Array.isArray(rows)||!rows.length||rows.length>1000)fail("PayTabs query incomplete");
+ let sale=0;const seen=new Set(),refunds=new Set();for(const z of rows){if(!id(z.tran_ref,p.environment==="sandbox"?/^TST[A-Za-z0-9]{8,80}$/:/^T[0-9][A-Za-z0-9]{7,80}$/)||seen.has(z.tran_ref)||Number(z.profileId??z.profile_id)!==profile||z.cart_id!==p.id||z.tran_currency!==p.currency||z.cart_currency!==p.currency)fail("PayTabs transaction/profile mismatch");seen.add(z.tran_ref);const status=z.payment_result?.response_status,type=String(z.tran_type).toLowerCase();if(status!=="A"){if(!["D","C","E"].includes(status))fail("Uncertain PayTabs outcome");continue;}if(type==="sale"){if(z.tran_ref!==p.captureId||decimalMinor(z.tran_total)!==p.amount||decimalMinor(z.cart_amount)!==p.amount)fail("PayTabs sale differs");sale++;}else if(type==="refund"){if(z.previous_tran_ref!==p.captureId||!expected.map.has(z.tran_ref)||decimalMinor(z.tran_total)!==expected.map.get(z.tran_ref))fail("PayTabs refund differs");refunds.add(z.tran_ref);}else fail("PayTabs authorisation or other financial operation requires review");}
+ if(sale!==1||refunds.size!==expected.map.size)fail("PayTabs transaction set incomplete");return p.amount-expected.total;
+}
+export async function moyasarRecovery(p,o,c,fetcher=fetch){
+ // A payment fetch exposes cumulative refunded amount, not an enumerated
+ // individual refund ledger. Never infer individual refund identities.
+ if(!twoDecimalCurrency(p.currency)||!id(p.transactionId,/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i)||p.captureId!==p.transactionId||!id(c.secretKey,p.environment==="live"?/^sk_live_[A-Za-z0-9_]+$/:/^sk_test_[A-Za-z0-9_]+$/))fail("Moyasar payment identity incomplete");
+ const d=await request("https://api.moyasar.com/v1/payments/"+p.transactionId,{method:"GET",headers:{Authorization:"Basic "+btoa(c.secretKey+":"),Accept:"application/json"}},fetcher);
+ if(d.id!==p.transactionId||d.metadata?.buildzy_payment_id!==p.id||d.currency!==p.currency||d.amount!==p.amount||!["paid","captured"].includes(d.status)||!minor(d.refunded)||d.refunded!==0||listRefunds(o).length||d.status==="captured"&&d.captured!==p.amount)fail("Moyasar capture or individual refund evidence unavailable");
+ return p.amount;
+}
+const listRefunds=o=>o.refunds||[];
