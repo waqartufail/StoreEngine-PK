@@ -38,3 +38,10 @@ export function prepareTenantSchemas(db,archive,live){
  }
  return {live:{...live,tables},statements};
 }
+
+// Do not serialize or rewrite logical workspace data for a table-only recovery.
+// The existing recovery trigger verifies reservation + revision at both ends.
+export async function commitIndependentTables(db,revision,extra,history,guard){
+ if(!Number.isSafeInteger(revision)||revision<0||!guard?.before||!guard?.after||!history||!Array.isArray(extra)||extra.length>40)throw Object.assign(Error("Invalid independent recovery batch."),{status:409});
+ return db.batch([guard.before,db.prepare("UPDATE workspace_meta SET revision=revision+1,write_token=? WHERE id=1 AND revision=?").bind(crypto.randomUUID(),revision),...extra,history,guard.after]);
+}

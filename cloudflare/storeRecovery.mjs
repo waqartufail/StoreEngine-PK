@@ -1,4 +1,4 @@
-import {prepareTenantSchemas,tableOnlyId,recoveryConfirmation} from "./tenantTableSchemas.mjs";
+import {prepareTenantSchemas,tableOnlyId,recoveryConfirmation,commitIndependentTables} from "./tenantTableSchemas.mjs";
 import {enumerationRecoveryTasks} from "./tenantEnumerationRecovery.mjs";
 import {tenantEnumerationStatements} from "./tenantEnumerationRecovery.mjs";
 import {tenantAssetStatements} from "./tenantAssetRecovery.mjs";
@@ -81,7 +81,7 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  if(!reserved)fail("Recovery already reserved.",409);
  try{
  const history=db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id);
- if(only)await db.batch([guard.before,db.prepare("UPDATE workspace_meta SET revision=revision+1,write_token=? WHERE id=1 AND revision=?").bind(crypto.randomUUID(),snap.revision),...extra,history,guard.after]);else await write(db,snap,replacement.data,history,extra,guard);
+ if(only)await commitIndependentTables(db,snap.revision,extra,history,guard);else await write(db,snap,replacement.data,history,extra,guard);
  return {id:r.id,status:"Restored",preBackup:pre.id,health,liveWrite:true,scope:only?"independent-d1-tables":source.independent?"logical-store-and-independent-tables":"logical-store",tableInsertsPlanned:extra.length};
  }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(recoveryFailureState(outcome)==="Restored")return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health};await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
  }
