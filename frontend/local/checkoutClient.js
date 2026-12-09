@@ -170,7 +170,8 @@ export function serviceClient(origin, merchant = false) {
     const key=roleKey(role);if(merchant&&method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path)){try{body={...body,trustedDevice:localStorage.getItem(key+".trusted")||""};}catch{}}
     const headers = method === "GET" && path!=="/admin/media" ? {} : { "X-NW-Request": "portal" };
     if (body) headers["Content-Type"] = "application/json";
-    if (merchant && sessionStorage.getItem(key))
+    const loginRequest=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path);
+    if (merchant && !loginRequest && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
     if(offlineId){if(sessionStorage.getItem(key)!==expectedToken)throw Object.assign(Error("Sign in to the original session."),{status:401});headers["X-Buildzy-Offline-Id"]=offlineId;}
     let res;
@@ -183,8 +184,9 @@ export function serviceClient(origin, merchant = false) {
         signal: AbortSignal.timeout(25000),
         body: body ? JSON.stringify(body) : undefined,
       });
-    } catch {
-      throw Object.assign(Error(endpoint!==origin?"Buildzy API connection failed. Check /api/connection-health on this Pages site.":"Checkout service is unreachable. Check the backend connection and try again."),{network:true});
+    } catch (error) {
+      const route=path.split("?")[0].replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,100),timeout=error?.name==="TimeoutError"||error?.name==="AbortError";
+      throw Object.assign(Error((timeout?"Buildzy API request timed out":"Buildzy API connection failed")+" ("+method+" "+route+"). Check /api/connection-health on this Pages site."),{network:true});
     }
     const result =
       res.status === 204 ? null : await res.json().catch(() => null);
