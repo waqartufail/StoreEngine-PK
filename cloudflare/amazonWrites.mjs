@@ -94,8 +94,9 @@ export async function performAmazonWrite(c,j,fetcher=fetch,guard=async()=>true){
   // Only simple single-currency, single-price offers: never overwrite
   // promotions, B2B tiers, schedules or another marketplace's offer.
   if(!Array.isArray(offers)||offers.length!==1)return {status:"Review"};
-  const o=offers[0],p=o.our_price;if(o.marketplace_id!==c.marketplaceId||o.currency!==x.currency||o.audience&&o.audience!=="ALL"||Object.keys(o).some(k=>!["marketplace_id","currency","audience","our_price"].includes(k))||!Array.isArray(p)||p.length!==1||!Array.isArray(p[0].schedule)||p[0].schedule.length!==1||Object.keys(p[0]).some(k=>k!=="schedule")||Object.keys(p[0].schedule[0]).some(k=>k!=="value_with_tax")||Number(p[0].schedule[0].value_with_tax)!==Number(x.expectedPrice))return {status:"Review"};
-  if(!await guard())return {status:"Review"};const value=[{...o,our_price:[{schedule:[{value_with_tax:Number(x.price)}]}]}];return patch(c,x.sku,u,access,[{op:"replace",path:"/attributes/purchasable_offer",value}],fetcher);
+  const o=offers[0],p=o.our_price;if(o.marketplace_id!==c.marketplaceId||o.currency!==x.currency||o.audience&&o.audience!=="ALL"||Object.keys(o).some(k=>!["marketplace_id","currency","audience","our_price"].includes(k))||!Array.isArray(p)||p.length!==1||!Array.isArray(p[0].schedule)||p[0].schedule.length!==1||Object.keys(p[0]).some(k=>k!=="schedule")||Object.keys(p[0].schedule[0]).some(k=>k!=="value_with_tax") )return {status:"Review"};
+  const current=Number(p[0].schedule[0].value_with_tax);if(!Number.isFinite(current)||current<=0)return {status:"Review"};if(current===Number(x.price))return {status:"Accepted",reference:x.sku,verified:true};if(current!==Number(x.expectedPrice))return {status:"Review"};
+  if(!await guard())return {status:"Review"};const value=[{...o,our_price:[{schedule:[{value_with_tax:Number(x.price)}]}]}];const result=await patch(c,x.sku,u,access,[{op:"replace",path:"/attributes/purchasable_offer",value}],fetcher);if(result.status!=="Accepted")return result;try{const after=(await listing(c,x.sku,access,fetcher)).data.attributes?.purchasable_offer;if(JSON.stringify(after)===JSON.stringify(value))return {...result,verified:true};}catch{}return {...result,verified:false};
  }
  if(j.kind==="shipment"){
   // Read the fresh order before any write. All items in one actual package;
