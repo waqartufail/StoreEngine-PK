@@ -1,0 +1,55 @@
+.bzVisualStudio{--bz-violet:#7024db;--bz-ink:#241235;color:var(--bz-ink);background-color:#f2ebfb}
+.bzVisualStudio .bzCanvasToolbar{position:sticky;top:0;z-index:20;min-height:70px}
+.bzVisualStudio .bzCanvasToolbar button:not(.cta),.bzVisualDevices button{background:#351944;color:#fff;border-color:#ad90c4}
+.bzVisualStudio .bzCanvasToolbar label{display:flex;align-items:center;gap:7px;font-size:.85rem}
+.bzVisualStudio .bzCanvasToolbar select{background:#351944;color:white;border:1px solid #ad90c4;border-radius:8px;min-height:40px;padding:6px}
+.bzVisualDevices{display:flex;gap:4px}.bzVisualDevices button,.bzVisualPanel button.cta{display:inline-flex;align-items:center;gap:5px}
+.bzVisualStudio button[aria-pressed=true]{outline:1px solid #8545ec}
+.bzVisualStudio .bzCanvasToolbar button[aria-pressed=true]{background:#61318e}
+.bzVisualGrid{display:grid;grid-template-columns:minmax(155px,17%) minmax(0,1fr) minmax(240px,26%);gap:clamp(8px,1.5vw,20px);align-items:start}
+.bzVisualGrid.is-preview{grid-template-columns:minmax(0,1fr)}
+.bzVisualStatus,.bzVisualPanel,.bzVisualStage,.bzVisualLogoPreviews{border:1px solid #dacee9;border-radius:15px;background:#fffafd;box-shadow:0 5px 17px #2d174614}
+.bzVisualPanel{min-width:0;padding:14px;display:flex;flex-direction:column;gap:9px}
+.bzVisualPanel h2{font-size:1.2rem;margin:0}.bzVisualPanel h3{font-size:1rem;margin:8px 0 0}.bzVisualPanel p{margin:4px 0;overflow-wrap:anywhere}
+.bzVisualPanel button{min-height:38px;padding:5px 8px}.bzVisualPanel button[aria-pressed=true]{background:#eee1ff;color:#390b66}
+.bzVisualPanel label{display:grid;gap:4px;min-width:0;font-weight:600}.bzVisualPanel label.check{display:flex}
+.bzVisualPanel :is(input:not([type=checkbox]),textarea,select){width:100%;min-width:0;padding:7px;border:1px solid #d3c4e4;border-radius:8px;background:white;color:#231332}
+.bzVisualPanel input[type=color]{width:43px;height:36px;padding:3px}
+.bzVisualSource,.bzVisualPanel details{display:grid;gap:6px}.bzVisualUpload{font-size:.8rem}.bzVisualStatus{padding:5px 15px;margin-bottom:12px}
+.bzVisualColor,.bzVisualTabs,.bzVisualDevices{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.bzVisualColor span{font-size:.78rem}
+.bzVisualTools,.bzVisualGlyphs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.bzVisualGlyphs{grid-template-columns:repeat(3,minmax(0,1fr))}.bzVisualGlyphs button{display:grid;place-items:center;min-height:46px}
+.bzVisualGlyphs svg{width:22px;height:22px}.bzVisualGlyphs svg:has(path:only-child){max-width:23px}
+.bzVisualTools button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.76rem;min-height:52px}
+.bzVisualStage{min-width:0;overflow:hidden}
+.bzVisualStage[data-device=mobile]{width:min(100%,390px);justify-self:center}
+.bzVisualHeader{display:flex;align-items:center;gap:7px;min-width:0;padding:6px 10px;border-bottom:1px solid #decee9}
+.bzVisualHeader button{display:inline-flex;align-items:center;justify-content:center;gap:3px;background:transparent;border:1px solid transparent;color:inherit;padding:5px;min-height:38px;min-width:34px;position:relative}
+.bzVisualHeader button[aria-pressed=true]{background:#f1e6ff;border-color:#8b45ee}
+.bzVisualBrandLogo{display:flex;align-items:center;flex-wrap:wrap;gap:4px;text-align:start;line-height:1.1}
+.bzVisualHeader[data-align=center] .bzVisualLogoButton{margin-inline:auto}.bzVisualHeader[data-align=right] .bzVisualLogoButton{order:3}
+.bzVisualHeader nav,.bzVisualHeaderIcons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bzVisualHeader nav{font-size:.8rem;margin-inline:auto}.bzVisualHeaderIcons{margin-inline-start:auto;gap:1px}
+.bzVisualHeader small{position:absolute;top:0;right:0;border-radius:50%;background:#7024db;color:white;padding:0 4px}
+.bzVisualPage{padding:7px 9px 15px;min-height:460px;background-size:cover;background-position:center}
+.bzVisualEmpty{width:100%;min-height:260px;border:2px dashed #b28be9;background:#fbf7ffb3;color:#5b239c;display:grid;place-content:center;justify-items:center;gap:8px}
+.bzVisualBlock{position:relative;width:var(--bz-canvas-width,100%);margin-inline-start:var(--bz-canvas-left,0%);min-width:0;outline:1px solid transparent}
+.bzVisualBlock[data-selected=true]{outline:2px solid #8637f1;outline-offset:-1px}
+.bzVisualBlock>.bzVisualHandle{position:absolute;top:0;left:0;z-index:2;padding:3px 7px;min-height:25px;display:flex;align-items:center;gap:4px;font-size:.75rem;cursor:grab}
+.bzVisualBlock>.bzVisualResize{position:absolute;bottom:0;right:0;z-index:2;width:29px;height:29px;min-height:29px;padding:0;background:#7024db;color:white;cursor:nwse-resize;touch-action:none}
+.bzVisualInsert{width:100%;min-height:28px;border:0;background:transparent;color:#6321bb;font-size:.82rem;text-align:center;padding:4px;margin:2px 0}
+.bzVisualInsert:is(:hover,:focus-visible){outline:1px dashed #8735ee;background:#f2e8ff}
+.bzVisualProducts,.bzVisualCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.bzVisualCards,.bzVisualLogoPreviews,.bzVisualNative,.bzVisualRecommendation{border:1px solid #dfcdee;border-radius:12px;padding:12px;margin-top:10px}
+.bzVisualLogoPreviews h2{font-size:1.1rem;margin:0}
+.bzVisualRecommendation{background:#f2e8fd;margin:0;display:grid;gap:5px}
+.bzVisualMediaRow{display:grid;grid-template-columns:42px 1fr 28px;align-items:center;gap:5px}.bzVisualMediaRow img{width:42px;height:40px;object-fit:cover}
+.bzVisualStage[data-device=mobile] .bzVisualBlock{width:100%;margin-inline-start:0}
+@media(max-width:900px){.bzVisualGrid{grid-template-columns:145px minmax(0,1fr)}.bzVisualProperties{grid-column:1/-1}.bzVisualStudio .bzCanvasToolbar{position:static}}
+@media(max-width:520px){.bzVisualGrid{grid-template-columns:minmax(0,1fr)}.bzVisualPanel:first-child{order:0}.bzVisualStage{order:1}.bzVisualProperties{order:2}.bzVisualTools,.bzVisualGlyphs{grid-template-columns:repeat(4,minmax(0,1fr))}.bzVisualHeader nav{display:none}.bzVisualBrandLogo img{max-width:92px}}
+@media(min-width:651px){
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]{position:relative;min-height:max(460px,var(--bz-canvas-page-height));isolation:isolate}
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-top);height:var(--bz-canvas-height);margin:0}
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock>div{height:100%;overflow:auto}
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
+}

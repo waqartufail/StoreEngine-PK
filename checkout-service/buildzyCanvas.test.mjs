@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {route,seed} from "./engine.mjs";
+import {cleanBuildzyCanvas,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+
+const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
+
+test("visual layout sanitizes stored URLs, duplicate controls, geometry and icon settings",()=>{
+ const home={layout:"free",color:"#001122",blocks:[
+   control("a","hero",{width:60,left:99,top:140,image:"https://public.example/cover.jpg",media:"javascript:bad",href:"#catalog"}),
+   control("a"),control("b","products"),control("c","script"),control("d","gallery",{images:[{url:"https://public.example/gallery.jpg",alt:"Tea"},{url:"data:image/png;base64,a"}]})]};
+ const c=cleanBuildzyCanvas({version:1,pages:{home,payment:{blocks:[control("e","products")]},unlisted:{blocks:[]}},header:{icons:{bag:"ShoppingCart",wishlist:"does-not-exist"},custom:{bag:"https://public.example/icon.png"}},card:{shape:"circle",share:["whatsapp","whatsapp","invalid"]}});
+ assert.deepEqual(Object.keys(c.pages),["home","payment"]);
+ assert.equal(c.pages.home.layout,"free");
+ assert.deepEqual(c.pages.home.blocks.map(x=>x.id),["control-a","control-b","control-d"]);
+ assert.equal(c.pages.home.blocks[0].left,40);
+ assert.equal(c.pages.home.blocks[0].top,140);
+ assert.equal(c.pages.home.blocks[0].media,"");
+ assert.equal(c.pages.home.blocks[0].href,"#catalog");
+ assert.equal(c.pages.home.blocks[2].images.length,1);
+ assert.equal(c.pages.payment.blocks.length,0);
+ assert.equal(c.header.icons.bag,"ShoppingCart");
+ assert.equal(c.header.icons.wishlist,"Heart");
+ assert.deepEqual(c.card.share,["whatsapp"]);
+ assert.equal(canvasUrl('https://safe.example/a")'),"");
+ assert.equal(canvasUrl("https://user:pass@safe.example/"),"");
+ assert.equal(canvasLink("//bad.example"),"");
+});
+
+test("draft and publish use the tenant's existing revision check and leave another tenant untouched",()=>{
+ const p=new URLSearchParams(),state=seed(),brand={slug:"canvas-test",name:"Test",browserTitle:"Test",theme:"royal",homepage:{}};
+ const shop={slug:"canvas-test",brand,version:1},other={slug:"other",brand:{...brand,slug:"other",homepage:{}},version:1};
+ state.stores.push(shop,other);
+ const layout={canvas:{version:1,pages:{home:{blocks:[control("hero","hero",{image:"https://public.example/teacup.png"})]}},card:{shape:"circle",hover:"flip"}}};
+ const put=(parts,b,s=shop)=>route(state,parts,p,"PUT",b,s);
+ const draft=put(["admin","design-recovery"],{revision:0,draft:{layout},library:[]});
+ assert.equal(draft.draft.layout.canvas.card.hover,"flip");
+ assert.equal(shop.brand.homepage.layout,undefined);
+ assert.throws(()=>put(["admin","design-recovery"],{revision:0,draft:{layout},library:[]}),e=>e.status===409);
+ const body={...brand,version:1,homepage:{layout:JSON.stringify(layout)}};
+ put(["admin","brand"],body);
+ assert.equal(JSON.parse(shop.brand.homepage.layout).canvas.pages.home.blocks[0].type,"hero");
+ assert.deepEqual(other.brand.homepage,{});
+ assert.throws(()=>put(["admin","brand"],body),e=>e.status===409);
+});
+
+test("ordered move is non-mutating and logo recommendations use uploaded dimensions",()=>{
+ const a=[control("a","text",{width:80,left:0}),control("b","text",{width:60,left:0})];
+ assert.deepEqual(moveCanvasBlock(a,"control-a",2,95).map(x=>[x.id,x.left]),[["control-b",0],["control-a",20]]);
+ assert.equal(a[0].left,0);
+ const wide=recommendCanvasLogo(460,140,{icons:{bag:"ShoppingCart"}});
+ assert.equal(wide.desktop,"left");assert.equal(wide.mobile,"center");assert.equal(wide.showName,false);assert.equal(wide.icons.bag,"ShoppingCart");
+ assert.equal(recommendCanvasLogo(100,110).showName,true);
+});

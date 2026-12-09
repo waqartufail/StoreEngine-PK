@@ -105,6 +105,8 @@ jobs:
         run: node cloudflare/test-worker.mjs
       - name: Firebase client tests
         run: node cloudflare/test-client.mjs
+      - name: Verify Canvas tenant persistence and layout validation
+        run: node --test checkout-service/buildzyCanvas.test.mjs
       - name: Install Chromium for admin layout regression
         working-directory: frontend
         run: npx playwright-core install chromium

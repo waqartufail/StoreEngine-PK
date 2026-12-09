@@ -103,11 +103,15 @@ export function useTheme(brand,role) {
   }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug,role]);
 }
 export function Header({ brand, children, design, menuRow }) {
+  const h=design?.canvas?.header,use=!!h?.useCustom;
+  const hideName=use?!h.showName:design?.logoText==="hidden";
   return (
-    <header className="top" data-section={design && "header"} data-logo-align={design?.logoAlign}>
-      <div className="brand" data-logo-text={design?.logoText}>
-        <img className="logo" src={brand?.logo || engineFavicon} data-shape={design?.logoShape} data-size={design?.logoSize} alt={design?.logoText==="hidden" ? brand?.name : ""} />
-        <span>{brand?.name || "E-Com Store Engine"}</span>
+    <header className={"top"+(use?" bzCanvasLogoApplied":"")} data-section={design && "header"}
+      data-logo-align={use?undefined:design?.logoAlign} data-desktop={use?h.desktop:undefined} data-mobile={use?h.mobile:undefined}
+      style={use?{"--bz-logo-width":h.desktopWidth+"px","--bz-logo-mobile":h.mobileWidth+"px","--bz-logo-bg":h.background,"--bz-logo-color":h.color}:undefined}>
+      <div className="brand" data-logo-text={use?(hideName?"hidden":"beside"):design?.logoText}>
+        <img className="logo" src={(use&&h.logo)||brand?.logo||engineFavicon} data-shape={use?h.fit:design?.logoShape} data-size={use?undefined:design?.logoSize} alt={hideName?brand?.name:""}/>
+        {!hideName&&<span>{brand?.name || "E-Com Store Engine"}</span>}
       </div>
       <nav className="nav">{children}</nav>{menuRow}
     </header>

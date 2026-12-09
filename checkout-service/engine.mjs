@@ -1,3 +1,4 @@
+import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
@@ -1487,6 +1488,7 @@ function readDesign(raw) {
   output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
   output.tokens=cleanDesignTokens(data?.tokens);output.stylePresets=cleanStylePresets(data?.stylePresets);
   output.journey=readJourney(data?.journey);
+  const canvas=cleanBuildzyCanvas(data?.canvas);if(canvas)output.canvas=canvas;
   return output;
 }
 
@@ -2489,7 +2491,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       const homepage={...(b.homepage??s.brand.homepage)};
       if(homepage.advancedStore!==undefined)homepage.advancedStore=cleanAdvancedStore(homepage.advancedStore);
       if(homepage.customerAuth!==undefined)homepage.customerAuth=cleanCustomerAuth(homepage.customerAuth);
-      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"blocks")||Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.tokens=normalized.tokens;layout.stylePresets=normalized.stylePresets;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"blocks")||Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")||Object.hasOwn(layout,"canvas")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.tokens=normalized.tokens;layout.stylePresets=normalized.stylePresets;layout.journey=normalized.journey;if(normalized.canvas)layout.canvas=normalized.canvas;else delete layout.canvas;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");

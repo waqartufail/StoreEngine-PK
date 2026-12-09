@@ -4,7 +4,7 @@ import FinancialReports from "./FinancialReports";
 import ChannelIcon from "./ChannelIcon";
 import {channelMenu,channelTab,channelId} from "./commerceNavigation.mjs";
 import LaunchStudio from "./LaunchStudio";
-import StoreDesigner from "./StoreDesigner";
+import BuildzyVisualCanvas from "./BuildzyVisualCanvas";
 import "./buildzyCanvas.css";
 import ChannelFeed from "./ChannelFeed";
 import {Rocket} from "lucide-react";
@@ -346,7 +346,7 @@ export function Admin({ settings, refresh, logout }) {
         )}
       </main>
     </div>
-    {canvasOpen&&<StoreDesigner key={settings.brand.slug} brand={settings.brand}
+    {canvasOpen&&<BuildzyVisualCanvas key={settings.brand.slug} brand={settings.brand}
       savedLayout={settings.brand.homepage?.layout} busy={canvasAction.busy}
       save={publishCanvas} canvasExit={closeCanvas} canvasMessage={canvasAction.message}/>}
     </>

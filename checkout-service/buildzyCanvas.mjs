@@ -1,0 +1,90 @@
+// Shared between checkout Worker, the live storefront and Canvas Studio.
+export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
+export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",section:"Section",footer:"Footer"};
+export const canvasIcons={
+  bag:["ShoppingBag","ShoppingBasket","ShoppingCart","BaggageClaim","Briefcase","Package","Truck","PackageOpen","Store","BriefcaseBusiness","Gift","ShoppingBagFilled"],
+  wishlist:["Heart","HeartFilled","HeartHandshake","Star","StarFilled","Bookmark","BookmarkFilled","BadgeCheck","ThumbsUp"],
+  share:["Share2","Share","Send","Forward","ExternalLink","Link2","Copy","Link","SquareArrowOutUpRight"],
+  search:["Search","SearchCheck","ScanSearch","ZoomIn","SearchCode"],
+  menu:["Menu","AlignJustify","LayoutList","List","PanelLeft","Ellipsis"],
+};
+export const canvasSocial={whatsapp:"WhatsApp",facebook:"Facebook",x:"X",linkedin:"LinkedIn",pinterest:"Pinterest",copy:"Copy link"};
+const one=(v,values,fallback)=>values.includes(v)?v:fallback;
+const s=(v,max)=>typeof v==="string"?v.slice(0,max):"";
+export const canvasColor=(v,otherwise="")=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:otherwise;
+export function canvasUrl(v) {
+  if(typeof v!=="string"||!v||v.length>800||/[\s"'\\<>]/.test(v))return "";
+  try {const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+export const canvasLink=v=>typeof v==="string"&&/^#[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(v)?v:canvasUrl(v);
+const num=(v,min,max,f)=>typeof v==="number"&&Number.isFinite(v)?Math.round(Math.min(max,Math.max(min,v))):f;
+const motion=["none","fade","slide","flip","zoom"];
+const brandFit=["natural","circle","rounded","square"];
+const placement=["left","center","right"];
+export function cleanCanvasHeader(h={}){
+  const icons=Object.fromEntries(Object.entries(canvasIcons).map(([key,list])=>[key,one(h?.icons?.[key],list,list[0])]));
+  const custom=Object.fromEntries(Object.keys(canvasIcons).flatMap(key=>{const url=canvasUrl(h?.custom?.[key]);return url?[[key,url]]:[];}));
+  return {
+    logo:canvasUrl(h?.logo), desktop:one(h?.desktop,placement,"left"),mobile:one(h?.mobile,placement,"center"),
+    desktopWidth:num(h?.desktopWidth,24,240,124),mobileWidth:num(h?.mobileWidth,24,160,88),
+    showName:h?.showName!==false, fit:one(h?.fit,brandFit,"natural"),
+    color:canvasColor(h?.color,"#191126"),background:canvasColor(h?.background,"#ffffff"),
+    useCustom:!!h?.useCustom,sticky:!!h?.sticky,icons,custom,
+  };
+}
+export function cleanCanvasCard(raw={}){
+  return {shape:one(raw?.shape,["circle","rounded","square"],"rounded"),
+    hover:one(raw?.hover,motion,"none"),price:one(raw?.price,["above","below","overlay","back"],"below"),
+    action:one(raw?.action,["add","plus","details","both"],"both"),
+    share:Array.isArray(raw?.share)?[...new Set(raw.share.filter(x=>typeof x==="string"&&Object.hasOwn(canvasSocial,x)))]:[],
+    shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
+    color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
+  };
+}
+export function cleanCanvasBlock(b={},kind=b?.type){
+  if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
+  const width=num(b?.width,20,100,100);
+  const value={id:s(b?.id,45),type:kind,label:s(b?.label,100),text:s(b?.text,2000),
+    image:canvasUrl(b?.image),alt:s(b?.alt,150),background:canvasColor(b?.background),
+    color:canvasColor(b?.color),width,left:num(b?.left,0,100-width,0),top:num(b?.top,0,10000,0),
+    height:num(b?.height,24,760,kind==="hero"?360:kind==="image"?220:72),
+    align:one(b?.align,placement,"left"),
+    fit:one(b?.fit,["cover","contain"],"cover"),
+    hover:one(b?.hover,motion,"none"),trigger:one(b?.trigger,["hover","click"],"hover"),
+    layout:one(b?.layout,["single","slider","grid","mosaic"],kind==="gallery"?"grid":"single"),
+    action:s(b?.action,60),href:canvasLink(b?.href)
+  };
+  if(kind==="hero"){value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
+  if(["gallery","hero"].includes(kind))value.images=Array.isArray(b?.images)?b.images.slice(0,10).flatMap(x=>{const url=canvasUrl(x?.url);return url?[{url,alt:s(x?.alt,120)}]:[];}):[];
+  if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
+  return value;
+}
+export function cleanBuildzyCanvas(v){
+  if(!v||v.version!==1)return undefined;
+  const pages={};let capacity=48;
+  for(const key of Object.keys(canvasPages)){
+    const p=v.pages?.[key];if(!p||typeof p!=="object"||Array.isArray(p))continue;
+    const seen=new Set();
+    const blocks=Array.isArray(p.blocks)?p.blocks.slice(0,18).flatMap(x=>{
+      if(capacity<1||typeof x?.id!=="string"||!/^control-[a-z0-9-]{1,35}$/.test(x.id)||seen.has(x.id))return [];
+      const b=cleanCanvasBlock(x);
+      if(!b||b.type==="products"&&key!=="home")return [];
+      seen.add(x.id);capacity--;return [b];
+    }):[];
+    pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image)};
+  }
+  return {version:1,pages,...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+}
+export function moveCanvasBlock(blocks,id,index,left){
+  const from=blocks.findIndex(x=>x.id===id);
+  if(from<0)return blocks;
+  const next=blocks.slice(),[b]=next.splice(from,1);
+  const at=Math.max(0,Math.min(next.length,index-(from<index?1:0)));
+  next.splice(at,0,left===undefined?b:{...b,left:num(left,0,100-b.width,0)});
+  return next;
+}
+export function recommendCanvasLogo(width,height,existing={}){
+  const ratio=width>0&&height>0?width/height:1;
+  const wide=ratio>=1.65;
+  return {...cleanCanvasHeader(existing),desktop:"left",mobile:"center",desktopWidth:wide?150:48,mobileWidth:wide?100:38,showName:!wide,fit:"natural"};
+}

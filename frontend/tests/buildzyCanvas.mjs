@@ -1,58 +1,58 @@
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
+import {cleanBuildzyCanvas} from "../../checkout-service/buildzyCanvas.mjs";
 
 const entry=String.raw`
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
 import {Admin} from "./src/Management.jsx";
+import Store from "./src/Store.jsx";
 import {api} from "./src/ui.jsx";
 import "./src/style.css";
 function Fixture(){
   const [settings,setSettings]=useState({brand:{slug:"canvas-test",name:"Canvas Test",theme:"royal",homepage:{}},config:{},version:1});
   return <Admin settings={settings} refresh={async()=>setSettings(await api("/admin/settings"))} logout={()=>{}}/>;
 }
-createRoot(document.querySelector("#root")).render(<Fixture/>);
+createRoot(document.querySelector("#root")).render(location.pathname.startsWith("/store/")?<Store slug="canvas-test"/>:<Fixture/>);
 `;
-const bundle=await build({
-  stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},
-  bundle:true,write:false,outfile:"canvas.js",
-  loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},
-  define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"},
-});
-const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text;
-const css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
+const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"canvas.js",
+  loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});
+const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>';
+function canonical(layout){return {...layout,canvas:cleanBuildzyCanvas(layout.canvas)};}
 try{
   for(const width of [1360,390]){
-    const page=await browser.newPage({viewport:{width,height:900}});
-    page.setDefaultTimeout(6500);
-    const errors=[];
-    page.on("pageerror",e=>errors.push(e.message));
-    page.on("dialog",dialog=>dialog.type()==="prompt"?dialog.accept("Canvas test section"):dialog.accept());
-    const brand={slug:"canvas-test",name:"Canvas Test",theme:"royal",homepage:{}};
+    const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce"});
+    const page=await ctx.newPage(),errors=[];
+    page.setDefaultTimeout(8500);
+    page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
+    const brand={slug:"canvas-test",name:"Canvas Test",browserTitle:"Canvas Test",theme:"royal",homepage:{},socialLinks:[]};
     let recovery={revision:0,draft:null,library:[],versions:[]};
     let throwSave=true,publishes=0;
-    await page.route("https://canvas.example/**",async route=>{
-      const {pathname}=new URL(route.request().url());
-      const method=route.request().method();
-      if(pathname==="/admin")return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>'});
-      if(pathname==="/store-template.html")return route.fulfill({contentType:"text/html",body:'<!doctype html><html><head></head><body><script type="application/json" id="catalog-data">{}</script><p>Canvas fixture storefront</p></body></html>'});
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{},payments:[],products:[]}});
+    await ctx.route("https://canvas.example/**",async route=>{
+      const {pathname}=new URL(route.request().url()),method=route.request().method();
+      if(pathname==="/admin"||pathname==="/store/canvas-test")return route.fulfill({contentType:"text/html",body:html});
+      if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:[{id:1,name:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,variants:[],gallery:[]}]}});
       if(pathname==="/api/admin/design-recovery"){
         if(method==="PUT"){
           if(throwSave){throwSave=false;return route.fulfill({status:503,json:{message:"Simulated save failure"}});}
-          const req=route.request().postDataJSON();
-          assert.equal(req.revision,recovery.revision);
-          recovery={...recovery,draft:req.draft,library:req.library,revision:1+recovery.revision};
+          const req=route.request().postDataJSON();assert.equal(req.revision,recovery.revision);
+          recovery={...recovery,draft:{layout:canonical(req.draft.layout)},library:req.library,revision:recovery.revision+1};
         }
         return route.fulfill({json:recovery});
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
-        const req=route.request().postDataJSON();
+        const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
         assert.equal(req.version,1);
-        assert.ok(Object.values(JSON.parse(req.homepage.layout).blocks).some(b=>b.title==="Canvas test section"));
-        brand.homepage=req.homepage;
+        assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
+        assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"gif");
+        assert.equal(layout.canvas.header.icons.bag,"ShoppingCart");
+        assert.equal(layout.canvas.card.shape,"circle");
+        assert.equal(layout.journey.guest.mode,"sequential");
+        brand.homepage={...req.homepage,layout:JSON.stringify(layout)};
         publishes++;
         return route.fulfill({json:{}});
       }
@@ -60,66 +60,79 @@ try{
       if(pathname==="/api/admin/launch-studio")return route.fulfill({status:503,json:{message:"The guided wizard is intentionally unavailable in this fixture."}});
       return route.fulfill({json:[]});
     });
-    await page.goto("https://canvas.example/admin#launchStudio");
-    await page.addStyleTag({content:css});
-    await page.addScriptTag({content:js});
-    const shell=page.locator(".merchantShell");
-    const launcher=page.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true});
-    const canvas=page.getByRole("main",{name:"Buildzy Canvas"});
+    async function load(p,path){await p.goto("https://canvas.example"+path);await p.addStyleTag({content:css});await p.addScriptTag({content:js});}
+    await load(page,"/admin#launchStudio");
+    const shell=page.locator(".merchantShell"),launcher=page.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true});
+    const canvas=page.getByRole("main",{name:"Buildzy Canvas"}),toolbox=canvas.getByRole("complementary",{name:"Toolbox",exact:true});
+    const props=canvas.getByRole("complementary",{name:"Properties"}),stage=canvas.getByRole("region",{name:"Page canvas"});
     const exit=canvas.getByRole("button",{name:"Exit Studio",exact:true});
     await launcher.click();
-    await exit.waitFor();
-    await page.frameLocator(".bzCanvasWorkspace iframe").getByText("Canvas fixture storefront").waitFor();
+    await canvas.getByText("Start with a blank page").waitFor();
+    assert.equal(await canvas.locator(".bzDesignerStack").count(),0);
     assert.ok(await shell.isHidden());
-    assert.ok(await page.locator("#merchant-navigation").isHidden());
+    assert.equal(await canvas.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),true);
     assert.equal(await exit.evaluate(el=>document.activeElement===el),true);
-    assert.ok(await canvas.evaluate(el=>el.getBoundingClientRect().width>=document.documentElement.clientWidth-1));
-    await canvas.getByRole("button",{name:"Checkout",exact:true}).click();
-    await canvas.locator("label").filter({hasText:/^Checkout mode/}).locator("select").waitFor();
-    await canvas.getByRole("button",{name:"Storefront",exact:true}).click();
-    await exit.click();
-    await launcher.waitFor();
+    await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
+    await props.getByRole("combobox",{name:"Checkout mode",exact:true}).waitFor();
+    await exit.click();await launcher.waitFor();
     await page.waitForFunction(()=>document.activeElement===document.querySelector(".bzCanvasLaunchCard button"));
     assert.ok(await shell.isVisible());
-    assert.match(page.url(),/#launchStudio$/);
     await launcher.click();
-    const add=async()=>{
-      await canvas.getByRole("button",{name:"Add custom section",exact:true}).click();
-      await canvas.getByText("Unsaved edits",{exact:true}).waitFor();
-    };
-    await add();
+    if(width>600){
+      const transfer=await page.evaluateHandle(()=>new DataTransfer());
+      await toolbox.getByRole("button",{name:"Hero banner",exact:true}).dispatchEvent("dragstart",{dataTransfer:transfer});
+      await stage.locator(".bzVisualEmpty").dispatchEvent("drop",{dataTransfer:transfer,clientX:240});
+      await transfer.dispose();
+    }else await toolbox.getByRole("button",{name:"Hero banner",exact:true}).click();
+    await props.getByRole("heading",{name:"Hero banner",exact:true}).waitFor();
+    await props.getByLabel("Title",{exact:true}).fill("Canvas test hero");
+    const cover=props.getByLabel("Cover photo",{exact:true});await cover.fill("https://canvas.example/assets/cover.svg");await cover.press("Tab");
+    await props.getByRole("button",{name:"Style",exact:true}).click();
+    const handle=stage.getByRole("button",{name:"Resize control",exact:true});
+    if(width>600){
+      await handle.scrollIntoViewIfNeeded();const b=await handle.boundingBox();assert.ok(b);
+      await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.mouse.move(b.x-80,b.y-60,{steps:4});await page.mouse.up();
+      assert.ok(Number(await props.getByLabel("Width (%)",{exact:true}).inputValue())<100);
+    }
+    await props.getByRole("button",{name:"Interaction",exact:true}).click();
+    await props.getByLabel("Effect",{exact:true}).selectOption("flip");
+    await props.getByLabel("Reveal",{exact:true}).selectOption("gif");
+    const media=props.getByLabel("Promo media HTTPS URL",{exact:true});await media.fill("https://canvas.example/assets/promo.gif");await media.press("Tab");
+    await toolbox.getByRole("button",{name:"Products",exact:true}).click();
+    await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
+    await props.getByLabel("Hover effect",{exact:true}).selectOption("flip");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
+    await stage.getByRole("button",{name:"Edit bag icon",exact:true}).click();
+    await canvas.getByRole("complementary",{name:"Icon library"}).getByRole("button",{name:"ShoppingCart",exact:true}).click();
+    const logo=props.getByLabel("Store logo",{exact:true});await logo.fill("https://canvas.example/assets/cover.svg");await logo.press("Tab");
+    await props.getByRole("button",{name:"Apply recommendation",exact:true}).click();
+    await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
+    await props.getByLabel("Checkout mode",{exact:true}).selectOption("sequential");
+    await canvas.getByLabel("Page",{exact:true}).selectOption("home");
     await exit.click();
-    const prompt=page.getByRole("dialog",{name:"Exit with unsaved edits?"});
-    await prompt.getByRole("button",{name:"Stay in Studio"}).click();
-    assert.ok(await canvas.isVisible());
-    await exit.click();
-    const save=prompt.getByRole("button",{name:"Save draft and exit"});
-    await save.click();
-    await prompt.getByRole("alert").waitFor();
-    assert.ok(await prompt.isVisible());
-    assert.equal(recovery.draft,null);
-    await save.click();
-    await launcher.waitFor();
-    assert.equal(recovery.revision,1);
-    assert.equal(publishes,0);
-    await launcher.click();
-    await canvas.getByRole("button",{name:"Resume saved draft"}).click();
+    const prompt=page.getByRole("dialog",{name:"Exit with unsaved edits?"});await prompt.getByRole("button",{name:"Stay in Studio"}).click();
+    await exit.click();const save=prompt.getByRole("button",{name:"Save draft and exit"});
+    await save.click();await prompt.getByText("Simulated save failure",{exact:true}).waitFor();
+    assert.equal(recovery.draft,null);await save.click();await launcher.waitFor();
+    assert.equal(recovery.revision,1);assert.equal(publishes,0);
+    await launcher.click();await canvas.getByRole("button",{name:"Resume saved draft"}).click();
     await canvas.getByText("Draft saved",{exact:true}).waitFor();
     await canvas.getByRole("button",{name:"Publish design"}).click();
-    await canvas.getByText("Store design published.",{exact:true}).waitFor();
-    assert.equal(publishes,1);
-    await exit.click();
-    await launcher.waitFor();
-    await launcher.click();
-    await add();
-    await exit.click();
-    await prompt.getByRole("button",{name:"Discard edits"}).click();
-    await launcher.waitFor();
-    assert.ok(await shell.isVisible());
-    assert.equal(recovery.revision,1);
-    assert.equal(publishes,1);
+    await canvas.getByText("Store design published.",{exact:true}).waitFor();assert.equal(publishes,1);
+    const shop=await ctx.newPage();shop.setDefaultTimeout(8500);shop.on("pageerror",e=>errors.push(e.message));
+    await load(shop,"/store/canvas-test");
+    await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
+    await shop.getByRole("button",{name:"Play promo"}).click();assert.equal(await shop.locator(".bzCanvasReveal").count(),1);
+    assert.equal(await shop.locator(".bzCanvasLogoApplied").count(),1);
+    await shop.getByRole("button",{name:"Show options"}).click();
+    await shop.getByRole("button",{name:"Add Karak Chai Blend to bag"}).click();
+    await shop.getByRole("button",{name:"Bag (1)",exact:true}).waitFor();
+    await shop.getByRole("button",{name:"Share",exact:true}).click();
+    await shop.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
+    await exit.click();await launcher.waitFor();
+    await launcher.click();await toolbox.getByRole("button",{name:"Text",exact:true}).click();await exit.click();
+    await prompt.getByRole("button",{name:"Discard edits"}).click();await launcher.waitFor();
     assert.deepEqual(errors,[]);
-    console.log("Buildzy Canvas launch, checkout, save failure, resume, publish and exit verified at "+width+"px");
-    await page.close();
+    console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");
+    await ctx.close();
   }
 }finally{await browser.close();}

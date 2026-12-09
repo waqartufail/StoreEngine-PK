@@ -1,0 +1,325 @@
+import React,{useEffect,useRef,useState} from "react";
+import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
+import {canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {api,Message,money,engineFavicon} from "./ui";
+import {readDesign} from "./storeDesign";
+import {readJourney} from "./checkoutJourney";
+import {optimizeDesignImage} from "./designImage";
+import {CanvasBlock,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasPageHeight,canvasBlockBox} from "./CanvasSurface";
+import "./visualCanvasStudio.css";
+
+const blank=()=>({version:1,pages:{}});
+const emptyPage={blocks:[],color:"",image:"",layout:"flow"};
+const icons={hero:PanelTop,text:Type,image:ImageIcon,button:MousePointer,gallery:Images,products:Package,section:Layers,footer:PanelBottom};
+const options={none:"None",fade:"Fade",slide:"Slide",flip:"Horizontal flip",zoom:"Zoom",hover:"Hover",click:"Click",left:"Left",center:"Center",right:"Right"};
+function Select({label,value,choices,edit}){
+ const rows=Array.isArray(choices)?choices.map(v=>[v,options[v]||v]):Object.entries(choices);
+ return <label>{label}<select aria-label={label} value={value??""} onChange={e=>edit(e.target.value)}>{rows.map(([key,text])=><option key={key} value={key}>{text}</option>)}</select></label>;
+}
+function Input({label,value,edit,type="text",...props}){return <label>{label}<input aria-label={label} type={type} value={value??""} onChange={e=>edit(type==="number"?Number(e.target.value):e.target.value)} {...props}/></label>;}
+function Check({label,value,edit}){return <label className="check"><input type="checkbox" checked={!!value} onChange={e=>edit(e.target.checked)}/>{label}</label>;}
+function Color({label,value,edit}){return <label>{label}<div className="bzVisualColor"><input type="color" aria-label={label} value={value||"#ffffff"} onChange={e=>edit(e.target.value)}/><span>{value||"Theme default"}</span><button type="button" onClick={()=>edit("")} disabled={!value}>Reset</button></div></label>;}
+function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",validator=canvasUrl}){
+ const [text,T]=useState(value||""),[error,E]=useState(false);
+ useEffect(()=>{T(value||"");E(false);},[value]);
+ return <div className="bzVisualSource"><label>{label}<input aria-label={label} type="url" value={text} placeholder="https://" onChange={e=>T(e.target.value)} onBlur={()=>{const url=validator(text.trim());E(!!text&&!url);if(!text||url)edit(url);}}/></label>{error&&<small role="alert">Use a valid HTTPS URL.</small>}{upload&&<label className="bzVisualUpload">Upload file<input aria-label={"Upload "+label} type="file" accept={accept} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f,edit);e.target.value="";}}/></label>}</div>;
+}
+function BrandLogo({h,brand,device}){
+ const src=h.logo||brand.logo||engineFavicon;
+ return <span className="bzVisualBrandLogo"><img src={src} style={{width:h.useCustom?(device==="mobile"?h.mobileWidth:h.desktopWidth):48,maxHeight:54,objectFit:"contain"}} alt={h.showName?"":brand.name}/>{h.showName&&<b>{brand.name}</b>}</span>;
+}
+function HeaderPreview({h,brand,device,pick=()=>{},selected="",compact=false}){
+ const phone=device==="mobile";return <div className="bzVisualHeader" data-align={phone?h.mobile:h.desktop} style={{background:h.background,color:h.color}}>
+   {phone&&<button type="button" aria-label="Edit menu icon" aria-pressed={selected==="icon-menu"} onClick={()=>pick("icon-menu")}><CanvasIcon kind="menu" header={h}/></button>}
+   <button className="bzVisualLogoButton" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
+   {!phone&&<nav aria-label="Store menu preview"><span>Home</span><span>Products</span>{!compact&&<span>About</span>}</nav>}
+   <div className="bzVisualHeaderIcons">{(phone?["bag"]:["wishlist","search","bag"]).map(k=><button key={k} type="button" aria-label={"Edit "+k+" icon"} aria-pressed={selected==="icon-"+k} onClick={()=>pick("icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
+ </div>;
+}
+const samples=[{id:"sample",name:"Karak Chai Blend",salePrice:850,imageUrl:""}];
+const savedKey=x=>JSON.stringify(x||blank());
+const trimPages=(canvas)=>cleanBuildzyCanvas(canvas)||blank();
+export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasExit,canvasMessage}){
+ const original=readDesign(savedLayout);
+ const baseline={canvas:original.canvas||blank(),journey:original.journey};
+ const [state,S]=useState(()=>({past:[],next:[],now:baseline}));
+ const {canvas,journey}=state.now;
+ const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
+ const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
+ const [ratio,A]=useState(null);
+ const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null);
+ const activePage=canvas.pages[page]||emptyPage,block=activePage.blocks.find(b=>b.id===select);
+ const header=cleanCanvasHeader(canvas.header),card=cleanCanvasCard(canvas.card);
+ const changed=savedKey(state.now)!==savedKey(baseline),pending=changed&&savedKey(state.now)!==savedKey(loaded);
+ const locked=busy||draftBusy||imageBusy;
+ useEffect(()=>{exit.current?.focus();window.scrollTo(0,0);},[]);
+ useEffect(()=>{
+   const src=header.logo||brand.logo;
+   if(!src){A(null);return;}
+   let active=true;const img=new Image();
+   img.onload=()=>{if(active)A([img.naturalWidth,img.naturalHeight]);};
+   img.onerror=()=>{if(active)A(null);};
+   img.src=src;
+   return()=>{active=false;};
+ },[header.logo,brand.logo]);
+ useEffect(()=>{
+   let active=true;
+   api("/admin/design-recovery").then(x=>{if(active)R(x);}).catch(e=>{if(active)B(e.message);});
+   api("/stores/"+brand.slug).then(x=>{if(active)C(Array.isArray(x.products)?x.products.slice(0,4):[]);}).catch(()=>{});
+   return()=>{active=false;};
+ },[brand.slug,savedLayout]);
+ useEffect(()=>{
+   if(!pending)return;
+   const guard=e=>{e.preventDefault();e.returnValue="";};
+   window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);
+ },[pending]);
+ useEffect(()=>{
+   const key=e=>{
+     if(e.key==="Escape"&&preview){V(false);return;}
+     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.target?.matches("textarea,input,select,[contenteditable]")){e.preventDefault();undo(e.shiftKey);}
+   };
+   window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);
+ },[preview]);
+ function apply(fn){S(old=>{const now=fn(old.now);return savedKey(now)===savedKey(old.now)?old:{now,past:[...old.past.slice(-29),old.now],next:[]};});}
+ function undo(redo=false){S(old=>redo?(old.next.length?{now:old.next[0],next:old.next.slice(1),past:[...old.past,old.now]}:old):(old.past.length?{now:old.past.at(-1),next:[old.now,...old.next],past:old.past.slice(0,-1)}:old));}
+ function updateCanvas(fn){apply(old=>({...old,canvas:fn(old.canvas)}));}
+ function pageAt(id,fn){updateCanvas(c=>({...c,pages:{...c.pages,[id]:fn(c.pages[id]||emptyPage)}}));}
+ const patchPage=(key,value)=>pageAt(page,o=>({...o,[key]:value}));
+ function patchBlock(key,value,id=select,idPage=page){pageAt(idPage,o=>({...o,blocks:o.blocks.map(b=>b.id===id?{...b,[key]:value,...(key==="width"?{left:Math.min(b.left,100-value)}:{})}:b)}));}
+ const patchHeader=(key,value)=>updateCanvas(c=>({...c,header:{...cleanCanvasHeader(c.header),useCustom:true,[key]:value}}));
+ const patchCard=(key,value)=>updateCanvas(c=>({...c,card:{...cleanCanvasCard(c.card),[key]:value}}));
+ function pick(id){F(id);T("Content");X("");G("Store");IF("All");}
+ function pagePick(key){Q(key);pick("page");K(null);}
+ function add(type,index=slot??activePage.blocks.length,left=0,top){
+   if(locked||!Object.hasOwn(canvasBlocks,type)||type==="products"&&page!=="home")return;
+   if(activePage.blocks.length>=18||Object.values(canvas.pages).reduce((n,p)=>n+p.blocks.length,0)>=48){B("Canvas block limit reached.");return;}
+   if(type==="products"&&activePage.blocks.some(b=>b.type==="products")){B("This page already has a Products block.");return;}
+   const id="control-"+crypto.randomUUID().replaceAll("-",""),width=left>0?Math.min(70,100-left):100;
+   const y=top??Math.max(0,...activePage.blocks.map(x=>x.top+x.height+16));
+   const b=cleanCanvasBlock({id,type,top:y,label:({hero:"Welcome to "+brand.name,products:"Shop our products",text:"Your story",footer:brand.name})[type]||"",action:type==="hero"?"Shop now":type==="button"?"Learn more":"",href:type==="hero"?"#catalog":"",left,width});
+   pageAt(page,p=>({...p,blocks:[...p.blocks.slice(0,index),b,...p.blocks.slice(index)]}));K(null);pick(id);B("");
+ }
+ function startFromStore(){
+   const home=brand.homepage||{},id=()=>"control-"+crypto.randomUUID().replaceAll("-","");
+   const make=(type,values)=>cleanCanvasBlock({id:id(),type,...values});
+   pageAt("home",()=>({...emptyPage,blocks:[
+     make("hero",{label:home.heroTitle||brand.name,text:home.heroDescription||"",image:brand.banner||home.templatePhoto?.hero,
+       action:"Shop now",href:"#catalog",top:0}),
+     make("products",{label:"Shop products",top:376}),
+   ]}));
+   B("A starting layout was added to your draft. Your live store is unchanged.");
+ }
+ function move(id,index,left){pageAt(page,p=>({...p,blocks:moveCanvasBlock(p.blocks,id,index,left)}));}
+ function drop(e,index){
+   e.preventDefault();e.stopPropagation();
+   const d=drag.current;drag.current=null;K(null);
+   if(!d||locked||preview)return;
+   const rect=editor.current?.getBoundingClientRect();
+   const x=rect?Math.max(0,Math.min(75,Math.round((e.clientX-rect.left)/rect.width*100))):0;
+   const left=rect&&e.clientX-rect.left>rect.width*.18?x:0;
+   if(activePage.layout==="free"&&device==="desktop"){
+     const top=Math.max(0,Math.min(10000,Math.round(e.clientY-(rect?.top||0)-8)));
+     if(d.type)add(d.type,index,left,top);
+     else pageAt(page,p=>({...p,blocks:p.blocks.map(b=>b.id===d.id?{...b,left:Math.min(left,100-b.width),top}:b)}));
+   }else if(d.type)add(d.type,index,device==="mobile"?0:left);
+   else move(d.id,index,left);
+ }
+ function sizeStart(e,b){
+   if(locked)return;
+   e.preventDefault();e.stopPropagation();
+   const target=e.currentTarget,w=editor.current?.getBoundingClientRect().width||1;
+   resize.current={id:b.id,page,x:e.clientX,y:e.clientY,w,start:b.width,height:b.height,left:b.left};
+   target.setPointerCapture(e.pointerId);
+ }
+ function sizeMove(e){
+   const d=resize.current;if(!d)return;
+   const val=Math.max(20,Math.min(100-d.left,Math.round(d.start+(e.clientX-d.x)/d.w*100)));
+   e.currentTarget.parentElement.style.setProperty("--bz-canvas-width",val+"%");
+ }
+ function sizeCancel(e){
+   const d=resize.current;resize.current=null;if(!d)return;
+   e.currentTarget.parentElement.style.setProperty("--bz-canvas-width",d.start+"%");
+ }
+ function sizeEnd(e){
+   const d=resize.current;resize.current=null;if(!d)return;
+   const width=Math.max(20,Math.min(100-d.left,Math.round(d.start+(e.clientX-d.x)/d.w*100)));
+   const height=Math.max(24,Math.min(760,Math.round(d.height+e.clientY-d.y)));
+   pageAt(d.page,p=>({...p,blocks:p.blocks.map(b=>b.id===d.id?{...b,width,height}:b)}));
+ }
+ async function upload(file,done,isLogo=false){
+   if(op.current)return;
+   op.current=true;I(true);B("");
+   let url="";
+   try{
+     if(isLogo){
+       url=URL.createObjectURL(file);
+       const img=new Image();img.src=url;await img.decode();A([img.naturalWidth,img.naturalHeight]);
+     }
+     const image=await optimizeDesignImage(file);
+     const result=await api("/admin/media","POST",{image,name:file.name});
+     const saved=canvasUrl(result.url);if(!saved)throw Error("Upload did not return a usable HTTPS image.");
+     done(saved);
+   }catch(e){B(e.message||"Upload failed.");}
+   finally{if(url)URL.revokeObjectURL(url);I(false);op.current=false;}
+ }
+ function payload(){
+   const next={...original,canvas:trimPages(canvas),journey};
+   if(JSON.stringify(next).length>48000)throw Error("Design exceeds the store limit. Shorten text or reduce the number of blocks.");
+   return next;
+ }
+ async function draft(thenExit=false){
+   if(op.current||!recovery)return;
+   op.current=true;U(true);B("");
+   try{
+     const layout=payload();
+     const result=await api("/admin/design-recovery","PUT",{revision:recovery.revision,library:recovery.library||[],draft:{layout}});
+     R(result);L(result.draft?.layout?{canvas:result.draft.layout.canvas||blank(),journey:result.draft.layout.journey}:state.now);
+     if(thenExit){dialog.current.close();canvasExit();}
+     else B("Draft saved. Your live store is unchanged.");
+   }catch(e){B(e.message||"Could not save draft.");if(e.status===409){try{R(await api("/admin/design-recovery"));}catch{}}}
+   finally{U(false);op.current=false;}
+ }
+ async function publish(){
+   if(locked||op.current)return;
+   try{
+     const layout=payload();
+     if(!window.confirm("Publish this Canvas design to the live storefront?"))return;
+     B("");await save(layout);
+   }catch(e){B(e.message);}
+ }
+ function resume(){
+   const d=recovery?.draft?.layout;if(!d)return;
+   const now={canvas:d.canvas||blank(),journey:d.journey||original.journey};
+   apply(()=>now);L(now);B("Saved draft loaded.");
+ }
+ const canvasProducts=catalog.length?catalog:samples;
+ const selectedIcon=select.startsWith("icon-")?select.slice(5):"bag";
+ const selectedImage=header.custom?.[selectedIcon]||"";
+ const choiceIcon=v=>updateCanvas(c=>{const h=cleanCanvasHeader(c.header),custom={...h.custom};delete custom[selectedIcon];return {...c,header:{...h,useCustom:true,icons:{...h.icons,[selectedIcon]:v},custom}};});
+ const iconRows=(canvasIcons[selectedIcon]||[]).filter(x=>(!search||(x+" "+selectedIcon).toLowerCase().includes(search.toLowerCase().replace(/\s/g,"")))&&(iconFilter==="All"||x.endsWith("Filled")===(iconFilter==="Filled")));
+ const noEdit=e=>{if(!preview)e.preventDefault();};
+ const flow=readJourney(journey).guest;
+ function setFlow(key,value){apply(d=>{const j=readJourney(d.journey);return {...d,journey:{...j,guest:{...j.guest,[key]:value},signed:{...j.signed,[key]:value}}};});}
+ const designPage=page==="home"?null:page;
+ const nativePreview=designPage&&<section className="bzVisualNative" aria-label="Required store content">
+   <small>BUILT-IN · ALWAYS AVAILABLE</small><h2>{canvasPages[page]}</h2>
+   {page==="product"?<><p>{canvasProducts[0].name} · {money(canvasProducts[0].salePrice)}</p><button type="button" disabled>Add to bag</button></>:page==="receipt"?<p>Order confirmation · order number · total</p>:<><p>{page==="shipping"||page==="customer"?"Recipient and delivery details":page==="payment"?"Available payment methods":page==="discounts"?"Eligible coupons and gift cards":"Items, quantity and order summary"}</p><strong>Order total · PKR 850</strong></>}
+ </section>;
+ return <main className="bzCanvasWorkspace bzVisualStudio" aria-label="Buildzy Canvas">
+   <header className="bzCanvasToolbar">
+     <button type="button" className="secondary" ref={exit} disabled={locked} onClick={()=>pending?dialog.current.showModal():canvasExit()}><ArrowLeft size={18}/> Exit Studio</button>
+     <h1>Buildzy Canvas</h1>
+     <Select label="Page" value={page} choices={canvasPages} edit={pagePick}/>
+     <div className="bzVisualDevices" role="group" aria-label="Preview device">
+       <button type="button" aria-pressed={device==="desktop"} onClick={()=>D("desktop")}><Monitor size={17}/> Desktop</button>
+       <button type="button" aria-pressed={device==="mobile"} onClick={()=>D("mobile")}><Smartphone size={17}/> Mobile</button>
+     </div>
+     <button type="button" title="Undo" aria-label="Undo" disabled={!state.past.length||locked} onClick={()=>undo()}><Undo2 size={18}/></button>
+     <button type="button" title="Redo" aria-label="Redo" disabled={!state.next.length||locked} onClick={()=>undo(true)}><Redo2 size={18}/></button>
+     <span className="bzCanvasStatus" role="status">{pending?"Unsaved edits":changed?"Draft saved":"Published layout"}</span>
+     <button type="button" className="secondary" aria-pressed={preview} onClick={()=>V(!preview)}>{preview?"Back to editing":"Preview"}</button>
+     <button type="button" className="secondary" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
+     <button type="button" className="cta" disabled={!changed||locked} onClick={publish}>Publish design</button>
+   </header>
+   {(status||canvasMessage||imageBusy)&&<div className="bzVisualStatus"><Message text={imageBusy?"Uploading file…":status||canvasMessage}/></div>}
+   {!changed&&recovery?.draft?.layout?.canvas&&<button className="secondary bzCanvasResume" type="button" onClick={resume}>Resume saved draft</button>}
+   <dialog className="bzCanvasExitDialog" ref={dialog} aria-labelledby="bz-visual-exit" onCancel={e=>{if(locked)e.preventDefault();}}>
+     <h2 id="bz-visual-exit">Exit with unsaved edits?</h2><p>Your live store will not change.</p>{status&&draftBusy===false&&<Message text={status}/>}
+     <div className="actions"><button type="button" className="secondary" disabled={locked} onClick={()=>dialog.current.close()}>Stay in Studio</button><button type="button" className="secondary" disabled={locked} onClick={()=>{dialog.current.close();canvasExit();}}>Discard edits</button><button type="button" className="cta" disabled={!recovery||locked} onClick={()=>draft(true)}>Save draft and exit</button></div>
+   </dialog>
+   <div className={"bzVisualGrid"+(preview?" is-preview":"")}>
+     {!preview&&<aside className="bzVisualPanel" aria-label={select.startsWith("icon-")?"Icon library":"Toolbox"}>
+       {select.startsWith("icon-")?<><h2>Icon library</h2><p>Editing: {selectedIcon}</p><Input label="Search icons" type="search" value={search} edit={X}/>
+       <div className="bzVisualTabs">{["Store","Social","Share"].map(x=><button type="button" key={x} aria-pressed={category===x} onClick={()=>G(x)}>{x}</button>)}</div>
+       {category==="Store"?<><div className="bzVisualTabs">{["All","Outline","Filled"].map(x=><button type="button" key={x} aria-pressed={iconFilter===x} onClick={()=>IF(x)}>{x}</button>)}</div>
+       <div className="bzVisualGlyphs">{iconRows.map(x=><button type="button" key={x} title={x} aria-label={x} aria-pressed={!selectedImage&&header.icons[selectedIcon]===x} onClick={()=>choiceIcon(x)}><CanvasIcon name={x}/></button>)}</div>
+       {!iconRows.length&&<p>No matching icons.</p>}
+       <Source label="Custom icon" value={selectedImage} edit={url=>patchHeader("custom",{...header.custom,[selectedIcon]:url})} upload={upload}/></>:<>
+       <div className="bzVisualGlyphs">{Object.entries(canvasSocial).filter(([id,label])=>(category!=="Social"||id!=="copy")&&label.toLowerCase().includes(search.toLowerCase())).map(([id,label])=><button type="button" key={id} title={label} aria-label={label} aria-pressed={card.share.includes(id)} onClick={()=>patchCard("share",card.share.includes(id)?card.share.filter(x=>x!==id):[...card.share,id])}><CanvasSocialIcon name={id}/></button>)}</div><p>Enabled icons appear in the product Share menu.</p></>}
+       <button type="button" onClick={()=>pick("page")}>Back to toolbox</button></>:<>
+       <h2>Toolbox</h2><button type="button" className="cta" aria-expanded={tray} onClick={()=>{Y(!tray);K(null);}}><Plus size={16}/> Add block</button>
+       {tray&&<div className="bzVisualTools">{Object.entries(canvasBlocks).filter(([id])=>id!=="products"||page==="home").map(([id,label])=>{const Icon=icons[id];return <button type="button" draggable={!locked} key={id} onDragStart={e=>{drag.current={type:id};e.dataTransfer.setData("text/plain",id);}} onDragEnd={()=>{drag.current=null;}} onClick={()=>add(id)}><Icon size={17}/>{label}</button>;})}</div>}
+       <h3>This page</h3><button type="button" aria-pressed={select==="page"} onClick={()=>pick("page")}>Page background</button>
+       <button type="button" aria-pressed={select==="logo"} onClick={()=>pick("logo")}>Header & logo</button>
+       <button type="button" aria-pressed={select==="card"} onClick={()=>pick("card")}>Product card</button>
+       {activePage.blocks.map((b,i)=><button type="button" key={b.id} aria-pressed={select===b.id} draggable={!locked} onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}} onClick={()=>pick(b.id)}>{i+1}. {b.label||canvasBlocks[b.type]}</button>)}
+       </>}
+     </aside>}
+     <section className="bzVisualStage" data-device={device} aria-label="Page canvas">
+       <HeaderPreview h={header} brand={brand} device={device} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
+       <div ref={editor} className="bzVisualPage" data-layout={activePage.layout} style={{...canvasBackground(activePage.color,activePage.image),"--bz-canvas-page-height":canvasPageHeight(activePage)+"px"}} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview)e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
+         {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{K(0);Y(true);pick("page");}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
+         {activePage.blocks.map((b,i)=><React.Fragment key={b.id}>
+           {!preview&&<button type="button" className="bzVisualInsert" aria-label={"Add block before "+(b.label||canvasBlocks[b.type])} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i)} onClick={()=>{K(i);Y(true);if(select.startsWith("icon-"))pick("page");}}>+{slot===i?" Choose a block":""}</button>}
+           <div className="bzVisualBlock" data-selected={!preview&&select===b.id} style={canvasBlockBox(b)} onClick={()=>{if(!preview&&select!==b.id)pick(b.id);}}>
+             {!preview&&select===b.id&&<button type="button" draggable={!locked} className="bzVisualHandle" onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}}><GripVertical size={14}/>{canvasBlocks[b.type]}</button>}
+             <div onClickCapture={noEdit}><CanvasBlock block={b} preview={!preview}>{b.type==="products"&&<div className="bzVisualProducts">{canvasProducts.map(p=><div key={p.id} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><CanvasProductCard config={card} product={p} price={money(p.salePrice)} preview={!preview} add={<button type="button">{card.action==="plus"?"+":"Add to bag"}</button>}/></div>)}</div>}</CanvasBlock></div>
+             {!preview&&select===b.id&&<button type="button" className="bzVisualResize" aria-label="Resize control" onPointerDown={e=>sizeStart(e,b)} onPointerMove={sizeMove} onPointerUp={sizeEnd} onPointerCancel={sizeCancel}>↘</button>}
+           </div>
+         </React.Fragment>)}
+         {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{K(activePage.blocks.length);Y(true);if(select.startsWith("icon-"))pick("page");}}>＋ Add a block here</button>}
+         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · Default</p><CanvasProductCard config={card} product={canvasProducts[0]} price={money(canvasProducts[0].salePrice)} preview add={<button type="button">{card.action==="plus"?"+":"Add to bag"}</button>}/></div><div><p>Back · On hover</p><CanvasProductCard config={card} product={canvasProducts[0]} price={money(canvasProducts[0].salePrice)} preview showBack add={<button type="button">{card.action==="plus"?"+":"Add to bag"}</button>}/></div></div>}
+       </div>
+       {nativePreview}
+       {!preview&&(select==="logo"||select.startsWith("icon-"))&&<section className="bzVisualLogoPreviews"><h2>Logo previews</h2><p>Desktop</p><HeaderPreview h={header} brand={brand} device="desktop" compact pick={pick}/><p>Mobile</p><HeaderPreview h={header} brand={brand} device="mobile" compact pick={pick}/></section>}
+     </section>
+     {!preview&&<aside className="bzVisualPanel bzVisualProperties" aria-label="Properties">
+       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":"Logo & placement"}</h2>
+       {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
+         {tab==="Content"&&<>
+           <Input label="Title" value={block.label} edit={v=>patchBlock("label",v)} maxLength={100}/>
+           {["hero","text","section","footer"].includes(block.type)&&<label>Text<textarea value={block.text} onChange={e=>patchBlock("text",e.target.value)} maxLength={2000}/></label>}
+           {["hero","image"].includes(block.type)&&<Source label={block.type==="hero"?"Cover photo":"Image"} value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>}
+           {["hero","image"].includes(block.type)&&<Input label="Image description" value={block.alt} edit={v=>patchBlock("alt",v)} maxLength={150}/>}
+           {["hero","button","section","footer"].includes(block.type)&&<><Input label="Button text" value={block.action} edit={v=>patchBlock("action",v)} maxLength={60}/><Input label="Button link" value={block.href} edit={v=>patchBlock("href",v)} placeholder="#catalog or https://"/></>}
+           {["hero","gallery"].includes(block.type)&&<><Select label="Layout" value={block.layout} choices={block.type==="hero"?{single:"Single image",slider:"Slider"}:{grid:"Grid",mosaic:"Collage",slider:"Slider"}} edit={v=>patchBlock("layout",v)}/>
+             {(block.type==="gallery"||block.layout==="slider")&&<>
+             {block.images.map((img,i)=><div className="bzVisualMediaRow" key={i}><img src={img.url} alt=""/><Input label={"Image "+(i+1)+" description"} value={img.alt} edit={v=>patchBlock("images",block.images.map((x,n)=>i===n?{...x,alt:v}:x))}/><button type="button" aria-label={"Remove image "+(i+1)} onClick={()=>patchBlock("images",block.images.filter((_,n)=>n!==i))}>×</button></div>)}
+             {block.images.length<10&&<Source key={block.images.length} label="Add image or slide" value="" edit={url=>{if(url)patchBlock("images",[...block.images,{url,alt:""}]);}} upload={upload}/>}</>}
+           </>}
+         </>}
+         {tab==="Style"&&<><Color label="Background color" value={block.background} edit={v=>patchBlock("background",v)}/><Color label="Text color" value={block.color} edit={v=>patchBlock("color",v)}/>
+           {["section","footer"].includes(block.type)&&<Source label="Background image" value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>}
+           <Select label="Text alignment" value={block.align} choices={["left","center","right"]} edit={v=>patchBlock("align",v)}/>
+           <Input label="Width (%)" type="number" min={20} max={100} value={block.width} edit={v=>patchBlock("width",Math.min(100,Math.max(20,v)))}/>
+           <Input label="Left position (%)" type="number" min={0} max={100-block.width} value={block.left} edit={v=>patchBlock("left",Math.min(100-block.width,Math.max(0,v)))}/>
+           <Input label="Top position (px)" type="number" min={0} max={10000} value={block.top} edit={v=>patchBlock("top",Math.min(10000,Math.max(0,v)))}/>
+           <Input label="Height (px)" type="number" min={24} max={760} value={block.height} edit={v=>patchBlock("height",Math.min(760,Math.max(24,v)))}/>
+           {["hero","image"].includes(block.type)&&<Select label="Image fit" value={block.fit} choices={["cover","contain"]} edit={v=>patchBlock("fit",v)}/>}
+         </>}
+         {tab==="Interaction"&&<>
+           {["hero","gallery","image"].includes(block.type)?<Select label="Effect" value={block.hover} choices={["none","fade","slide","flip","zoom"]} edit={v=>patchBlock("hover",v)}/>:<p>Use the button link in Content to set this block's action.</p>}
+           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)}/><p>Mobile uses tap to play. Video starts muted.</p></>}
+           {block.type==="gallery"&&<Select label="On click" value={block.click} choices={{lightbox:"Open full screen",none:"Do nothing"}} edit={v=>patchBlock("click",v)}/>}
+         </>}
+         <div className="bzVisualTabs"><button type="button" aria-label="Move up" disabled={locked||activePage.blocks[0]?.id===block.id} onClick={()=>move(block.id,activePage.blocks.findIndex(b=>b.id===block.id)-1)}><ArrowUp size={16}/></button><button type="button" aria-label="Move down" disabled={locked||activePage.blocks.at(-1)?.id===block.id} onClick={()=>move(block.id,activePage.blocks.findIndex(b=>b.id===block.id)+2)}><ArrowDown size={16}/></button><button type="button" aria-label="Delete control" disabled={locked} onClick={()=>{pageAt(page,p=>({...p,blocks:p.blocks.filter(b=>b.id!==block.id)}));pick("page");}}><Trash2 size={16}/></button></div>
+       </>}
+       {!block&&select==="page"&&<>
+         <Select label="Canvas layout" value={activePage.layout} choices={{flow:"Responsive rows",free:"Free placement"}} edit={v=>patchPage("layout",v)}/>
+         <Color label="Page background color" value={activePage.color} edit={v=>patchPage("color",v)}/>
+         <Source key={page} label="Page background image" value={activePage.image} edit={v=>patchPage("image",v)} upload={upload}/>
+         {page==="home"&&!canvas.pages.home&&<><button type="button" className="secondary" onClick={()=>pageAt("home",()=>({...emptyPage}))}>Use a blank home page</button><button type="button" className="secondary" onClick={startFromStore}>Start from store branding</button></>}
+         {page==="home"&&canvas.pages.home&&<button type="button" className="secondary" onClick={()=>{if(window.confirm("Restore the existing storefront layout in this draft?"))updateCanvas(c=>{const pages={...c.pages};delete pages.home;return {...c,pages};});}}>Use existing home layout</button>}
+         {!["home","product","receipt"].includes(page)&&<><Select label="Checkout mode" value={flow.mode} choices={{one:"One page",sequential:"Sequential",custom:"Custom steps"}} edit={v=>setFlow("mode",v)}/><Check label="Separate review step" value={flow.review} edit={v=>setFlow("review",v)}/><Select label="Order summary" value={flow.summaryPosition} choices={["left","right","bottom"]} edit={v=>setFlow("summaryPosition",v)}/><Input label="Place order label" value={flow.placeLabel} edit={v=>setFlow("placeLabel",v)}/></>}
+         {page==="receipt"&&<Input label="Thank-you heading" value={journey.confirmation.heading} edit={v=>apply(d=>({...d,journey:{...d.journey,confirmation:{...d.journey.confirmation,heading:v}}}))}/>}
+       </>}
+       {!block&&select==="card"&&<>
+         <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
+         <Select label="Hover effect" value={card.hover} choices={["none","flip","fade","slide","zoom"]} edit={v=>patchCard("hover",v)}/>
+         <Select label="Price placement" value={card.price} choices={{above:"Above product name",below:"Below product name",overlay:"On the image",back:"Back of card"}} edit={v=>patchCard("price",v)}/>
+         <Select label="Card action" value={card.action} choices={{both:"Add to bag and View details",add:"Add to bag",plus:"+ only",details:"View details"}} edit={v=>patchCard("action",v)}/>
+         <div className="bzVisualGlyphs">{Object.entries(canvasSocial).map(([k,label])=><button type="button" key={k} title={label} aria-label={label} aria-pressed={card.share.includes(k)} onClick={()=>patchCard("share",card.share.includes(k)?card.share.filter(x=>x!==k):[...card.share,k])}><CanvasSocialIcon name={k}/></button>)}</div>
+         <Select label="Share icon" value={card.shareIcon} choices={canvasIcons.share} edit={v=>patchCard("shareIcon",v)}/><Source label="Custom share icon" value={card.shareImage} edit={v=>patchCard("shareImage",v)} upload={upload}/>
+       </>}
+       {!block&&(select==="logo"||select.startsWith("icon-"))&&<>
+         <Source label="Store logo" value={header.logo} edit={v=>patchHeader("logo",v)} upload={(f,done)=>upload(f,done,true)}/>
+         <div className="bzVisualRecommendation"><Sparkles size={18}/><h3>Recommended for your header</h3><p>Desktop · Left<br/>Mobile · Center</p><small>{ratio&&ratio[0]/ratio[1]>=1.65?"Wide logo fits beside the menu.":"Keep the logo compact to leave room for menu and bag."}</small>
+         <button type="button" className="cta" onClick={()=>updateCanvas(c=>({...c,header:{...recommendCanvasLogo(...(ratio||[1,1]),c.header),useCustom:true}}))}>Apply recommendation</button></div>
+         <details><summary>Adjust manually</summary><Select label="Desktop placement" value={header.desktop} choices={["left","center","right"]} edit={v=>patchHeader("desktop",v)}/><Select label="Mobile placement" value={header.mobile} choices={["left","center","right"]} edit={v=>patchHeader("mobile",v)}/>
+           <Input label="Desktop logo width" type="number" min={24} max={240} value={header.desktopWidth} edit={v=>patchHeader("desktopWidth",v)}/><Input label="Mobile logo width" type="number" min={24} max={160} value={header.mobileWidth} edit={v=>patchHeader("mobileWidth",v)}/>
+           <Check label="Show store name beside logo" value={header.showName} edit={v=>patchHeader("showName",v)}/><Check label="Sticky header" value={header.sticky} edit={v=>patchHeader("sticky",v)}/><Color label="Header background" value={header.background} edit={v=>patchHeader("background",v)}/><Color label="Icon and text color" value={header.color} edit={v=>patchHeader("color",v)}/></details>
+       </>}
+     </aside>}
+   </div>
+ </main>;
+}

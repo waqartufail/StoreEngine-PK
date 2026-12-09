@@ -1,7 +1,8 @@
+import {CanvasIcon} from "./CanvasSurface";
 import React, { useState } from "react";
 import { link } from "./navigation";
 
-export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[],pages={},customPage=false }) {
+export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[],pages={},customPage=false,canvasHeader }) {
   const [expanded, setExpanded] = useState(false);
   if (!menu.enabled || !menu.items.length) return null;
   const home = link("/store/" + slug);
@@ -55,7 +56,7 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
     data-placement={menu.placement} data-style={menu.style} data-align={menu.alignment} data-density={menu.density}
     data-inline={inline} data-crowded={menu.items.length > 5}>
     <button className="shopMenuToggle" type="button" aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
-      <span aria-hidden="true">☰</span> {t("Menu", "Menu")}
+      {canvasHeader?<CanvasIcon kind="menu" header={canvasHeader}/>:<span aria-hidden="true">☰</span>} {t("Menu", "Menu")}
     </button>
     <div className="shopMenuLinks" data-open={expanded}>{menu.items.map(renderItem)}</div>
   </div>;
