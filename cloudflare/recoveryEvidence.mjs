@@ -1,10 +1,11 @@
 // Compare independently persisted enumeration evidence without exposing transaction bodies.
 // Recovery control remains in the original database. Missing or changed evidence blocks release.
 const tables=[
+["marketplace_read_credentials",["store_id","channel","revision","iv","cipher"],["store_id","channel"]],
 ["account_enum_runs",["store_id","channel","payout_id","connection","fingerprint","run_id","revision","phase","cursor","status","updated_at"],["store_id","channel","payout_id"]],
 ["account_enum_rows",["run_id","scope","id","body","amount","currency"],["run_id","scope","id"]],
 ["account_enum_tokens",["run_id","scope","token"],["run_id","scope","token"]],
-["account_enum_done",["run_id","scope"],["run_id","scope"]]];
+["account_enum_done",["run_id","scope"],["run_id","scope"]],["account_enum_verify",["run_id","scope","last_id","sum","count","currency"],["run_id","scope"]]];
 const enc=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join(""),fail=m=>{throw Object.assign(Error(m),{status:409});};
 async function exists(db,name){return !!await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();}
 export async function evidenceTasks(env){const out=[];for(const [table] of tables){const a=await exists(env.DB,table),b=await exists(env.RECOVERY_DB,table);if(a||b)out.push({kind:"IndependentEvidence",storeId:0,reference:table,table});}return out;}
