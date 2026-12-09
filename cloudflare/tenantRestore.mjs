@@ -5,7 +5,9 @@ const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","re
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
-const unbooked=o=>o.booking==="Unbooked"||o.booking==="Not required"&&o.fulfillment==="pickup";
+const digitalOnly=o=>Array.isArray(o.items)&&o.items.length>0&&o.items.every(i=>i.productType==="digital");
+const unbooked=o=>o.booking==="Unbooked"||o.booking==="Not required"&&(o.fulfillment==="pickup"||digitalOnly(o));
+const validDigital=o=>!o.digitalFulfilled||o.paymentVerified===true&&o.isCod===false&&o.status!=="Cancelled"&&o.items?.some(i=>i.productType==="digital")&&Number.isFinite(Date.parse(o.digitalFulfilledAt));
 const minor=x=>{const n=Math.round(x*100);if(typeof x!=="number"||!Number.isSafeInteger(n)||n<0||Math.abs(x-n/100)>1e-8)fail("Invalid order amount.");return n;};
 function eligible(o,financial=false){return o.isCod===true&&!o.paymentVerified&&!o.gatewayPayment&&!o.paymentReference&&!o.tracking&&unbooked(o)&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&!o.refunds?.length&&!o.gatewayRefundAttempts?.length&&!o.returns?.length&&(financial||!complexFinancial(o));}
 export function validateAmount(o){if(!Array.isArray(o.items)||!o.items.length)fail("Order lines missing.");let subtotal=0;for(const i of o.items){if(!Number.isSafeInteger(i.quantity)||i.quantity<1)fail("Invalid order quantity.");subtotal+=minor(i.unitPrice)*i.quantity;}const discounts=minor(o.couponDiscount??0)+minor(o.newsletterDiscount??0)+minor(o.loyaltyDiscount??0);if(!Number.isSafeInteger(subtotal)||discounts>subtotal||subtotal!==minor(o.subtotal)||minor(o.total)!==subtotal-discounts+minor(o.shipping)+minor(o.tax??0))fail("Order amount reconciliation failed.");}
@@ -15,7 +17,7 @@ function recoveryLines(o,products){
  const lines=[];const seen=new Set();
  for(const item of o.items||[]){
  const id=item.productId??item.id,p=products.find(x=>x.id===id);
- if(!p||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.productType==="digital"||p.productType==="digital")fail("Invalid physical order item.");
+ if(!p||!Number.isSafeInteger(item.quantity)||item.quantity<1||((item.productType==="digital")!==(p.productType==="digital"))||p.productType==="digital"&&(o.isCod!==false||o.paymentVerified!==true))fail("Invalid order item or digital payment evidence.");
  const key=JSON.stringify([id,item.variantId||null]);if(seen.has(key))fail("Duplicate order line.");seen.add(key);
  if(item.bundleComponents){
  if(p.productType!=="bundle"||item.variantId||!Array.isArray(p.bundleItems)||!Array.isArray(item.bundleComponents)||!item.bundleComponents.length)fail("Invalid bundle evidence.");
@@ -32,7 +34,7 @@ function evidenceLines(o,currentProducts,archivedProducts){
  const used=new Map(),positions=new Set();
  for(const l of lines){
  const p=currentProducts.find(x=>x.id===l.productId),a=archivedProducts.find(x=>x.id===l.productId);
- if(!p||!a||["bundle","digital"].includes(p.productType)||stable(stockProjection(p))!==stable(stockProjection(a)))fail("Current and archived inventory evidence differs.");
+ if(!p||!a||p.productType==="bundle"||p.productType!==a.productType||stable(stockProjection(p))!==stable(stockProjection(a)))fail("Current and archived inventory evidence differs.");
  const variants=p.variants||[],v=l.variantId?variants.find(x=>x.id===l.variantId):null;
  if(l.variantId&&!v||!l.variantId&&variants.length||l.reason==="Bundle sale"&&variants.length)fail("Variant identity differs.");
  if(!Number.isSafeInteger(p.stock)||p.stock<0||variants.length&&(new Set(variants.map(x=>x.id)).size!==variants.length||variants.some(x=>!validAllocation(x))||variants.reduce((n,x)=>n+x.stock,0)!==p.stock)||!variants.length&&!validAllocation(p))fail("Invalid variant or warehouse inventory.");
@@ -57,7 +59,7 @@ export function verifiedRefundLedger(o,full=false){
  let total=0;for(const r of refunds){const a=attempts.find(x=>x.id===r.id);if(!r.id||r.providerVerified!==true||!a||a.status!=="Verified"||a.amount!==minor(r.amount)||a.prior!==total||a.amount<=0)return false;total+=a.amount;}
  return total<=minor(o.total)&&(!full||total===minor(o.total));
 }
-function uncomplicatedTerminal(o,financial=false){return !o.digitalFulfilled&&verifiedRefundLedger(o)&&(financial||!complexFinancial(o));}
+function uncomplicatedTerminal(o,financial=false){return validDigital(o)&&verifiedRefundLedger(o)&&(financial||!complexFinancial(o));}
 // Never replay money movement or rewards. A recovered order can refer to a financial
 // transaction only when the authenticated archive and current financial state support it.
 const complexFinancial=o=>!!(o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid);
@@ -135,7 +137,7 @@ export async function verifyTerminalOrders(env,current,archived,track,financial=
  if(o.returns?.some(r=>r.status!=="Rejected")||(o.isCod===true?(o.paymentVerified||o.gatewayPayment||o.paymentReference||o.refunds?.length):(o.giftCardId?(!financial.has(o.id)||!o.giftCardRestoredAt):(!o.paymentVerified||!o.gatewayPayment||!verifiedRefundLedger(o,true))))||o.tracking||!unbooked(o)||live&&(!openStates.has(live.status)||live.inventoryRestoredAt))fail("Cancellation requires unbooked COD or fully refunded gateway payment and original stock-return proof.");
  verifyCancellationInventory(o,current.products,archived.products);
  }else{
- if(o.fulfillment==="pickup"&&o.booking==="Not required"&&!o.tracking&&o.status==="Delivered"){if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(o.giftCardId&&financial.has(o.id))))fail("Pickup transaction evidence incomplete.");reconcileOrderInventory(o,current.products,archived.products);verifyReturnInventory(o,current.products,archived.products);verified.add(o.id);continue;}
+ if((o.fulfillment==="pickup"||digitalOnly(o))&&o.booking==="Not required"&&!o.tracking&&o.status==="Delivered"){if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(o.giftCardId&&financial.has(o.id))))fail("Pickup transaction evidence incomplete.");reconcileOrderInventory(o,current.products,archived.products);verifyReturnInventory(o,current.products,archived.products);verified.add(o.id);continue;}
  if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.booking!=="Booked"||!o.tracking||!o.courier||!shipmentStates[o.status].has(normalizedStatus(o.courierStatus)))fail("Archived shipment status or identity incomplete.");
  if(o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(o.giftCardId&&financial.has(o.id))))fail("Shipment payment evidence incomplete.");
  const key=x=>String(x.courier||"").toLowerCase()+":"+x.tracking;
@@ -177,8 +179,8 @@ export async function verifyMissingPaidOrders(env,current,archived,observe,verif
  if(stable(current.paymentProviders)!==stable(archived.paymentProviders))fail("Payment session or provider configuration differs.");
  for(const o of missing){
  const g=o.gatewayPayment;
- if(o.giftCardId&&financial.has(o.id)){if(!verifiedTerminal.has(o.id)&&(!openStates.has(o.status)||!unbooked(o)||o.tracking)||o.digitalFulfilled||o.returns?.length&&!verifiedTerminal.has(o.id))fail("Gift card fulfillment requires reconciliation.");validateAmount(o);reconcileOrderInventory(o,current.products,archived.products);verified.add(o.id);continue;}
- if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||(!verifiedTerminal.has(o.id)&&(!unbooked(o)||o.tracking||!openStates.has(o.status)))||o.inventoryRestoredAt&&!(verifiedTerminal.has(o.id)&&o.status==="Cancelled")||o.digitalFulfilled||!verifiedRefundLedger(o,o.status==="Cancelled")||o.returns?.length&&!verifiedTerminal.has(o.id)||o.giftCardId||o.giftCardAmount||complexFinancial(o)&&!financial.has(o.id))fail("Paid order requires additional reconciliation.");
+ if(o.giftCardId&&financial.has(o.id)){if(!verifiedTerminal.has(o.id)&&(!openStates.has(o.status)||!unbooked(o)||o.tracking)||!validDigital(o)||o.returns?.length&&!verifiedTerminal.has(o.id))fail("Gift card fulfillment requires reconciliation.");validateAmount(o);reconcileOrderInventory(o,current.products,archived.products);verified.add(o.id);continue;}
+ if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||(!verifiedTerminal.has(o.id)&&(!unbooked(o)||o.tracking||!openStates.has(o.status)))||o.inventoryRestoredAt&&!(verifiedTerminal.has(o.id)&&o.status==="Cancelled")||!validDigital(o)||!verifiedRefundLedger(o,o.status==="Cancelled")||o.returns?.length&&!verifiedTerminal.has(o.id)||o.giftCardId||o.giftCardAmount||complexFinancial(o)&&!financial.has(o.id))fail("Paid order requires additional reconciliation.");
  const sessions=archived.sandboxPayments||[];
  const matching=sessions.filter(p=>p.orderId===o.id||p.transactionId===g.tracker||p.captureId===g.captureId);
  if(matching.length!==1)fail("Unique archived paid session required.");
@@ -241,12 +243,14 @@ export function recoveryComparison(current,archived,others=[]){
 export function validateRecoveredStore(current,archived){
  const errors=[];
  const products=new Map(archived.products.map(p=>[p.id,p]));
+ const knownWarehouses=new Set(["main",...(archived.warehouses||[]).map(w=>w.id)]);
+ if(Array.isArray(archived.warehouses)&&new Set(archived.warehouses.map(w=>w.id)).size!==archived.warehouses.length)errors.push("Duplicate warehouse identity");
  for(const p of archived.products){
  if(!Number.isSafeInteger(p.stock)||p.stock<0)errors.push("Invalid product stock: "+p.id);
  if(p.productType==="bundle"){if(!Array.isArray(p.bundleItems)||!p.bundleItems.length||new Set(p.bundleItems.map(x=>x.productId)).size!==p.bundleItems.length||p.bundleItems.some(x=>!products.has(x.productId)||["bundle","digital"].includes(products.get(x.productId).productType)||products.get(x.productId).variants?.length||!Number.isSafeInteger(x.quantity)||x.quantity<=0))errors.push("Invalid bundle components: "+p.id);continue;}
- const variants=p.variants||[];if(variants.length){if(new Set(variants.map(v=>v.id)).size!==variants.length||variants.some(v=>!validAllocation(v))||variants.reduce((n,v)=>n+v.stock,0)!==p.stock)errors.push("Invalid variant stock: "+p.id);}else if(!validAllocation(p))errors.push("Invalid warehouse stock: "+p.id);
+ const variants=p.variants||[];for(const row of variants.length?variants:[p])if(Object.entries(row.warehouseStock||{}).some(([id,n])=>n>0&&!knownWarehouses.has(id)))errors.push("Unknown warehouse allocation: "+p.id);if(variants.length){if(new Set(variants.map(v=>v.id)).size!==variants.length||variants.some(v=>!validAllocation(v))||variants.reduce((n,v)=>n+v.stock,0)!==p.stock)errors.push("Invalid variant stock: "+p.id);}else if(!validAllocation(p))errors.push("Invalid warehouse stock: "+p.id);
  }
- for(const o of archived.orders){for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
+ for(const o of archived.orders){const changed=!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o));if(changed){if(!validDigital(o))errors.push("Invalid digital fulfillment: "+o.id);if(o.customerUid&&!(archived.customerAccounts||[]).some(a=>a.uid===o.customerUid))errors.push("Missing customer identity: "+o.id);if(o.giftCardId&&!(archived.giftCards||[]).some(a=>a.id===o.giftCardId))errors.push("Missing gift card: "+o.id);}for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
  return {status:errors.length?"Review":"Match",issues:errors.slice(0,100),issueCount:errors.length};
 }
 export function tenantTablePolicy(name){

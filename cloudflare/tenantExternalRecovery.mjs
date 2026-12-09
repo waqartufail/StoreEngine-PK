@@ -21,8 +21,8 @@ export function tenantExternalTasks(current,archived,createdAt,independent=null)
 }
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(stable(value)))),x=>x.toString(16).padStart(2,"0")).join("");
 async function init(db){await db.prepare("CREATE TABLE IF NOT EXISTS workspace_tenant_external_recovery(id TEXT PRIMARY KEY,revision INTEGER NOT NULL,task_hash TEXT NOT NULL,cursor INTEGER NOT NULL,total INTEGER NOT NULL,version INTEGER NOT NULL,status TEXT NOT NULL,progress TEXT NOT NULL,reason TEXT NOT NULL,started_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)").run();}
-function view(r,total){return r?{status:r.status,cursor:r.cursor,total:r.total,reason:r.reason,updatedAt:r.updated_at,startedAt:r.started_at}:{status:total?"Not started":"Matched",cursor:0,total,reason:""};}
-export async function tenantExternalStatus(db,r,tasks){await init(db);const row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();if(!row||row.revision!==r.expected_revision||row.task_hash!==await hash(tasks))return view(null,tasks.length);return view(row,tasks.length);}
+function view(r,tasks){const total=tasks.length,current=tasks[r?.cursor||0],last=r?.cursor>0?tasks[r.cursor-1]:null,describe=t=>t?{kind:t.kind,reference:String(t.reference||"").slice(0,160)}:null;return r?{status:r.status,cursor:r.cursor,total:r.total,reason:r.reason,updatedAt:r.updated_at,startedAt:r.started_at,expiresAt:Math.min(r.started_at+60*60000,r.updated_at+15*60000),current:describe(current),lastCompleted:describe(last)}:{status:total?"Not started":"Matched",cursor:0,total,reason:"",current:describe(current),lastCompleted:null};}
+export async function tenantExternalStatus(db,r,tasks){await init(db);const row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();if(!row||row.revision!==r.expected_revision||row.task_hash!==await hash(tasks))return view(null,tasks);return view(row,tasks);}
 export async function assertTenantExternal(db,r,tasks,now=Date.now()){
  if(!tasks.length)return;
  const v=await tenantExternalStatus(db,r,tasks);if(v.status!=="Matched"||v.cursor!==tasks.length||now-v.updatedAt>15*60000||now-v.startedAt>60*60000)fail("Complete fresh tenant external reconciliation before publication.");
@@ -39,14 +39,14 @@ async function observe(env,current,archived,t,progress){
  return {status:"Review",reason:"Unsupported reconciliation check"};
 }
 export async function advanceTenantExternal(env,r,current,archived,tasks,{restart=false,observeCheck=observe}={}){
- const db=env.DB;await init(db);if(!tasks.length)return view(null,0);
+ const db=env.DB;await init(db);if(!tasks.length)return view(null,tasks);
  const fingerprint=await hash(tasks),now=Date.now();
  let row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();
  if(!row){await db.prepare("INSERT OR IGNORE INTO workspace_tenant_external_recovery VALUES(?,?,?,0,?,0,'Running','','',?,?)").bind(r.id,r.expected_revision,fingerprint,tasks.length,now,now).run();}
  else if(restart===true){await db.prepare("UPDATE workspace_tenant_external_recovery SET revision=?,task_hash=?,cursor=0,total=?,version=version+1,status='Running',progress='',reason='',started_at=?,updated_at=? WHERE id=? AND version=? AND EXISTS(SELECT 1 FROM workspace_transactional_recovery WHERE id=? AND status='Quarantined')").bind(r.expected_revision,fingerprint,tasks.length,now,now,r.id,row.version,r.id).run();}
  row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();
  if(!row||row.task_hash!==fingerprint||row.revision!==r.expected_revision||row.total!==tasks.length)fail("Recovery reconciliation scope changed.");
- if(row.status!=="Running")return view(row,tasks.length);
+ if(row.status!=="Running")return view(row,tasks);
  if(now-row.started_at>60*60000)fail("Reconciliation expired; restart external checks.");
  let result;try{result=await observeCheck(env,current,archived,tasks[row.cursor],row.progress?JSON.parse(row.progress):null);}catch{result={status:"Review",reason:"Provider check unavailable"};}
  const cursor=row.cursor+(result.status==="Match"?1:0),status=result.status==="Match"?(cursor===tasks.length?"Matched":"Running"):result.status==="Continue"?"Running":"Review";
