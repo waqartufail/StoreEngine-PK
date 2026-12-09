@@ -1,0 +1,56 @@
+name: Buildzy encrypted D1 archives
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to archive
+        required: true
+        type: choice
+        options: [dev, qa, production]
+        default: dev
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: vars.BUILDZY_FULL_BACKUPS_ENABLED == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, qa, production]
+    environment: backup-${{ matrix.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: d1-archive-${{ matrix.environment }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Wrangler
+        if: github.event_name == 'schedule' || inputs.environment == matrix.environment
+        run: npm install --no-save --no-package-lock wrangler@4
+      - name: Export and verify encrypted archive
+        if: github.event_name == 'schedule' || inputs.environment == matrix.environment
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_ARCHIVE_SECRET: ${{ secrets.D1_ARCHIVE_SECRET }}
+          BACKUP_ENV: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+          mkdir -m 700 encrypted-backup
+          node cloudflare/d1-disaster-recovery.mjs backup "$BACKUP_ENV" "encrypted-backup/${BACKUP_ENV}-${GITHUB_RUN_ID}.enc"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'schedule' || inputs.environment == matrix.environment
+        with:
+          name: encrypted-d1-${{ matrix.environment }}-${{ github.run_id }}
+          path: encrypted-backup/*.enc
+          retention-days: 30
+          if-no-files-found: error
