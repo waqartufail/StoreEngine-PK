@@ -29,3 +29,7 @@ export function marketStock(rule,p,v,available){
  const allowed=marketCommerce(rule).warehouseIds;if(!allowed.length||p.productType==="digital")return available;
  const row=v||p,map=row.warehouseStock||{main:row.stock};return Math.max(0,Math.min(available,allowed.reduce((n,id)=>n+(map[id]||0),0)));
 }
+
+// Use only the merchant's existing verified storefront origin. This helper creates
+// destination-specific links; it does not claim ownership of a second hostname.
+export function marketStoreLink(storeUrl,country){if(!/^[A-Z]{2}$/.test(country))return "";try{const u=new URL(storeUrl);if(u.protocol!=="https:"||u.username||u.password)return "";u.searchParams.set("market",country);return u.href;}catch{return "";}}

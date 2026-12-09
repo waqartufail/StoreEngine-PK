@@ -27,3 +27,6 @@ test("DEV-102 checkout applies destination price and warehouse restriction and r
  assert.throws(()=>checkout(structuredClone(shop),structuredClone(state),{...input,requestId:"market-test-3",country:"US"}),/Executive/);
  saveGlobalMarket(state,{...globalMarkets(state)[0],deliveryCountries:[]});assert.throws(()=>checkout(structuredClone(shop),structuredClone(state),{...input,requestId:"market-test-4"}),/Executive/);
 });
+
+import {marketStoreLink} from "../checkout-service/marketCommerce.mjs";
+test("DEV-102 market links retain tenant identity and HTTPS origin",()=>{assert.equal(marketStoreLink("https://shop.example/?store=tea&lang=ur","PK"),"https://shop.example/?store=tea&lang=ur&market=PK");assert.equal(marketStoreLink("https://tea.example/","AE"),"https://tea.example/?market=AE");assert.equal(marketStoreLink("javascript:alert(1)","PK"),"");assert.equal(marketStoreLink("https://shop.example/","bad"),"");});
