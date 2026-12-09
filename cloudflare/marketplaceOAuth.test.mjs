@@ -21,3 +21,6 @@ test("Meta revocation confirms explicit success only for OAuth user credential",
 
 import {manualRevocationStatus} from "./marketplaceRevocation.mjs";
 test("manual removal confirmation never claims verified remote revocation",()=>{assert.equal(manualRevocationStatus("Manual provider removal required"),"Merchant confirmed provider removal");assert.equal(manualRevocationStatus("Remote revocation unconfirmed"),"Merchant confirmed provider removal");assert.throws(()=>manualRevocationStatus("Provider tokens revoked"));});
+
+import {revocationCapability,revocationResolved,revocationPending} from "./marketplaceRevocation.mjs";
+test("provider capabilities distinguish seller completion from remote API evidence",()=>{for(const ch of ["amazon","tiktok","daraz"])assert.equal(revocationCapability(ch).mode,"seller-confirmation");for(const ch of ["ebay","meta"])assert.equal(revocationCapability(ch).mode,"automatic-with-fallback");assert.equal(revocationResolved("Merchant confirmed provider removal"),true);assert.equal(revocationResolved("Remote revocation unconfirmed"),false);assert.equal(revocationPending("Revoking provider authorization"),true);});
