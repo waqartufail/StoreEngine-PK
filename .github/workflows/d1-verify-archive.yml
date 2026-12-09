@@ -77,6 +77,11 @@ jobs:
           BACKUP_ENV: ${{ inputs.environment }}
           D1_ARCHIVE_SECRET: ${{ secrets.D1_ARCHIVE_SECRET }}
         run: node cloudflare/d1-disaster-recovery.mjs verify "$BACKUP_ENV" verify-archive/input.enc
+      - name: Restore authenticated archive into isolated local database
+        env:
+          BACKUP_ENV: ${{ inputs.environment }}
+          D1_ARCHIVE_SECRET: ${{ secrets.D1_ARCHIVE_SECRET }}
+        run: node cloudflare/d1-disaster-recovery.mjs drill "$BACKUP_ENV" verify-archive/input.enc
       - name: Clean temporary files
         if: always()
         run: rm -rf verify-archive
