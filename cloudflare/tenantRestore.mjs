@@ -1,6 +1,6 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
-const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance"]);
+const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
@@ -142,12 +142,21 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  for(const [table,rows] of Object.entries(archived.tables)){
  if(!allowed.has(table))continue;
  const existing=current.tables[table];if(!Array.isArray(rows)||!Array.isArray(existing))fail("Tenant table schema changed.");
- const cols=table==="accounting_audit"?["store_id","id","at","kind","status","detail"]:table==="report_recovery_acceptance"?["store_id","id","acceptedAt"]:table==="acquisition_spend"?["store_id","id","date","source","campaign","amount","note"]:["store_id","id","source","campaign","stage","value","firstAt","lastAt","abandonedAt"];
- const by=new Map(existing.map(r=>[r.id,r])),seen=new Set();
+ const specs={
+ accounting_audit:[["store_id","id","at","kind","status","detail"],["store_id","id"]],
+ report_recovery_acceptance:[["store_id","id","acceptedAt"],["store_id","id"]],
+ acquisition_spend:[["store_id","id","date","source","campaign","amount","note"],["store_id","id"]],
+ report_carts:[["store_id","id","source","campaign","stage","value","firstAt","lastAt","abandonedAt"],["store_id","id"]],
+ ad_spend_daily:[["store_id","provider","account","date","currency","micros","observed_at"],["store_id","provider","account","date"]],
+ ad_spend_campaign:[["store_id","provider","account","date","campaign_id","campaign_name","currency","micros","pkr_minor","fx_rate","fx_date","fx_source","observed_at"],["store_id","provider","account","date","campaign_id"]],
+ ad_spend_snapshots:[["store_id","provider","account","date","observed_at","currency","fx_ready"],["store_id","provider","account","date"]]
+ };
+ const [cols,keys]=specs[table],identity=row=>JSON.stringify(keys.map(k=>String(row[k])));
+ const by=new Map(existing.map(r=>[identity(r),r])),seen=new Set();
  for(const row of rows){
- if(String(row.store_id)!==String(storeId)||typeof row.id!=="string"||!row.id||seen.has(row.id)||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&!["string","number"].includes(typeof row[k])))fail("Invalid archived tenant row.");
- seen.add(row.id);if(by.has(row.id))continue;
- statements.push(db.prepare("INSERT INTO "+table+" ("+cols.join(",")+") VALUES ("+cols.map(()=>"?").join(",")+") ON CONFLICT(store_id,id) DO NOTHING").bind(...cols.map(k=>row[k])));
+ if(String(row.store_id)!==String(storeId)||keys.some(k=>row[k]===null||row[k]===undefined||String(row[k])==="")||seen.has(identity(row))||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&(!["string","number"].includes(typeof row[k])||typeof row[k]==="number"&&!Number.isFinite(row[k]))))fail("Invalid archived tenant row.");
+ seen.add(identity(row));if(by.has(identity(row)))continue;
+ statements.push(db.prepare("INSERT INTO "+table+" ("+cols.join(",")+") VALUES ("+cols.map(()=>"?").join(",")+") ON CONFLICT("+keys.join(",")+") DO NOTHING").bind(...cols.map(k=>row[k])));
  if(statements.length>8)fail("Tenant row recovery exceeds atomic batch limit.");
  }
  }
@@ -156,4 +165,20 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
 export function recoveryComparison(current,archived,others=[]){
  const compare=(key)=>{const a=current[key]||[],b=archived[key]||[],old=new Map(a.map(x=>[x.id,x])),next=new Map(b.map(x=>[x.id,x]));return {current:a.length,archived:b.length,missing:b.filter(x=>!old.has(x.id)).length,changed:b.filter(x=>old.has(x.id)&&stable(old.get(x.id))!==stable(x)).length,liveOnly:a.filter(x=>!next.has(x.id)).length,collisions:b.filter(x=>others.some(s=>(s[key]||[]).some(y=>y.id===x.id))).length};};
  return {orders:compare("orders"),products:compare("products"),changedSections:[...new Set([...Object.keys(current),...Object.keys(archived)])].filter(k=>stable(current[k])!==stable(archived[k])).sort(),paymentChecks:archived.orders.filter(x=>x.paymentVerified&&!current.orders.some(y=>y.id===x.id)).length,terminalChecks:archived.orders.filter(x=>terminalStates.has(x.status)&&stable(current.orders.find(y=>y.id===x.id))!==stable(x)).length};
+}
+// Recovery validation: fail closed on broken product references or inconsistent stock.
+export function validateRecoveredStore(current,archived){
+ const errors=[];
+ const products=new Map(archived.products.map(p=>[p.id,p]));
+ for(const p of archived.products){
+ if(!Number.isSafeInteger(p.stock)||p.stock<0)errors.push("Invalid product stock: "+p.id);
+ if(p.productType==="bundle"){if(!Array.isArray(p.bundleItems)||!p.bundleItems.length||new Set(p.bundleItems.map(x=>x.productId)).size!==p.bundleItems.length||p.bundleItems.some(x=>!products.has(x.productId)||["bundle","digital"].includes(products.get(x.productId).productType)||products.get(x.productId).variants?.length||!Number.isSafeInteger(x.quantity)||x.quantity<=0))errors.push("Invalid bundle components: "+p.id);continue;}
+ const variants=p.variants||[];if(variants.length){if(new Set(variants.map(v=>v.id)).size!==variants.length||variants.some(v=>!validAllocation(v))||variants.reduce((n,v)=>n+v.stock,0)!==p.stock)errors.push("Invalid variant stock: "+p.id);}else if(!validAllocation(p))errors.push("Invalid warehouse stock: "+p.id);
+ }
+ for(const o of archived.orders){for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
+ return {status:errors.length?"Review":"Match",issues:errors.slice(0,100),issueCount:errors.length};
+}
+export function tenantTableComparison(archived,current){
+ if(!archived)return [];
+ return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name];return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:allowed.has(name),status:!Array.isArray(live)?"Schema missing":allowed.has(name)?"Insert missing only":stable(rows)===stable(live)?"Preserved":"Review required"};});
 }
