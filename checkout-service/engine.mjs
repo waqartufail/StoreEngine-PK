@@ -338,6 +338,7 @@ function checkout(s, state, b) {
   const rate = s.config.shipping;
   const legacyShipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
+  let redeemedSubscriber = null;
   let couponCents = 0;
   if(!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
     const best=automaticCoupon(s,subtotal,b.customerUid,lines);if(best)b={...b,couponCode:best.code};
@@ -357,6 +358,7 @@ function checkout(s, state, b) {
       fail("Newsletter offer unavailable for this order.");
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
+    redeemedSubscriber = sub;
   }
   const discounts=discountAmounts(subtotal,couponCents,discount,s.config.discountPolicy);couponCents=discounts.coupon;discount=discounts.newsletter;
   const ledger=s.growth?.ledger||[];const balance=ledger.filter(x=>x.uid===b.customerUid).reduce((n,x)=>n+x.points,0);const redemption=rewardAmount({subtotal,coupon:couponCents,newsletter:discount,balance,requested:b.redeemPoints||0,policy:s.config.discountPolicy,redemption:s.growth?.config});if(b.redeemPoints&&(!b.customerUid||!s.growth?.config?.enabled||redemption.points!==b.redeemPoints))fail("Reward balance or discount rules changed. Review checkout.",409);
@@ -402,6 +404,7 @@ function checkout(s, state, b) {
   o.orderNumber=formatOrderNumber(o.id,o.createdAt,readJourney(journey).number);
   if(redemption.points)s.growth.ledger.push({key:"redeem:"+o.id,uid:b.customerUid,points:-redemption.points,reason:"Checkout redemption",at:o.createdAt});
   const affiliate=s.growth?.affiliates?.find(x=>x.code===affiliateCode&&x.status==="Active"&&x.uid!==b.customerUid);if(s.growth?.config?.affiliateEnabled&&affiliate){o.affiliateCode=affiliate.code;o.affiliateCommission=Math.round(Math.max(0,subtotal-discount-couponCents-redemption.cents)*(affiliate.kind==="fixed"?0:affiliate.rate)/100)/100;if(affiliate.kind==="fixed")o.affiliateCommission=Math.min((subtotal-discount-couponCents-redemption.cents)/100,affiliate.rate);}
+  if(redeemedSubscriber){redeemedSubscriber.usedByOrder=o.id;redeemedSubscriber.usedDiscount=discount/100;}
   (s.reportCosts??={})[String(o.id)]=snapshotCost(s,items);
   s.orders.unshift(o);
   return o;
