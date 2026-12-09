@@ -20,11 +20,12 @@ const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.
   loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});
+const promoVideo=Buffer.from("GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAALREU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggK77AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIHU54PElvm9OcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QF9eEA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIHU54PElvm9NnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QRLngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAGQAsQEABRCsABgAGFgv9AAIcACjlYEAyACxAQAFEKwAGAAYWC/0AAhwAKOVgQEsALEBAAUQrAAYABhYL/QACHAAo5WBAZAAsQEABRCsABgAGFgv9AAIcACjlYEB9ACxAQAFEKwAGAAYWC/0AAhwAKOVgQJYALEBAAUQrAAYABhYL/QACHAAo5WBArwAsQEABRAQFGAAYWC/0AAhwACjlYEDIACxAQAFEKwAGAAYWC/0AAhwAKOVgQOEALEBAAUQrAAYABhYL/QACHAAHFO7a5G7j7OBALeK94EB8YIBo/CBAw==","base64");
 const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>';
 function canonical(layout){return {...layout,canvas:cleanBuildzyCanvas(layout.canvas)};}
 try{
   for(const width of [1360,390]){
-    const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce"});
+    const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:width>600?"no-preference":"reduce",hasTouch:width<600});
     const page=await ctx.newPage(),errors=[];
     page.setDefaultTimeout(8500);
     page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
@@ -34,8 +35,9 @@ try{
     await ctx.route("https://canvas.example/**",async route=>{
       const {pathname}=new URL(route.request().url()),method=route.request().method();
       if(pathname==="/admin"||pathname==="/store/canvas-test")return route.fulfill({contentType:"text/html",body:html});
+      if(pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:[{id:1,name:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,variants:[],gallery:[]}]}});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:4},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,variants:[],gallery:[]}))}});
       if(pathname==="/api/admin/design-recovery"){
         if(method==="PUT"){
           if(throwSave){throwSave=false;return route.fulfill({status:503,json:{message:"Simulated save failure"}});}
@@ -48,7 +50,9 @@ try{
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
         assert.equal(req.version,1);
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
-        assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"gif");
+        assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"video");
+        assert.equal(layout.canvas.card.sharePlacement,"back");
+        assert.equal(layout.canvas.menu.items[0].label,"Browse teas");
         assert.equal(layout.canvas.header.icons.bag,"ShoppingCart");
         assert.equal(layout.canvas.card.shape,"circle");
         assert.equal(layout.journey.guest.mode,"sequential");
@@ -96,15 +100,36 @@ try{
     }
     await props.getByRole("button",{name:"Interaction",exact:true}).click();
     await props.getByLabel("Effect",{exact:true}).selectOption("flip");
-    await props.getByLabel("Reveal",{exact:true}).selectOption("gif");
-    const media=props.getByLabel("Promo media HTTPS URL",{exact:true});await media.fill("https://canvas.example/assets/promo.gif");await media.press("Tab");
+
+    const media=props.getByLabel("Promo media HTTPS URL",{exact:true});await media.fill("https://canvas.example/assets/promo.webm");await media.press("Tab");
     await toolbox.getByRole("button",{name:"Products",exact:true}).click();
     await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
     await props.getByLabel("Hover effect",{exact:true}).selectOption("flip");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
+    await props.getByLabel("Cards per row · Desktop").selectOption("3");
+    await props.getByLabel("Cards per row · Mobile").selectOption("2");
+    await props.getByLabel("Back image",{exact:true}).selectOption("custom");
+    const rear=props.getByLabel("Card back image",{exact:true});await rear.fill("https://canvas.example/assets/cover.svg");await rear.press("Tab");
+    await props.getByLabel("Show product name on back").check();
+    await props.getByLabel("Share button placement").selectOption("back");
+    await toolbox.getByRole("button",{name:"Store menu",exact:true}).click();
+    await props.getByLabel("Show menu on storefront").check();
+    await props.getByLabel("Display name").nth(1).fill("Browse teas");
+    await props.getByRole("button",{name:"Move menu item up"}).nth(1).click();
+    await props.getByLabel("Menu design").selectOption("pills");
+    if(width<600){
+      await canvas.getByRole("button",{name:"Mobile",exact:true}).click();
+      await stage.getByRole("navigation",{name:"Store navigation"}).getByRole("button",{name:"Menu"}).click();
+    }
+    await stage.getByRole("link",{name:"Browse teas"}).waitFor();
     await stage.getByRole("button",{name:"Edit bag icon",exact:true}).click();
     await canvas.getByRole("complementary",{name:"Icon library"}).getByRole("button",{name:"ShoppingCart",exact:true}).click();
     const logo=props.getByLabel("Store logo",{exact:true});await logo.fill("https://canvas.example/assets/cover.svg");await logo.press("Tab");
     await props.getByRole("button",{name:"Apply recommendation",exact:true}).click();
+    await canvas.getByRole("button",{name:"Preview",exact:true}).click();
+    const previewHero=stage.locator(".bzCanvasHeroBlock");
+    if(width>600)await previewHero.hover();else await previewHero.getByRole("button",{name:"Play promo"}).tap();
+    await stage.locator("video").evaluate(video=>new Promise((resolve,reject)=>{if(video.readyState>=2)return resolve();video.addEventListener("loadeddata",resolve,{once:true});setTimeout(()=>reject(Error("Studio promo did not load")),5000);}));
+    await canvas.getByRole("button",{name:"Back to editing",exact:true}).click();
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
     await props.getByLabel("Checkout mode",{exact:true}).selectOption("sequential");
     await canvas.getByLabel("Page",{exact:true}).selectOption("home");
@@ -121,13 +146,25 @@ try{
     const shop=await ctx.newPage();shop.setDefaultTimeout(8500);shop.on("pageerror",e=>errors.push(e.message));
     await load(shop,"/store/canvas-test");
     await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
-    await shop.getByRole("button",{name:"Play promo"}).click();assert.equal(await shop.locator(".bzCanvasReveal").count(),1);
+    const hero=shop.locator(".bzCanvasHeroBlock");
+    if(width>600)await hero.hover();else await hero.getByRole("button",{name:"Play promo"}).tap();
+    await shop.waitForFunction(()=>{const video=document.querySelector(".bzCanvasHeroBack video");return video?.videoWidth===32&&video.currentTime>0;});
+    assert.equal(await hero.getAttribute("data-reveal"),"true");
+    const nav=shop.getByRole("navigation",{name:"Store navigation"});
+    if(width<850)await nav.getByRole("button",{name:"Menu"}).click();
+    await nav.getByRole("link",{name:"Browse teas"}).waitFor();
+    await nav.getByRole("link",{name:"Browse teas"}).click();
+    const grid=shop.locator(".bzCanvasCardGrid");
+    assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?3:2);
     assert.equal(await shop.locator(".bzCanvasLogoApplied").count(),1);
-    await shop.getByRole("button",{name:"Show options"}).click();
-    await shop.getByRole("button",{name:"Add Karak Chai Blend to bag"}).click();
+    const first=grid.locator("article").filter({hasText:"Karak Chai Blend"});
+    assert.equal(await first.getByRole("button",{name:"Share",exact:true}).count(),0);
+    if(width>600)await first.hover();else await first.getByRole("button",{name:"Show options"}).tap();
+    assert.equal(await first.locator(".bzCanvasCardBack").getAttribute("data-photo"),"true");
+    await first.getByRole("button",{name:"Share",exact:true}).click();
+    await first.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
+    await first.getByRole("button",{name:"Add Karak Chai Blend to bag"}).click();
     await shop.getByRole("button",{name:"Bag (1)",exact:true}).waitFor();
-    await shop.getByRole("button",{name:"Share",exact:true}).click();
-    await shop.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
     await exit.click();await launcher.waitFor();
     await launcher.click();await toolbox.getByRole("button",{name:"Text",exact:true}).click();await exit.click();
     await prompt.getByRole("button",{name:"Discard edits"}).click();await launcher.waitFor();

@@ -1,4 +1,4 @@
-import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground} from "./CanvasSurface";
+import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
 import {sessionSocialAttribution,socialLanding} from "../../checkout-service/socialAttribution.mjs";
@@ -129,7 +129,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
     const config=design.canvas.card;
     return <CanvasProductCard config={config} product={{...p,imageUrl:p.imageUrl||p.gallery?.[0]||brand.logo||logo}}
       url={new URL(detailUrl,location.href).href} price={fmt(p.salePrice)}
-      preview={Boolean(window.NW_LOCAL?.preview)}
+      preview={Boolean(window.NW_LOCAL?.preview)} test
       add={<button type="button" className="cta" aria-label={detailMode?"Choose options for "+p.name:"Add "+p.name+" to bag"} disabled={disabled} onClick={()=>detailMode?location.assign(detailUrl):change(itemId,(bag.items[itemId]||0)+1)}>{detailMode?t("Choose options"):config.action==="plus"?"+":t("Add to bag")}</button>}
       variantControl={sections.Variant} wishlist={wish&&<WishButton product={p} wish={wish}/>}/>;
   }
@@ -465,7 +465,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const policyId=new URLSearchParams(location.search).get("policy");
   const wishPage=!productId&&advanced.wishlist.enabled&&new URLSearchParams(location.search).get("wishlist")==="1";
   const policy=!productId&&policyId&&advanced.footer.enabled?advanced.footer.links.find(x=>x.kind==="policy"&&x.published&&x.id===policyId):null;
-  const storeMenu = readStoreMenu(home.menu);
+  const storeMenu = canvas?.menu||readStoreMenu(home.menu);
+  const menuRow=canvas?.menu?.row||advanced.header.layout;
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
   const choices = storeCategories(products);
   function categoryUrl(c) {
@@ -613,8 +614,8 @@ export default function Store({ slug, productId: requestedProduct }) {
       {(gatewayMessage||resumePayment)&&!embeddedPayment&&<div role="status" className="panel">{gatewayMessage}{resumePayment&&<button type="button" className="cta" disabled={resumeBusy} onClick={()=>resumeEmbedded()}>{resumeBusy?"Checking existing session…":"Resume secure card payment"}</button>}</div>}
       <div className="bzShoppingSurface" hidden={drawer&&fullJourney} inert={drawer&&fullJourney?true:undefined}>
       <StudioBanner design={design} target="header"/>
-      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} menuRow={advanced.header.layout==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
-        {(advanced.header.layout!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
+      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+        {(menuRow!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
         {articles.length>0&&<a href={blogUrl("all")}>Blog</a>}{Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
@@ -667,11 +668,11 @@ export default function Store({ slug, productId: requestedProduct }) {
         /></div></StudioSection>
       ) : selectedCollection ? (<main className="wrap"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><CollectionShelves collections={[selectedCollection]} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></main>) : (!customPage&&canvas?.pages.home ? (
         <CanvasPage page={canvas.pages.home} renderBlock={b=>
-            <CanvasBlock block={b} preview={Boolean(window.NW_LOCAL?.preview)}>
-              {b.type==="products"&&<div className="bzVisualProducts bzCanvasLiveProducts" data-layout={design.productLayout}>
+            <CanvasBlock block={b} preview={Boolean(window.NW_LOCAL?.preview)} test>
+              {b.type==="products"&&<div className={canvas.card?"bzCanvasCardGrid":"bzCanvasLiveProducts"} style={canvasGridStyle(canvas.card)} data-layout={design.productLayout}>
                 {filtered.slice(0,progressive.count).map(p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>)}
-                {!filtered.length&&<p>{t("No products found")}</p>}
-                {progressive.count<filtered.length&&<button type="button" onClick={progressive.load}>{t("Load more products")}</button>}
+                {!filtered.length&&<p className="bzCanvasGridFull">{t("No products found")}</p>}
+                {progressive.count<filtered.length&&<button className="bzCanvasGridFull" type="button" onClick={progressive.load}>{t("Load more products")}</button>}
               </div>}
             </CanvasBlock>}/>
       ) : (
@@ -851,7 +852,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                   <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label className="bzPriceField">{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label className="bzPriceField">{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div>{design.priceFilter!=="off"&&<div className="bzPriceSlider"><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></div>}</aside>}
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
-                  <div className="grid" data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
+                  <div className={canvas?.card?"bzCanvasCardGrid":"grid"} style={canvasGridStyle(canvas?.card)} data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
                     {filtered.slice(0,progressive.count).map((p) => (
                       <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}

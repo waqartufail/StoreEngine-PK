@@ -53,3 +53,12 @@
  .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock>div{height:100%;overflow:auto}
  .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
 }
+.bzCanvasMenuEditor :is(.menuEditorOptions,.menuEditorFields){display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.bzCanvasMenuEditor .menuEditorRow{min-width:0;padding:8px;margin:10px 0}
+.bzCanvasMenuEditor .menuEditorChildren{padding-inline:4px;margin-inline:0}
+.bzCanvasMenuEditor .menuEditorRowActions{display:flex;flex-wrap:wrap}
+.bzVisualHeaderGroup .shopMenu{min-width:0;position:relative;z-index:3;padding:4px;margin:0}
+.bzVisualHeaderGroup .shopMenuLinks{flex-wrap:wrap}
+.bzVisualHeaderGroup[data-device=mobile] .shopMenuToggle{display:flex}
+.bzVisualHeaderGroup[data-device=mobile] .shopMenuLinks[data-open=false]{display:none}
+.bzVisualHeaderGroup[data-device=mobile] .shopMenuLinks[data-open=true]{display:flex;position:absolute;flex-direction:column;align-items:stretch;background:white;box-shadow:0 4px 12px #0002}

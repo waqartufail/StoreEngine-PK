@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
-import {cleanBuildzyCanvas,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+import {cleanBuildzyCanvas,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
 
 const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
 
@@ -51,4 +51,26 @@ test("ordered move is non-mutating and logo recommendations use uploaded dimensi
  const wide=recommendCanvasLogo(460,140,{icons:{bag:"ShoppingCart"}});
  assert.equal(wide.desktop,"left");assert.equal(wide.mobile,"center");assert.equal(wide.showName,false);assert.equal(wide.icons.bag,"ShoppingCart");
  assert.equal(recommendCanvasLogo(100,110).showName,true);
+});
+
+test("promo media accepts direct files and only embeds recognized providers",()=>{
+ assert.equal(canvasPromo("https://cdn.example/promo.webm").type,"video");
+ assert.equal(canvasPromo("https://cdn.example/promo.gif","gif").type,"gif");
+ assert.match(canvasPromo("https://youtu.be/dQw4w9WgXcQ").url,/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?/);
+ assert.match(canvasPromo("https://vimeo.com/123456789/abc123").url,/[&?]h=abc123$/);
+ assert.equal(canvasPromo("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ").type,"video");
+ assert.equal(canvasPromo("https://www.youtube.com/watch?v=not-valid"),null);
+ assert.equal(canvasPromo("javascript:alert(1)"),null);
+});
+test("card layout and Canvas menu are validated before reaching the storefront",()=>{
+ const good={enabled:true,row:"two-row",items:[{label:"Tea",kind:"category",value:"Tea"}]};
+ const design=cleanBuildzyCanvas({version:1,pages:{},card:{desktopColumns:30,mobileColumns:0,backImage:"javascript:alert(1)",sharePlacement:"back",backTitle:true,actionSide:"both"},menu:good});
+ assert.equal(design.card.desktopColumns,6);
+ assert.equal(design.card.mobileColumns,1);
+ assert.equal(design.card.backImage,"");
+ assert.equal(design.card.sharePlacement,"back");
+ assert.equal(design.card.actionSide,"both");
+ assert.equal(design.menu.row,"two-row");
+ assert.equal(design.menu.items[0].value,"Tea");
+ assert.equal(cleanBuildzyCanvas({version:1,menu:{...good,items:[{label:"Bad",kind:"external",value:"javascript:alert(1)"}]}}).menu,undefined);
 });

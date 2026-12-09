@@ -65,3 +65,38 @@
  .bzCanvasPublishedPage[data-layout=free]{position:relative;min-height:var(--bz-canvas-page-height);isolation:isolate}
  .bzCanvasPublishedPage[data-layout=free]>.bzCanvasPublishedSlot{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-top);height:var(--bz-canvas-height);overflow:auto;margin:0}
 }
+
+/* Both hero faces occupy the same grid cell. The cover rotates out as the promo rotates in. */
+.bzCanvasHeroBlock{display:grid;perspective:1000px;color:#fff}
+.bzCanvasHeroBlock:after{content:none}
+.bzCanvasHeroFaces{display:grid;min-height:inherit;transform-style:preserve-3d}
+.bzCanvasHeroFront,.bzCanvasHeroBack{grid-area:1/1;position:relative;display:grid;align-items:center;min-width:0;isolation:isolate;backface-visibility:hidden;transition:transform .45s,opacity .35s;background-color:#412b51}
+.bzCanvasHeroFront::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#16101aac,#16101a25 82%);z-index:-1;pointer-events:none}
+.bzCanvasHeroBack{opacity:0;pointer-events:none;text-align:center;background:#20172a;padding:18px}
+.bzCanvasHeroBack .bzCanvasHeroMedia{z-index:0;pointer-events:auto;border:0}
+.bzCanvasWatch{justify-self:center}
+.bzCanvasHeroBlock[data-reveal=true] .bzCanvasHeroBack{opacity:1;pointer-events:auto}
+.bzCanvasHeroBlock[data-reveal=true] .bzCanvasHeroFront{opacity:0;pointer-events:none}
+.bzCanvasHeroBlock[data-motion=flip] .bzCanvasHeroBack{transform:rotateY(-180deg);opacity:1}
+.bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroBack{transform:rotateY(0deg)}
+.bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroFront{transform:rotateY(180deg);opacity:1}
+.bzCanvasHeroBlock[data-motion=flip] .bzCanvasReveal{animation:none}
+.bzCanvasPlay{z-index:2;bottom:auto;top:8px;right:8px}
+.bzCanvasProduct .bzCanvasCardFace{min-height:0;aspect-ratio:auto;min-block-size:clamp(155px,22vw,245px)}
+.bzCanvasProduct[data-shape=circle] .bzCanvasCardFace{aspect-ratio:1;min-block-size:0}
+.bzCanvasCardFront,.bzCanvasCardBack{grid-area:1/1}
+.bzCanvasCardBack{display:grid;place-items:center;height:100%;padding:0;background-position:center;background-size:cover}
+.bzCanvasCardBackInfo{width:100%;padding:8px 10%;display:grid;justify-items:center;gap:4px}
+.bzCanvasCardBack[data-photo=true] .bzCanvasCardBackInfo{background:color-mix(in srgb,var(--bz-canvas-card-bg) 80%,transparent)}
+.bzCanvasCardBackInfo p{margin:0;font-size:.8rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bzCanvasProduct[data-shape=circle] :is(.bzCanvasCardFront,.bzCanvasCardBackInfo){padding-inline:12%;font-size:.85rem}
+.bzCanvasProduct[data-shape=circle] .bzCanvasCardFront img{max-height:clamp(45px,8vw,125px)}
+.bzCanvasShare>button{min-height:32px;padding:2px 6px}
+.bzCanvasCardFace .bzCanvasShare{margin-top:1px}
+.bzCanvasCardFace .bzCanvasShareMenu{gap:2px}
+.bzCanvasCardFace .bzCanvasShareMenu :is(a,button){min-width:27px;min-height:28px;padding:3px}
+.bzCanvasCardGrid{display:grid;grid-template-columns:repeat(var(--bz-card-desktop,4),minmax(0,1fr));gap:10px;align-items:start}
+.bzCanvasCardGrid>.bzCanvasGridFull{grid-column:1/-1}
+@media(max-width:650px){.bzCanvasCardGrid{grid-template-columns:repeat(var(--bz-card-mobile,2),minmax(0,1fr));gap:5px}}
+.bzVisualStage[data-device=mobile] .bzCanvasCardGrid{grid-template-columns:repeat(var(--bz-card-mobile,2),minmax(0,1fr));gap:5px}
+@media(prefers-reduced-motion:reduce){.bzCanvasHeroFront,.bzCanvasHeroBack{transition:none}}

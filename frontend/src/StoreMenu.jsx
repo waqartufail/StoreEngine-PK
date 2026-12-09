@@ -2,7 +2,7 @@ import {CanvasIcon} from "./CanvasSurface";
 import React, { useState } from "react";
 import { link } from "./navigation";
 
-export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[],pages={},customPage=false,canvasHeader }) {
+export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[],pages={},customPage=false,canvasHeader,preview=false }) {
   const [expanded, setExpanded] = useState(false);
   if (!menu.enabled || !menu.items.length) return null;
   const home = link("/store/" + slug);
@@ -22,6 +22,7 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
   }
 
   function navigate(item, e) {
+    if(preview){e.preventDefault();setExpanded(false);return;}
     if (item.kind === "category" && !productId&&!customPage && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       onCategory(item.value);

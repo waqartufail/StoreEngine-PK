@@ -1,3 +1,4 @@
+import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
 // Shared between checkout Worker, the live storefront and Canvas Studio.
 export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
 export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",section:"Section",footer:"Footer"};
@@ -15,6 +16,24 @@ export const canvasColor=(v,otherwise="")=>typeof v==="string"&&/^#[0-9a-f]{6}$/
 export function canvasUrl(v) {
   if(typeof v!=="string"||!v||v.length>800||/[\s"'\\<>]/.test(v))return "";
   try {const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+// Only recognized provider URLs can create a third-party frame.
+export function canvasPromo(v,kind="video"){
+  const url=canvasUrl(v);if(!url)return null;
+  if(kind==="gif")return {type:"gif",url};
+  const u=new URL(url),host=u.hostname.replace(/^www\./,"").toLowerCase();
+  if(["youtube.com","m.youtube.com","youtube-nocookie.com","youtu.be"].includes(host)){
+    const id=host==="youtu.be"?u.pathname.slice(1):u.pathname==="/watch"?u.searchParams.get("v"):u.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)\/?$/)?.[1];
+    if(!/^[a-zA-Z0-9_-]{11}$/.test(id||""))return null;
+    return {type:"embed",url:"https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1&playsinline=1"};
+  }
+  if(["vimeo.com","player.vimeo.com"].includes(host)){
+    const match=u.pathname.match(/^\/(?:video\/)?(\d{1,16})(?:\/([a-zA-Z0-9]{1,24}))?\/?$/);
+    if(!match)return null;
+    const h=match[2]||u.searchParams.get("h");
+    return {type:"embed",url:"https://player.vimeo.com/video/"+match[1]+"?autoplay=1&muted=1&playsinline=1"+(h&&/^[a-zA-Z0-9]{1,24}$/.test(h)?"&h="+h:"")};
+  }
+  return {type:"video",url};
 }
 export const canvasLink=v=>typeof v==="string"&&/^#[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(v)?v:canvasUrl(v);
 const num=(v,min,max,f)=>typeof v==="number"&&Number.isFinite(v)?Math.round(Math.min(max,Math.max(min,v))):f;
@@ -37,6 +56,11 @@ export function cleanCanvasCard(raw={}){
     hover:one(raw?.hover,motion,"none"),price:one(raw?.price,["above","below","overlay","back"],"below"),
     action:one(raw?.action,["add","plus","details","both"],"both"),
     share:Array.isArray(raw?.share)?[...new Set(raw.share.filter(x=>typeof x==="string"&&Object.hasOwn(canvasSocial,x)))]:[],
+    desktopColumns:num(raw?.desktopColumns,1,6,4),mobileColumns:num(raw?.mobileColumns,1,3,2),
+    backImage:canvasUrl(raw?.backImage),backImageMode:one(raw?.backImageMode,["none","alternate","custom"],raw?.backImage?"custom":"none"),
+    backTitle:raw?.backTitle===true,backDescription:raw?.backDescription===true,
+    actionSide:one(raw?.actionSide,["front","back","both","hidden"],"back"),
+    sharePlacement:one(raw?.sharePlacement,["below","front","back","hidden"],"below"),
     shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
     color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
   };
@@ -73,7 +97,8 @@ export function cleanBuildzyCanvas(v){
     }):[];
     pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image)};
   }
-  return {version:1,pages,...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  const menu=v.menu?readStoreMenu(v.menu):null;
+  return {version:1,pages,...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

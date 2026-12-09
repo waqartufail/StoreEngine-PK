@@ -5,10 +5,15 @@ import {
   menuPlacements, menuStyles, menuValidationError, readStoreMenu,
 } from "./menuConfig";
 
-export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline", pages={} }) {
-  const [menu, setMenu] = useState(() => readStoreMenu(savedMenu));
+export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline", pages={}, draftMenu, onDraftChange }) {
+  const [localMenu, setLocalMenu] = useState(() => readStoreMenu(savedMenu));
   const [notice, setNotice] = useState("");
-  const [rowLayout,setRowLayout]=useState(headerLayout);
+  const [localRow,setLocalRow]=useState(headerLayout);
+  const embedded=!!onDraftChange;
+  const menu=embedded?draftMenu:localMenu;
+  const rowLayout=embedded?draftMenu.row:localRow;
+  const setMenu=edit=>embedded?onDraftChange(edit):setLocalMenu(edit);
+  const setRowLayout=row=>embedded?onDraftChange(old=>({...old,row})):setLocalRow(row);
   const categories = storeCategories(products);
 
   function update(key, value) { setMenu(old => ({ ...old, [key]: value })); }
@@ -77,10 +82,10 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
     save(menu,rowLayout);
   }
 
-  return <section className="panel menuEditor">
-    <h2>Store menu setup</h2>
-    <p className="muted">Top menus appear inside the same header row as your logo, language and Bag. The default Shop link is hidden when your custom menu is enabled. Left sidebar layout remains optional.</p>
-    <form onSubmit={submit} className="form">
+  const fields=<>
+
+
+
       <label className="check menuEditorEnabled">Show menu on storefront<input type="checkbox" checked={menu.enabled} onChange={e => update("enabled", e.target.checked)}/></label>
       <div className="menuEditorOptions">
         {select("Menu design", menuStyles, menu.style, value => update("style", value))}
@@ -89,15 +94,21 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
         {select("Spacing", menuDensities, menu.density, value => update("density", value))}
         {select("Bag / Cart button", bagDisplayOptions, menu.bagDisplay, value => update("bagDisplay", value))}
       </div>
-      <div className="menuEditorSample" data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
+      {!embedded&&<div className="menuEditorSample" data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
         <small>Design preview</small>
         <div>{menu.items.map((item, index) => <span key={index}>{item.label || "New link"}{item.kind === "group" ? " ▾" : ""}</span>)}</div>
-      </div>
+      </div>}
       <div className="menuEditorHeading"><h3>Menu links ({menu.items.length})</h3>
         <button className="secondary" type="button" disabled={menu.items.length >= 20} onClick={() => add()}>+ Add menu link</button>
         <button className="secondary" type="button" disabled={menu.items.length >= 20} onClick={() => setList(null, list => [...list, blankMenuItem("group")])}>+ Add dropdown</button>
       </div>
       {menu.items.map((item, index) => itemEditor(item, index))}
+  </>;
+  if(embedded)return <div className="menuEditor bzCanvasMenuEditor">{fields}</div>;
+  return <section className="panel menuEditor">
+    <h2>Store menu setup</h2>
+    <p className="muted">Choose where the menu appears, its style and the links it contains.</p>
+    <form onSubmit={submit} className="form">{fields}
       {notice && <p role="alert" className="statusPill">{notice}</p>}
       <button className="cta" disabled={busy}>Save menu</button>
     </form>

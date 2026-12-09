@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis} from "lucide-react";
 import icons from "./socialIcons.json";
-import {canvasSocial,canvasIcons} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasSocial,canvasIcons,canvasPromo} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasSurface.css";
 const glyphs={ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis};
 export function CanvasIcon({kind="bag",header={},name,image}){
@@ -21,9 +21,10 @@ export function CanvasPage({page,children,renderBlock}){
    {children}
  </div>;
 }
-export function CanvasBlock({block:b,preview=false,children}){
- const [choice,C]=useState(0),[active,A]=useState(false),[open,O]=useState(null);
+export function CanvasBlock({block:b,preview=false,test=false,children}){
+ const [choice,C]=useState(0),[active,A]=useState(false),[open,O]=useState(null),[playEmbed,E]=useState(false),[mediaError,M]=useState(false);
  const lightbox=useRef(null);
+ useEffect(()=>{A(false);E(false);M(false);},[b.media,b.mediaKind,b.hover,b.trigger]);
  useEffect(()=>{if(open&&lightbox.current&&!lightbox.current.open)lightbox.current.showModal();},[open]);
  const photos=b.images||[],current=photos[choice%Math.max(photos.length,1)];
  const style={...canvasBackground(b.background,["section","footer"].includes(b.type)?b.image:""),color:b.color||undefined,minHeight:b.height,textAlign:b.align};
@@ -32,16 +33,27 @@ export function CanvasBlock({block:b,preview=false,children}){
  const navigate=photos.length>1&&<div className="bzCanvasSlideButtons"><button type="button" aria-label="Previous image" onClick={()=>C(n=>(n-1+photos.length)%photos.length)}>‹</button><button type="button" aria-label="Next image" onClick={()=>C(n=>(n+1)%photos.length)}>›</button></div>;
  if(b.type==="hero"){
    const cover=b.layout==="slider"&&current?.url||b.image;
-   const reveals=b.media&&b.hover!=="none";
-   return <section className="bzCanvasHeroBlock" style={style} data-motion={b.hover} data-reveal={active}
-     onPointerEnter={e=>{if(!preview&&reveals&&b.trigger==="hover"&&e.pointerType==="mouse"&&!matchMedia("(prefers-reduced-motion: reduce)").matches)A(true);}}
-     onPointerLeave={e=>{if(b.trigger==="hover"&&e.pointerType==="mouse")A(false);}}
-     onKeyDown={e=>{if(e.key==="Escape")A(false);}}>
-     {cover&&<img className="bzCanvasHeroMedia" style={{objectFit:b.fit}} src={cover} alt={b.alt}/>}
-     {reveals&&active&&(b.mediaKind==="gif"?<img className="bzCanvasHeroMedia bzCanvasReveal" src={b.media} alt="Promotion"/>:<video className="bzCanvasHeroMedia bzCanvasReveal" src={b.media} autoPlay muted loop playsInline preload="none" aria-label="Promotional video"/>)}
-     <div className="bzCanvasHeroCopy">{title}<p>{b.text}</p>{action}</div>
-     {reveals&&!preview&&<button type="button" className="bzCanvasPlay" aria-pressed={active} onClick={()=>A(!active)}>{active?"Show cover":"Play promo"}</button>}
-     {b.layout==="slider"&&navigate}
+   const promo=canvasPromo(b.media,b.mediaKind),live=!preview||test;
+   const reveal=next=>{A(next);E(false);};
+   return <section className="bzCanvasHeroBlock" style={{...style,...(promo?.type==="embed"?{minHeight:Math.max(b.height,250)}:{})}} data-motion={b.hover} data-reveal={active}
+     onPointerEnter={e=>{if(live&&promo&&b.trigger==="hover"&&e.pointerType==="mouse")reveal(true);}}
+     onPointerLeave={e=>{if(b.trigger==="hover"&&e.pointerType==="mouse"&&!playEmbed)reveal(false);}}
+     onKeyDown={e=>{if(e.key==="Escape"&&active){e.stopPropagation();reveal(false);e.currentTarget.querySelector(".bzCanvasPlay")?.focus();}}}>
+     <div className="bzCanvasHeroFaces">
+       <div className="bzCanvasHeroFront" inert={active?"":undefined}>
+         {cover&&<img className="bzCanvasHeroMedia" style={{objectFit:b.fit}} src={cover} alt={b.alt}/>}
+         <div className="bzCanvasHeroCopy">{title}<p>{b.text}</p>{action}</div>
+         {b.layout==="slider"&&navigate}
+       </div>
+       <div className="bzCanvasHeroBack" inert={!active?"":undefined}>
+         {active&&promo&&!mediaError&&(promo.type==="gif"?<img className="bzCanvasHeroMedia bzCanvasReveal" src={promo.url} alt="Promotion" onError={()=>M(true)}/>:
+           promo.type==="embed"?playEmbed?<iframe className="bzCanvasHeroMedia bzCanvasReveal" src={promo.url} title="Promotional video" referrerPolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen/>:
+           <button className="bzCanvasWatch" type="button" onClick={()=>E(true)}>Watch promotional video</button>:
+           <video className="bzCanvasHeroMedia bzCanvasReveal" src={promo.url} autoPlay muted loop playsInline controls={b.trigger==="click"} preload="metadata" onError={()=>M(true)} aria-label="Promotional video"/>)}
+         {active&&mediaError&&<p role="status">Promo couldn’t load. Check that the link points to a public video or GIF file.</p>}
+       </div>
+     </div>
+     {promo&&live&&<button type="button" className="bzCanvasPlay" aria-pressed={active} onClick={()=>reveal(!active)}>{active?"Show cover":"Play promo"}</button>}
    </section>;
  }
  if(b.type==="gallery"){
@@ -60,31 +72,47 @@ export function CanvasBlock({block:b,preview=false,children}){
 }
 function CanvasShare({config,url,name,image,preview}){
  const [open,O]=useState(false),[clicked,C]=useState(false),[status,S]=useState("");
- if(!config.share.length)return null;
+ const channels=config.share.length?config.share:["copy"];
  const u=encodeURIComponent(preview?"https://preview.invalid/product":url),caption=encodeURIComponent(name+" "+(preview?"":url));
  const urls={facebook:"https://www.facebook.com/sharer/sharer.php?u="+u,whatsapp:"https://wa.me/?text="+caption,x:"https://twitter.com/intent/tweet?text="+caption,linkedin:"https://www.linkedin.com/sharing/share-offsite/?url="+u,pinterest:"https://pinterest.com/pin/create/button/?url="+u+(image?"&media="+encodeURIComponent(image):"")};
  return <div className="bzCanvasShare" onPointerEnter={e=>{if(e.pointerType==="mouse")O(true);}} onPointerLeave={()=>{O(false);C(false);}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)){O(false);C(false);}}} onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.querySelector("button")?.focus();O(false);C(false);}}}>
     <button type="button" aria-expanded={open||clicked} onClick={()=>{C(!clicked);if(clicked)O(false);}}><CanvasIcon kind="share" name={config.shareIcon} image={config.shareImage}/> Share</button>
-    {(open||clicked)&&<div className="bzCanvasShareMenu">{config.share.map(k=>k==="copy"?<button type="button" key={k} title={canvasSocial[k]} aria-label={canvasSocial[k]} onClick={async()=>{if(preview)return;try{await navigator.clipboard.writeText(url);S("Link copied.");}catch{S("Copy unavailable.");}}}><CanvasSocialIcon name={k}/></button>:<a key={k} href={preview?undefined:urls[k]} aria-label={canvasSocial[k]} title={canvasSocial[k]} target="_blank" rel="noopener noreferrer"><CanvasSocialIcon name={k}/></a>)}</div>}
+    {(open||clicked)&&<div className="bzCanvasShareMenu">{channels.map(k=>k==="copy"?<button type="button" key={k} title={canvasSocial[k]} aria-label={canvasSocial[k]} onClick={async()=>{if(preview)return;try{await navigator.clipboard.writeText(url);S("Link copied.");}catch{S("Copy unavailable.");}}}><CanvasSocialIcon name={k}/></button>:<a key={k} href={preview?"#":urls[k]} onClick={preview?e=>e.preventDefault():undefined} aria-label={canvasSocial[k]} title={canvasSocial[k]} target="_blank" rel="noopener noreferrer"><CanvasSocialIcon name={k}/></a>)}</div>}
     {status&&<small role="status">{status}</small>}
  </div>;
 }
-export function CanvasProductCard({config,product,url,price,add,variantControl,wishlist,preview=false,showBack=false}){
- const [pointer,P]=useState(false),[manual,M]=useState(false);
- const hasBack=config.hover!=="none",back=hasBack&&(showBack||pointer||manual);
+export const canvasGridStyle=config=>config?{"--bz-card-desktop":config.desktopColumns,"--bz-card-mobile":config.mobileColumns}:undefined;
+export function CanvasProductCard({config,product,url,price,add,variantControl,wishlist,preview=false,test=false,showBack=false}){
+ const [pointer,P]=useState(false),[manual,M]=useState(null);
+ const hasBack=config.hover!=="none",back=hasBack&&(showBack||(manual??pointer));
  const picture=product.imageUrl||product.gallery?.[0];
+ const rear=config.backImageMode==="custom"?config.backImage:config.backImageMode==="alternate"?(product.gallery||[]).find(x=>x&&x!==picture):"";
+ const showShare=config.sharePlacement!=="hidden",share=<CanvasShare config={config} url={url} name={product.name} image={picture} preview={preview}/>;
  const actions=<div className="bzCanvasCardActions">{config.action!=="details"&&add}{["details","both"].includes(config.action)&&<a href={preview?undefined:url}>View details</a>}</div>;
- return <article className="bzCanvasProduct" data-shape={config.shape} style={{color:config.color,"--bz-canvas-card-bg":config.background}} onPointerEnter={e=>{if(!preview&&hasBack&&e.pointerType==="mouse"&&!matchMedia("(prefers-reduced-motion: reduce)").matches)P(true);}} onPointerLeave={()=>P(false)} onKeyDown={e=>{if(e.key==="Escape"){P(false);M(false);}}}>
+ const canInteract=!preview||test;
+ return <article className="bzCanvasProduct" data-shape={config.shape} data-back={back} style={{color:config.color,"--bz-canvas-card-bg":config.background}}
+   onPointerEnter={e=>{if(canInteract&&hasBack&&e.pointerType==="mouse"){P(true);M(null);}}}
+   onPointerLeave={()=>P(false)} onKeyDown={e=>{if(e.key==="Escape"&&back){e.stopPropagation();P(false);M(false);e.currentTarget.querySelector(".bzCanvasCardFlip")?.focus();}}}>
    <div className="bzCanvasCardFace" data-motion={config.hover} data-back={back}>
-     {back?<div className="bzCanvasCardBack">{config.price==="back"&&<strong>{price}</strong>}{actions}</div>:<div className="bzCanvasCardFront">
+     {back?<div className="bzCanvasCardBack" style={rear?canvasBackground("",rear):undefined} data-photo={!!rear}>
+       <div className="bzCanvasCardBackInfo">
+       {config.backTitle&&<strong>{product.name}</strong>}
+       {config.backDescription&&product.description&&<p>{product.description}</p>}
+       {config.price==="back"&&<strong>{price}</strong>}
+       {(config.actionSide==="back"||config.actionSide==="both")&&actions}
+       {showShare&&config.sharePlacement==="back"&&share}
+       </div>
+     </div>:<div className="bzCanvasCardFront">
        {picture&&<img src={picture} alt={product.name} loading="lazy"/>}
        {config.price==="overlay"&&<strong className="bzCanvasPriceOverlay">{price}</strong>}
        {config.price==="above"&&<strong>{price}</strong>}<h3><a href={preview?undefined:url}>{product.name}</a></h3>
        {(config.price==="below"||config.price==="back"&&!hasBack)&&<strong>{price}</strong>}
-       {!hasBack&&actions}</div>}
+       {config.actionSide!=="hidden"&&(!hasBack||config.actionSide==="front"||config.actionSide==="both")&&actions}
+       {showShare&&(config.sharePlacement==="front"||config.sharePlacement==="back"&&!hasBack)&&share}
+     </div>}
    </div>
-   {hasBack&&!preview&&<button type="button" className="bzCanvasCardFlip" aria-pressed={back} onClick={()=>{if(back){P(false);M(false);}else M(true);}}>{back?"Show product":"Show options"}</button>}
+   {hasBack&&canInteract&&<button type="button" className="bzCanvasCardFlip" aria-pressed={back} onClick={()=>M(!back)}>{back?"Show product":"Show options"}</button>}
    {(variantControl||wishlist)&&<div className="bzCanvasCardExtras">{variantControl}{wishlist}</div>}
-   <CanvasShare config={config} url={url} name={product.name} image={picture} preview={preview}/>
+   {showShare&&config.sharePlacement==="below"&&share}
  </article>;
 }
