@@ -208,3 +208,12 @@ export function studioCss(raw,blocks={},pages={}){
  }
  return groups.base.join("\n")+"\n@media(max-width:1024px){"+groups.tablet.join("\n")+"}\n@media(max-width:600px){"+groups.mobile.join("\n")+"}";
 }
+export function universalTargets(design={}){
+ const out=Object.fromEntries(Object.entries(studioTargets).map(([id,[name,selector]])=>[id,{name,selector,category:targetCategory(id)}]));
+ for(const [id,p] of Object.entries(design.pages||{}))if(/^page-[a-z0-9-]{1,64}$/.test(id))out[id]={name:"Page: "+p.title,selector:".bzUniversalStore[data-page="+id+"]",category:"Custom pages"};
+ for(const [id,b] of Object.entries(design.blocks||{}))if(/^block-[a-z0-9-]{1,80}$/.test(id)){out[id]={name:b.title||"Custom section",selector:"[data-section="+id+"]",category:"Custom sections"};for(const v of b.content||[])if(/^element-[a-z0-9-]{1,80}$/.test(v.id))out[v.id]={name:(b.title||"Section")+" / "+v.kind,selector:"[data-studio-element="+v.id+"]",category:"Custom sections"};}
+ return out;
+}
+export function targetCategory(id){if(/^(bag|checkout|journey-|receipt|customer-)/.test(id))return "Checkout & account";if(/^(product|gallery|details|suggestions)/.test(id))return "Product details";if(/^(card|catalog|filters|featured|collections)/.test(id))return "Catalog & products";if(/^(header|footer|newsletter)/.test(id))return "Header & footer";if(/^(hero|story|home)/.test(id))return "Home page";return "Website";}
+export function filterUniversalTargets(targets,search="",category="All"){const q=search.trim().toLowerCase();return Object.entries(targets).filter(([id,t])=>(category==="All"||category===t.category)&&(!q||(id+" "+t.name+" "+t.category).toLowerCase().includes(q)));}
+export function copyTargetStyle(design,from,to,device){if(!["base","tablet","mobile"].includes(device)||!validStudioTarget(from,design.blocks,design.pages)||!validStudioTarget(to,design.blocks,design.pages)||from===to)return design;const source=design.studio?.[from]?.[device];if(!source)return design;const valid=cleanStudio({[to]:{[device]:source}},design.blocks,design.pages)[to]?.[device];if(!valid)return design;return {...design,studio:{...design.studio,[to]:{...design.studio?.[to],[device]:{...design.studio?.[to]?.[device],...valid}}}};}

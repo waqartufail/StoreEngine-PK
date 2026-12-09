@@ -8,17 +8,18 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
 import { designGroups, readDesign, sectionNames } from "./storeDesign";
 import StudioEditor,{studioItems} from "./StudioEditor";
-import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent} from "./universalDesign.js";
+import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent,universalTargets,validStudioTarget} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,previewProducts }) {
+export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,onSelect,previewProducts }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [localDevice, setLocalDevice] = useState("Desktop"),
     [width, setWidth] = useState(0);
   const device=controlledDevice||localDevice,setDevice=onDevice||setLocalDevice;
-  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false); const nonce=useRef(crypto.randomUUID());
+  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false),[inspect,setInspect]=useState(false); const nonce=useRef(crypto.randomUUID());
   useEffect(()=>{if(!canvasEdit||!onReorder)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-reorder"||e.data?.nonce!==nonce.current)return;const {from,to}=e.data;if(typeof from==="string"&&typeof to==="string")onReorder(from,to);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[canvasEdit,onReorder]);
+  useEffect(()=>{if(!inspect||!onSelect)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-select"||e.data?.nonce!==nonce.current)return;const id=e.data.target;if(typeof id==="string"&&validStudioTarget(id,design.blocks,design.pages))onSelect(id);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[inspect,onSelect,design.blocks,design.pages]);
   useEffect(() => {
     let active = true;
     Promise.all([storefrontTemplate(), api("/stores/" + slug)])
@@ -59,10 +60,11 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
       },
     });
     const guarded=rendered.replace("<head>","<head><script>window.addEventListener('error',function(e){var root=document.getElementById('root');if(root&&!root.children.length){root.textContent='Preview rendering failed: '+(e.message||'Unknown error');root.style.cssText='padding:24px;color:#fff;background:#333';}});</"+"script>");
+    if(inspect){const targets=Object.entries(universalTargets(draft)).map(([id,t])=>[id,t.selector]);const json=JSON.stringify(targets).replace(/</g,"\\u003c");const script="<script>(()=>{const targets="+json+";let old=null;function pick(node){if(!(node instanceof Element))return null;let best=null;for(const [id,selector] of targets){const el=node.closest(selector);if(el&&el.closest(\x27.bzUniversalStore\x27)&&(!best||best.el===el||best.el.contains(el)))best={id,el};}return best;}document.addEventListener(\x27pointermove\x27,e=>{const hit=pick(e.target);if(old&&old!==hit?.el)old.style.outline=old.dataset.bzOldOutline||\x27\x27;if(hit&&old!==hit.el){old=hit.el;old.dataset.bzOldOutline=old.style.outline;old.style.outline=\x272px dashed #3981e6\x27;}},true);document.addEventListener(\x27click\x27,e=>{e.preventDefault();e.stopImmediatePropagation();const hit=pick(e.target);if(hit)parent.postMessage({type:\x27buildzy-preview-select\x27,nonce:"+JSON.stringify(nonce.current)+",target:hit.id},\x27*\x27);},true);document.addEventListener(\x27submit\x27,e=>{e.preventDefault();e.stopImmediatePropagation();},true);})();<"+"/script>";return guarded.replace("</body>",script+"</body>");}
     if(!canvasEdit)return guarded;
     const script="<script>(()=>{let from=null;const selector='[data-section]';function section(n){return n instanceof Element?n.closest(selector):null}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.section;if(!"+JSON.stringify(draft.order)+".includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const n=section(e.target);if(!n?.draggable)return;from=n.dataset.section;e.dataTransfer.setData('text/plain',from);});document.addEventListener('dragover',e=>{if(from&&section(e.target)?.draggable)e.preventDefault();});document.addEventListener('drop',e=>{const n=section(e.target);if(!from||!n?.draggable)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:n.dataset.section},'*');from=null;});document.addEventListener('dragend',()=>from=null);})();<"+"/script>";
     return guarded.replace("</body>",script+"</body>");
-  }, [source, brand, draft, group,customerKind,canvasEdit,slug,previewProducts]);
+  }, [source, brand, draft, group,customerKind,canvasEdit,inspect,slug,previewProducts]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
@@ -80,7 +82,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
             <Icon size={19}/>
           </button>
         ))}
-        {onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>setCanvasEdit(v=>!v)}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
+        {onSelect&&<button type="button" aria-pressed={inspect} onClick={()=>{setCanvasEdit(false);setInspect(v=>!v);}}>{inspect?"Finish element selection":"Select element on preview"}</button>}{onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>{setInspect(false);setCanvasEdit(v=>!v);}}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
         {onOpen&&<button type="button" className="secondary" onClick={onOpen}><Maximize2 size={16}/> Open preview</button>}
       </div>
       <Message text={error} />
@@ -126,7 +128,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const dirty =
     JSON.stringify(design) !== JSON.stringify(readDesign(savedLayout));
   const block = design.blocks[group];
-  const resetItems=studioItems(design,journeyMode?"journey":contentMode?"content":"store",mode,checkoutPage);
+  const resetItems=studioItems(design,journeyMode?"journey":contentMode?"content":"universal",mode,checkoutPage);
   const resetTarget=Object.hasOwn(resetItems,studioTarget)?studioTarget:Object.keys(resetItems)[0];
   function resetElement(all){if(!resetTarget)return;if(all&&!window.confirm("Reset all device settings for this element?"))return;setDesign(prev=>{const studio={...prev.studio};if(all)delete studio[resetTarget];else{const entry={...studio[resetTarget]};delete entry[device];studio[resetTarget]=entry;}return {...prev,studio};});}
 
@@ -233,7 +235,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   }
   return (
     <div className="bzDesignerStack"><div className={"bzDesignerTabFrame bzHasAttachedTabs"}>
-      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>setGroup("studio")}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button></div>}
+      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>setGroup("studio")}>Universal Design Editor</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button></div>}
       {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
       {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]]),...extraTabs].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
       <section className="panel adminDesignerLayout" role="tabpanel" aria-label={contentMode?mode+" "+group:journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
@@ -247,7 +249,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           <div className="bzCheckoutTabFrame"><div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Checkout page">{checkoutPages.filter(([id])=>customerKind==="signed"||!id.startsWith("customer-")).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={checkoutPage===id} onClick={()=>{setCheckoutPage(id);setStudioTarget(id);}}>{label}</button>)}</div>
           <section className="bzCheckoutTabPanel" role="tabpanel" aria-label={checkoutPages.find(([id])=>id===checkoutPage)?.[1]}><JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage} part="page"/>
           <StudioEditor key={checkoutPage} design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope="journey" page={checkoutPage} device={device} externalReset/></section></div></>:group!=="order"?<>{!contentMode&&Object.keys(design.pages||{}).length+Object.keys(design.blocks).length>0&&<div className="bzDesignerTabs" role="tablist" aria-label="Custom content editors">{[["studio","Design elements"],...Object.entries(design.pages||{}).map(([id,p])=>[id,"Page: "+p.title]),...Object.keys(design.blocks).map(id=>[id,name(id)])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}</>:null}
-          {journeyMode||group==="content"?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"store"} section={mode} device={device} externalReset/>:group === "order" ? (
+          {journeyMode||group==="content"?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"universal"} section={mode} device={device} externalReset/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li className="bzDragOrderRow" key={id} draggable onDragStart={e=>{dragId.current=id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=dragId.current;dragId.current=null;setDesign(prev=>({...prev,order:moveSection(prev.order,from,id)}));}} onDragEnd={()=>{dragId.current=null;}}><span className="bzDragHandle" title="Drag to reorder"><GripVertical size={19}/> Drag</span>
@@ -395,9 +397,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined} onOpen={()=>setModalOpen(true)}
+          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined} onOpen={()=>setModalOpen(true)}
         /></section>
-      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined}/></dialog>}
+      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined}/></dialog>}
     </div>
   );
 }
