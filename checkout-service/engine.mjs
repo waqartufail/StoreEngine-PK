@@ -6,7 +6,8 @@ import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
-import {businessCountry,requireStoreActivation} from "./globalMarkets.mjs";
+import {businessCountry,requireStoreActivation,deliveryMarketAllowed,deliveryMarketOptions} from "./globalMarkets.mjs";
+import {marketCommerce,marketProductAllowed,marketPrice,marketPaymentAllowed,marketOrderReport,marketStock} from "./marketCommerce.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, expandedBusinessTemplates, templateCollections, catalogDirections, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
@@ -207,7 +208,7 @@ var stale = () => fail("Data changed. Refresh and review before saving.", 409);
 function warehouseList(s){return [{id:"main",name:"Main warehouse"},...(s.warehouses||[])];}
 function allocation(row){return row.warehouseStock||{main:row.stock};}
 function reconcileAllocation(row,old){const map={...allocation(old||{stock:0})};const sum=Object.values(map).reduce((a,b)=>a+b,0);const delta=row.stock-sum;if(delta>=0)map.main=(map.main||0)+delta;else{let left=-delta;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){const take=Math.min(left,map[id]||0);map[id]=(map[id]||0)-take;left-=take;}}row.warehouseStock=map;}
-function takeWarehouse(row,qty){const map={...allocation(row)},used=[];let left=qty;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){const take=Math.min(left,map[id]||0);if(take){map[id]-=take;used.push({warehouseId:id,quantity:take});left-=take;}}if(left)fail("Warehouse stock changed.",409);row.warehouseStock=map;return used;}
+function takeWarehouse(row,qty,allowed=[]){const map={...allocation(row)},used=[];let left=qty;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){if(allowed.length&&!allowed.includes(id))continue;const take=Math.min(left,map[id]||0);if(take){map[id]-=take;used.push({warehouseId:id,quantity:take});left-=take;}}if(left)fail("Warehouse stock changed.",409);row.warehouseStock=map;return used;}
 function restoreWarehouse(row,qty,used){const map={...allocation(row)};for(const i of used||[{warehouseId:"main",quantity:qty}])map[i.warehouseId]=(map[i.warehouseId]||0)+i.quantity;row.warehouseStock=map;}
 function visibleProduct(p) {
   return p.published !== false && (!p.publishAt || Date.parse(p.publishAt) <= Date.now());
@@ -282,8 +283,10 @@ function checkout(s, state, b) {
   if (receipt) return receipt;
   if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
     fail("Complete your delivery details.");
+  const country=b.country||"PK",fulfillment=b.fulfillment||"delivery",rule=markets(s).find(r=>r.country===country&&r.enabled),commerce=marketCommerce(rule),priceAt=Date.now();
+  if(!deliveryMarketAllowed(state,s,country,{existing:true}))fail("Delivery market is not enabled by Executive.",409);
   const payment = s.config.payments.find(
-    (p) => p.enabled && p.name === b.paymentMethod
+    (p) => p.enabled && p.name === b.paymentMethod && marketPaymentAllowed(rule,p.name,p.kind)
   );
   if (!payment || payment.kind !== "cod" && !text(b.paymentReference) && !b.giftCardCode)
     fail("Select an enabled method and enter the payment reference.");
@@ -294,10 +297,10 @@ function checkout(s, state, b) {
   const seen = /* @__PURE__ */ new Set();
   const items = b.items.map(({ productId, variantId, quantity }) => {
     const p = s.products.find((x) => x.id === productId);
-    if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
+    if (!p || !visibleProduct(p)||!marketProductAllowed(rule,p.id)) fail("Product unavailable in this market. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || availableStock(s,p,v) < quantity || seen.has(key))
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || marketStock(rule,p,v,availableStock(s,p,v)) < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
     const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
@@ -305,20 +308,20 @@ function checkout(s, state, b) {
     if(bundleComponents){
       for(const i of bundleComponents){
         const child=s.products.find(x=>x.id===i.productId);
-        if(!child||availableStock(s,child)<i.quantity) fail("Bundle stock changed.",409);
+        if(!child||!marketProductAllowed(rule,child.id)||marketStock(rule,child,null,availableStock(s,child))<i.quantity) fail("Bundle market stock changed.",409);
         inventoryMovement(child,child.stock,child.stock-i.quantity,"Bundle sale",b.requestId);
-        i.warehouses=takeWarehouse(child,i.quantity);
+        i.warehouses=takeWarehouse(child,i.quantity,commerce.warehouseIds);
         child.stock-=i.quantity;child.version++;
       }
     }else{
       inventoryMovement(p,p.stock,p.stock-quantity,"Sale",b.requestId+(v?" / "+v.label:""));
-      warehouses=takeWarehouse(v||p,quantity);
+      warehouses=takeWarehouse(v||p,quantity,p.productType==="digital"?[]:commerce.warehouseIds);
       if(v)v.stock-=quantity;
       p.stock-=quantity;p.version++;
     }
     refreshBundles(s);
     if(p.productType!=="digital"){physical=true;grams+=Math.round(p.weightKg*1e3)*quantity;highest=Math.max(highest,cents(p.shippingCharge));}
-    subtotal += cents(p.salePrice) * quantity;
+    const unitPrice=marketPrice(rule,p,priceAt);subtotal += cents(unitPrice) * quantity;
     return {
       id: p.id,
       productId: p.id,
@@ -326,8 +329,8 @@ function checkout(s, state, b) {
       ...(v ? {variantId: v.id, variantLabel: v.label, sku: v.sku} : {}),
       productType: p.productType || "physical",
       ...(bundleComponents ? {bundleComponents} : {warehouses}),
-      unitPrice: p.salePrice,
-      listPrice: p.price,
+      unitPrice,
+      listPrice: Math.max(p.price,unitPrice),
       promoLabel: p.promoLabel,
       netQuantity: p.netQuantity ?? null,
       netUnit: p.netUnit || "",
@@ -363,7 +366,6 @@ function checkout(s, state, b) {
   }
   const discounts=discountAmounts(subtotal,couponCents,discount,s.config.discountPolicy);couponCents=discounts.coupon;discount=discounts.newsletter;
   const ledger=s.growth?.ledger||[];const balance=ledger.filter(x=>x.uid===b.customerUid).reduce((n,x)=>n+x.points,0);const redemption=rewardAmount({subtotal,coupon:couponCents,newsletter:discount,balance,requested:b.redeemPoints||0,policy:s.config.discountPolicy,redemption:s.growth?.config});if(b.redeemPoints&&(!b.customerUid||!s.growth?.config?.enabled||redemption.points!==b.redeemPoints))fail("Reward balance or discount rules changed. Review checkout.",409);
-  const country=b.country||"PK",fulfillment=b.fulfillment||"delivery";
   const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents-redemption.cents,legacyShipping);
   let giftCardCents=0,giftCard=null;
   const gross=subtotal-discount-couponCents-redemption.cents+shipping+tax;
@@ -495,19 +497,20 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   if (action === "coupon" && method === "POST") {
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
         (body.automatic!==true&&(typeof body.code !== "string" || body.code.length > 64))) fail("Check your coupon and bag.");
+    const country=body.country||"PK",rule=markets(s).find(r=>r.country===country&&r.enabled),priceAt=Date.now();if(!deliveryMarketAllowed(state,s,country,{existing:true})||markets(s).length&&!rule)fail("Delivery country unavailable.",409);
     let subtotal = 0;
     const lines=[];
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
-      if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
+      if (!p || !visibleProduct(p)||!marketProductAllowed(rule,p.id)) fail("Product unavailable in this market. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
-      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > availableStock(s,p,v))
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > marketStock(rule,p,v,availableStock(s,p,v)))
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
-      subtotal += Math.round(p.salePrice*100)*item.quantity;
-      lines.push({productId:p.id,category:p.category,quantity:item.quantity,unitCents:Math.round(p.salePrice*100)});
+      const unitCents=Math.round(marketPrice(rule,p,priceAt)*100);subtotal += unitCents*item.quantity;
+      lines.push({productId:p.id,category:p.category,quantity:item.quantity,unitCents});
     }
     if(body.automatic===true){const best=automaticCoupon(s,subtotal,body.customerUid,lines);return best?{code:best.code,discount:best.discount/100,subtotal:subtotal/100}:null;}
     const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders,body.customerUid,lines);
@@ -515,7 +518,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
   }
   if (action === "orders" && method === "POST") return checkout(s, state, body);
-  const revision = String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
+  const revision = JSON.stringify(deliveryMarketOptions(state,s))+"."+Math.floor(Date.now()/60000)+"."+String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
   if (action === "revision" && method === "GET") return revision;
   if (action || method !== "GET") fail("Page unavailable.", 404);
   return {
@@ -526,9 +529,9 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
-    marketRules:markets(s),
+    marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct)}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>[r.country,{stock:publicProduct.productType==="bundle"?Math.min(...(publicProduct.bundleItems||[]).map(i=>{const child=s.products.find(x=>x.id===i.productId);return child&&marketProductAllowed(r,child.id)?Math.floor(marketStock(r,child,null,availableStock(s,child))/i.quantity):0;}),10000000):marketStock(r,s.products.find(x=>x.id===publicProduct.id),null,availableStock(s,publicProduct)),variants:Object.fromEntries((s.products.find(x=>x.id===publicProduct.id).variants||[]).map(v=>[v.id,marketStock(r,s.products.find(x=>x.id===publicProduct.id),v,availableStock(s,publicProduct,v))]))}]))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -2418,7 +2421,8 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (section === "settings" && method === "GET" && !active(s))
     return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
   if(section==="market-rules"&&method==="GET")return markets(s);
-  if(section==="market-rules"&&method==="PUT")return saveMarket(s,b);
+  if(section==="market-rules"&&method==="PUT"){if(b.enabled&&!deliveryMarketAllowed(state,s,b.country,{existing:true}))fail("Executive has not enabled this destination.",409);return saveMarket(s,b);}
+  if(section==="market-commerce"&&method==="GET")return {allowedCountries:deliveryMarketOptions(state,s),products:s.products.map(({id,name,salePrice})=>({id,name,salePrice})),warehouses:warehouseList(s),payments:s.config.payments.map(({name,kind})=>({name,kind})),report:marketOrderReport(s),businessCountry:businessCountry(s)};
   if (section === "overview" && method === "GET") {
     const report = trafficReport(s);
     return { totalOrders: s.orders.length, products: s.products.map(({ id, name, stock }) => ({ id, name, stock })), current: report.current, maximum: report.maximum };

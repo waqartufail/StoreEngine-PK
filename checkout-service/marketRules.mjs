@@ -1,3 +1,4 @@
+import {validateMarketCommerce} from "./marketCommerce.mjs";
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const money=n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=10000000&&Math.round(n*100)/100===n;
 export function markets(shop){return shop.marketRules||[];}
@@ -9,7 +10,7 @@ export function saveMarket(shop,b){
  const old=markets(shop).find(x=>x.country===b.country),rateMode=b.rateMode==="automatic"&&displayCurrency!=="PKR"?"automatic":"manual",previous=rateMode==="automatic"&&old?.rateMode==="automatic"&&old.displayCurrency===displayCurrency?old:null;
  const customsMode=b.customsMode??"none",customsRate=b.customsRate??0;
  if(!["none","recipient","estimate"].includes(customsMode)||typeof customsRate!=="number"||!Number.isFinite(customsRate)||customsRate<0||customsRate>100||Math.round(customsRate*100)/100!==customsRate)fail("Check customs estimate settings.");
- const row={customsMode:b.country===(shop.businessCountry||"PK")?"none":customsMode,customsRate:customsMode==="estimate"?customsRate:0,rateMode,...(previous?{rateDate:previous.rateDate,rateCheckedAt:previous.rateCheckedAt}:{}),maxKg,weightTiers:tiers.map(({upToKg,fee})=>({upToKg,fee})),displayCurrency,exchangeRate:displayCurrency==="PKR"?1:rateMode==="automatic"?(previous?.exchangeRate||1):exchangeRate,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
+ const commerce=validateMarketCommerce(shop,b.commerce??old?.commerce);const row={commerce,customsMode:b.country===(shop.businessCountry||"PK")?"none":customsMode,customsRate:customsMode==="estimate"?customsRate:0,rateMode,...(previous?{rateDate:previous.rateDate,rateCheckedAt:previous.rateCheckedAt}:{}),maxKg,weightTiers:tiers.map(({upToKg,fee})=>({upToKg,fee})),displayCurrency,exchangeRate:displayCurrency==="PKR"?1:rateMode==="automatic"?(previous?.exchangeRate||1):exchangeRate,country:b.country,name:b.name.trim(),enabled:b.enabled,shippingEnabled:b.shippingEnabled,base:b.base,extraKg:b.extraKg,includedKg:b.includedKg,freeShipping:b.freeShipping,freeMinimum:b.freeMinimum,pickup:b.pickup,pickupAddress:b.pickupAddress.trim(),taxRate:b.taxRate,taxShipping:b.taxShipping};
  shop.marketRules=[...markets(shop).filter(r=>r.country!==row.country),row];shop.version++;return markets(shop);
 }
 export function marketTotals(rules,country,fulfillment,physical,grams,net,legacyShipping){
