@@ -51,7 +51,11 @@ function evidenceLines(o,currentProducts,archivedProducts){
  return [...used.values()];
 }
 export function reconcileOrderInventory(o,currentProducts,archivedProducts){evidenceLines(o,currentProducts,archivedProducts);return true;}
-export function recoveryInventoryBaseline(current,candidate){const live=new Map(current.products.map(p=>[p.id,p]));return candidate.products.map(p=>live.get(p.id)||p); }
+export function recoveryInventoryBaseline(current,candidate){
+ const live=new Map(current.products.map(p=>[p.id,p])),byOrder=new Set(candidate.orders.map(o=>o.id));
+ if(current.orders.some(o=>!byOrder.has(o.id)))fail("Additional live orders require reconciliation.");
+ return candidate.products.map(p=>{const old=live.get(p.id);return !old||continuousRecoveryStock(p,old)?p:old;});
+}
 const terminalStates=new Set(["Shipped","Delivered","Cancelled"]);
 const normalizedStatus=x=>String(x||"").trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ");
 const shipmentStates={Shipped:new Set(["shipped","in transit","out for delivery","dispatched","picked up","transit"]),Delivered:new Set(["delivered"])};
@@ -330,7 +334,7 @@ export function mergeNewerTenantRecords(current,archive){
  const currentOrders=new Map(current.orders.map(o=>[o.id,o]));
  for(const o of archive.orders)if(stable(currentOrders.get(o.id))!==stable(o))collect(o,changed);
  // Never substitute live stock for the archive evidence of a transaction being repaired.
- const continued=new Set();for(const id of new Set([...touched,...changed])){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a)))){if(!continuousRecoveryStock(p,a))fail("Newer and recovered orders share changed inventory; reconcile product "+id);continued.add(id);}}
+ const continued=new Set();for(const id of new Set([...touched,...changed])){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a)))){if(continuousRecoveryStock(p,a)){continued.add(id);}else if(!touched.has(id)&&continuousRecoveryStock(a,p)){/* authenticated archive contains later stock evidence */}else fail("Newer and recovered orders share changed inventory; reconcile product "+id);}}
  // Keep all current inventory and catalog rows for unrelated products, including newer products.
  next.products=archive.products.map(a=>{const p=liveProducts.get(a.id);return p&&(!changed.has(a.id)||continued.has(a.id))&&stable(stockProjection(p))!==stable(stockProjection(a))?structuredClone(p):structuredClone(a);});
  for(const p of current.products)if(!oldProducts.has(p.id))next.products.push(structuredClone(p));
@@ -343,6 +347,6 @@ export function mergeNewerTenantRecords(current,archive){
  // All non-restorable fields have already been retained from current state.
  const oldSessions=archive.sandboxPayments||[],liveSessions=current.sandboxPayments||[],ids=new Set(oldSessions.map(x=>x.id));
  if(new Set(liveSessions.map(x=>x.id)).size!==liveSessions.length||new Set(oldSessions.map(x=>x.id)).size!==oldSessions.length)fail("Duplicate payment session identity");
- if(Array.isArray(archive.sandboxPayments)||Array.isArray(current.sandboxPayments))next.sandboxPayments=[...structuredClone(oldSessions.map(p=>liveSessions.find(x=>x.id===p.id)||p)),...structuredClone(liveSessions.filter(x=>!ids.has(x.id)))];
+ if(Array.isArray(archive.sandboxPayments)||Array.isArray(current.sandboxPayments))next.sandboxPayments=[...structuredClone(oldSessions.filter(p=>liveSessions.some(x=>x.id===p.id)||p.status==="paid").map(p=>liveSessions.find(x=>x.id===p.id)||p)),...structuredClone(liveSessions.filter(x=>!ids.has(x.id)))];
  return next;
 }
