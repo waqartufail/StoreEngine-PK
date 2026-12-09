@@ -1,3 +1,4 @@
+import {configureSettlement} from "./settlementAccounting.mjs";
 import {configureExpenseEvidence} from "./automaticExpenses.mjs";
 // Store-scoped reporting, monetary arithmetic in integer paisa.
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
@@ -34,6 +35,7 @@ export function financialReport(shop,query){
  return {...r,currency:"PKR",basis:"Order-date cohort; refunds to date; booked order value, not settled revenue",totals:{...totals,netExTax,grossProfit,expenseTotal,expenseGroups,estimatedProfit:grossProfit===null?null:grossProfit-totals.commission-expenseTotal},series:[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([period,x])=>({period,...x})),expenses,review:review.slice(0,100),sandboxExcluded};
 }
 export function changeFinancialReport(shop,b){
+ if(b.action==="settlementSettings"||b.action==="settlementStatement")return configureSettlement(shop,{...b,action:b.action==="settlementSettings"?"settings":"statement"});
  if(b.action==="automaticExpenseSettings"||b.action==="automaticExpenseStatement")return configureExpenseEvidence(shop,{...b,action:b.action==="automaticExpenseSettings"?"settings":"statement"});
  if(b.action==="cost"){const o=(shop.orders||[]).find(o=>o.id===b.orderId);if(!o||testOrder(o)||o.status==="Cancelled")fail("Order unavailable.",404);if(!Array.isArray(b.costs)||b.costs.length!==o.items?.length||b.costs.some(x=>minor(x)===null))fail("Enter confirmed line costs in PKR.");if(b.confirm!==true)fail("Confirm historical cost correction.");(shop.reportCosts??={})[String(o.id)]=b.costs.map(minor);return {saved:true};}
  const rows=shop.reportExpenses??=[];
