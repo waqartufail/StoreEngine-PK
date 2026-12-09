@@ -1,3 +1,4 @@
+import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
 import {unreservedStock} from "./channelReservations.mjs";
@@ -1330,6 +1331,7 @@ const studioTargets={
 };
 const studioContainers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
 const studioFields=[
+ ["canvasLayout","Custom content layout","choice",["flow","grid"]],["gridColumn","Grid start column (1–12)","number",1,12],["gridSpan","Grid width (columns)","number",1,12],["gridRow","Grid start row","number",1,60],["gridRows","Grid height (rows)","number",1,12],
  ["minHeight","Minimum height (px)","number",0,900],["paddingX","Horizontal padding (px)","number",0,100],["paddingY","Vertical padding (px)","number",0,100],["lineHeight","Line height (%)","number",100,250],["letterSpacing","Letter spacing (px)","number",0,8],
  ["flexDirection","Content direction","choice",["row","column"]],["justify","Content distribution","choice",["start","center","end","space-between"]],["itemsAlign","Cross-axis alignment","choice",["start","center","end","stretch"]],["wrap","Wrap content","choice",["wrap","nowrap"]],
  ["colorToken","Background color token","choice",["primary","surface","accent"]],["textToken","Text color token","choice",["primary","text","accent"]],["radiusToken","Use global radius","choice",["on"]],["spacingToken","Use global padding","choice",["on"]],
@@ -1362,6 +1364,8 @@ function studioTargetFields(k){
  const container=studioContainers.has(k)||k.startsWith("journey-")||["customer-portal","customer-order","receipt-content"].includes(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
+  if(key==="canvasLayout")return k.startsWith("block-");
+  if(["gridColumn","gridSpan","gridRow","gridRows"].includes(key))return k.startsWith("element-");
   if(key==="background")return true;
   if(key.startsWith("banner"))return studioBannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
   if(key==="order")return studioCanOrder(k)||k.startsWith("element-");
@@ -1388,7 +1392,7 @@ function cleanSectionContent(raw){
   if(!v||!/^element-[a-z0-9-]{1,80}$/.test(v.id)||ids.has(v.id)||!["text","image","video","button","products"].includes(v.kind))return [];
   ids.add(v.id);
   const out={id:v.id,kind:v.kind};
-  if(v.kind==="text")out.text=typeof v.text==="string"?v.text.slice(0,4000):"";
+  if(v.kind==="text")out.text=sanitizeDesignRich(v.text);
   if(v.kind==="image"||v.kind==="video"){out.url=cleanStudioUrl(v.url);out.alt=typeof v.alt==="string"?v.alt.slice(0,150):"";}
   if(v.kind==="button"){out.label=typeof v.label==="string"?v.label.slice(0,80):"";out.url=cleanStudioUrl(v.url);}
   if(v.kind==="products")out.ids=(typeof v.ids==="string"?v.ids:"").split(",").map(x=>x.trim()).filter(x=>/^\d{1,12}$/.test(x)).slice(0,30).join(",");
@@ -1452,7 +1456,7 @@ function readDesign(raw) {
       continue;
     output.blocks[id] = {
       title: typeof block.title === "string" ? block.title : "",
-      text: typeof block.text === "string" ? block.text : "",
+      text: sanitizeDesignRich(block.text,16000),
       image: typeof block.image === "string" && /^https:\/\//i.test(block.image) ? block.image : "",
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
       galleryLayout:["stack","side","grid","slider","mosaic-left","mosaic-right"].includes(block.galleryLayout)?block.galleryLayout:"stack",
@@ -2481,7 +2485,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       const homepage={...(b.homepage??s.brand.homepage)};
       if(homepage.advancedStore!==undefined)homepage.advancedStore=cleanAdvancedStore(homepage.advancedStore);
       if(homepage.customerAuth!==undefined)homepage.customerAuth=cleanCustomerAuth(homepage.customerAuth);
-      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.tokens=normalized.tokens;layout.stylePresets=normalized.stylePresets;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"blocks")||Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.tokens=normalized.tokens;layout.stylePresets=normalized.stylePresets;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
