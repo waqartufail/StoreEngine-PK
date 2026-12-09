@@ -29,6 +29,23 @@ export function merchantLedgerEvidence(source,target,row){
 }
 // All recognized provider transaction rows must reconcile the merchant net.
  // Individual merchant cost/fee buckets are not asserted to be provider verified.
+ function amazonBuckets(tx,row,minor){
+ // Restrict to released shipment/refund transactions with exact conserved
+ // Sales/ProductCharges and Expenses/AmazonFees trees. Unknown types, taxes,
+ // shipping deductions, deferrals and non-conserving trees require review.
+ if(tx.every(z=>!z.breakdowns.length))return !row.fees&&!row.shipping&&!row.refunds&&tx.every(z=>BigInt(z.amount)>0n);
+ if(row.shipping!==0)return false;
+ let sales=0n,fees=0n,refunds=0n;
+ const exact=(node)=>{const children=node.children||[];return node.currency===row.currency&&(!children.length||children.every(exact)&&children.reduce((n,c)=>n+BigInt(c.amount),0n)===BigInt(node.amount));};
+ for(const z of tx){if(!["Shipment","Refund"].includes(z.type)||!["RELEASED","DEFERRED_RELEASED"].includes(z.status)||!z.breakdowns.length||z.breakdowns.some(n=>!exact(n))||z.breakdowns.reduce((n,b)=>n+BigInt(b.amount),0n)!==BigInt(z.amount))return false;
+ for(const b of z.breakdowns){const n=BigInt(b.amount),children=b.children||[];if(!children.length)return false;
+ if(b.type==="Sales"&&z.type==="Shipment"&&n>=0n&&children.every(c=>c.type==="ProductCharges"&&BigInt(c.amount)>=0n))sales+=n;
+ else if(b.type==="Refunded Sales"&&z.type==="Refund"&&n<=0n&&children.every(c=>c.type==="ProductCharges"&&BigInt(c.amount)<=0n))refunds-=n;
+ else if(b.type==="Expenses"&&children.every(c=>c.type==="AmazonFees")&&(z.type==="Shipment"?n<=0n:n>=0n))fees-=n;
+ else return false;
+ }}
+ return sales===minor(row.sales)&&fees===minor(row.fees)&&refunds===minor(row.refunds);
+ }
  function darazBuckets(tx,order,row,minor){
  const known=new Map([["13",["Item Price Credit","sales",1]],["14",["Reversal Item Price","refunds",-1]],["16",["Commission","fees",-1]],["3",["Payment Fee","fees",-1]],["15",["Reversal Commission","fees",1]],["4",["Payment Fee Credit","fees",1]],["7",["Shipping Fee Paid by Seller","shipping",-1]],["8",["Shipping Fee (Paid By Customer)","sales",1]],["142",["Reversal shipping Fee (Paid by Customer)","refunds",-1]],["143",["Reversal Shipping Fee Paid by Seller","shipping",1]]]);
  // Legacy net-only observations have no category identity. They may be
@@ -51,7 +68,7 @@ export function merchantLedgerEvidence(source,target,row){
  // Non-Amazon orders carry an independently observed paid total. Amazon's
  // projection lacks it, so only unambiguous net-only rows can match.
  if(ch!=="amazon"&&(obs[0].payment?.currency!==row.currency||BigInt(exactDecimal(obs[0].payment.amount))!==minor(row.sales)))return false;
- if(ch==="amazon"&&(row.fees||row.shipping||row.refunds||tx.some(z=>z.breakdowns.length!==0)))return false;
+ if(ch==="amazon"&&!amazonBuckets(tx,row,minor))return false;
  // For eBay/Daraz require exact per-bucket evidence, not merely net equality.
  if(ch==="daraz"&&!darazBuckets(tx,obs[0],row,minor))return false;
  if(ch==="ebay"){
