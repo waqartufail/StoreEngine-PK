@@ -5,37 +5,65 @@ const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
 const minor=x=>{const n=Math.round(x*100);if(typeof x!=="number"||!Number.isSafeInteger(n)||n<0||Math.abs(x-n/100)>1e-8)fail("Invalid order amount.");return n;};
-function eligible(o){return o.isCod===true&&!o.paymentVerified&&!o.gatewayPayment&&!o.paymentReference&&!o.tracking&&o.booking==="Unbooked"&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&!o.refunds?.length&&!o.returns?.length&&!o.gatewayRefundAttempts?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
+function eligible(o){return o.isCod===true&&!o.paymentVerified&&!o.gatewayPayment&&!o.paymentReference&&!o.tracking&&o.booking==="Unbooked"&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&verifiedRefundLedger(o)&&!o.returns?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
 export function validateAmount(o){if(!Array.isArray(o.items)||!o.items.length)fail("Order lines missing.");let subtotal=0;for(const i of o.items){if(!Number.isSafeInteger(i.quantity)||i.quantity<1)fail("Invalid order quantity.");subtotal+=minor(i.unitPrice)*i.quantity;}if(!Number.isSafeInteger(subtotal)||subtotal!==minor(o.subtotal)||minor(o.total)!==subtotal+minor(o.shipping)+minor(o.tax??0))fail("Order amount reconciliation failed.");}
 function stockProjection(p){return {stock:p.stock,warehouseStock:p.warehouseStock,variants:(p.variants||[]).map(v=>({id:v.id,stock:v.stock,warehouseStock:v.warehouseStock})),inventoryHistory:p.inventoryHistory};}
 function validAllocation(row){const values=Object.values(row.warehouseStock||{main:row.stock});return Number.isSafeInteger(row.stock)&&row.stock>=0&&values.every(x=>Number.isSafeInteger(x)&&x>=0)&&values.reduce((a,b)=>a+b,0)===row.stock;}
-export function reconcileOrderInventory(o,currentProducts,archivedProducts){
- if(!Array.isArray(o.items)||!o.items.length||typeof o.requestId!=="string"||!o.requestId)fail("Inventory evidence missing.");
- const used=new Set();for(const item of o.items){
- const id=item.productId??item.id;if(used.has(id)||item.bundleComponents||item.productType==="digital"||item.variantId)fail("Complex order inventory requires reconciliation.");used.add(id);
- const p=currentProducts.find(x=>x.id===id),a=archivedProducts.find(x=>x.id===id);
- if(!p||!a||p.productType==="bundle"||p.productType==="digital"||p.variants?.length||!validAllocation(p)||!validAllocation(a)||stable(stockProjection(p))!==stable(stockProjection(a)))fail("Current and archived inventory evidence differs.");
- if(!Array.isArray(item.warehouses)||!item.warehouses.length||item.warehouses.some(x=>typeof x.warehouseId!=="string"||!Number.isSafeInteger(x.quantity)||x.quantity<1||!Object.hasOwn(p.warehouseStock||{main:p.stock},x.warehouseId))||item.warehouses.reduce((n,x)=>n+x.quantity,0)!==item.quantity)fail("Warehouse allocation evidence missing.");
- const sales=(p.inventoryHistory||[]).filter(h=>h.reference===o.requestId&&h.reason==="Sale"&&h.delta===-item.quantity&&h.before-h.after===item.quantity);
- if(sales.length!==1)fail("Unique prior stock deduction not proven.");
+function recoveryLines(o,products){
+ const lines=[];const seen=new Set();
+ for(const item of o.items||[]){
+ const id=item.productId??item.id,p=products.find(x=>x.id===id);
+ if(!p||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.productType==="digital"||p.productType==="digital")fail("Invalid physical order item.");
+ const key=JSON.stringify([id,item.variantId||null]);if(seen.has(key))fail("Duplicate order line.");seen.add(key);
+ if(item.bundleComponents){
+ if(p.productType!=="bundle"||item.variantId||!Array.isArray(p.bundleItems)||!Array.isArray(item.bundleComponents)||!item.bundleComponents.length)fail("Invalid bundle evidence.");
+ const expected=new Map();for(const c of p.bundleItems){if(expected.has(c.productId)||!Number.isSafeInteger(c.quantity)||c.quantity<1)fail("Invalid bundle definition.");expected.set(c.productId,c.quantity*item.quantity);}
+ if(expected.size!==item.bundleComponents.length)fail("Bundle components differ.");
+ for(const c of item.bundleComponents){if(expected.get(c.productId)!==c.quantity)fail("Bundle quantity differs.");expected.delete(c.productId);lines.push({...c,variantId:null,reason:"Bundle sale"});}
+ }else{if(p.productType==="bundle")fail("Bundle component evidence missing.");lines.push({productId:id,variantId:item.variantId||null,quantity:item.quantity,warehouses:item.warehouses,reason:"Sale"});}
  }
- return true;
+ if(!lines.length)fail("Inventory evidence missing.");return lines;
 }
-
+function evidenceLines(o,currentProducts,archivedProducts){
+ if(typeof o.requestId!=="string"||!o.requestId)fail("Inventory evidence missing.");
+ const lines=recoveryLines(o,currentProducts);if(stable(lines)!==stable(recoveryLines(o,archivedProducts)))fail("Bundle definition changed.");
+ const used=new Map(),positions=new Set();
+ for(const l of lines){
+ const p=currentProducts.find(x=>x.id===l.productId),a=archivedProducts.find(x=>x.id===l.productId);
+ if(!p||!a||["bundle","digital"].includes(p.productType)||stable(stockProjection(p))!==stable(stockProjection(a)))fail("Current and archived inventory evidence differs.");
+ const variants=p.variants||[],v=l.variantId?variants.find(x=>x.id===l.variantId):null;
+ if(l.variantId&&!v||!l.variantId&&variants.length||l.reason==="Bundle sale"&&variants.length)fail("Variant identity differs.");
+ if(!Number.isSafeInteger(p.stock)||p.stock<0||variants.length&&(new Set(variants.map(x=>x.id)).size!==variants.length||variants.some(x=>!validAllocation(x))||variants.reduce((n,x)=>n+x.stock,0)!==p.stock)||!variants.length&&!validAllocation(p))fail("Invalid variant or warehouse inventory.");
+ const row=v||p,alloc=row.warehouseStock||{main:row.stock};
+ if(!Array.isArray(l.warehouses)||!l.warehouses.length||new Set(l.warehouses.map(x=>x.warehouseId)).size!==l.warehouses.length||l.warehouses.some(x=>typeof x.warehouseId!=="string"||!Number.isSafeInteger(x.quantity)||x.quantity<1||!Object.hasOwn(alloc,x.warehouseId))||l.warehouses.reduce((n,x)=>n+x.quantity,0)!==l.quantity)fail("Warehouse allocation evidence missing.");
+ const ref=o.requestId+(v?" / "+v.label:""),h=p.inventoryHistory||[];
+ const matches=h.map((x,j)=>({x,j})).filter(({x,j})=>x.reference===ref&&x.reason===l.reason&&x.delta===-l.quantity&&x.before-x.after===l.quantity&&!positions.has(p.id+":"+j));
+ if(matches.length!==1)fail("Unique prior stock deduction not proven.");
+ positions.add(p.id+":"+matches[0].j);
+ const k=JSON.stringify([p.id,l.variantId]),prior=used.get(k)||{productId:p.id,variantId:l.variantId,quantity:0,lastSale:-1,label:v?.label};
+ prior.quantity+=l.quantity;prior.lastSale=Math.max(prior.lastSale,matches[0].j);used.set(k,prior);
+ }
+ return [...used.values()];
+}
+export function reconcileOrderInventory(o,currentProducts,archivedProducts){evidenceLines(o,currentProducts,archivedProducts);return true;}
 const terminalStates=new Set(["Shipped","Delivered","Cancelled"]);
 const normalizedStatus=x=>String(x||"").trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ");
 const shipmentStates={Shipped:new Set(["shipped","in transit","out for delivery","dispatched","picked up","transit"]),Delivered:new Set(["delivered"])};
+export function verifiedRefundLedger(o,full=false){
+ const refunds=o.refunds||[],attempts=o.gatewayRefundAttempts||[];
+ if(!Array.isArray(refunds)||!Array.isArray(attempts)||refunds.length!==attempts.length||new Set(refunds.map(r=>r.id)).size!==refunds.length||new Set(attempts.map(r=>r.id)).size!==attempts.length)return false;
+ let total=0;for(const r of refunds){const a=attempts.find(x=>x.id===r.id);if(!r.id||r.providerVerified!==true||!a||a.status!=="Verified"||a.amount!==minor(r.amount)||a.prior!==total||a.amount<=0)return false;total+=a.amount;}
+ return total<=minor(o.total)&&(!full||total===minor(o.total));
+}
 function uncomplicatedTerminal(o){return !o.digitalFulfilled&&!o.refunds?.length&&!o.returns?.length&&!o.gatewayRefundAttempts?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
 export function verifyCancellationInventory(o,currentProducts,archivedProducts){
- reconcileOrderInventory(o,currentProducts,archivedProducts);
- if(!Number.isFinite(Date.parse(o.inventoryRestoredAt))||!Array.isArray(o.inventoryRestored)||o.inventoryRestored.length!==o.items.length||!Array.isArray(o.inventoryRestoreMissing)||o.inventoryRestoreMissing.length)fail("Complete cancellation stock return evidence required.");
- for(const i of o.items){const id=i.productId??i.id,p=currentProducts.find(x=>x.id===id);
- const rows=o.inventoryRestored.filter(x=>x.productId===id&&x.quantity===i.quantity&&!x.variantId);
- const h=p.inventoryHistory||[],sale=h.findIndex(x=>x.reason==="Sale"&&x.reference===o.requestId&&x.delta===-i.quantity);
- const returns=h.map((x,j)=>({x,j})).filter(({x})=>x.reason==="Cancellation"&&x.reference===String(o.id));
- if(rows.length!==1||returns.length!==1||returns[0].j<=sale||returns[0].x.delta!==i.quantity||returns[0].x.after-returns[0].x.before!==i.quantity)fail("Unique prior cancellation stock return not proven.");
- }
- return true;
+ const lines=evidenceLines(o,currentProducts,archivedProducts);
+ if(!Number.isFinite(Date.parse(o.inventoryRestoredAt))||!Array.isArray(o.inventoryRestored)||o.inventoryRestored.length!==lines.length||!Array.isArray(o.inventoryRestoreMissing)||o.inventoryRestoreMissing.length)fail("Complete cancellation stock return evidence required.");
+ for(const l of lines){const p=currentProducts.find(x=>x.id===l.productId),ref=String(o.id)+(l.variantId?" / "+l.label:"");
+ const rows=o.inventoryRestored.filter(x=>x.productId===l.productId&&x.quantity===l.quantity&&(x.variantId||null)===l.variantId);
+ const returns=(p.inventoryHistory||[]).map((x,j)=>({x,j})).filter(({x})=>x.reason==="Cancellation"&&x.reference===ref);
+ if(rows.length!==1||returns.length!==1||returns[0].j<=l.lastSale||returns[0].x.delta!==l.quantity||returns[0].x.after-returns[0].x.before!==l.quantity)fail("Unique prior cancellation stock return not proven.");
+ }return true;
 }
 export async function verifyTerminalOrders(env,current,archived,track){
  const candidates=archived.orders.filter(o=>terminalStates.has(o.status)&&stable(current.orders.find(x=>x.id===o.id))!==stable(o));
@@ -49,7 +77,7 @@ export async function verifyTerminalOrders(env,current,archived,track){
  if(live){const mutable=new Set(["status","courierStatus","inventoryRestoredAt","inventoryRestored","inventoryRestoreMissing"]);for(const k of new Set([...Object.keys(live),...Object.keys(o)]))if(!mutable.has(k)&&stable(live[k])!==stable(o[k]))fail("Terminal order identity or transaction data differs.");}
  validateAmount(o);
  if(o.status==="Cancelled"){
- if(o.isCod!==true||o.paymentVerified||o.gatewayPayment||o.paymentReference||o.tracking||o.booking!=="Unbooked"||live&&(!openStates.has(live.status)||live.inventoryRestoredAt))fail("Cancellation requires unpaid unbooked COD and original stock-return proof.");
+ if((o.isCod===true?(o.paymentVerified||o.gatewayPayment||o.paymentReference||o.refunds?.length):(!o.paymentVerified||!o.gatewayPayment||!verifiedRefundLedger(o,true)))||o.tracking||o.booking!=="Unbooked"||live&&(!openStates.has(live.status)||live.inventoryRestoredAt))fail("Cancellation requires unbooked COD or fully refunded gateway payment and original stock-return proof.");
  verifyCancellationInventory(o,current.products,archived.products);
  }else{
  if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.booking!=="Booked"||!o.tracking||!o.courier||!shipmentStates[o.status].has(normalizedStatus(o.courierStatus)))fail("Archived shipment status or identity incomplete.");
@@ -89,14 +117,16 @@ export async function verifyMissingPaidOrders(env,current,archived,observe,verif
  if(missing.length>2)fail("Recover at most two missing paid orders per publication.");
  const verified=new Set();
  if(!missing.length)return verified;
- if(stable(current.sandboxPayments)!==stable(archived.sandboxPayments)||stable(current.paymentProviders)!==stable(archived.paymentProviders))fail("Payment session or provider configuration differs.");
+ if(stable(current.paymentProviders)!==stable(archived.paymentProviders))fail("Payment session or provider configuration differs.");
  for(const o of missing){
  const g=o.gatewayPayment;
- if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||(!verifiedTerminal.has(o.id)&&(o.booking!=="Unbooked"||o.tracking||!openStates.has(o.status)))||o.inventoryRestoredAt||o.digitalFulfilled||o.refunds?.length||o.returns?.length||o.gatewayRefundAttempts?.length||o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid)fail("Paid order requires additional reconciliation.");
- const sessions=current.sandboxPayments||[];
+ if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||(!verifiedTerminal.has(o.id)&&(o.booking!=="Unbooked"||o.tracking||!openStates.has(o.status)))||o.inventoryRestoredAt&&!(verifiedTerminal.has(o.id)&&o.status==="Cancelled")||o.digitalFulfilled||!verifiedRefundLedger(o,o.status==="Cancelled")||o.returns?.length||o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid)fail("Paid order requires additional reconciliation.");
+ const sessions=archived.sandboxPayments||[];
  const matching=sessions.filter(p=>p.orderId===o.id||p.transactionId===g.tracker||p.captureId===g.captureId);
- if(matching.length!==1)fail("Unique existing paid session required.");
+ if(matching.length!==1)fail("Unique archived paid session required.");
  const p=matching[0];
+ const liveSessions=(current.sandboxPayments||[]).filter(x=>x.id===p.id||x.orderId===o.id||x.transactionId===g.tracker||x.captureId===g.captureId);
+ if(liveSessions.length>1||liveSessions.length===1&&stable(liveSessions[0])!==stable(p))fail("Live paid session conflicts with archive.");
  if(p.status!=="paid"||p.orderId!==o.id||p.providerId!==g.providerId||p.adapterId!==g.adapterId||p.environment!==g.environment||p.transactionId!==g.tracker||p.captureId!==g.captureId||p.amount!==minor(o.total)||!p.id||! /^[A-Z]{3}$/.test(p.currency)||current.orders.some(x=>x.id!==o.id&&(x.gatewayPayment?.tracker===g.tracker||x.gatewayPayment?.captureId===g.captureId))||archived.orders.filter(x=>x.gatewayPayment?.tracker===g.tracker||x.gatewayPayment?.captureId===g.captureId).length!==1)fail("Paid session identity conflict.");
  validateAmount(o);reconcileOrderInventory(o,current.products,archived.products);
  const result=await observe(env,archived,current,p);

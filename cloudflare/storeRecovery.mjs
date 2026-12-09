@@ -26,7 +26,8 @@ export async function inspectTransactionalRecovery(env,id){await init(env.DB);co
  export function safeTransactionalReplacement(workspace,archived,verifiedPaid=new Set(),verifiedTerminal=new Set()){
  const current=workspace.stores.find(s=>s.id===archived.id),candidate=transactionalCandidate(current,archived);
  candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products,verifiedPaid,verifiedTerminal);
- const restorable=new Set(["orders","brand","products","categories","collections","customers","warehouses","inventory","version"]);
+ if(verifiedPaid.size){const old=current.sandboxPayments||[],next=candidate.sandboxPayments||[];const canonicalSession=x=>JSON.stringify(x);if(old.some(p=>!next.some(q=>canonicalSession(q)===canonicalSession(p)))||next.some(p=>!old.some(q=>canonicalSession(q)===canonicalSession(p))&&(!verifiedPaid.has(p.orderId)||p.status!=="paid")))fail("Payment session changes outside verified recovery.",409);}
+ const restorable=new Set([...(verifiedPaid.size?["sandboxPayments"]:[]),"orders","brand","products","categories","collections","customers","warehouses","inventory","version"]);
  const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  for(const key of new Set([...Object.keys(current),...Object.keys(candidate)])){
  if(!restorable.has(key)&&canonical(current[key])!==canonical(candidate[key]))fail("Live transaction, identity or integration state differs: "+key,409);
