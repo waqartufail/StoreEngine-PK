@@ -8,6 +8,7 @@ const schema=[
  "CREATE TABLE IF NOT EXISTS workspace_recovery_undo(id TEXT PRIMARY KEY,store_id INTEGER NOT NULL,pre_backup TEXT NOT NULL,committed_revision INTEGER NOT NULL,maintenance_revision INTEGER,post_digest TEXT NOT NULL,created_at INTEGER NOT NULL,state TEXT NOT NULL,checked INTEGER NOT NULL DEFAULT 1)",
  "CREATE TABLE IF NOT EXISTS workspace_recovery_undo_rows(recovery_id TEXT NOT NULL,table_name TEXT NOT NULL,row_id INTEGER NOT NULL,body TEXT NOT NULL,PRIMARY KEY(recovery_id,table_name,row_id))",
  "CREATE TABLE IF NOT EXISTS workspace_recovery_rollback_guard(id TEXT PRIMARY KEY,revision INTEGER NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS workspace_recovery_cleanup_cursor(id INTEGER PRIMARY KEY CHECK(id=1),cursor TEXT NOT NULL)",
  "CREATE TRIGGER IF NOT EXISTS workspace_rollback_guard_insert BEFORE INSERT ON workspace_recovery_rollback_guard WHEN NOT EXISTS(SELECT 1 FROM workspace_recovery_undo u JOIN workspace_transactional_recovery h ON h.id=u.id WHERE u.id=NEW.id AND u.state='Ready' AND h.status='Restored' AND u.committed_revision=NEW.revision) OR NOT EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision=NEW.revision) BEGIN SELECT RAISE(ABORT,'recovery_conflict'); END",
  "CREATE TRIGGER IF NOT EXISTS workspace_rollback_guard_delete BEFORE DELETE ON workspace_recovery_rollback_guard WHEN NOT EXISTS(SELECT 1 FROM workspace_recovery_undo u JOIN workspace_transactional_recovery h ON h.id=u.id WHERE u.id=OLD.id AND u.state='RolledBack' AND h.status='RolledBack') OR NOT EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision=OLD.revision+1) BEGIN SELECT RAISE(ABORT,'recovery_conflict'); END"
 ];
@@ -62,7 +63,7 @@ export async function cleanupRecoveryCandidates(env,{now=Date.now(),limit=8}={})
  const hasLeases=await exists(db,"tenant_operation_lease"),noLease=hasLeases?" AND NOT EXISTS(SELECT 1 FROM tenant_operation_lease l WHERE l.store_id=workspace_transactional_recovery.store_id)":"";
  const prefix=backupNamespace(env)+"/transactional-recovery/";
  // Expiring is a durable claim. A retry can finish the same idempotent deletion.
- const rows=(await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE status='Expiring' OR status IN ('Preview','Quarantined') AND created_at<? OR status IN ('Review','Restored','RolledBack') AND created_at<? ORDER BY created_at LIMIT ?").bind(now-DAY,now-WINDOW,limit).all()).results;
+ const rows=(await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE status='Expiring' OR status IN ('Preview','Quarantined') AND created_at<? OR status IN ('Review','Running','Publishing') AND created_at<? OR status IN ('Restored','RolledBack') AND object_key<>'' AND created_at<? AND NOT EXISTS(SELECT 1 FROM workspace_recovery_undo u WHERE u.id=workspace_transactional_recovery.id AND u.state='Ready' AND u.created_at>=?) ORDER BY created_at LIMIT ?").bind(now-DAY,now-WINDOW,now-WINDOW,now-WINDOW,limit).all()).results;
  let cleaned=0,orphans=0,undoExpired=0;
  for(const r of rows){
  if(!uuid.test(r.id))continue;
@@ -73,15 +74,15 @@ export async function cleanupRecoveryCandidates(env,{now=Date.now(),limit=8}={})
  if(await exists(db,"workspace_tenant_external_recovery"))await db.prepare("DELETE FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).run();
  await db.prepare("UPDATE workspace_transactional_recovery SET status=CASE WHEN status='Expiring' THEN 'Expired' ELSE status END,object_key='',bytes=0 WHERE id=? AND status IN ('Expiring','Restored','RolledBack')").bind(r.id).run();cleaned++;
  }
- const undo=(await db.prepare("SELECT id FROM workspace_recovery_undo WHERE created_at<? AND state IN ('Ready','RolledBack','Expired') LIMIT ?").bind(now-WINDOW,limit).all()).results;
+ const undo=(await db.prepare("SELECT id FROM workspace_recovery_undo WHERE created_at<? AND state IN ('Ready','RolledBack','Expired') AND (state='Ready' OR EXISTS(SELECT 1 FROM workspace_recovery_undo_rows j WHERE j.recovery_id=workspace_recovery_undo.id)) ORDER BY created_at LIMIT ?").bind(now-WINDOW,limit).all()).results;
  for(const h of undo){const claim=await db.prepare("UPDATE workspace_recovery_undo SET state=CASE WHEN state='Ready' THEN 'Expired' ELSE state END WHERE id=? AND created_at<? AND state IN ('Ready','RolledBack','Expired') RETURNING id").bind(h.id,now-WINDOW).first();if(claim){await db.prepare("DELETE FROM workspace_recovery_undo_rows WHERE recovery_id=?").bind(h.id).run();undoExpired++;}}
  // An orphan must have an authenticated environment-bound manifest and be old.
  // Do not touch unknown objects, live backups, or any candidate with a history row.
  if(typeof bucket.list==="function"){
- const page=await bucket.list({prefix,limit:Math.min(100,limit*4)});
+ const prior=await db.prepare("SELECT cursor FROM workspace_recovery_cleanup_cursor WHERE id=1").first();const page=await bucket.list({prefix,limit:Math.min(100,limit*4),...(prior?.cursor?{cursor:prior.cursor}:{})});
  for(const x of page.objects||[]){if(orphans>=limit)break;const id=x.key.slice(prefix.length,-4);if(x.key!==prefix+id+".enc"||!uuid.test(id)||!Number.isFinite(new Date(x.uploaded).getTime())||new Date(x.uploaded).getTime()>now-WINDOW)continue;if(await db.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=?").bind(id).first())continue;
  const obj=await bucket.get(x.key);if(!obj)continue;try{const m=JSON.parse(obj.customMetadata?.manifest||"null");if(!m||m.id!==id||m.environment!==backupNamespace(env)||m.scope!=="transactional-recovery"||m.format!==2||!Number.isSafeInteger(m.createdAt)||m.createdAt>now-WINDOW||!Number.isSafeInteger(m.storeId))continue;const data=await openBackup(env,m,await obj.arrayBuffer());if(data?.id!==m.storeId)continue;}catch{continue;}
  if(!await db.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=?").bind(id).first()){await bucket.delete(x.key);orphans++;}
- }}
+ }await db.prepare("INSERT INTO workspace_recovery_cleanup_cursor VALUES(1,?) ON CONFLICT(id) DO UPDATE SET cursor=excluded.cursor").bind(orphans>=limit?(prior?.cursor||""):(page.truncated?page.cursor||"":"")).run();}
  return {cleaned,orphans,undoExpired};
 }
