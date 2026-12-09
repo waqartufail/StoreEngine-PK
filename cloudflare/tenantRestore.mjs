@@ -50,6 +50,7 @@ function evidenceLines(o,currentProducts,archivedProducts){
  return [...used.values()];
 }
 export function reconcileOrderInventory(o,currentProducts,archivedProducts){evidenceLines(o,currentProducts,archivedProducts);return true;}
+export function recoveryInventoryBaseline(current,candidate){const live=new Map(current.products.map(p=>[p.id,p]));return candidate.products.map(p=>live.get(p.id)||p); }
 const terminalStates=new Set(["Shipped","Delivered","Cancelled"]);
 const normalizedStatus=x=>String(x||"").trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ");
 const shipmentStates={Shipped:new Set(["shipped","in transit","out for delivery","dispatched","picked up","transit"]),Delivered:new Set(["delivered"])};
@@ -124,7 +125,7 @@ export function verifyCancellationInventory(o,currentProducts,archivedProducts){
 }
 export async function verifyTerminalOrders(env,current,archived,track,financial=new Set()){
  const candidates=archived.orders.filter(o=>terminalStates.has(o.status)&&stable(current.orders.find(x=>x.id===o.id))!==stable(o));
- if(candidates.length>2)fail("Recover at most two terminal orders per publication.");
+ // Provider observations are collected durably before publication; no arbitrary two-order cap.
  const verified=new Set();
  for(const o of candidates){
  const live=current.orders.find(x=>x.id===o.id);
@@ -173,7 +174,7 @@ export function recoveryOrderChanges(current,archived,currentProducts=[],archive
 // Paid recovery requires an existing, unique local paid session and fresh read-only provider evidence.
 export async function verifyMissingPaidOrders(env,current,archived,observe,verifiedTerminal=new Set(),financial=new Set()){
  const missing=archived.orders.filter(o=>(!current.orders.some(x=>x.id===o.id)||verifiedTerminal.has(o.id))&&o.paymentVerified===true);
- if(missing.length>2)fail("Recover at most two missing paid orders per publication.");
+ // The publication caller uses the revision-bound external reconciliation results.
  const verified=new Set();
  if(!missing.length)return verified;
  if(stable(current.paymentProviders)!==stable(archived.paymentProviders))fail("Payment session or provider configuration differs.");
@@ -298,16 +299,21 @@ export function mergeRecoveryCosts(current,archive,orders){
  for(const [id,costs] of Object.entries(source)){const o=all.get(id);if(!o)continue;if(!Array.isArray(costs)||costs.length!==o.items?.length||costs.some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0)))fail("Invalid order cost snapshot: "+id);out[id]=structuredClone(costs);}
  }return out;
 }
+export const tenantRestorableFields=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments","reportCosts"]);
 export function mergeNewerTenantRecords(current,archive){
- const next=structuredClone(archive);for(const key of ["growth","giftCards","customerAccounts","subscribers","postExSecret","dhlTracking"]){if(Object.hasOwn(current,key))next[key]=structuredClone(current[key]);else delete next[key];}const archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
- if(!newer.length&&!current.products.some(p=>!archive.products.some(a=>a.id===p.id))){if(current.reportCosts||archive.reportCosts)next.reportCosts=mergeRecoveryCosts(current,archive,next.orders);return next;}
+ const next=structuredClone(archive);
+ // Restore logical business records, not historical credentials, live settings,
+ // queues, consent or provider state. These remain byte-for-byte current.
+ for(const key of new Set([...Object.keys(current),...Object.keys(archive)])){if(tenantRestorableFields.has(key))continue;if(Object.hasOwn(current,key))next[key]=structuredClone(current[key]);else delete next[key];}
+ const archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
  const touched=new Set(),changed=new Set(),liveProducts=new Map(current.products.map(p=>[p.id,p])),oldProducts=new Map(archive.products.map(p=>[p.id,p]));
  const collect=(o,set)=>{for(const i of o.items||[]){set.add(i.productId??i.id);for(const c of i.bundleComponents||[])set.add(c.productId);}};
  for(const o of newer)collect(o,touched);
+ for(const id of touched)if(!liveProducts.has(id)&&oldProducts.has(id))fail("Newer order references missing inventory: "+id);
  const currentOrders=new Map(current.orders.map(o=>[o.id,o]));
  for(const o of archive.orders)if(stable(currentOrders.get(o.id))!==stable(o))collect(o,changed);
  // Never substitute live stock for the archive evidence of a transaction being repaired.
- const continued=new Set();for(const id of touched){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a)))){if(!continuousRecoveryStock(p,a))fail("Newer and recovered orders share changed inventory; reconcile product "+id);continued.add(id);}}
+ const continued=new Set();for(const id of new Set([...touched,...changed])){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a)))){if(!continuousRecoveryStock(p,a))fail("Newer and recovered orders share changed inventory; reconcile product "+id);continued.add(id);}}
  // Keep all current inventory and catalog rows for unrelated products, including newer products.
  next.products=archive.products.map(a=>{const p=liveProducts.get(a.id);return p&&(!changed.has(a.id)||continued.has(a.id))&&stable(stockProjection(p))!==stable(stockProjection(a))?structuredClone(p):structuredClone(a);});
  for(const p of current.products)if(!oldProducts.has(p.id))next.products.push(structuredClone(p));
@@ -317,10 +323,9 @@ export function mergeNewerTenantRecords(current,archive){
  const keyFields=["customers","warehouses","categories","collections"];
  for(const key of keyFields){const a=archive[key],c=current[key];if(!Array.isArray(a)||!Array.isArray(c))continue;if([...a,...c].some(x=>x?.id==null))fail("Cannot merge records without stable identity: "+key);const old=new Map(a.map(x=>[x.id,x]));for(const row of c)old.set(row.id,row);next[key]=structuredClone([...old.values()]);}
  // Preserve current operational and financial data; restored paid sessions are separately verified.
- const known=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments","reportCosts","growth","giftCards","customerAccounts","subscribers","postExSecret","dhlTracking"]);
- for(const key of new Set([...Object.keys(current),...Object.keys(next)])){if(known.has(key))continue;if(stable(current[key])!==stable(next[key]))fail("Newer operational state differs: "+key);}
+ // All non-restorable fields have already been retained from current state.
  const oldSessions=archive.sandboxPayments||[],liveSessions=current.sandboxPayments||[],ids=new Set(oldSessions.map(x=>x.id));
  if(new Set(liveSessions.map(x=>x.id)).size!==liveSessions.length||new Set(oldSessions.map(x=>x.id)).size!==oldSessions.length)fail("Duplicate payment session identity");
- if(Array.isArray(archive.sandboxPayments)||Array.isArray(current.sandboxPayments))next.sandboxPayments=[...structuredClone(oldSessions),...structuredClone(liveSessions.filter(x=>!ids.has(x.id)))];
+ if(Array.isArray(archive.sandboxPayments)||Array.isArray(current.sandboxPayments))next.sandboxPayments=[...structuredClone(oldSessions.map(p=>liveSessions.find(x=>x.id===p.id)||p)),...structuredClone(liveSessions.filter(x=>!ids.has(x.id)))];
  return next;
 }

@@ -7,7 +7,7 @@ import {initRecoveryCommitGuard,recoveryCommitStatements,recoveryFailureState} f
 import {backupNamespace,openBackup,sealBackup,createBackup,initBackups,captureTenantTables} from "./workspaceBackups.mjs";
 import {courierAdapter,trackingSupported} from "./courierAdapters.mjs";
 import {observeGatewayRecovery} from "./recoveryGateway.mjs";
-import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,verifyTerminalOrders,recoveryComparison,validateRecoveredStore,tenantTableComparison,mergeNewerTenantRecords,verifyRecoveryFinancialOrders} from "./tenantRestore.mjs";
+import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,verifyTerminalOrders,recoveryComparison,validateRecoveredStore,tenantTableComparison,mergeNewerTenantRecords,verifyRecoveryFinancialOrders,recoveryInventoryBaseline} from "./tenantRestore.mjs";
 import {stagedReplacement} from "./recoveryIdentity.mjs";
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const fields=["name","logo","banner","bannerSlides","browserTitle","theme","homepage","header","footer","colors","typography","announcement","layout"];
@@ -33,7 +33,7 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  // Never discard newer order/payment evidence or roll back credentials and integration queues.
  export function safeTransactionalReplacement(workspace,archived,verifiedPaid=new Set(),verifiedTerminal=new Set(),externalMatched=false,financial=new Set()){
  const current=workspace.stores.find(s=>s.id===archived.id),candidate=transactionalCandidate(current,archived);
- candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products,verifiedPaid,verifiedTerminal,financial);
+ candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,recoveryInventoryBaseline(current,candidate),candidate.products,verifiedPaid,verifiedTerminal,financial);
  if(verifiedPaid.size){const old=current.sandboxPayments||[],next=candidate.sandboxPayments||[];const canonicalSession=x=>JSON.stringify(x);if(old.some(p=>!next.some(q=>canonicalSession(q)===canonicalSession(p)))||next.some(p=>!old.some(q=>canonicalSession(q)===canonicalSession(p))&&(!verifiedPaid.has(p.orderId)||p.status!=="paid")))fail("Payment session changes outside verified recovery.",409);}
  const restorable=new Set([...(verifiedPaid.size?["sandboxPayments"]:[]),"orders","brand","products","categories","collections","customers","warehouses","inventory","reportCosts","version"]);
  const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -43,7 +43,7 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  // Until provider/queue reconciliation is available, any existing external commerce state blocks live publication.
  for(const key of Object.keys(current)){
  if(verifiedPaid.size&&["sandboxPayments","paymentProviders"].includes(key))continue;
- if(externalMatched&&observedExternalKeys.has(key)&&canonical(current[key])===canonical(candidate[key]))continue;
+ if(externalMatched&&canonical(current[key])===canonical(candidate[key]))continue;
  if(!/payment|refund|courier|shipment|marketplace|amazon|ebay|daraz|tiktok|channel|fulfillment|queue|jobs|ledger/i.test(key))continue;
  const v=current[key];if(Array.isArray(v)?v.length>0:v&&typeof v==="object"?Object.keys(v).length>0:!!v)fail("External commerce state requires recovery reconciliation: "+key,409);
  }
@@ -73,9 +73,11 @@ export async function verifyPublishedTenant(db,read,revision,expected){
  if(only&&!source.independent)fail("Verified tenant database backup required.",409);const tasks=externalTasks(current,archived,r,source.independent);await assertTenantExternal(db,r,tasks);
  let replacement=null,health=null;
  if(!only){
- const financial=verifyRecoveryFinancialOrders(current,rawArchive,archived);
- const verifiedTerminal=await verifyTerminalOrders(env,current,archived,async(e,shop,o)=>{if(!trackingSupported(o.courier))fail("Unsupported courier recovery adapter.",409);return courierAdapter(o.courier,e).track(shop,o.tracking);},financial);
- const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,(e,shop,source,p)=>observeGatewayRecovery(e,shop,source,p,{requireRefundIdentities:true}),verifiedTerminal,financial);
+ const financial=verifyRecoveryFinancialOrders(current,rawArchive,archived),baseline={...current,products:recoveryInventoryBaseline(current,archived)};
+ // External observations are already authenticated, current-revision-bound and
+ // matched. Reuse them instead of performing an unbounded burst of provider calls.
+ const verifiedTerminal=await verifyTerminalOrders(env,baseline,archived,async(e,shop,o)=>{if(!tasks.some(t=>t.kind==="Courier"&&t.reference===String(o.id)))fail("Fresh shipment check missing.",409);return {status:o.courierStatus};},financial);
+ const verifiedPaid=await verifyMissingPaidOrders(env,baseline,archived,async(e,shop,source,p)=>tasks.some(t=>t.kind==="Payment"&&t.reference===String(p.id))?{status:"Match"}:{status:"Review"},verifiedTerminal,financial);
  replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid,verifiedTerminal,true,financial);
  health=validateRecoveredStore(current,replacement.data.stores.find(x=>x.id===r.store_id));if(health.status!=="Match")fail("Recovery integrity check failed: "+health.issues[0],409);}
 

@@ -17,7 +17,7 @@ export function tenantExternalTasks(current,archived,createdAt,independent=null)
  for(const row of archived.channelReconciliation||[]){if(!row.id||!row.connectionRevision)out.push({kind:"Review",reference:"Inventory mapping",reason:"Marketplace inventory mapping identity incomplete"});else out.push({kind:"Inventory",storeId:archived.id,reference:String(row.id)});}
  for(const row of archived.orders||[]){const previous=current.orders.find(x=>x.id===row.id);if(stable(previous)===stable(row)||!row.tracking)continue;if(row.booking!=="Booked"||!row.courierStatus)out.push({kind:"Review",reference:String(row.id),reason:"Changed shipment has incomplete tracking evidence"});else out.push({kind:"Courier",storeId:archived.id,reference:String(row.id)});}
  // Existing paid sessions also need proof; changed/missing orders are checked again at publication.
- for(const p of archived.sandboxPayments||[]){if(p.status==="paid"&&p.captureId&&p.transactionId)out.push({kind:"Payment",reference:String(p.id)});else if(!["failed","cancelled"].includes(p.status))out.push({kind:"Review",reference:String(p.id),reason:"Unresolved payment session"});}
+ for(const p of archived.sandboxPayments||[]){const old=current.sandboxPayments?.find(q=>q.id===p.id),o=archived.orders.find(q=>q.id===p.orderId),before=current.orders.find(q=>q.id===p.orderId);if(stable(old)===stable(p)&&stable(o)===stable(before))continue;if(p.status==="paid"&&p.captureId&&p.transactionId)out.push({kind:"Payment",reference:String(p.id)});else if(!["failed","cancelled"].includes(p.status))out.push({kind:"Review",reference:String(p.id),reason:"Unresolved payment session"});}
  out.push(...enumerationRecoveryTasks(archived,independent));
  if(out.length>1000)fail("External recovery check capacity exceeded.");
  return out;
@@ -35,7 +35,7 @@ async function observe(env,current,archived,t,progress){
  const local={...env,RECOVERY_DB:env.DB};
  if(t.kind==="TenantEnumeration")return observeTenantEnumeration(local,current,t,progress);
  if(["Inventory","Courier"].includes(t.kind))return observeRecoveryCheck(local,archived,current,t);
- if(t.kind==="Payment")return observeGatewayRecovery(local,archived,current,archived.sandboxPayments.find(p=>String(p.id)===t.reference));
+ if(t.kind==="Payment")return observeGatewayRecovery(local,archived,current,archived.sandboxPayments.find(p=>String(p.id)===t.reference),{requireRefundIdentities:true});
  if(t.kind==="MarketplaceOrder")return observeMarketplaceOrder(local,archived,current,t,{},progress);
  if(["MarketplaceFinance","MarketplaceFinanceLegacy","MarketplacePayout"].includes(t.kind))return observeMarketplaceFinance(local,archived,current,t,{},progress);
  if(t.kind==="RecoveryBank")return observeRecoveryBank(local,archived,current,t,progress);
