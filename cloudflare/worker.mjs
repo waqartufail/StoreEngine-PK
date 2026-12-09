@@ -1,3 +1,4 @@
+import {matchesRecoveredOrderId} from "../checkout-service/recoveredIdentity.mjs";
 import {readCutover,isFrozen,routedEnvironment,cutoverView,authorizeCutover,executeCutover} from "./databaseCutover.mjs";
 import {listSqlArchives,inspectSqlArchive,manageSqlArchive,archiveVerificationStatus} from "./sqlArchiveManagement.mjs";
 import {planStoreRecovery,executeStoreRecovery,recoveryHistory,transactionalHistory,planTransactionalRecovery,stageTransactionalRecovery,inspectTransactionalRecovery,publishTransactionalRecovery,reconcileTenantRecovery} from "./storeRecovery.mjs";
@@ -879,7 +880,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(!Number.isSafeInteger(b.orderId)||typeof b.code!=="string"||!/^\w[\w-]{30,80}$/.test(b.code))fail("Order or tracking code unavailable.",404);
     return txn(false,d=>{
       const shop=bySlug(d,slug);
-      const order=active(shop)&&shop.orders.find(o=>o.id===b.orderId&&o.trackingCode===b.code);
+      const order=active(shop)&&shop.orders.find(o=>matchesRecoveredOrderId(shop,o,b.orderId)&&o.trackingCode===b.code);
       if(!order)fail("Order or tracking code unavailable.",404);
       return customerOrderView(order,false);
     });

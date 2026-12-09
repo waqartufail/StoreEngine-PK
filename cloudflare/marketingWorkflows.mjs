@@ -1,3 +1,4 @@
+import {historicOrderId} from "../checkout-service/recoveredIdentity.mjs";
 // Separate promotional consent from a one-off checkout reminder.
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 export const workflowKinds=["welcome","birthday","winback","firstPurchase","repeatPurchase","vip","reviewRequest","reorder"];
@@ -37,12 +38,12 @@ export function workflowCandidates(shop,rules,now=Date.now()){
   for(const kind of workflowKinds){const w=rules?.[kind],start=Date.parse(w?.startedAt),channel=w?.channel||"email";if(!w?.enabled||!Number.isFinite(start)||channel==="email"&&!emailAllowed||channel==="sms"&&!smsAllowed||!["email","sms"].includes(channel))continue;let event="";
    if(kind==="welcome"&&consent>=start&&now-consent<=7*dayMs&&now>=consent)event=a.marketing.emailSince;
    if(kind==="birthday"&&a.marketing.birthday===today.slice(5)&&now>=start)event=today;
-   if(kind==="winback"&&latest&&now-eventAt(latest)>=w.days*dayMs&&now-eventAt(latest)<(w.days+7)*dayMs&&now>=start)event=String(latest.id);
-   if(kind==="firstPurchase"&&oldest&&within(eventAt(oldest),w.days,start))event=String(oldest.id);
-   if(kind==="repeatPurchase"&&orders.length>=Math.max(2,w.minOrders||2)&&latest&&within(eventAt(latest),w.days,start))event=String(latest.id);
+   if(kind==="winback"&&latest&&now-eventAt(latest)>=w.days*dayMs&&now-eventAt(latest)<(w.days+7)*dayMs&&now>=start)event=String(historicOrderId(shop,latest));
+   if(kind==="firstPurchase"&&oldest&&within(eventAt(oldest),w.days,start))event=String(historicOrderId(shop,oldest));
+   if(kind==="repeatPurchase"&&orders.length>=Math.max(2,w.minOrders||2)&&latest&&within(eventAt(latest),w.days,start))event=String(historicOrderId(shop,latest));
    if(kind==="vip"&&orders.length>=(w.minOrders||5)&&lifetime>=(w.minSpend||0)&&latest&&within(eventAt(latest),w.days,start))event="qualification";
-   if(kind==="reviewRequest"&&latest&&within(eventAt(latest),w.days,start))event=String(latest.id);
-   if(kind==="reorder"&&latest&&within(eventAt(latest),w.days,start))event=String(latest.id);
+   if(kind==="reviewRequest"&&latest&&within(eventAt(latest),w.days,start))event=String(historicOrderId(shop,latest));
+   if(kind==="reorder"&&latest&&within(eventAt(latest),w.days,start))event=String(historicOrderId(shop,latest));
    if(advancedKinds.includes(kind)&&event&&kind!=="vip"&&lifetime<(w.minSpend||0))event="";
    if(event)result.push({kind,uid:a.uid,event,channel,recipient:channel==="sms"?a.marketing.phone:a.email,subject:w.subject,message:w.message});
   }

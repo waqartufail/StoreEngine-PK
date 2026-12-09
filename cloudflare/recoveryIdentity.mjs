@@ -9,12 +9,12 @@ export function tenantIdentityCollisions(workspace,archived){
 export function stagedReplacement(workspace,archived){const old=workspace.stores.find(s=>s.id===archived.id);if(!old||old.email!==archived.email||old.slug!==archived.slug)fail("Tenant identity changed");const collisions=tenantIdentityCollisions(workspace,archived);if(collisions.length){const first=collisions[0];fail("Global "+first.kind+" identity collision: "+first.id+" is owned by store "+first.owner);}const next=structuredClone(workspace);next.stores=next.stores.map(s=>s.id===archived.id?structuredClone(archived):s);const report=validateWorkspaceIdentities(next,{repairCounters:true});Object.assign(next,report.counters);return {data:next,report};}
 
 // B01 resolves historical routing collisions by retaining the current tenant identity.
-// Genuine numeric identity conflicts cannot be published before the separate B02
-// remapping workflow. Never drop an order or product to make a recovery pass.
-export function collisionResolutionReport(workspace,archive,candidate){
+// Numeric collisions are resolved by the deterministic B02 remapping module.
+// Never drop an order or product to make a recovery pass.
+export function collisionResolutionReport(workspace,archive,candidate,remaps=[]){
  const original=tenantIdentityCollisions(workspace,archive),remaining=tenantIdentityCollisions(workspace,candidate);
  const same=(a,b)=>a.kind===b.kind&&String(a.id).toLowerCase()===String(b.id).toLowerCase()&&a.owner===b.owner;
- const resolved=original.filter(x=>!remaining.some(y=>same(x,y))).map(x=>({...x,resolution:"Current routing identity preserved"}));
- const blocked=remaining.map(x=>({...x,resolution:["products","orders"].includes(x.kind)?"Numeric ID remapping required (B02)":"Current tenant identity requires review"}));
+ const resolved=original.filter(x=>!remaining.some(y=>same(x,y))).map(x=>{const m=remaps.find(r=>r.kind===x.kind&&r.from===x.id);return {...x,...(m?{newId:m.to}:{}),resolution:m?"Archived record remapped to "+m.to:"Current routing identity preserved"};});
+ const blocked=remaining.map(x=>({...x,resolution:["products","orders"].includes(x.kind)?"Numeric identity requires safe recovery review":"Current tenant identity requires review"}));
  return {status:blocked.length?"Blocked":resolved.length?"Resolved":"Clear",resolved,blocked,canStage:blocked.length===0};
 }
