@@ -36,13 +36,13 @@ async function pagesDomain(env,domain,create){
 export const provisionDomain=(env,domain)=>pagesDomain(env,domain,true);
 export async function verifyDomain(env,domain){const result=await pagesDomain(env,domain,false);if(!result.ready)fail("DNS or Pages certificate is not active yet.");return result;}
 const json=(result,status=200)=>Response.json(result,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
-export async function customDomainResponse(request,env,shop,dispatch){
+export async function customDomainResponse(request,env,shop,dispatch,market=null){
  const url=new URL(request.url);
  if(url.protocol!=="https:")return new Response("HTTPS required.",{status:400});
  if(url.pathname.startsWith("/api/")){
   const base="/api/stores/"+shop.slug;
   const suffix=url.pathname.startsWith(base)?url.pathname.slice(base.length):null;
-  const get=request.method==="GET"&&suffix!==null&&(/^(|\/revision|\/products\/\d+\/rating)$/.test(suffix));
+  const get=request.method==="GET"&&suffix!==null&&(/^(|\/revision|\/seo|\/products\/\d+\/rating)$/.test(suffix));
   const post=request.method==="POST"&&suffix!==null&&/^\/(orders|traffic|search-analytics|newsletter|coupon|payment-status|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|products\/\d+\/rating)$/.test(suffix);
   if(!get&&!post)return json({message:"Store unavailable."},404);
   if(request.headers.get("Origin")&&request.headers.get("Origin")!==url.origin)return json({message:"Invalid origin."},403);
@@ -60,7 +60,7 @@ export async function customDomainResponse(request,env,shop,dispatch){
  let html=await response.text();
  const marker='{"apiOrigin":"","slug":""}';
  if(!html.includes(marker))fail("Storefront template is incompatible.",503);
- html=html.replace(marker,()=>JSON.stringify({apiOrigin:url.origin,slug:shop.slug,customDomain:true}).replace(/</g,"\\u003c"));
+ html=html.replace(marker,()=>JSON.stringify({apiOrigin:url.origin,slug:shop.slug,customDomain:true,marketCountry:market}).replace(/</g,"\\u003c"));
  const d=await seoCatalog(),moved=seoRedirect(url,d);if(moved)return Response.redirect(moved,301);const id=url.searchParams.get("product"),product=resolveProduct(d,id);
  let pages={};try{pages=JSON.parse(shop.brand.homepage?.layout||"{}").pages||{};}catch{}
  const pageId=url.searchParams.get("page"),policyId=url.searchParams.get("policy");

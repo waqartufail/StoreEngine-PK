@@ -63,6 +63,7 @@ window.NW_LOCAL = {
   checkoutOrigin: service,
   published: true,
   fixedDomain: Boolean(connection.customDomain),
+  marketCountry: connection.customDomain&&/^[A-Z]{2}$/.test(connection.marketCountry||"")?connection.marketCountry:null,
   authEnvironment: connection.customDomain?connection.authEnvironment:undefined,
   simulated: !connection.apiOrigin && !service,
 };

@@ -1,0 +1,20 @@
+import test from "node:test";import assert from "node:assert/strict";
+import {regionalDomainAction,regionalHostRoute,regionalDestinationHost,regionalRequestCountry,regionalDomainView} from "../checkout-service/regionalDomains.mjs";
+import {normalizeHostname,merchantDomain,domainStore} from "../checkout-service/domainAddon.mjs";
+import {partitionSummary} from "./partition-storage.mjs";
+import {globalMarkets,saveGlobalMarket} from "../checkout-service/globalMarkets.mjs";
+const fixture=()=>{const a={id:1,slug:"a",version:0,businessCountry:"PK",marketRules:[{country:"PK",enabled:true},{country:"AE",enabled:true}],domainAddon:{license:{status:"Approved"},domain:{hostname:"www.brand.com",status:"Active"}}},b={id:2,slug:"b",version:0,businessCountry:"PK",marketRules:[{country:"PK",enabled:true}],domainAddon:{license:{status:"Approved"}}};return {a,b,state:{stores:[a,b]}};};
+const configure=(state,s,country,hostname)=>regionalDomainAction(state,s,{action:"RegionalConfigure",country,hostname},false,normalizeHostname).domains.find(r=>r.hostname===hostname);
+const connect=(state,s,r,ready)=>regionalDomainAction(state,s,{action:"RegionalConnect",requestId:r.requestId},false,normalizeHostname,{hostname:r.hostname,requestId:r.requestId,cloudflareId:"cf-"+r.requestId,ready});
+test("regional DNS evidence, independent markets, shared namespace and replacement",()=>{
+ const {a,b,state}=fixture(),pk=configure(state,a,"PK","pk.brand.com"),ae=configure(state,a,"AE","ae.brand.com");
+ assert.equal(regionalHostRoute(state,pk.hostname),null);assert.throws(()=>regionalDomainAction(state,a,{action:"RegionalConnect",requestId:pk.requestId,ready:true},false,normalizeHostname));
+ connect(state,a,pk,false);assert.equal(regionalHostRoute(state,pk.hostname),null);connect(state,a,pk,true);connect(state,a,ae,true);
+ assert.equal(regionalRequestCountry(state,a,pk.hostname),"PK");assert.equal(regionalRequestCountry(state,a,ae.hostname),"AE");assert.throws(()=>regionalRequestCountry(state,b,pk.hostname));
+ assert.equal(domainStore(state,ae.hostname),a);assert.throws(()=>configure(state,b,"PK",ae.hostname));assert.throws(()=>merchantDomain(state,b,"PUT",{action:"Configure",hostname:ae.hostname},[],true));
+ const next=configure(state,a,"PK","pakistan.brand.com");assert.equal(regionalDestinationHost(state,a,"PK"),pk.hostname);connect(state,a,next,true);assert.equal(regionalHostRoute(state,pk.hostname).redirect,true);assert.equal(regionalDestinationHost(state,a,"AE"),ae.hostname);assert.equal(a.domainAddon.domain.hostname,"www.brand.com");
+ const summary={...state,stores:state.stores.map(partitionSummary)};assert.equal(regionalHostRoute(summary,ae.hostname).country,"AE");
+ regionalDomainAction(state,a,{action:"RegionalDisconnect",requestId:next.requestId,confirm:true},false,normalizeHostname);assert.equal(regionalHostRoute(state,pk.hostname),null);assert.equal(regionalHostRoute(state,next.hostname),null);assert.equal(regionalHostRoute(state,ae.hostname).country,"AE");
+ assert.throws(()=>configure(state,b,"PK",next.hostname));regionalDomainAction(state,a,{action:"RegionalCleanup",requestId:next.requestId,confirmCleanup:true},false,normalizeHostname);assert.ok(configure(state,b,"PK",next.hostname));
+});
+test("Executive market disable immediately blocks regional routing without deleting history",()=>{const {a,state}=fixture(),ae=configure(state,a,"AE","ae.brand.com");connect(state,a,ae,true);saveGlobalMarket(state,{...globalMarkets(state)[0],deliveryCountries:["PK"]});assert.equal(regionalHostRoute(state,ae.hostname),null);assert.equal(regionalDomainView(state,a).domains[0].routable,false);assert.throws(()=>regionalRequestCountry(state,a,ae.hostname));});

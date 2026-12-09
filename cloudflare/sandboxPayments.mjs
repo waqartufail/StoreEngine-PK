@@ -8,7 +8,7 @@ export const sandboxAvailable=sandboxRuntime;
 export function sandboxCheckoutOrigin(shop,env,origin){
  if(!sandboxAvailable(env))return "";
  if(origin===env.PAGES_ORIGIN)return origin;
- const addon=shop?.domainAddon,domain=addon?.domain;
+ const addon=shop?.domainAddon,regional=(addon?.regionalDomains||[]).find(r=>r.status==="Active"&&!r.cleanedAt&&origin==="https://"+r.hostname),domain=regional||addon?.domain;
  if(domain?.status!=="Active"||!(env.CUSTOM_DOMAIN_SELF_SERVICE==="true"||addon.license?.status==="Approved")||typeof domain.hostname!=="string"||!domain.hostname)return "";
  try{const expected=new URL("https://"+domain.hostname);if(expected.host!==domain.hostname||expected.pathname!=="/"||expected.username||expected.password||expected.search||expected.hash)return "";return origin===expected.origin?origin:"";}catch{return "";}
 }

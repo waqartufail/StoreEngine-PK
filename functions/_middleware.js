@@ -8,14 +8,14 @@ export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
  const platform=/^(?:[a-z0-9-]+\.)?(?:storeengine-dev-web|storeengine-qa-web|storeenginepk)\.pages\.dev$/.test(u.hostname);
  const lookup=async(q)=>api(env,u,"/domain-route?"+new URLSearchParams(q));
- const redirect=(host,slug)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","collection","order","page","policy","wishlist","blog","lang"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));return Response.redirect(target.href,302);};
+ const redirect=(host,slug,market=null)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","collection","order","page","policy","wishlist","blog","lang","market","affiliate","buildzyPayment","tracker"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));if(market)target.searchParams.delete("market");return Response.redirect(target.href,302);};
  if(!platform){
   if(u.pathname.startsWith("/.well-known/acme-challenge/"))return next();
   if(!env.API)return new Response("Store unavailable",{status:503,headers});
   let route;try{route=await lookup({host:u.hostname});}catch{return new Response("Store unavailable",{status:503,headers});}
   if(!route?.slug||!route.primary)return new Response("Store unavailable",{status:404,headers});
   const page=["/","/index.html","/store.html"].includes(u.pathname);
-  if(page&&request.method==="GET"&&(route.redirect||u.searchParams.has("store")))return redirect(route.primary,route.slug);
+  if(page&&request.method==="GET"&&(route.redirect||u.searchParams.has("store")||route.market&&u.searchParams.has("market")))return redirect(route.primary,route.slug,route.market);
   if(route.redirect)return new Response("Store unavailable",{status:404,headers});
   const base="/api/stores/"+route.slug;
   if(u.pathname.startsWith("/api/")){
@@ -37,13 +37,13 @@ export async function onRequest(ctx){
    const template=await env.ASSETS.fetch(new Request(new URL("/domain-storefront.html",u.origin)));
    let html=await template.text();const marker='{"apiOrigin":"","slug":""}';
    if(!template.ok||!html.includes(marker))throw Error("Template unavailable");
-   html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment}).replace(/</g,"\\\\u003c"));
+   html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment,marketCountry:route.market||null}).replace(/</g,"\\\\u003c"));
    const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);const id=u.searchParams.get("product"),product=resolveProduct(d,id),status=id&&!product||missingPage(u,d)?404:200;
    return new Response(replaceHead(html,seoHead({origin:u.origin,language:u.searchParams.get("lang"),slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch(e){return e.tenantMaintenance?maintenancePage():new Response("Store unavailable",{status:503,headers});}
  }
  const oldSlug=u.searchParams.get("store")||u.pathname.match(/^\/store\/([a-z0-9-]+)\/?$/)?.[1];
- if(env.API&&request.method==="GET"&&(["/","/index.html","/store.html"].includes(u.pathname)||/^\/store\/[a-z0-9-]+\/?$/.test(u.pathname))&&valid(oldSlug)){try{const route=await lookup({store:oldSlug});if(route?.primary)return redirect(route.primary,route.slug);}catch{}}
+ if(env.API&&request.method==="GET"&&(["/","/index.html","/store.html"].includes(u.pathname)||/^\/store\/[a-z0-9-]+\/?$/.test(u.pathname))&&valid(oldSlug)){try{const route=await lookup({store:oldSlug,market:u.searchParams.get("market")||""});if(route?.primary)return redirect(route.primary,route.slug,route.market);}catch{}}
  if(request.method!=="GET")return next();
  if(u.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /admin\nDisallow: /executive\nDisallow: /owner\nDisallow: /api/\nSitemap: "+u.origin+"/sitemap.xml\n",{headers:{...headers,"Content-Type":"text/plain; charset=utf-8"}});
  if(!env.API)return next();

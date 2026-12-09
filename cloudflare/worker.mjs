@@ -81,7 +81,8 @@ import {
   publicRequest, route, store, checkout as customerCheckout,
 } from "../checkout-service/engine.mjs";
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
-import {executiveDomain,domainStore,merchantDomain} from "../checkout-service/domainAddon.mjs";
+import {regionalDomainView,regionalDomainAction,regionalHostRoute,regionalDestinationHost,regionalRequestCountry,regionalMarketEnabled} from "../checkout-service/regionalDomains.mjs";
+import {executiveDomain,domainStore,merchantDomain,normalizeHostname} from "../checkout-service/domainAddon.mjs";
 import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
@@ -453,10 +454,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
     const host=url.searchParams.get("host")||"",slug=url.searchParams.get("store")||"";
-    const shop=host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null;
+    const region=host?regionalHostRoute(state,host,selfService):null;
+    const shop=region?.shop||(host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null);
     if(!shop||!active(shop))return null;
     const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
-    return {slug:shop.slug,primary:domainRoutingReady(env)?primary:"",redirect:!!host&&host!==primary,authEnvironment:env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production"};
+    const requestedMarket=url.searchParams.get("market")||"",destination=region?.hostname||(!host&&regionalDestinationHost(state,shop,requestedMarket,selfService))||primary;
+    const market=region?.country||(!host&&destination!==primary?requestedMarket:null);
+    return {slug:shop.slug,primary:domainRoutingReady(env)?destination:"",market,redirect:!!host&&host!==destination,authEnvironment:env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production"};
   }
   if(api==="/registration-markets"&&method==="GET")return registrationMarkets(state);
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
@@ -526,6 +530,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
     if(api==="/owner/channel-requests"&&["GET","PUT"].includes(method))return method==="PUT"?withTenantOperation(db,b.storeId,"executive",()=>txn(true,d=>executiveChannelRequests(d,method,b))):executiveChannelRequests(state,method,b);
+    if(api==="/owner/regional-custom-domains"&&["GET","PUT"].includes(method)){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      const view=d=>({stores:d.stores.filter(s=>s.domainAddon?.regionalDomains?.length).map(s=>({id:s.id,name:s.name,...regionalDomainView(d,s,selfService)}))});
+      if(method==="GET")return view(state);
+      if(!["RegionalCleanup","RegionalDisconnect","RegionalCancel"].includes(b.action))fail("Unavailable.",404);
+      return withTenantOperation(db,Number(b.shopId),"executive",()=>txn(true,d=>{const shop=d.stores.find(s=>s.id===b.shopId);if(!shop)fail("Store unavailable.",404);regionalDomainAction(d,shop,b,selfService,normalizeHostname);return view(d);}));
+    }
     if(api==="/owner/global-markets"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>method==="GET"?globalMarkets(d):saveGlobalMarket(d,b));
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);return testPaymentProvider(state,null,b,env);}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
@@ -607,6 +618,15 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
+    if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){
+      const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)});
+      if(method==="GET")return view(state,shop);
+      await throttle(db,"regional-domain:"+shop.id,12);
+      if(!["RegionalConfigure","RegionalConnect","RegionalCancel","RegionalDisconnect"].includes(b.action))fail("Unavailable.",404);
+      let verified=null;
+      if(b.action==="RegionalConnect"){const row=shop.domainAddon?.regionalDomains?.find(r=>r.requestId===b.requestId&&r.status==="Pending");if(!row||!view(state,shop).unlocked||!regionalMarketEnabled(state,shop,row.country))fail("Regional hostname unavailable.",409);const provisioned=await provisionDomain(env,row);verified=provisioned.ready?{...await verifyDomain(env,row),ready:true}:provisioned;}
+      return txn(true,d=>{const current=authorized(d,session);regionalDomainAction(d,current,b,selfService,normalizeHostname,verified);return view(d,current);});
+    }
     if(api==="/admin/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.store_id,10);return securitySettings(env,session,b,method,token);}
     if(api==="/admin/audit"&&method==="GET")return auditPage(db,session,url.searchParams,env);
     if(api==="/admin/launch-studio"&&["GET","PUT"].includes(method)){return txn(method==="PUT",d=>launchAction(d,authorized(d,session),method,b,route,env));}
@@ -776,6 +796,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
+  const hostMarket=regionalRequestCountry(state,bySlug(state,slug),url.hostname,selfService);
+  if(hostMarket&&method==="POST"&&["orders","coupon"].includes(action)){if(b.country&&b.country!==hostMarket)fail("Checkout country must match this regional hostname.",409);b.country=hostMarket;}
+  const assertHostMarket=(d,shop)=>{if(hostMarket&&regionalRequestCountry(d,shop,url.hostname,selfService)!==hostMarket)fail("Regional hostname changed.",409);};
   const paymentShop=()=>bySlug(state,slug);
   const paymentPrepare=(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);};
   if((action==="payment-status"||action==="payment-webhook")&&method==="POST"){
@@ -919,7 +942,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(!checkoutOrigin)fail("Sandbox payment service unavailable on this storefront.",503);
       const result=await txn(true,d=>{
         const shop=bySlug(d,slug);
-        if(!active(shop)||!sandboxCheckoutOrigin(shop,env,checkoutOrigin))fail("Store unavailable.",404);
+        assertHostMarket(d,shop);if(!active(shop)||!sandboxCheckoutOrigin(shop,env,checkoutOrigin))fail("Store unavailable.",404);
         if(requiresCustomerLogin(shop.brand.homepage?.customerAuth)&&!customer)fail("Sign in before placing an order.",409);
         if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
         const method=sandboxMethods(shop,env,d).find(p=>p.providerId===b.providerId&&p.name===order.paymentMethod&&gatewaySupportsMarket(p.adapterId,order.country,"PKR"));
@@ -949,7 +972,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(!active(shop))fail("Store unavailable.",404);
       if(requiresCustomerLogin(shop.brand.homepage?.customerAuth)&&!customer)fail("Sign in before placing an order.",409);
         if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
-      const prior=shop.orders.find(o=>o.requestId===order.requestId);
+      assertHostMarket(d,shop);const prior=shop.orders.find(o=>o.requestId===order.requestId);
       if(prior&&(prior.customerUid||null)!==(customer?.uid||null))fail("Order request unavailable.",409);
       // Use the existing transactional checkout rather than duplicating inventory logic.
       if(order.redeemPoints)reconcileGrowth(shop);const placed=customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});return prior?placed:requireRegionalDispatch(d,shop,placed);
@@ -966,7 +989,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     const result=await publicApi(api, method, b);
-    if(method==="GET"&&!action&&result?.brand){const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
+    if(method==="GET"&&!action&&result?.brand){result.regionalDomainCountry=hostMarket;const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
     if(method==="GET"&&!action&&result?.brand)result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(env.GOOGLE_CLIENT_ID||state.googleClientId||""):"";
     return result;
   }
@@ -1010,13 +1033,15 @@ const worker = {
         await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt",env,request);try{const result=await saveMedia(env.DB,body.promo??body.image,env.PAGES_ORIGIN,shop.id,body.name,body.promo!==undefined);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected",env,request);throw e;}
       }
       // Once configured, all non-platform hostnames are customer-only surfaces.
-      if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
+      if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN && !(url.pathname==="/api/domain-route"&&request.method==="GET")){
         const snapshot=await readWorkspace(env.DB);
         const shop=domainStore(snapshot?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
         if(await tenantMaintenanceEnabled(env.DB,shop.id)&&!url.pathname.startsWith("/api/"))return tenantMaintenanceResponse();await gate(shop.id,request.method!=="GET");
         if(tenantLease){const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();if(current?.revision!==snapshot.revision)fail("Store changed while opening the request. Please retry.",409);}
-        return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data,snapshot.generation?{id:shop.id}:null));
+        const region=regionalHostRoute(snapshot.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
+        if(region?.redirect){if(request.method==="GET"&&["/","/index.html","/store.html"].includes(url.pathname)){const next=new URL(url);next.hostname=region.hostname;next.searchParams.delete("store");next.searchParams.delete("market");return Response.redirect(next.href,302);}return new Response("Store unavailable.",{status:404});}
+        return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data,snapshot.generation?{id:shop.id}:null),region?.country||null);
       }
       if (url.pathname === "/internal/bootstrap") {
         if (request.method !== "POST") fail("Unavailable.", 404);
@@ -1088,7 +1113,7 @@ const worker = {
       let selector=null,validatedSession;
       const storeMatch=url.pathname.match(/^\/api\/stores\/([a-z0-9-]+)(?:\/|$)/);
       if(storeMatch)selector={slug:storeMatch[1]};
-      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")){
+      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")&&!url.pathname.includes("/regional-custom-domains")){
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
