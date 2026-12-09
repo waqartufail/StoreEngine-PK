@@ -191,7 +191,21 @@ try{
     assert.equal(await variant.locator('option[value="small"]').evaluate(o=>o.disabled),true);
     await variant.selectOption("large");
     assert.equal(await add.textContent(),width>600?"+":"Buy this tea");
-    assert.equal(await first.evaluate(article=>article.lastElementChild.className),"bzCanvasShare");
+    await first.getByRole("link",{name:"View details",exact:true}).waitFor();
+    const layout=await first.evaluate(card=>{
+      const face=card.querySelector(".bzCanvasCardFace"),back=face.querySelector(".bzCanvasCardBack");
+      const viewport=back.querySelector(".bzCanvasCardBackViewport"),frame=viewport.getBoundingClientRect();
+      const circle=face.getBoundingClientRect(),r=circle.width/2,cx=circle.left+r,cy=circle.top+r;
+      const controls=[card.querySelector("select"),card.querySelector(".bzCanvasCardActions button"),card.querySelector(".bzCanvasCardActions a")];
+      const inside=controls.every(el=>{
+        const {left,top,right,bottom}=el.getBoundingClientRect();
+        return back.contains(el)&&top>=frame.top-1&&bottom<=frame.bottom+1&&
+          [left,right].every(x=>[top,bottom].every(y=>Math.hypot(x-cx,y-cy)<=r+1));
+      });
+      const share=card.lastElementChild;
+      return {inside,isCircle:Math.abs(circle.width-circle.height)<1,shareBelow:share.classList.contains("bzCanvasShare")&&share.getBoundingClientRect().top>=circle.bottom};
+    });
+    assert.deepEqual(layout,{inside:true,isCircle:true,shareBelow:true});
     assert.equal(await first.locator(".bzCanvasCardBack").getAttribute("data-photo"),"true");
     await first.getByRole("button",{name:"Share",exact:true}).click();
     await first.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
