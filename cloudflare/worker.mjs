@@ -427,8 +427,8 @@ async function dispatch(request, env, data, selector=null) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const session = await readSession(db, token);
   const state = data;
-  const login=async(role,store,version)=>{const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success");return result;};
-  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const ch=await verifyChallenge(env,role,b.challenge,b.code);let version=ch.session_version;if(role==="admin"){const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success");return result;}
+  const login=async(role,store,version)=>{const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
+  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const ch=await verifyChallenge(env,role,b.challenge,b.code);let version=ch.session_version;if(role==="admin"){const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);return result;}
   const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
@@ -464,14 +464,15 @@ async function dispatch(request, env, data, selector=null) {
     return login("executive",null,user.email);
   }
   if (api === "/auth/owner/logout" && method === "POST") {
-    if(session?.role==="executive")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success");await deleteSession(db, token);
+    if(session?.role==="executive")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);await deleteSession(db, token);
     return;
   }
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
     if(api==="/owner/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.session_version,10);return securitySettings(env,session,b,method,token);}
-    if(api==="/owner/audit"&&method==="GET")return auditPage(db,session,url.searchParams);
+    if(api==="/owner/audit-access"&&method==="GET")return {monitor:session.session_version===state.executive.email};
+    if(api==="/owner/audit"&&method==="GET"){const monitor=url.searchParams.get("monitor")==="1";if(monitor&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);return auditPage(db,session,url.searchParams,env,monitor);}
     if(api==="/owner/system-health"&&method==="GET"){const live=await probeDatabase(env.DB),history=await healthHistory(env.DB);return {live,history,alert:criticalAlert(live,history),environment:env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production",checkedAt:new Date().toISOString()};}
     // Executive sessions use the otherwise unused session_version slot for the verified email.
     // Old executive sessions must sign in again before accessing their personal profile.
@@ -554,7 +555,7 @@ async function dispatch(request, env, data, selector=null) {
       await presenceTable(db);
       await db.prepare("INSERT INTO admin_presence(token_hash,store_id,session_version,last_seen,last_logout) VALUES(?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET last_logout=excluded.last_logout WHERE admin_presence.last_logout IS NULL").bind(await tokenHash(token),session.store_id,session.session_version,Date.now(),Date.now()).run();
     }
-    if(session?.role==="admin")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success");await deleteSession(db, token);
+    if(session?.role==="admin")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);await deleteSession(db, token);
     return;
   }
   if (api === "/auth/signup" && method === "POST") {
@@ -582,7 +583,7 @@ async function dispatch(request, env, data, selector=null) {
       (method === "PUT" && api === "/admin/plans");
     authorized(state, session, renewal);
     if(api==="/admin/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.store_id,10);return securitySettings(env,session,b,method,token);}
-    if(api==="/admin/audit"&&method==="GET")return auditPage(db,session,url.searchParams);
+    if(api==="/admin/audit"&&method==="GET")return auditPage(db,session,url.searchParams,env);
     if(api==="/admin/launch-studio"&&["GET","PUT"].includes(method)){return txn(method==="PUT",d=>launchAction(d,authorized(d,session),method,b,route,env));}
     if(api==="/admin/channel-requests"&&["GET","PUT"].includes(method)){if(method==="PUT")await throttle(db,"channel-requests:"+authorized(state,session).id,12);return txn(method==="PUT",d=>merchantChannelRequests(authorized(d,session),method,b));}
     if(api==="/admin/google-catalog-sync"&&["GET","PUT"].includes(method)){const shop=authorized(state,session),connection=await googleMerchantConnectionRevision(env,shop);if(method==="GET")return catalogSyncView(shop,connection,channelStoreUrl(shop,env));await throttle(db,"google-catalog-sync:"+shop.id,12);return txn(true,d=>{const s=authorized(d,session);return configureCatalogSync(s,b,connection,channelStoreUrl(s,env));});}
@@ -965,10 +966,10 @@ const worker = {
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
-        if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt");try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned");return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected");throw e;}}
+        if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
         const body=await readBody(request,1500000);
-        await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt");try{const result=await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned");return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected");throw e;}
+        await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt",env,request);try{const result=await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected",env,request);throw e;}
       }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
@@ -1074,7 +1075,7 @@ const worker = {
       if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal" && !(request.method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(url.pathname)))
         fail("Missing request header.", 403);
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
-      const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const actor=audited?await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,"")):null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt");let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null);}catch(e){if(actor)await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected");throw e;}if(actor)await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned");
+      const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,"")):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null);}catch(e){if(actor)await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);throw e;}if(actor)await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });
