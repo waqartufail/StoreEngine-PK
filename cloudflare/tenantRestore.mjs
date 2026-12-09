@@ -9,7 +9,8 @@ const digitalOnly=o=>Array.isArray(o.items)&&o.items.length>0&&o.items.every(i=>
 const unbooked=o=>o.booking==="Unbooked"||o.booking==="Not required"&&(o.fulfillment==="pickup"||digitalOnly(o));
 const validDigital=o=>!o.digitalFulfilled||o.paymentVerified===true&&o.isCod===false&&o.status!=="Cancelled"&&o.items?.some(i=>i.productType==="digital")&&Number.isFinite(Date.parse(o.digitalFulfilledAt));
 const minor=x=>{const n=Math.round(x*100);if(typeof x!=="number"||!Number.isSafeInteger(n)||n<0||Math.abs(x-n/100)>1e-8)fail("Invalid order amount.");return n;};
-function eligible(o,financial=false){return o.isCod===true&&!o.paymentVerified&&!o.gatewayPayment&&!o.paymentReference&&!o.tracking&&unbooked(o)&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&!o.refunds?.length&&!o.gatewayRefundAttempts?.length&&!o.returns?.length&&(financial||!complexFinancial(o));}
+const manualPayment=o=>o.isCod===false&&!o.gatewayPayment&&!o.giftCardId&&typeof o.paymentReference==="string"&&o.paymentReference.trim().length>0&&o.paymentReference.length<=120&&typeof o.paymentMethod==="string"&&o.paymentMethod.trim().length>0;
+function eligible(o,financial=false){return (o.isCod===true&&!o.paymentReference||financial&&manualPayment(o))&&!o.paymentVerified&&!o.gatewayPayment&&!o.tracking&&unbooked(o)&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&!o.refunds?.length&&!o.gatewayRefundAttempts?.length&&!o.returns?.length&&(financial||!complexFinancial(o));}
 export function validateAmount(o){if(!Array.isArray(o.items)||!o.items.length)fail("Order lines missing.");let subtotal=0;for(const i of o.items){if(!Number.isSafeInteger(i.quantity)||i.quantity<1)fail("Invalid order quantity.");subtotal+=minor(i.unitPrice)*i.quantity;}const discounts=minor(o.couponDiscount??0)+minor(o.newsletterDiscount??0)+minor(o.loyaltyDiscount??0);if(!Number.isSafeInteger(subtotal)||discounts>subtotal||subtotal!==minor(o.subtotal)||minor(o.total)!==subtotal-discounts+minor(o.shipping)+minor(o.tax??0))fail("Order amount reconciliation failed.");}
 function stockProjection(p){return {stock:p.stock,warehouseStock:p.warehouseStock,variants:(p.variants||[]).map(v=>({id:v.id,stock:v.stock,warehouseStock:v.warehouseStock})),inventoryHistory:p.inventoryHistory};}
 function validAllocation(row){const values=Object.values(row.warehouseStock||{main:row.stock});return Number.isSafeInteger(row.stock)&&row.stock>=0&&values.every(x=>Number.isSafeInteger(x)&&x>=0)&&values.reduce((a,b)=>a+b,0)===row.stock;}
@@ -60,10 +61,16 @@ export function verifiedRefundLedger(o,full=false){
  let total=0;for(const r of refunds){const a=attempts.find(x=>x.id===r.id);if(!r.id||r.providerVerified!==true||!a||a.status!=="Verified"||a.amount!==minor(r.amount)||a.prior!==total||a.amount<=0)return false;total+=a.amount;}
  return total<=minor(o.total)&&(!full||total===minor(o.total));
 }
-function uncomplicatedTerminal(o,financial=false){return validDigital(o)&&verifiedRefundLedger(o)&&(financial||!complexFinancial(o));}
+function recordedRefundLedger(o){
+ if(o.gatewayPayment||o.giftCardId)return false;
+ const rows=o.refunds||[];if(!Array.isArray(rows)||!validList(rows,"id")||!validList(rows,"reference")||o.gatewayRefundAttempts?.length)return false;
+ if(rows.length&&o.isCod!==true&&(!o.paymentVerified||!manualPayment(o)))return false;
+ try{let total=0;for(const r of rows){if(r.status!=="Recorded"||r.providerVerified===true||typeof r.id!=="string"||!r.id.trim()||typeof r.reference!=="string"||!r.reference.trim()||r.reference.length>120||!Number.isFinite(Date.parse(r.createdAt))||!r.reason||minor(r.amount)<=0)return false;total+=minor(r.amount);}return total<=minor(o.total);}catch{return false;}
+}
+function uncomplicatedTerminal(o,financial=false){return validDigital(o)&&(verifiedRefundLedger(o)||financial&&recordedRefundLedger(o))&&(financial||!complexFinancial(o));}
 // Never replay money movement or rewards. A recovered order can refer to a financial
 // transaction only when the authenticated archive and current financial state support it.
-const complexFinancial=o=>!!(o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid);
+const complexFinancial=o=>!!(manualPayment(o)||!o.gatewayPayment&&o.refunds?.length||o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid);
 const validList=(rows,key)=>Array.isArray(rows)&&rows.every(r=>r&&r[key]!=null)&&new Set(rows.map(r=>r[key])).size===rows.length;
 function exactLedger(shop,archive,key,uid,points){
  const a=archive.growth?.ledger||[],b=shop.growth?.ledger||[];
@@ -87,6 +94,15 @@ export function verifyRecoveryFinancialOrders(current,archive,candidate){
  const verified=new Set();
  for(const o of candidate.orders){const prev=current.orders.find(x=>x.id===o.id);if(stable(prev)===stable(o)||!complexFinancial(o))continue;
  validateAmount(o);
+ if(manualPayment(o)){
+ // A recorded manual payment is not a provider-verified capture. The archived
+ // merchant verification and unique external reference are restored as recorded.
+ const method=archive.config?.payments?.find(p=>p.name===o.paymentMethod&&p.kind!=="cod");if(!method)fail("Original manual payment method missing.");
+ if(candidate.orders.filter(x=>!x.gatewayPayment&&x.isCod===false&&x.paymentMethod===o.paymentMethod&&x.paymentReference===o.paymentReference).length!==1)fail("Duplicate manual payment reference.");
+ if((current.sandboxPayments||[]).some(p=>p.orderId===o.id||p.transactionId===o.paymentReference))fail("Manual payment conflicts with gateway session.");
+ if(prev?.paymentVerified&&!o.paymentVerified)fail("Manual payment verification cannot be rolled back.");
+ }
+ if(!o.gatewayPayment&&o.refunds?.length&&!recordedRefundLedger(o))fail("Recorded manual refund ledger invalid.");
  if(o.customerUid){const live=current.customerAccounts||[],old=archive.customerAccounts||[];if(!validList(live,"uid")||!validList(old,"uid")||!live.some(x=>x.uid===o.customerUid)||!old.some(x=>x.uid===o.customerUid))fail("Verified customer identity unavailable.");}
  if(o.giftCardId||o.giftCardAmount)cardEvidence(current,archive,candidate,o);
  if(o.loyaltyPoints||o.loyaltyDiscount){if(!Number.isSafeInteger(o.loyaltyPoints)||o.loyaltyPoints<=0||!o.customerUid||minor(o.loyaltyDiscount)<=0)fail("Invalid loyalty redemption.");exactLedger(current,archive,"redeem:"+o.id,o.customerUid,-o.loyaltyPoints);if(o.status==="Cancelled")exactLedger(current,archive,"restore:"+o.id,o.customerUid,o.loyaltyPoints);}
@@ -138,9 +154,9 @@ export async function verifyTerminalOrders(env,current,archived,track,financial=
  if(o.returns?.some(r=>r.status!=="Rejected")||(o.isCod===true?(o.paymentVerified||o.gatewayPayment||o.paymentReference||o.refunds?.length):(o.giftCardId?(!financial.has(o.id)||!o.giftCardRestoredAt):(!o.paymentVerified||!o.gatewayPayment||!verifiedRefundLedger(o,true))))||o.tracking||!unbooked(o)||live&&(!openStates.has(live.status)||live.inventoryRestoredAt))fail("Cancellation requires unbooked COD or fully refunded gateway payment and original stock-return proof.");
  verifyCancellationInventory(o,current.products,archived.products);
  }else{
- if((o.fulfillment==="pickup"||digitalOnly(o))&&o.booking==="Not required"&&!o.tracking&&o.status==="Delivered"){if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(o.giftCardId&&financial.has(o.id))))fail("Pickup transaction evidence incomplete.");reconcileOrderInventory(o,current.products,archived.products);verifyReturnInventory(o,current.products,archived.products);verified.add(o.id);continue;}
+ if((o.fulfillment==="pickup"||digitalOnly(o))&&o.booking==="Not required"&&!o.tracking&&o.status==="Delivered"){if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(financial.has(o.id)&&(o.giftCardId||manualPayment(o)))))fail("Pickup transaction evidence incomplete.");reconcileOrderInventory(o,current.products,archived.products);verifyReturnInventory(o,current.products,archived.products);verified.add(o.id);continue;}
  if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.booking!=="Booked"||!o.tracking||!o.courier||!shipmentStates[o.status].has(normalizedStatus(o.courierStatus)))fail("Archived shipment status or identity incomplete.");
- if(o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(o.giftCardId&&financial.has(o.id))))fail("Shipment payment evidence incomplete.");
+ if(o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(financial.has(o.id)&&(o.giftCardId||manualPayment(o)))))fail("Shipment payment evidence incomplete.");
  const key=x=>String(x.courier||"").toLowerCase()+":"+x.tracking;
  if(archived.orders.filter(x=>x.tracking&&key(x)===key(o)).length!==1||current.orders.some(x=>x.id!==o.id&&x.tracking&&key(x)===key(o)))fail("Duplicate shipment tracking identity.");
  reconcileOrderInventory(o,current.products,archived.products);
@@ -180,6 +196,7 @@ export async function verifyMissingPaidOrders(env,current,archived,observe,verif
  if(stable(current.paymentProviders)!==stable(archived.paymentProviders))fail("Payment session or provider configuration differs.");
  for(const o of missing){
  const g=o.gatewayPayment;
+ if(manualPayment(o)&&financial.has(o.id)){if(!verifiedTerminal.has(o.id)&&(!openStates.has(o.status)||!unbooked(o)||o.tracking||o.returns?.length)||!validDigital(o)||!recordedRefundLedger(o))fail("Manual payment recovery evidence incomplete.");validateAmount(o);reconcileOrderInventory(o,current.products,archived.products);verified.add(o.id);continue;}
  if(o.giftCardId&&financial.has(o.id)){if(!verifiedTerminal.has(o.id)&&(!openStates.has(o.status)||!unbooked(o)||o.tracking)||!validDigital(o)||o.returns?.length&&!verifiedTerminal.has(o.id))fail("Gift card fulfillment requires reconciliation.");validateAmount(o);reconcileOrderInventory(o,current.products,archived.products);verified.add(o.id);continue;}
  if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||(!verifiedTerminal.has(o.id)&&(!unbooked(o)||o.tracking||!openStates.has(o.status)))||o.inventoryRestoredAt&&!(verifiedTerminal.has(o.id)&&o.status==="Cancelled")||!validDigital(o)||!verifiedRefundLedger(o,o.status==="Cancelled")||o.returns?.length&&!verifiedTerminal.has(o.id)||o.giftCardId||o.giftCardAmount||complexFinancial(o)&&!financial.has(o.id))fail("Paid order requires additional reconciliation.");
  const sessions=archived.sandboxPayments||[];
