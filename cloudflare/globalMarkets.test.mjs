@@ -47,3 +47,19 @@ test("network region detection is informational; Executive region controls couri
  assert.throws(()=>validateRegionalCourierSettings(state,shop,{...shop.config,defaultShipper:"DHL Express"}),/not enabled/);
  assert.equal(merchantRegion(state,shop,{}).detectedCountry,null);
 });
+
+import {allowedMarketplaceIds,marketplaceFinanceAllowed,requireRegionalFinance,regionalFinanceConnections,requireRegionalDispatch} from "../checkout-service/globalMarkets.mjs";
+test("regional finance permissions and dispatch apply to registered store, not detected IP",()=>{
+ const shop={id:1,businessCountry:"PK"},state={stores:[shop]};
+ assert.ok(allowedMarketplaceIds(state,"PK").includes("daraz"));assert.deepEqual(allowedMarketplaceIds(state,"AE"),[]);
+ const pk=globalMarkets(state)[0];saveGlobalMarket(state,{...pk,marketplaces:["daraz"],couriers:["postex"]});
+ assert.deepEqual(merchantRegion(state,shop,{cf:{country:"US"}}).allowedMarketplaces,["daraz"]);
+ assert.equal(marketplaceFinanceAllowed(state,shop,"amazon"),false);
+ assert.throws(()=>requireRegionalFinance(state,shop,"amazon"),/not enabled/);
+ assert.doesNotThrow(()=>requireRegionalFinance(state,shop,"daraz"));
+ assert.deepEqual(regionalFinanceConnections(state,shop,{amazon:"a",daraz:"d"}),{amazon:null,daraz:"d"});
+ assert.throws(()=>requireRegionalDispatch(state,shop,{courier:"DHL Express"}),/not available/);
+ assert.doesNotThrow(()=>requireRegionalDispatch(state,shop,{courier:"PostEx"}));
+ assert.doesNotThrow(()=>requireRegionalDispatch(state,shop,{courier:""}));
+ assert.throws(()=>saveGlobalMarket(state,{...pk,marketplaces:["unknown"]}),/Invalid marketplace/);
+});

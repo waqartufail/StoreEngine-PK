@@ -7,3 +7,11 @@ test("Stripe account discovery resumes and blocks missing payments",async()=>{co
 
 import {stripeRefundIdentities} from "./recoveryGateway.mjs";
 test("Stripe refund list matches exact provider refund IDs, amount and charge",async()=>{const o={refunds:[{id:"local",providerRefundId:"re_abc",amount:20,providerVerified:true}]},refund={id:"re_abc",charge:sp.captureId,payment_intent:sp.transactionId,currency:"usd",amount:2000,status:"succeeded"};const f=async(url,options)=>{assert.equal(options.method,"GET");assert.ok(url.includes("/refunds?"));return Response.json({object:"list",has_more:false,data:[refund]});};assert.equal(await stripeRefundIdentities(sp,o,creds,f),true);await assert.rejects(()=>stripeRefundIdentities(sp,{refunds:[{...o.refunds[0],providerRefundId:"re_other"}]},creds,f));await assert.rejects(()=>stripeRefundIdentities(sp,o,creds,async()=>Response.json({object:"list",has_more:false,data:[{...refund,amount:1999}]})));});
+test("configuration-only drafts are not executable discovery obligations, but historical captures remain obligations even when disabled",()=>{
+ const p={id:"draft",adapterId:"jazzcash",environment:"sandbox",credentialVault:{},requestedEnabled:true},s={id:1,paymentProviders:[p],orders:[]};
+ assert.deepEqual(gatewayDiscoveryTasks(s,s,Date.now()),[]);
+ const historical={...s,orders:[{gatewayPayment:{providerId:p.id}}],paymentProviders:[{...p,requestedEnabled:false}]};
+ assert.equal(gatewayDiscoveryTasks(historical,historical,Date.now())[0].kind,"GatewayDiscovery");
+ const missing={...historical,paymentProviders:[{...p,credentialVault:null}]};
+ assert.equal(gatewayDiscoveryTasks(missing,missing,Date.now())[0].kind,"Review");
+});
