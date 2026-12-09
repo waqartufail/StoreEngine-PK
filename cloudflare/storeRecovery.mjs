@@ -1,3 +1,4 @@
+import {initRecoveryCommitGuard,recoveryCommitStatements,recoveryFailureState} from "./recoveryCommit.mjs";
 import {backupNamespace,openBackup,sealBackup,createBackup,initBackups,captureTenantTables} from "./workspaceBackups.mjs";
 import {courierAdapter,trackingSupported} from "./courierAdapters.mjs";
 import {observeGatewayRecovery} from "./recoveryGateway.mjs";
@@ -60,10 +61,12 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  const pre=await createBackup(env,read,"tenant",r.store_id);
  if(pre.status!=="Verified")fail("Verified tenant pre-publication backup required.",409);
  const preVerified=await load(env,pre.id);if(preVerified.row.revision!==snap.revision||JSON.stringify(preVerified.data)!==JSON.stringify(current))fail("Pre-publication backup does not match current tenant revision.",409);
+ await initRecoveryCommitGuard(db);
+ const guard=recoveryCommitStatements(db,r.id,snap.revision);
  const reserved=await db.prepare("UPDATE workspace_transactional_recovery SET status='Publishing',pre_backup=? WHERE id=? AND actor=? AND status='Quarantined' RETURNING id").bind(pre.id,r.id,actor).first();
  if(!reserved)fail("Recovery already reserved.",409);
  try{
- await write(db,snap,replacement.data,db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id),extra);
+ await write(db,snap,replacement.data,db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id),extra,guard);
  return {id:r.id,status:"Restored",preBackup:pre.id,health,liveWrite:true,scope:source.independent?"logical-store-and-missing-report-rows":"logical-store",tableInsertsPlanned:extra.length};
- }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(outcome?.status==="Restored")return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health};await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
+ }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(recoveryFailureState(outcome)==="Restored")return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health};await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
  }
