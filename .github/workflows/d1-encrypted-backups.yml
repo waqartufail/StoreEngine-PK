@@ -14,11 +14,11 @@ permissions:
   contents: read
 jobs:
   archive:
-    if: vars.BUILDZY_FULL_BACKUPS_ENABLED == 'true'
+    if: vars.BUILDZY_FULL_BACKUPS_ENABLED == 'true' && (github.event_name == 'schedule' || github.ref == 'refs/heads/main')
     strategy:
       fail-fast: false
       matrix:
-        environment: [dev, qa, production]
+        environment: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.environment) || '["dev","qa","production"]') }}
     environment: backup-${{ matrix.environment }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
