@@ -11,6 +11,8 @@ import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,ve
 import {stagedReplacement,collisionResolutionReport} from "./recoveryIdentity.mjs";
 import {reconcileDerivedInventory} from "./recoveryIntegrity.mjs";
 import {assertUnusedRecoveryAliases,resolveTenantRecordIds} from "./recoveryRemapping.mjs";
+import {prepareUndoJournal,rollbackJournal,recoveryLifecycleHistory,initRecoveryLifecycle,cleanupRecoveryCandidates} from "./recoveryLifecycle.mjs";
+export {cleanupRecoveryCandidates};
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const fields=["name","logo","banner","bannerSlides","browserTitle","theme","homepage","header","footer","colors","typography","announcement","layout"];
 export function recoverPresentation(current,archived){if(!current||!archived||current.id!==archived.id||current.email!==archived.email||current.slug!==archived.slug)fail("Store identity changed; recovery blocked.",409);if(!archived.brand||typeof archived.brand!=="object"||Array.isArray(archived.brand))fail("Backup contains no store presentation.",409);const next=structuredClone(current);next.brand=structuredClone(current.brand||{});for(const k of fields)if(Object.hasOwn(archived.brand,k))next.brand[k]=structuredClone(archived.brand[k]);next.version=(Number(current.version)||0)+1;return next;}
@@ -22,7 +24,7 @@ export async function planStoreRecovery(env,actor,id,read){const {row,data}=awai
 export async function executeStoreRecovery(env,actor,b,read,write,reauth){const db=env.DB;await init(db);const plan=await db.prepare("SELECT * FROM workspace_restore_history WHERE id=? AND actor=? AND status='Preview' AND expires_at>?").bind(String(b.id||""),actor,Date.now()).first();if(!plan||b.confirmation!=="RESTORE-DESIGN-"+plan.store_id)fail("Valid recovery preview and explicit confirmation required.",409);await reauth(b.code);const reservation=await db.prepare("UPDATE workspace_restore_history SET status='Running' WHERE id=? AND status='Preview' AND expires_at>? RETURNING id").bind(plan.id,Date.now()).first();if(!reservation)fail("Recovery already reserved.",409);try{const {data}=await load(env,plan.backup_id),snap=await read(db,{id:plan.store_id});if(snap?.revision!==plan.expected_revision)fail("Workspace changed; create a new preview.",409);const current=snap.data.stores.find(s=>s.id===plan.store_id),next=recoverPresentation(current,data),pre=await createBackup(env,read,"store",plan.store_id);if(pre.status!=="Verified")fail("Pre-restore backup failed.",409);await db.prepare("UPDATE workspace_restore_history SET pre_backup=? WHERE id=? AND status='Running'").bind(pre.id,plan.id).run();snap.data.stores=snap.data.stores.map(s=>s.id===plan.store_id?next:s);await write(db,snap,snap.data);await db.prepare("UPDATE workspace_restore_history SET status='Restored' WHERE id=? AND status='Running'").bind(plan.id).run();return {status:"Restored",id:plan.id,preBackup:pre.id,scope:"presentation"};}catch(e){await db.prepare("UPDATE workspace_restore_history SET status='Review',error='Recovery stopped or outcome uncertain; inspect workspace before retrying.' WHERE id=? AND status='Running'").bind(plan.id).run();throw e;}}
 
 export function transactionalCandidate(current,archived){if(!current||!archived||current.id!==archived.id||current.email!==archived.email||current.slug!==archived.slug)fail("Store identity changed; recovery blocked.",409);if(!Array.isArray(archived.products)||!Array.isArray(archived.orders)||!archived.brand||!archived.config)fail("Incomplete transactional snapshot.",409);for(const k of ["products","orders"]){const ids=archived[k].map(x=>x?.id);if(ids.some(x=>x===null||x===undefined)||new Set(ids.map(String)).size!==ids.length)fail("Duplicate or missing record identity in "+k,409);}return structuredClone(archived);}
-export async function transactionalHistory(env){await init(env.DB);return (await env.DB.prepare("SELECT id,backup_id,store_id,expected_revision,created_at,status,pre_backup,bytes,error,expires_at FROM workspace_transactional_recovery ORDER BY created_at DESC LIMIT 100").all()).results;}
+export async function transactionalHistory(env){await init(env.DB);return recoveryLifecycleHistory(env.DB,(await env.DB.prepare("SELECT id,backup_id,store_id,expected_revision,created_at,status,pre_backup,bytes,error,expires_at FROM workspace_transactional_recovery ORDER BY created_at DESC LIMIT 100").all()).results);}
 function tableOnlyCandidate(current,archived){if(!current||!archived||current.id!==archived.id||current.email!==archived.email||current.slug!==archived.slug)fail("Store identity changed; recovery blocked.",409);return structuredClone(archived);}
 function externalTasks(current,candidate,r,independent){return tableOnlyId(r.id)?enumerationRecoveryTasks(current,independent):tenantExternalTasks(current,candidate,r.created_at,independent);}
 function candidateManifest(env,r){return {format:2,environment:backupNamespace(env),id:r.id,scope:"transactional-recovery",storeId:r.store_id,revision:r.expected_revision,createdAt:r.created_at,sourceBackup:r.backup_id};}
@@ -98,8 +100,10 @@ export async function verifyPublishedTenant(db,read,revision,expected){
  const preVerified=await load(env,pre.id);if(preVerified.row.revision!==snap.revision||JSON.stringify(preVerified.data)!==JSON.stringify(current))fail("Pre-publication backup does not match current tenant revision.",409);
  if(source.independent)assertTenantTableCoverage(source.independent);
  const prepared=source.independent?prepareTenantSchemas(db,source.independent,preVerified.independent):null,liveTables=prepared?.live;
- const extra=source.independent?[...prepared.statements,...tenantRecoveryStatements(db,r.store_id,source.independent,liveTables),...await tenantAssetStatements(db,r.store_id,source.independent,liveTables),...tenantEnumerationStatements(db,archived,source.independent,liveTables)]:[];if(extra.length>40)fail("Combined tenant recovery exceeds atomic statement budget.",413);
+ const inserts=source.independent?[...tenantRecoveryStatements(db,r.store_id,source.independent,liveTables),...await tenantAssetStatements(db,r.store_id,source.independent,liveTables),...tenantEnumerationStatements(db,archived,source.independent,liveTables)]:[];
  await initRecoveryCommitGuard(db);
+ const undo=await prepareUndoJournal(db,r,pre.id,only?current:replacement.data.stores.find(x=>x.id===r.store_id),source.independent,liveTables);
+ const extra=[undo.header,...(prepared?.statements||[]),...undo.setup,...inserts];if(extra.length>40)fail("Combined tenant recovery exceeds atomic statement budget.",413);
  const guard=recoveryCommitStatements(db,r.id,snap.revision);
  const reserved=await db.prepare("UPDATE workspace_transactional_recovery SET status='Publishing',pre_backup=? WHERE id=? AND actor=? AND status='Quarantined' RETURNING id").bind(pre.id,r.id,actor).first();
  if(!reserved)fail("Recovery already reserved.",409);
@@ -112,3 +116,34 @@ export async function verifyPublishedTenant(db,read,revision,expected){
  }
 
 export async function reconcileTenantRecovery(env,actor,b,read){await init(env.DB);const r=await env.DB.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=? AND status='Quarantined'").bind(String(b.id||""),actor).first();if(!r||r.object_key!==candidateKey(env,r))fail("Verified candidate required.",409);const snap=await read(env.DB);if(snap?.revision!==r.expected_revision)fail("Workspace changed; prepare a new candidate.",409);const obj=await env.WORKSPACE_BACKUPS?.get(r.object_key);if(!obj||obj.size!==r.bytes)fail("Recovery candidate missing.",409);const data=await openBackup(env,candidateManifest(env,r),await obj.arrayBuffer()),current=snap.data.stores.find(x=>x.id===r.store_id);const merged=tableOnlyId(r.id)?current:reviewedCandidate(current,data).store,source=await load(env,r.backup_id);return advanceTenantExternal(env,r,current,merged,externalTasks(current,merged,r,source.independent),{restart:b.restart===true});}
+
+ // Resume only while the original revision is still current. The outer Worker
+ // holds an exclusive maintenance lease; no external mutation is reissued.
+ export async function resumeTransactionalRecovery(env,actor,b,read,reauth){
+ const db=env.DB;await init(db);const r=await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=?").bind(String(b.id||""),actor).first();if(!r||b.confirmation!=="RESUME-"+r.id)fail("Exact recovery confirmation required.",409);await reauth(b.code);
+ if(["Restored","RolledBack"].includes(r.status))return {id:r.id,status:r.status,liveWrite:true};
+ if(!["Preview","Running","Review","Publishing","Quarantined"].includes(r.status)||Date.now()-r.created_at>=86400000)fail("Recovery candidate has expired or is not resumable.",409);
+ const snap=await read(db);if(snap?.revision!==r.expected_revision)fail("Workspace changed; prepare a fresh recovery candidate.",409);
+ const source=await load(env,r.backup_id),current=snap.data.stores.find(x=>x.id===r.store_id);tableOnlyCandidate(current,source.data);
+ const key=candidateKey(env,r),obj=await env.WORKSPACE_BACKUPS?.get(key);
+ if(obj&&r.pre_backup){let verified=false;try{const data=await openBackup(env,candidateManifest(env,r),await obj.arrayBuffer()),pre=await load(env,r.pre_backup);verified=JSON.stringify(data)===JSON.stringify(source.data)&&pre.row.store_id===r.store_id&&pre.row.revision===r.expected_revision&&JSON.stringify(pre.data)===JSON.stringify(current);}catch{}
+ if(verified){const claimed=await db.prepare("UPDATE workspace_transactional_recovery SET status='Quarantined',object_key=?,bytes=?,error='' WHERE id=? AND actor=? AND status=? AND EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision=?) RETURNING id").bind(key,obj.size,r.id,actor,r.status,r.expected_revision).first();if(!claimed)fail("Recovery changed while resuming.",409);return {id:r.id,status:"Quarantined",liveWrite:false,resumed:true};}}
+ // A failed stage has no committed mutation. Rebuild the same candidate from
+ // its original authenticated backup, retaining its revision and recovery ID.
+ const reset=await db.prepare("UPDATE workspace_transactional_recovery SET status='Preview',expires_at=?,error='' WHERE id=? AND actor=? AND status=? AND EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision=?) RETURNING id").bind(Date.now()+300000,r.id,actor,r.status,r.expected_revision).first();if(!reset)fail("Recovery changed while resuming.",409);
+ return stageTransactionalRecovery(env,actor,{id:r.id,confirmation:recoveryConfirmation(r.id,r.store_id,"stage")},read,async()=>{});
+ }
+ export async function rollbackTransactionalRecovery(env,actor,b,read,write,reauth){
+ const db=env.DB;await init(db);const r=await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=?").bind(String(b.id||""),actor).first();if(!r||b.confirmation!=="ROLLBACK-"+r.id)fail("Exact rollback confirmation required.",409);await reauth(b.code);
+ if(r.status==="RolledBack")return {id:r.id,status:"RolledBack",liveWrite:true};
+ const snap=await read(db),current=snap?.data.stores.find(x=>x.id===r.store_id);if(!current)fail("Current tenant unavailable.",409);
+ const undo=await rollbackJournal(db,r,snap,current),pre=await load(env,undo.header.pre_backup);if(pre.row.scope!=="tenant"||pre.row.store_id!==r.store_id||pre.row.revision!==r.expected_revision)fail("Original verified pre-publication backup unavailable.",409);
+ const previous=tableOnlyCandidate(current,pre.data),only=tableOnlyId(r.id);
+ // Preserve global counters, never reuse newly allocated IDs. Provider writes
+ // are never reversed. The target store must have remained in maintenance.
+ if(!only)previous.version=Math.max(Number(previous.version)||0,Number(current.version)||0)+1;
+ const next=only?null:stagedReplacement(snap.data,previous).data;
+ const safety=await createBackup(env,read,"tenant",r.store_id);if(safety.status!=="Verified")fail("Pre-rollback backup failed.",409);
+ try{if(only)await commitIndependentTables(db,snap.revision,undo.extra,undo.history,undo.guard);else await write(db,snap,next,undo.history,undo.extra,undo.guard);}catch(e){const result=await db.prepare("SELECT status FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(result?.status!=="RolledBack")throw e;}
+ return {id:r.id,status:"RolledBack",liveWrite:true,preRollbackBackup:safety.id,tableCount:undo.tableCount,readback:await verifyPublishedTenant(db,read,snap.revision,only?current:previous)};
+ }
