@@ -1,6 +1,7 @@
+import {AnalyticsTable} from "./AnalyticsTable";
 import React, { useEffect, useState } from "react";
 import { Activity, ArrowUpRight, Box, CreditCard, PackageCheck, ShieldCheck, Truck, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { api } from "./ui";
+import { api,money } from "./ui";
 
 function useReport(path,slug) {
   const [data, setData] = useState(null);
@@ -61,7 +62,7 @@ export function Overview({settings,go}) {
     <Tile label="Courier" icon={Truck} go={()=>go("shipping")}><strong>{enabled(settings.config.couriers)}</strong><small>Enabled courier services</small></Tile>
     <Tile label="Payment" icon={CreditCard} go={()=>go("payments")}><strong>{enabled(settings.config.payments)}</strong><small>Enabled payment methods</small></Tile>
     <Tile label="Active plan" icon={ShieldCheck} go={()=>go("plan")}><strong>{planName(settings.plan)}</strong><small>{settings.expiresAt?"Expires "+new Date(settings.expiresAt).toLocaleDateString():"View plan details"}</small></Tile>
-  </div></>;
+  </div><PinnedReports key={settings.brand.slug} go={go}/></>;
 }
 
 function chartRows(days, group, month, year) {
@@ -90,17 +91,19 @@ export function TrafficReport() {
   const points=rows.map((r,i)=>({x:24+(rows.length===1?276:i*552/Math.max(1,rows.length-1)),y:186-r.visits/max*166,r}));
   const path=points.map((p,i)=>(i?"L":"M")+p.x+","+p.y).join(" ");
   const years = [...new Set([today.slice(0,4),...(data?.days||[]).map(d=>d.date.slice(0,4))])].sort().reverse();
-  return <section className="panel trafficReport"><h2>Storefront traffic</h2>
+  return <section className="panel trafficReport bzAnalyticsWorkspace"><h2>Storefront traffic</h2>
     <p>Current sessions <b>{number(data?.current)}</b> · All-time peak <b>{number(data?.maximum)}</b></p>
     <div className="chartFilters"><label>Group by<select value={group} onChange={e=>setGroup(e.target.value)}>{["Date","Month","Year"].map(v=><option key={v}>{v}</option>)}</select></label>
-    {group==="Date" && <label>Month<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>}
+    {group==="Date" && <><label>Month<select value={month.slice(5)} onChange={e=>setMonth(month.slice(0,4)+"-"+e.target.value)}>{Array.from({length:12},(_,i)=>String(i+1).padStart(2,"0")).map((v,i)=><option key={v} value={v}>{new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,i,1)))}</option>)}</select></label><label>Year<select value={month.slice(0,4)} onChange={e=>setMonth(e.target.value+month.slice(4))}>{years.map(y=><option key={y}>{y}</option>)}</select></label></>}
     {group==="Month" && <label>Year<select value={year} onChange={e=>setYear(e.target.value)}>{years.map(y=><option key={y}>{y}</option>)}</select></label>}<label>Graph style<select value={style} onChange={e=>setStyle(e.target.value)}>{["Bar","Line","Area","Scatter"].map(v=><option key={v}>{v}</option>)}</select></label></div>
     {error && <p role="alert">{error}</p>}
     {!data ? <p>Waiting for traffic data…</p> : !rows.some(r=>r.visits) ? <p>No visits recorded for this period.</p> :
       <>{style==="Bar"?<div className="visitChart" role="img" aria-label={"Store visits by "+group.toLowerCase()+". Exact counts in the table below."}>{rows.map(r=><div key={r.key} title={r.key+" · "+r.visits+" visits"} style={{height:(r.visits/max*100)+"%"}}/>)}</div>:<svg className="trafficStyleChart" viewBox="0 0 600 200" role="img" aria-label={style+" chart of store visits by "+group.toLowerCase()}>{[20,61.5,103,144.5,186].map(y=><line key={y} x1="24" x2="576" y1={y} y2={y} stroke="var(--line)"/>)}{style==="Area"&&<path d={path+" L"+points.at(-1).x+",186 L"+points[0].x+",186 Z"} fill="var(--accent)" opacity=".2"/>}{style!=="Scatter"&&<path d={path} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round"/>}{points.map(({x,y,r})=><circle key={r.key} cx={x} cy={y} r={style==="Scatter"?4:3} fill="var(--accent)"><title>{r.key+" · "+r.visits+" visits"}</title></circle>)}</svg>}
       <div className="chartAxis"><span>{rows[0].key}</span><span>{rows.at(-1).key}</span></div>
-      <details><summary>View traffic counts</summary><table><thead><tr><th>{group}</th><th>Visits</th><th>Peak active</th></tr></thead><tbody>{rows.map(r=><tr key={r.key}><td>{r.key}</td><td>{r.visits}</td><td>{r.peak}</td></tr>)}</tbody></table></details></>}
+      <details><summary>View traffic counts</summary><AnalyticsTable headers={[group,"Visits","Peak active"]} rows={rows.map(r=>[r.key,r.visits,r.peak])}/></details></>}
     <p className="muted">Active sessions viewed this store within 90 seconds. After 30 minutes of inactivity or at midnight UTC, a returning session counts as a new visit.</p>
     {window.NW_LOCAL && !window.NW_LOCAL.checkoutOrigin && <p>Connect the checkout service to measure visits across devices on GitHub Pages.</p>}
   </section>;
 }
+
+function PinnedReports({go}){const [rows,S]=useState([]),[error,E]=useState("");useEffect(()=>{let live=true;api("/admin/custom-reports/dashboard").then(r=>{if(live)S(r);}).catch(e=>{if(live)E(e.message);});return()=>{live=false;};},[]);if(!rows.length&&!error)return null;return <section className="panel form"><h2>Custom report dashboard</h2>{error&&<p role="alert">{error}</p>}<div className="metricGrid">{rows.map(r=><Tile key={r.id} label={r.name} icon={Activity} go={()=>go("customReportBuilder")}>{r.total?r.metrics.map(k=><small key={k}>{k}: {r.total[k]==null?"Unavailable":["orders","customers","units","expenseCount"].includes(k)?r.total[k]:money(r.total[k]/100)}</small>):<small>Run saved version or enable a schedule to populate this tile.</small>}<small>{r.from} – {r.to}</small>{r.generatedAt&&<small>Generated {new Date(r.generatedAt).toLocaleString()}</small>}</Tile>)}</div></section>;}

@@ -1,3 +1,4 @@
+import {replenishmentPlan,plannedQuantity,recordReplenishment,samePlan} from "./marketplaceReplenishment.mjs";
 import {channelReservationLimit} from "../checkout-service/channelReservations.mjs";
 import {ebayHost} from "./marketplaceAdapters.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
@@ -16,10 +17,10 @@ export function configureEbayStock(s,b,connection,environment){
  const p={id:old?.id||crypto.randomUUID(),revision:(old?.revision||0)+1,connection,environment,productId:b.productId,offerId:b.offerId,cap:b.cap,enabled:true,status:"Pending",lastAttempt:null};
  if(old)Object.assign(old,p);else list(s).push(p);return ebayStockView(s,connection,environment);
 }
-export function nextEbayStock(s,connection,now=Date.now()){const candidates=list(s).flatMap(p=>{const x=product(s,p);if(!x||!p.enabled||p.connection!==connection||["Sending","Review"].includes(p.status)||p.lastAttempt&&now-Date.parse(p.lastAttempt)<3600000)return [];return [{id:p.id,revision:p.revision,connection,environment:p.environment,sku:"buildzy-"+s.id+"-"+p.productId,offerId:p.offerId,version:x.version,maximum:Math.min(p.cap,p.environment==="production"?channelReservationLimit(s,"ebay",connection,p.productId,null,x.stock):x.stock),previous:p.lastAttempt}];});return candidates.sort((a,b)=>String(a.previous||"").localeCompare(String(b.previous||"")))[0]||null;}
+export function nextEbayStock(s,connection,now=Date.now()){const candidates=list(s).flatMap(p=>{const x=product(s,p);if(!x||!p.enabled||p.connection!==connection||["Sending","Review"].includes(p.status)||p.lastAttempt&&now-Date.parse(p.lastAttempt)<3600000)return [];return [{id:p.id,revision:p.revision,connection,environment:p.environment,sku:"buildzy-"+s.id+"-"+p.productId,offerId:p.offerId,version:x.version,...replenishmentPlan(s,"ebay",p.id,connection,Math.min(p.cap,p.environment==="production"?channelReservationLimit(s,"ebay",connection,p.productId,null,x.stock):x.stock),now),previous:p.lastAttempt}];});return candidates.sort((a,b)=>String(a.previous||"").localeCompare(String(b.previous||"")))[0]||null;}
 export function reserveEbayStock(s,a,connection,now=new Date().toISOString()){const n=nextEbayStock(s,connection,Date.parse(now));if(!n||JSON.stringify(n)!==JSON.stringify(a))return null;const p=list(s).find(x=>x.id===a.id);p.status="Sending";p.lastAttempt=now;return {...a,attemptAt:now};}
-export function ebayStockValid(s,a,connection){const p=list(s).find(x=>x.id===a.id),x=p&&product(s,p);return !!x&&p.enabled&&p.connection===connection&&p.revision===a.revision&&p.status==="Sending"&&p.lastAttempt===a.attemptAt&&x.version===a.version&&Math.min(p.cap,p.environment==="production"?channelReservationLimit(s,"ebay",connection,p.productId,null,x.stock):x.stock)===a.maximum;}
-export function finishEbayStock(s,a,r){const p=list(s).find(x=>x.id===a.id);if(p?.revision===a.revision&&p.status==="Sending"&&p.lastAttempt===a.attemptAt){p.status=r.status;p.reference=r.reference||"";p.lastQuantity=r.quantity??null;}}
+export function ebayStockValid(s,a,connection){const p=list(s).find(x=>x.id===a.id),x=p&&product(s,p);return !!x&&p.enabled&&p.connection===connection&&p.revision===a.revision&&p.status==="Sending"&&p.lastAttempt===a.attemptAt&&x.version===a.version&&samePlan(s,"ebay",p.id,connection,Math.min(p.cap,p.environment==="production"?channelReservationLimit(s,"ebay",connection,p.productId,null,x.stock):x.stock),a);}
+export function finishEbayStock(s,a,r){const p=list(s).find(x=>x.id===a.id);if(p?.revision===a.revision&&p.status==="Sending"&&p.lastAttempt===a.attemptAt){p.status=r.status;p.reference=r.reference||"";p.lastQuantity=r.quantity??null;recordReplenishment(s,"ebay",a.id,a,r);}}
 export async function executeEbayStock(c,a,guard,fetcher=fetch){
  if((c.environment||"sandbox")!==a.environment||!qty(a.maximum))return {status:"Review"};
  const host=ebayHost(c),headers={Authorization:"Bearer "+c.token,Accept:"application/json"},opts=()=>({headers,redirect:"manual",signal:AbortSignal.timeout(12000)});
@@ -30,9 +31,9 @@ export async function executeEbayStock(c,a,guard,fetcher=fetch){
  // Multiple active offers for the same SKU need an explicit allocation model.
  const offers=await read("/sell/inventory/v1/offer?"+new URLSearchParams({sku:a.sku,limit:"2"}));
  if(!Array.isArray(offers.offers)||offers.offers.length!==1||offers.offers[0].offerId!==a.offerId||offers.total!==1)return {status:"Review"};
- const target=Math.min(a.maximum,offer.availableQuantity,availability.quantity);
- if(target===offer.availableQuantity&&target===availability.quantity)return {status:"Within allocation",quantity:target};
+ const current=Math.min(offer.availableQuantity,availability.quantity),target=plannedQuantity(current,a);if(target===null)return {status:"Review"};if(a.allowIncrease&&target>current&&offer.availableQuantity!==availability.quantity)return {status:"Review"};
+ if(target===offer.availableQuantity&&target===availability.quantity)return {status:"Within allocation",quantity:target,previous:current};
  if(!await guard())return {status:"Review"};
  const r=await fetcher(host+"/sell/inventory/v1/bulk_update_price_quantity",{...opts(),method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({requests:[{sku:a.sku,shipToLocationAvailability:{quantity:target},offers:[{offerId:a.offerId,availableQuantity:target}]}]})});
- if(!r.ok)return {status:"Review"};const data=await r.json(),row=data.responses?.[0];return data.responses?.length===1&&row.sku===a.sku&&row.offerId===a.offerId&&row.statusCode===200?{status:"Accepted",reference:a.offerId,quantity:target}:{status:"Review"};
+ if(!r.ok)return {status:"Review"};const data=await r.json(),row=data.responses?.[0];return data.responses?.length===1&&row.sku===a.sku&&row.offerId===a.offerId&&row.statusCode===200?{status:"Accepted",reference:a.offerId,quantity:target,previous:current}:{status:"Review"};
 }

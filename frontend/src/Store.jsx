@@ -1,3 +1,5 @@
+import {cartSource,observeCart} from "./cartAnalytics";
+import {trackPerformance} from "./performanceTracking";
 import {sessionSocialAttribution,socialLanding} from "../../checkout-service/socialAttribution.mjs";
 import {parseSafepayReturn} from "./safepayReturn.mjs";
 import {discountAmounts,rewardAmount} from "../../checkout-service/growthPolicy.mjs";
@@ -189,7 +191,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const stepVisible=k=>journeyPreview==="checkout"||journeyPreview==="journey-"+k||(!journeyPreview.startsWith("journey-")&&journeySectionVisible(flow,step,k));
   const fullJourney=checkout||flow.entry!=="drawer"||flow.mode!=="one";
   const lastStep=step===steps.at(-1);
-  function analyticsEvent(name,details={}){merchantEvent(data?.brand?.seo,analyticsAllowed,slug,!!window.NW_LOCAL?.preview,name,details);}
+  function analyticsEvent(name,details={}){if(data?.brand&&["add_to_cart","begin_checkout","purchase"].includes(name))trackPerformance(slug,analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled),name,name==="purchase"?{orderId:details.transaction_id,requestId:bag.requestId}:{});merchantEvent(data?.brand?.seo,analyticsAllowed,slug,!!window.NW_LOCAL?.preview,name,details);}
   function analyticsItem(id,quantity){const [productId,variantId]=String(id).split(":");const p=data?.products?.find(x=>String(x.id)===productId);if(!p)return null;return {item_id:productId,item_name:p.name,item_category:p.category||"",...(variantId?{item_variant:variantId}:{}),price:Number(p.salePrice)||0,quantity};}
   function analyticsItems(){return Object.entries(bag.items).map(([id,q])=>analyticsItem(id,q)).filter(Boolean);}
   function beginCheckout(){const items=analyticsItems();analyticsEvent("begin_checkout",{currency:"PKR",value:items.reduce((n,x)=>n+x.price*x.quantity,0),items});setJourneyStep(0);check(true);open(true);}
@@ -200,7 +202,12 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [country,setCountry]=useState("PK"),[fulfillment,setFulfillment]=useState("delivery");
   const [savedAddresses,setSavedAddresses]=useState([]),[delivery,setDelivery]=useState({customerName:"",phone:"",address:""});
   useEffect(()=>{let live=true;setSavedAddresses([]);if(customerAccount&&checkout&&flow.savedAddress)api(path+"/customer/addresses","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(rows=>{if(live)setSavedAddresses(rows);}).catch(()=>{});return()=>{live=false;};},[customerAccount,checkout,path,flow.savedAddress]);
-  useStoreVisit(data?.brand?.slug === slug ? slug : null);
+  const [analyticsChoice,setAnalyticsChoice]=useState(0);
+  useEffect(()=>{const changed=()=>setAnalyticsChoice(n=>n+1);window.addEventListener("buildzy-consent",changed);return()=>window.removeEventListener("buildzy-consent",changed);},[]);
+  const analyticsGranted=!!data?.brand&&analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled);
+  useStoreVisit(data?.brand?.slug === slug ? slug : null,analyticsGranted);
+  useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const send=()=>{const allowed=analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled);cartSource(slug,allowed);observeCart(slug,allowed,bag,checkout);};send();window.addEventListener("buildzy-consent",send);return()=>window.removeEventListener("buildzy-consent",send);},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled,bag,checkout]);
+  useEffect(()=>{if(!data?.brand||data.brand.slug!==slug)return;const visit=()=>{if(!document.hidden)trackPerformance(slug,analyticsAllowed(slug,cleanAdvancedStore(data.brand.homepage?.advancedStore).consent.enabled),"visit");};visit();const timer=setInterval(visit,30000);window.addEventListener("buildzy-consent",visit);document.addEventListener("visibilitychange",visit);return()=>{clearInterval(timer);window.removeEventListener("buildzy-consent",visit);document.removeEventListener("visibilitychange",visit);};},[slug,data?.brand?.slug,data?.brand?.homepage?.advancedStore?.consent?.enabled]);
   const [category, cat] = useState(
       () => new URL(location.href).searchParams.get("category") || "",
     ),

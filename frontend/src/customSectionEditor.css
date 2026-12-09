@@ -7,3 +7,5 @@
 .bzCustomSectionActions>button.remove{margin-left:auto!important}
 @media(max-width:1050px){.bzCustomSectionMainRow{grid-template-columns:repeat(2,minmax(0,1fr))!important}.bzCustomGalleryRow{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:600px){.bzCustomSectionMainRow{grid-template-columns:minmax(0,1fr)!important}.bzCustomGalleryRow{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+.bzUniversalNavigator{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;margin-bottom:16px}.bzUniversalNavigator>label{min-width:0}.bzUniversalNavigator select,.bzUniversalNavigator input{width:100%;min-width:0}.bzUniversalNavigator>button{justify-self:start;max-width:100%}@media(max-width:768px){.bzUniversalNavigator{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.bzUniversalNavigator{grid-template-columns:minmax(0,1fr)}}

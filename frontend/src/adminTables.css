@@ -81,3 +81,29 @@
 .merchantMain .bzCommerceWorkspace .bzAdvancedFields+.bzIntegrationStatus{margin-block:12px 4px}
 
 .bzConnectionHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-block:4px 12px}.bzConnectionHeading>:is(h2,h3,h4){margin:0}.bzConnectionHeading>.bzIntegrationStatus{margin:0;flex:0 0 auto;align-self:center}
+
+/* Analytics tables have independent column semantics and never expand the portal grid. */
+.merchantMain .bzAnalyticsWorkspace,.merchantMain .bzAnalyticsWorkspace :is(.form,.bzAdvancedFields,.bzAnalyticsSection,.metricGrid,fieldset,details){min-width:0;max-width:100%;box-sizing:border-box}
+.merchantMain .bzAnalyticsWorkspace{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;overflow:hidden}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsSection{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0;padding-block:8px}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.merchantMain .bzAnalyticsMetrics>article.panel{min-width:0;margin:0;padding:14px;overflow-wrap:anywhere}
+.merchantMain .bzAnalyticsMetrics h3{margin:8px 0 0;font-size:clamp(1rem,1.5vw,1.35rem);line-height:1.3}
+.merchantMain .bzAnalyticsMetrics small{display:block;line-height:1.4}
+.merchantMain .bzAnalyticsWorkspace .bzAdvancedFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.merchantMain .bzAnalyticsWorkspace :is(label,input,select){min-width:0;max-width:100%;box-sizing:border-box}
+.merchantMain .bzAnalyticsWorkspace :is(input:not([type=checkbox]):not([type=radio]),select){width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font:inherit}
+.merchantMain .bzAnalyticsWorkspace select option{background:var(--surface);color:var(--ink)}
+.merchantMain .bzAnalyticsWorkspace .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsScroll{width:100%;max-width:100%;min-width:0;overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsScroll>table.bzAnalyticsTable{display:table;width:100%;table-layout:auto;border-collapse:collapse;border-spacing:0}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsScroll>table.bzAnalyticsTable>:is(thead,tbody)>tr>:is(th,td){display:table-cell;min-width:0;padding:11px 13px;text-align:right;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsScroll>table.bzAnalyticsTable>:is(thead,tbody)>tr>:is(th,td)[data-column="text"]{text-align:left;font-variant-numeric:normal}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsScroll>table.bzAnalyticsTable>:is(thead,tbody)>tr>:is(th,td)[data-column="action"]{text-align:center}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsTable thead th{background:var(--soft);color:var(--ink);font-weight:650}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 30%,transparent)}
+.merchantMain .bzAnalyticsWorkspace .bzAnalyticsNotice{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--soft);color:var(--ink);overflow-wrap:anywhere}
+.merchantMain .bzAnalyticsWorkspace .chartFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+.merchantMain .bzAnalyticsWorkspace .chartFilters label{min-width:0}
+.merchantMain .bzAnalyticsWorkspace details>summary{margin-bottom:12px}
+@media(max-width:600px){.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics>article.panel{padding:10px}.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics h3{font-size:1rem}}

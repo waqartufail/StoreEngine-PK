@@ -1,4 +1,5 @@
 import "./customSectionEditor.css";
+import {DescriptionEditor} from "./Description";
 import {readRecovery,writeRecovery,duplicateSection,moveSection} from "./designRecovery";
 import {ImageUrlField} from "./AdminDesignFields";
 import {Undo2,Redo2,Monitor,Tablet,Smartphone,Maximize2,RotateCcw,Trash2,GripVertical} from "lucide-react";
@@ -8,17 +9,18 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
 import { designGroups, readDesign, sectionNames } from "./storeDesign";
 import StudioEditor,{studioItems} from "./StudioEditor";
-import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent} from "./universalDesign.js";
+import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent,universalTargets,validStudioTarget,cleanDesignTokens,cleanStylePresets,reorderCanvas,designAudit} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,previewProducts }) {
+export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,onSelect,previewProducts }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [localDevice, setLocalDevice] = useState("Desktop"),
     [width, setWidth] = useState(0);
   const device=controlledDevice||localDevice,setDevice=onDevice||setLocalDevice;
-  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false); const nonce=useRef(crypto.randomUUID());
+  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false),[inspect,setInspect]=useState(false); const nonce=useRef(crypto.randomUUID());
   useEffect(()=>{if(!canvasEdit||!onReorder)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-reorder"||e.data?.nonce!==nonce.current)return;const {from,to}=e.data;if(typeof from==="string"&&typeof to==="string")onReorder(from,to);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[canvasEdit,onReorder]);
+  useEffect(()=>{if(!inspect||!onSelect)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-select"||e.data?.nonce!==nonce.current)return;const id=e.data.target;if(typeof id==="string"&&validStudioTarget(id,design.blocks,design.pages))onSelect(id);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[inspect,onSelect,design.blocks,design.pages]);
   useEffect(() => {
     let active = true;
     Promise.all([storefrontTemplate(), api("/stores/" + slug)])
@@ -42,7 +44,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
   // Avoid rebuilding an embedded storefront for every keystroke in a section.
   const [draft, setDraft] = useState(design);
   useEffect(() => {
-    const timer = setTimeout(() => setDraft(design), 180);
+    const timer = setTimeout(() => setDraft(design), 350);
     return () => clearTimeout(timer);
   }, [design]);
   const html = useMemo(() => {
@@ -59,10 +61,12 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
       },
     });
     const guarded=rendered.replace("<head>","<head><script>window.addEventListener('error',function(e){var root=document.getElementById('root');if(root&&!root.children.length){root.textContent='Preview rendering failed: '+(e.message||'Unknown error');root.style.cssText='padding:24px;color:#fff;background:#333';}});</"+"script>");
+    if(inspect){const targets=Object.entries(universalTargets(draft)).map(([id,t])=>[id,t.selector]);const json=JSON.stringify(targets).replace(/</g,"\\u003c");const script="<script>(()=>{const targets="+json+";let old=null;function pick(node){if(!(node instanceof Element))return null;let best=null;for(const [id,selector] of targets){const el=node.closest(selector);if(el&&el.closest(\x27.bzUniversalStore\x27)&&(!best||best.el===el||best.el.contains(el)))best={id,el};}return best;}document.addEventListener(\x27pointermove\x27,e=>{const hit=pick(e.target);if(old&&old!==hit?.el)old.style.outline=old.dataset.bzOldOutline||\x27\x27;if(hit&&old!==hit.el){old=hit.el;old.dataset.bzOldOutline=old.style.outline;old.style.outline=\x272px dashed #3981e6\x27;}},true);document.addEventListener(\x27click\x27,e=>{e.preventDefault();e.stopImmediatePropagation();const hit=pick(e.target);if(hit)parent.postMessage({type:\x27buildzy-preview-select\x27,nonce:"+JSON.stringify(nonce.current)+",target:hit.id},\x27*\x27);},true);document.addEventListener(\x27submit\x27,e=>{e.preventDefault();e.stopImmediatePropagation();},true);})();<"+"/script>";return guarded.replace("</body>",script+"</body>");}
     if(!canvasEdit)return guarded;
-    const script="<script>(()=>{let from=null;const selector='[data-section]';function section(n){return n instanceof Element?n.closest(selector):null}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.section;if(!"+JSON.stringify(draft.order)+".includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const n=section(e.target);if(!n?.draggable)return;from=n.dataset.section;e.dataTransfer.setData('text/plain',from);});document.addEventListener('dragover',e=>{if(from&&section(e.target)?.draggable)e.preventDefault();});document.addEventListener('drop',e=>{const n=section(e.target);if(!from||!n?.draggable)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:n.dataset.section},'*');from=null;});document.addEventListener('dragend',()=>from=null);})();<"+"/script>";
+    const allowed=JSON.stringify([...draft.order,...Object.values(draft.blocks||{}).flatMap(b=>(b.content||[]).map(v=>v.id))]).replace(/</g,"\\u003c");
+    const script="<script>(()=>{let from=null;const allowed="+allowed+";const selector='[data-studio-element],[data-section]';function pick(n){if(!(n instanceof Element))return null;const el=n.closest(selector);const id=el?.dataset.studioElement||el?.dataset.section;return allowed.includes(id)?{el,id}:null;}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.studioElement||n.dataset.section;if(!allowed.includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const hit=pick(e.target);if(!hit)return;from=hit.id;e.dataTransfer.setData('text/plain',from);e.stopPropagation();},true);document.addEventListener('dragover',e=>{if(from&&pick(e.target))e.preventDefault();});document.addEventListener('drop',e=>{const hit=pick(e.target);if(!from||!hit)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:hit.id},'*');from=null;});document.addEventListener('dragend',()=>from=null);document.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();},true);document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);})();<"+"/script>";
     return guarded.replace("</body>",script+"</body>");
-  }, [source, brand, draft, group,customerKind,canvasEdit,slug,previewProducts]);
+  }, [source, brand, draft, group,customerKind,canvasEdit,inspect,slug,previewProducts]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
@@ -80,7 +84,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
             <Icon size={19}/>
           </button>
         ))}
-        {onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>setCanvasEdit(v=>!v)}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
+        {onSelect&&<button type="button" aria-pressed={inspect} onClick={()=>{setCanvasEdit(false);setInspect(v=>!v);}}>{inspect?"Finish element selection":"Select element on preview"}</button>}{onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>{setInspect(false);setCanvasEdit(v=>!v);}}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
         {onOpen&&<button type="button" className="secondary" onClick={onOpen}><Maximize2 size={16}/> Open preview</button>}
       </div>
       <Message text={error} />
@@ -126,7 +130,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const dirty =
     JSON.stringify(design) !== JSON.stringify(readDesign(savedLayout));
   const block = design.blocks[group];
-  const resetItems=studioItems(design,journeyMode?"journey":contentMode?"content":"store",mode,checkoutPage);
+  const resetItems=studioItems(design,journeyMode?"journey":contentMode?"content":"universal",mode,checkoutPage);
   const resetTarget=Object.hasOwn(resetItems,studioTarget)?studioTarget:Object.keys(resetItems)[0];
   function resetElement(all){if(!resetTarget)return;if(all&&!window.confirm("Reset all device settings for this element?"))return;setDesign(prev=>{const studio={...prev.studio};if(all)delete studio[resetTarget];else{const entry={...studio[resetTarget]};delete entry[device];studio[resetTarget]=entry;}return {...prev,studio};});}
 
@@ -134,6 +138,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const name = (id) =>
     sectionNames[id] || design.blocks[id]?.title || "Untitled section";
   const [notice, setNotice] = useState("");
+  const audit=useMemo(()=>designAudit(design),[design]);
+  useEffect(()=>{if(!dirty)return;const guard=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[dirty]);
   const [recovery,setRecovery]=useState(()=>({...readRecovery(brand.slug),revision:null}));
   const [recoveryBusy,setRecoveryBusy]=useState(false);
   useEffect(()=>{let live=true;if(mode!=="designer")return;setRecoveryBusy(true);api("/admin/design-recovery").then(x=>{if(live)setRecovery(x);}).catch(e=>{if(live)setNotice("Server recovery unavailable: "+e.message);}).finally(()=>{if(live)setRecoveryBusy(false);});return()=>{live=false;};},[brand.slug,mode,savedLayout]);
@@ -212,7 +218,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     }
     for(const b of Object.values(design.blocks))for(const v of b.content||[])if(["image","video","button"].includes(v.kind)&&!cleanStudioUrl(v.url)){setNotice("Use a valid HTTPS URL for every image, video and button block.");return;}
     const pages=cleanPages(design.pages),blocks=Object.fromEntries(Object.entries(design.blocks).map(([id,b])=>[id,{...b,content:cleanSectionContent(b.content)}]));
-    const normalized={...design,pages,blocks,studio:cleanStudio(design.studio,blocks,pages)};
+    const normalized={...design,pages,blocks,tokens:cleanDesignTokens(design.tokens),stylePresets:cleanStylePresets(design.stylePresets),studio:cleanStudio(design.studio,blocks,pages)};
+    if(Object.entries(design.tokens||{}).some(([k,v])=>v!==""&&!Object.hasOwn(normalized.tokens,k))){setNotice("Check global design token values.");return;}
     for(const [target,entry] of Object.entries(design.studio||{}))for(const [device,values] of Object.entries(entry))for(const [k,v] of Object.entries(values))if(v!==""&&!Object.hasOwn(normalized.studio[target]?.[device]||{},k)){setNotice("Check the "+k+" value for "+target+" ("+device+").");return;}
     if (JSON.stringify(normalized).length > 48000) {
       setNotice(
@@ -220,6 +227,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
       );
       return;
     }
+    const issues=designAudit(normalized);if(issues.some(x=>x.level==="error")){setNotice("Resolve design validation errors before publishing.");return;}
+    if(issues.length&&!window.confirm("Design has "+issues.length+" accessibility warnings. Publish anyway?"))return;
     setNotice("");
     // Previous published layout is captured by the server in the same transaction as publishing.
     save(normalized);
@@ -233,7 +242,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   }
   return (
     <div className="bzDesignerStack"><div className={"bzDesignerTabFrame bzHasAttachedTabs"}>
-      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>setGroup("studio")}>Design Studio</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button></div>}
+      {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>setGroup("studio")}>Universal Design Editor</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button></div>}
       {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
       {contentMode&&<div className="bzAttachedTabs bzContentTabs" role="tablist" aria-label="Content page tabs">{[["content",({store:"Store Branding",hero:"Hero Content",collections:"Category Content",featured:"Featured Products",catalog:"Catalog Content",story:"Story Content",footer:"Footer Content"})[mode]],["studio","Section Styling"],...contentGroups[mode].map(k=>[k,designGroups[k][0]]),...extraTabs].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}
       <section className="panel adminDesignerLayout" role="tabpanel" aria-label={contentMode?mode+" "+group:journeyMode?(customerKind==="guest"?"Guest User":"Signed in User"):group==="order"?"Homepage Section Order":"Design Studio"}>
@@ -247,7 +256,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           <div className="bzCheckoutTabFrame"><div className="bzCheckoutAttachedTabs" role="tablist" aria-label="Checkout page">{checkoutPages.filter(([id])=>customerKind==="signed"||!id.startsWith("customer-")).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={checkoutPage===id} onClick={()=>{setCheckoutPage(id);setStudioTarget(id);}}>{label}</button>)}</div>
           <section className="bzCheckoutTabPanel" role="tabpanel" aria-label={checkoutPages.find(([id])=>id===checkoutPage)?.[1]}><JourneyEditor design={design} change={setDesign} kind={customerKind} page={checkoutPage} part="page"/>
           <StudioEditor key={checkoutPage} design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope="journey" page={checkoutPage} device={device} externalReset/></section></div></>:group!=="order"?<>{!contentMode&&Object.keys(design.pages||{}).length+Object.keys(design.blocks).length>0&&<div className="bzDesignerTabs" role="tablist" aria-label="Custom content editors">{[["studio","Design elements"],...Object.entries(design.pages||{}).map(([id,p])=>[id,"Page: "+p.title]),...Object.keys(design.blocks).map(id=>[id,name(id)])].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={group===id} onClick={()=>setGroup(id)}>{label}</button>)}</div>}</>:null}
-          {journeyMode||group==="content"?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"store"} section={mode} device={device} externalReset/>:group === "order" ? (
+          {journeyMode||group==="content"?null:group==="studio"?<StudioEditor design={design} change={setDesign} target={studioTarget} setTarget={setStudioTarget} scope={contentMode?"content":"universal"} section={mode} device={device} externalReset/>:group === "order" ? (
             <ol className="sectionOrder">
               {design.order.map((id, i) => (
                 <li className="bzDragOrderRow" key={id} draggable onDragStart={e=>{dragId.current=id;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",id);}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=dragId.current;dragId.current=null;setDesign(prev=>({...prev,order:moveSection(prev.order,from,id)}));}} onDragEnd={()=>{dragId.current=null;}}><span className="bzDragHandle" title="Drag to reorder"><GripVertical size={19}/> Drag</span>
@@ -315,15 +324,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                 </select>
               </label>
               </div>
-              <label className="bzCustomSectionText">
-                Section text
-                <textarea
-                  aria-label="Custom section text"
-                  rows={4}
-                  value={block.text}
-                  onChange={(e) => updateBlock("text", e.target.value)}
-                />
-              </label>
+              <div className="bzCustomSectionText"><DescriptionEditor key={group} label="Custom section text" maxLength={4000} value={block.text} onChange={v=>updateBlock("text",v)}/></div>
               <div className="adminGridFull bzSectionMediaRow"><ImageUrlField label="Photo URL (optional)" value={block.image} onChange={v=>updateBlock("image",v)} onError={setNotice} onBusy={setUploading} disabled={uploading}/></div>
               </div>
               <div className="bzStudioEditor adminGridFull"><h3>Content blocks</h3><div className="bzStudioFields bzCustomGalleryRow" style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:12,alignItems:"end"}}>
@@ -331,7 +332,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
 <label>Desktop columns<select value={block.galleryColumns||"3"} onChange={e=>updateBlock("galleryColumns",e.target.value)}>{["2","3","4","5","6"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Mobile columns<select value={block.galleryMobile||"1"} onChange={e=>updateBlock("galleryMobile",e.target.value)}>{["1","2","3"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Image ratio<select value={block.galleryRatio||"natural"} onChange={e=>updateBlock("galleryRatio",e.target.value)}>{[["natural","Original"],["1/1","Square"],["4/3","Landscape"],["3/4","Portrait"],["16/9","Wide"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-<label>Content gap (px)<input type="number" min="0" max="60" value={block.galleryGap??12} onChange={e=>updateBlock("galleryGap",Math.max(0,Math.min(60,Number(e.target.value))))}/></label></div><div className="bzStudioActions">{["text","image","video","button","products"].map(k=><button key={k} type="button" className="secondary" onClick={()=>addContent(k)} disabled={(block.content||[]).length>=30}>Add {k}</button>)}</div>{(block.content||[]).map((v,i)=><fieldset key={v.id} className="bzStudioFields" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=contentDrag.current;contentDrag.current=null;if(!from||from===v.id)return;setDesign(prev=>{const b=prev.blocks[group];if(!b)return prev;const ids=b.content.map(c=>c.id),next=moveSection(ids,from,v.id);return {...prev,blocks:{...prev.blocks,[group]:{...b,content:next.map(id=>b.content.find(c=>c.id===id))}}};});}}><legend draggable onDragStart={e=>{contentDrag.current=v.id;e.dataTransfer.setData("text/plain",v.id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{contentDrag.current=null;}} style={{cursor:"grab"}}><span className="bzDragHandle"><GripVertical size={17}/> Drag · {i+1}. {v.kind}</span></legend>{v.kind==="text"?<label className="bzStudioWide">Text<textarea rows={3} value={v.text||""} onChange={e=>editContent(i,"text",e.target.value)}/></label>:v.kind==="products"?<label className="bzStudioWide">Product IDs (comma separated, blank = latest)<input value={v.ids||""} onChange={e=>editContent(i,"ids",e.target.value)}/></label>:<>{v.kind==="image"?<div className="bzStudioWide bzContentImageRow"><ImageUrlField label="Image HTTPS URL" value={v.url} onChange={url=>editContent(i,"url",url)} onError={setNotice} onBusy={setUploading} disabled={uploading} extraField={<label className="bzImageAlt">Alternative text<input value={v.alt||""} onChange={e=>editContent(i,"alt",e.target.value)}/></label>}/></div>:<label className="bzStudioWide">HTTPS URL<input value={v.url||""} onChange={e=>editContent(i,"url",e.target.value)}/></label>}{v.kind!=="image"&&<label>{v.kind==="button"?"Button label":"Alternative text"}<input value={v.kind==="button"?v.label||"":v.alt||""} onChange={e=>editContent(i,v.kind==="button"?"label":"alt",e.target.value)}/></label>}</>}<div className="bzStudioActions bzStudioWide"><button type="button" disabled={!i} onClick={()=>moveContent(i,-1)}>↑</button><button type="button" disabled={i===block.content.length-1} onClick={()=>moveContent(i,1)}>↓</button><button type="button" onClick={()=>{setStudioTarget(v.id);setGroup("studio");}}>Style block</button><button type="button" className="remove" onClick={()=>removeContent(i)}>Remove</button></div></fieldset>)}</div>
+<label>Content gap (px)<input type="number" min="0" max="60" value={block.galleryGap??12} onChange={e=>updateBlock("galleryGap",Math.max(0,Math.min(60,Number(e.target.value))))}/></label></div><div className="bzStudioActions">{["text","image","video","button","products"].map(k=><button key={k} type="button" className="secondary" onClick={()=>addContent(k)} disabled={(block.content||[]).length>=30}>Add {k}</button>)}</div>{(block.content||[]).map((v,i)=><fieldset key={v.id} className="bzStudioFields" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=contentDrag.current;contentDrag.current=null;if(!from||from===v.id)return;setDesign(prev=>{const b=prev.blocks[group];if(!b)return prev;const ids=b.content.map(c=>c.id),next=moveSection(ids,from,v.id);return {...prev,blocks:{...prev.blocks,[group]:{...b,content:next.map(id=>b.content.find(c=>c.id===id))}}};});}}><legend draggable onDragStart={e=>{contentDrag.current=v.id;e.dataTransfer.setData("text/plain",v.id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{contentDrag.current=null;}} style={{cursor:"grab"}}><span className="bzDragHandle"><GripVertical size={17}/> Drag · {i+1}. {v.kind}</span></legend>{v.kind==="text"?<div className="bzStudioWide"><DescriptionEditor label="Content block text" maxLength={4000} value={v.text||""} onChange={value=>editContent(i,"text",value)}/></div>:v.kind==="products"?<label className="bzStudioWide">Product IDs (comma separated, blank = latest)<input value={v.ids||""} onChange={e=>editContent(i,"ids",e.target.value)}/></label>:<>{v.kind==="image"?<div className="bzStudioWide bzContentImageRow"><ImageUrlField label="Image HTTPS URL" value={v.url} onChange={url=>editContent(i,"url",url)} onError={setNotice} onBusy={setUploading} disabled={uploading} extraField={<label className="bzImageAlt">Alternative text<input value={v.alt||""} onChange={e=>editContent(i,"alt",e.target.value)}/></label>}/></div>:<label className="bzStudioWide">HTTPS URL<input value={v.url||""} onChange={e=>editContent(i,"url",e.target.value)}/></label>}{v.kind!=="image"&&<label>{v.kind==="button"?"Button label":"Alternative text"}<input value={v.kind==="button"?v.label||"":v.alt||""} onChange={e=>editContent(i,v.kind==="button"?"label":"alt",e.target.value)}/></label>}</>}<div className="bzStudioActions bzStudioWide"><button type="button" disabled={!i} onClick={()=>moveContent(i,-1)}>↑</button><button type="button" disabled={i===block.content.length-1} onClick={()=>moveContent(i,1)}>↓</button><button type="button" onClick={()=>{setStudioTarget(v.id);setGroup("studio");}}>Style block</button><button type="button" className="remove" onClick={()=>removeContent(i)}>Remove</button></div></fieldset>)}</div>
               <div className="adminGridFull bzStudioActions bzCustomSectionActions" style={{display:"flex",width:"100%",alignItems:"center",gap:12,flexWrap:"wrap"}}><button type="button" className="secondary" disabled={recoveryBusy||recovery.revision===null} onClick={saveSection}>Save reusable section</button><button type="button" className="secondary" onClick={copySection}>Duplicate section</button><button className="remove" style={{marginLeft:"auto",width:"auto"}} type="button" onClick={removeBlock}>Delete section</button></div>
             </>
           ) : (
@@ -357,7 +358,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             )
           )}
           {!journeyMode&&!contentMode&&<details className="adminGridFull bzDesignRecovery"><summary>Drafts, backups & reusable sections</summary><div className="bzStudioActions"><button type="button" disabled={recoveryBusy||recovery.revision===null} onClick={draftSave}>Save draft</button><button type="button" disabled={!recovery.draft} onClick={()=>restoreLayout(recovery.draft?.layout)}>Load draft</button><button type="button" onClick={exportLayout}>Export design template</button><label>Import design template<input type="file" accept=".json,application/json" onChange={e=>{importLayout(e.target.files?.[0]);e.target.value="";}}/></label><button type="button" disabled={recoveryBusy||recovery.revision===null} onClick={async()=>{const local=readRecovery(brand.slug);if(!window.confirm("Import older browser draft and reusable sections? Current server draft is preserved when present."))return;if(await recover(old=>({...old,draft:old.draft||local.draft,library:[...new Map([...old.library,...local.library].map(x=>[x.id,x])).values()].slice(0,20)})))setNotice("Browser draft and sections imported. Older browser history remains on this device.");}}>Import browser backups</button></div><h3>Previous published layout snapshots</h3>{recovery.versions.map((v,i)=><div key={i} className="bzStudioActions"><span>{new Date(v.at).toLocaleString()}</span><button type="button" onClick={()=>restoreLayout(v.layout)}>Restore to editor</button></div>)}<h3>Reusable sections</h3>{recovery.library.map(item=><div key={item.id} className="bzStudioActions"><span>{item.title}</span><button type="button" onClick={()=>insertSection(item)}>Insert section</button><button type="button" className="remove" onClick={()=>recover(old=>({...old,library:old.library.filter(x=>x.id!==item.id)}))}>Remove</button></div>)}<small>Recovery snapshots are stored in this store account. Older browser-only backups can be exported separately.</small></details>}
-          {group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
+          {group!=="content"&&<details className="adminGridFull bzDesignRecovery"><summary>Design validation & accessibility ({audit.length})</summary><small>Checks cover custom content and explicit styles, not a full rendered accessibility audit.</small><p>Layout size: {JSON.stringify(design).length.toLocaleString()} / 48,000 characters</p>{audit.length?audit.map((x,i)=><p key={i}>{x.level}: {x.message}</p>):<p>No issues found by these checks.</p>}</details>}{group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
           {!journeyMode&&!contentMode&&group!=="order"&&<div className="adminDesignerActions bzTwoActions"><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
@@ -378,7 +379,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             onClick={() =>
               setDesign({
                 ...readDesign(),
-                studio:design.studio,pages:design.pages,journey:design.journey,
+                studio:design.studio,pages:design.pages,journey:design.journey,tokens:design.tokens,stylePresets:design.stylePresets,
                 blocks: design.blocks,
                 order: [
                   ...Object.keys(sectionNames),
@@ -395,9 +396,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined} onOpen={()=>setModalOpen(true)}
+          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined} onOpen={()=>setModalOpen(true)}
         /></section>
-      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>({...prev,order:moveSection(prev.order,from,to)})):undefined}/></dialog>}
+      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined}/></dialog>}
     </div>
   );
 }

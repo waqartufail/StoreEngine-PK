@@ -62,6 +62,9 @@ export const studioTargets={
 };
 const containers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
 export const studioFields=[
+ ["minHeight","Minimum height (px)","number",0,900],["paddingX","Horizontal padding (px)","number",0,100],["paddingY","Vertical padding (px)","number",0,100],["lineHeight","Line height (%)","number",100,250],["letterSpacing","Letter spacing (px)","number",0,8],
+ ["flexDirection","Content direction","choice",["row","column"]],["justify","Content distribution","choice",["start","center","end","space-between"]],["itemsAlign","Cross-axis alignment","choice",["start","center","end","stretch"]],["wrap","Wrap content","choice",["wrap","nowrap"]],
+ ["colorToken","Background color token","choice",["primary","surface","accent"]],["textToken","Text color token","choice",["primary","text","accent"]],["radiusToken","Use global radius","choice",["on"]],["spacingToken","Use global padding","choice",["on"]],
  ["background","Background type","choice",["theme","solid","gradient","image"]],
  ["color","Background color","color"],["color2","Gradient second color","color"],
  ["image","Background image HTTPS URL","url"],
@@ -95,6 +98,7 @@ export function targetFields(k){
   if(key.startsWith("banner"))return bannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
   if(key==="order")return canOrder(k)||k.startsWith("element-");
   if(key==="visibility")return canHide(k)&&!k.startsWith("journey-")&&!["customer-portal","customer-order","receipt-content","receipt-number"].includes(k)&&!k.startsWith("page-");
+  if(["flexDirection","justify","itemsAlign","wrap"].includes(key))return k.startsWith("block-")||["header-menu","footer-links","footer-social","card-buy"].includes(k);
   if(key==="gap")return container;
   return true;
  });
@@ -155,7 +159,7 @@ export function cleanStudio(raw,blocks={},pages={}){
  }
  return out;
 }
-function declarations(s,k){
+function declarations(s,k,tokens={}){
  const d=[];
  const set=(key,value)=>d.push(key+":"+value+"!important");
  if(s.background==="theme")set("background","revert");
@@ -181,6 +185,19 @@ function declarations(s,k){
  if(s.weight)set("font-weight",s.weight);
  if(s.align)set("text-align",s.align);
  if(s.placement){set("margin-inline-start",s.placement==="left"?"0":"auto");set("margin-inline-end",s.placement==="right"?"0":"auto");}
+ if(s.minHeight!==undefined)set("min-height",s.minHeight+"px");
+ if(s.paddingX!==undefined)set("padding-inline",s.paddingX+"px");
+ if(s.paddingY!==undefined)set("padding-block",s.paddingY+"px");
+ if(s.lineHeight!==undefined)set("line-height",s.lineHeight+"%");
+ if(s.letterSpacing!==undefined)set("letter-spacing",s.letterSpacing+"px");
+ if(s.flexDirection){set("display","flex");set("flex-direction",s.flexDirection);}
+ if(s.justify)set("justify-content",s.justify==="start"?"flex-start":s.justify==="end"?"flex-end":s.justify);
+ if(s.itemsAlign)set("align-items",s.itemsAlign==="start"?"flex-start":s.itemsAlign==="end"?"flex-end":s.itemsAlign);
+ if(s.wrap)set("flex-wrap",s.wrap);
+ if(s.colorToken&&tokens[s.colorToken])set("background-color",tokens[s.colorToken]);
+ if(s.textToken&&tokens[s.textToken])set("color",tokens[s.textToken]);
+ if(s.radiusToken==="on"&&tokens.radius!==undefined)set("border-radius",tokens.radius+"px");
+ if(s.spacingToken==="on"&&tokens.spacing!==undefined)set("padding",tokens.spacing+"px");
  if(s.order!==undefined)set("order",s.order);
  if(s.visibility==="hide")set("display","none");
  if(s.visibility==="show")set("display",["hero","catalog"].includes(k)?"grid":["header","card","header-menu","card-variant","card-buy","card-share","footer-links","footer-social"].includes(k)?"flex":"revert");
@@ -192,14 +209,14 @@ function selector(k){
  if(k.startsWith("element-"))return ".bzUniversalStore [data-studio-element="+k+"]";
  return ".bzUniversalStore "+(studioTargets[k]?.[1]||("[data-section="+k+"]"));
 }
-export function studioCss(raw,blocks={},pages={}){
- const clean=cleanStudio(raw,blocks,pages);
+export function studioCss(raw,blocks={},pages={},rawTokens={}){
+ const clean=cleanStudio(raw,blocks,pages),tokens=cleanDesignTokens(rawTokens);
  const groups={base:[],tablet:[],mobile:[]};
  for(const [k,entry] of Object.entries(clean)){
   const base=entry.base||{}, tablet={...base,...entry.tablet}, mobile={...tablet,...entry.mobile};
   for(const [device,s] of [["base",base],["tablet",tablet],["mobile",mobile]]){
    if(device!=="base"&&!entry[device])continue;
-   const sel=selector(k),d=declarations(s,k);
+   const sel=selector(k),d=declarations(s,k,tokens);
    if(d)groups[device].push(sel+"{"+d+"}");
    if(s.order!==undefined&&k.startsWith("hero-"))groups[device].push(".bzUniversalStore .heroText{display:flex!important;flex-direction:column!important}");
    if(s.order!==undefined&&k.startsWith("footer-"))groups[device].push(".bzUniversalStore .foot{display:flex!important;flex-direction:column!important}");
@@ -208,3 +225,24 @@ export function studioCss(raw,blocks={},pages={}){
  }
  return groups.base.join("\n")+"\n@media(max-width:1024px){"+groups.tablet.join("\n")+"}\n@media(max-width:600px){"+groups.mobile.join("\n")+"}";
 }
+export function universalTargets(design={}){
+ const out=Object.fromEntries(Object.entries(studioTargets).map(([id,[name,selector]])=>[id,{name,selector,category:targetCategory(id)}]));
+ for(const [id,p] of Object.entries(design.pages||{}))if(/^page-[a-z0-9-]{1,64}$/.test(id))out[id]={name:"Page: "+p.title,selector:".bzUniversalStore[data-page="+id+"]",category:"Custom pages"};
+ for(const [id,b] of Object.entries(design.blocks||{}))if(/^block-[a-z0-9-]{1,80}$/.test(id)){out[id]={name:b.title||"Custom section",selector:"[data-section="+id+"]",category:"Custom sections"};for(const v of b.content||[])if(/^element-[a-z0-9-]{1,80}$/.test(v.id))out[v.id]={name:(b.title||"Section")+" / "+v.kind,selector:"[data-studio-element="+v.id+"]",category:"Custom sections"};}
+ return out;
+}
+export function targetCategory(id){if(/^(bag|checkout|journey-|receipt|customer-)/.test(id))return "Checkout & account";if(/^(product|gallery|details|suggestions)/.test(id))return "Product details";if(/^(card|catalog|filters|featured|collections)/.test(id))return "Catalog & products";if(/^(header|footer|newsletter)/.test(id))return "Header & footer";if(/^(hero|story|home)/.test(id))return "Home page";return "Website";}
+export function filterUniversalTargets(targets,search="",category="All"){const q=search.trim().toLowerCase();return Object.entries(targets).filter(([id,t])=>(category==="All"||category===t.category)&&(!q||(id+" "+t.name+" "+t.category).toLowerCase().includes(q)));}
+export function copyTargetStyle(design,from,to,device){if(!["base","tablet","mobile"].includes(device)||!validStudioTarget(from,design.blocks,design.pages)||!validStudioTarget(to,design.blocks,design.pages)||from===to)return design;const source=design.studio?.[from]?.[device];if(!source)return design;const valid=cleanStudio({[to]:{[device]:source}},design.blocks,design.pages)[to]?.[device];if(!valid)return design;return {...design,studio:{...design.studio,[to]:{...design.studio?.[to],[device]:{...design.studio?.[to]?.[device],...valid}}}};}
+
+export function cleanDesignTokens(raw){const out={};for(const k of ["primary","surface","accent","text"]){const v=raw?.[k];if(typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))out[k]=v;}for(const [k,max] of [["radius",60],["spacing",100]]){const v=raw?.[k];if(v!==""&&v!=null&&/^\d+$/.test(String(v))&&Number(v)<=max)out[k]=Number(v);}return out;}
+export function cleanStylePresets(raw){if(!Array.isArray(raw))return [];const seen=new Set();return raw.slice(0,20).flatMap(p=>{if(!p||typeof p.id!=="string"||!/^preset-[a-z0-9-]{1,80}$/.test(p.id)||seen.has(p.id)||typeof p.name!=="string"||!p.name.trim())return [];const row={};for(const [k,,type,low,high] of studioFields){const v=p.style?.[k];if(["banner","bannerPosition","image","order","visibility"].includes(k)||v==null||v==="")continue;if(type==="color"&&typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))row[k]=v;if(type==="choice"&&low.includes(String(v)))row[k]=String(v);if(type==="number"&&/^\d+$/.test(String(v))&&Number(v)>=low&&Number(v)<=high)row[k]=Number(v);}if(!Object.keys(row).length)return [];seen.add(p.id);return [{id:p.id,name:p.name.trim().slice(0,60),style:row}];});}
+
+export function applyStylePreset(design,id,target,device){const p=cleanStylePresets(design.stylePresets).find(x=>x.id===id);if(!p||!["base","tablet","mobile"].includes(device)||!validStudioTarget(target,design.blocks,design.pages))return design;const style=cleanStudio({[target]:{[device]:p.style}},design.blocks,design.pages)[target]?.[device];if(!style)return design;return {...design,studio:{...design.studio,[target]:{...design.studio?.[target],[device]:{...design.studio?.[target]?.[device],...style}}}};}
+export function reorderCanvas(design,from,to){if(from===to)return design;const move=list=>{const next=list.filter(x=>x!==from);next.splice(list.indexOf(to),0,from);return next;};if(design.order.includes(from)&&design.order.includes(to)){const page=id=>design.blocks[id]?.page||"home";if(page(from)!==page(to))return design;return {...design,order:move(design.order)};}for(const [id,b] of Object.entries(design.blocks)){const content=b.content||[],ids=content.map(x=>x.id);if(ids.includes(from)&&ids.includes(to))return {...design,blocks:{...design.blocks,[id]:{...b,content:move(ids).map(k=>content.find(x=>x.id===k))}}};}return design;}
+
+export function copyDeviceOverrides(design,target,from,to){if(from===to||!["base","tablet","mobile"].includes(from)||!["base","tablet","mobile"].includes(to)||!validStudioTarget(target,design.blocks,design.pages))return design;const row=design.studio?.[target]?.[from];if(!row)return design;const clean=cleanStudio({[target]:{[to]:row}},design.blocks,design.pages)[target]?.[to];if(!clean)return design;return {...design,studio:{...design.studio,[target]:{...design.studio[target],[to]:{...design.studio[target]?.[to],...clean}}}};}
+function luminance(hex){const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;}
+export function designAudit(design){const issues=[],add=(level,message)=>issues.push({level,message});const tokens=cleanDesignTokens(design.tokens);for(const [id,b] of Object.entries(design.blocks||{})){if(b.visible===false||b.page&&b.page!=="home"&&!design.pages?.[b.page]?.published)continue;const name=b.title||id;if(!b.title?.trim())add("warning","Custom section has no heading: "+id);for(const c of b.content||[]){if(["image","video","button"].includes(c.kind)&&!cleanStudioUrl(c.url))add("error",name+": invalid "+c.kind+" URL.");if(["image","video"].includes(c.kind)&&!c.alt?.trim())add("warning",name+": "+c.kind+" has no alternative text or description.");if(c.kind==="button"&&!c.label?.trim())add("warning",name+": button has no explicit label.");}}
+for(const [id,entry] of Object.entries(cleanStudio(design.studio,design.blocks,design.pages))){const base=entry.base||{},tablet={...base,...entry.tablet};for(const [device,row] of [["base",base],["tablet",tablet],["mobile",{...tablet,...entry.mobile}]]){if(device!=="base"&&!entry[device])continue;if(row.visibility==="hide")continue;const fg=tokens[row.textToken]||row.textColor,bg=tokens[row.colorToken]||(row.background==="solid"?row.color:null);if(fg&&bg&&row.background!=="gradient"&&row.background!=="image"){const a=luminance(fg),b=luminance(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(ratio<4.5)add("warning",id+" ("+device+"): explicit color contrast "+ratio.toFixed(2)+":1 is below 4.5:1.");}if(row.fontSize!==undefined&&row.fontSize<12)add("warning",id+" ("+device+"): text smaller than 12px.");}}
+if(JSON.stringify(design).length>48000)add("error","Layout exceeds 48,000 characters.");return issues;}
