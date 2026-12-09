@@ -1,4 +1,4 @@
-import {loginChallenge,verifyChallenge,stampSession,checkSession,securitySettings,audit,auditPage} from "./portalSecurity.mjs";
+import {loginChallenge,verifyChallenge,stampSession,checkSession,securitySettings,audit,auditPage,policyView,savePolicy,completeRequiredEnrollment,trustedLogin,createTrustedDevice,bindTrustedSession,auditDevice} from "./portalSecurity.mjs";
 import {openToken} from "./postex.mjs";
 import {combineAccounting} from "../checkout-service/accountingPolicy.mjs";
 import {accountingAudit,observeAccounting,accountingHistory} from "./accountingAudit.mjs";
@@ -427,8 +427,8 @@ async function dispatch(request, env, data, selector=null) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const session = await readSession(db, token);
   const state = data;
-  const login=async(role,store,version)=>{const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
-  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const ch=await verifyChallenge(env,role,b.challenge,b.code);let version=ch.session_version;if(role==="admin"){const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);return result;}
+  const login=async(role,store,version)=>{const trusted=await trustedLogin(env,role,store,version,b.trustedDevice);if(trusted){const result=await createSession(db,role,store,version);await stampSession(db,result.token,trusted.actor,trusted.revision);await bindTrustedSession(db,result.token,trusted.digest);await audit(db,role,store,version,"Trusted device login","Success",env,request);return result;}const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
+  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=ch=>{let version=ch.session_version;if(role==="admin"){const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
   const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
@@ -470,6 +470,7 @@ async function dispatch(request, env, data, selector=null) {
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/security-policy"&&["GET","PUT"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return policyView(db);await throttle(db,"security-policy:"+session.session_version,5);return savePolicy(env,session,b);}
     if(api==="/owner/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.session_version,10);return securitySettings(env,session,b,method,token);}
     if(api==="/owner/audit-access"&&method==="GET")return {monitor:session.session_version===state.executive.email};
     if(api==="/owner/audit"&&method==="GET"){const monitor=url.searchParams.get("monitor")==="1";if(monitor&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);return auditPage(db,session,url.searchParams,env,monitor);}

@@ -167,7 +167,7 @@ export function serviceClient(origin, merchant = false) {
       }
     }
     const role=/^\/(?:auth\/)?owner(?:\/|$)/.test(path) ? "owner" : "admin";
-    const key=roleKey(role);
+    const key=roleKey(role);if(merchant&&method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path)){try{body={...body,trustedDevice:localStorage.getItem(key+".trusted")||""};}catch{}}
     const headers = method === "GET" && path!=="/admin/media" ? {} : { "X-NW-Request": "portal" };
     if (body) headers["Content-Type"] = "application/json";
     if (merchant && sessionStorage.getItem(key))
@@ -197,7 +197,7 @@ export function serviceClient(origin, merchant = false) {
       );
     if (verificationToken) await sendVerificationEmail(verificationToken);
     if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path)&&result?.token)
-      sessionStorage.setItem(key, result.token);
+      {sessionStorage.setItem(key, result.token);if(result.trustedDevice)try{localStorage.setItem(key+".trusted",result.trustedDevice);}catch{}}
     if (merchant && ["/auth/admin/logout","/auth/owner/logout"].includes(path))
       sessionStorage.removeItem(key);
     return result;

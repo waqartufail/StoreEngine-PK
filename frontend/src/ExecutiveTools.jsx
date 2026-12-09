@@ -1,3 +1,4 @@
+import PortalMfaChallenge from "./PortalMfaChallenge";
 import React,{useEffect,useRef,useState} from "react";
 import {api,Field,Message,useAction} from "./ui";
 import {local} from "./navigation";
@@ -17,7 +18,7 @@ export function ExecutiveGoogleLogin({onSuccess}) {
       if(!live) return;
       id.initialize({client_id:clientId,callback:async ({credential})=>{
         if(!live)return;
-        try {const result=await api("/auth/owner/google","POST",{credential});if(result?.mfaRequired){setChallenge(result.challenge);return;}await callback.current();}
+        try {const result=await api("/auth/owner/google","POST",{credential});if(result?.mfaRequired){setChallenge(result);return;}await callback.current();}
         catch(e){setError(e.message);}
       }});
       id.renderButton(box.current,{type:"standard",theme:"outline",size:"large",text:"signin_with"});
@@ -26,7 +27,7 @@ export function ExecutiveGoogleLogin({onSuccess}) {
     mount().catch(e=>{if(live)setError(e.message);});
     return ()=>{live=false;};
   },[]);
-  return <div className="execGoogle">{ready && <small>Executive Google sign-in</small>}<div ref={box}/>{challenge&&<form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/auth/owner/mfa","POST",{challenge,code});setChallenge(null);setCode("");await callback.current();});}}><Field label="Executive authenticator or recovery code" value={code} onChange={e=>setCode(e.target.value.trim())} required autoComplete="one-time-code"/><button disabled={a.busy}>Verify Google sign-in</button></form>}<Message text={error||a.message}/></div>;
+  return <div className="execGoogle">{ready && <small>Executive Google sign-in</small>}<div ref={box}/>{challenge&&<PortalMfaChallenge role="owner" challenge={challenge} onSuccess={async()=>{setChallenge(null);await callback.current();}} onCancel={()=>setChallenge(null)}/>}<Message text={error||a.message}/></div>;
 }
 export function executiveUrl(){return local?"executive.html":"/owner";}
 export function ExecutiveTeam() {

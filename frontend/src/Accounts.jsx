@@ -1,3 +1,4 @@
+import PortalMfaChallenge from "./PortalMfaChallenge";
 import SystemHealth from "./SystemHealth";
 import GlobalMarkets from "./GlobalMarkets";
 import {requiresEmailVerification} from "../local/checkoutClient";
@@ -51,7 +52,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
             "Registration received. Your store is pending owner approval.",
         );
       } else {
-        const result=await api("/auth/" + role + "/login", "POST", body);if(result?.mfaRequired){setChallenge(result.challenge);form.reset();return;}
+        const result=await api("/auth/" + role + "/login", "POST", body);if(result?.mfaRequired){setChallenge(result);form.reset();return;}
         await onLogin();
       }
     });
@@ -81,7 +82,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 dashboard.
               </p>
             )}
-            {challenge?<form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/auth/"+role+"/mfa","POST",{challenge,code});setCode("");await onLogin();});}}><Field label="Authenticator or recovery code" value={code} onChange={e=>setCode(e.target.value.trim())} autoComplete="one-time-code" required/><button disabled={a.busy}>Verify sign in</button><button type="button" className="secondary" onClick={()=>{setChallenge(null);setCode("");}}>Start over</button></form>:<form className="form" onSubmit={(e) => submit(e, false)}>
+            {challenge?<PortalMfaChallenge role={role} challenge={challenge} onSuccess={onLogin} onCancel={()=>setChallenge(null)}/>:<form className="form" onSubmit={(e) => submit(e, false)}>
               <Field
                 label="Email"
                 name="email"
