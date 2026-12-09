@@ -432,7 +432,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       </StudioRoot>
     );
   if (!data)
-    return <StoreStatus slug={slug} mode={failure?"unavailable":"loading"} retry={()=>{fail("");load();}}/>;
+    return <StoreStatus slug={slug} mode={failure?(/temporarily under maintenance/i.test(failure)?"maintenance":"unavailable"):"loading"} retry={()=>{fail("");load();}}/>;
   if(["customer-portal","customer-order"].includes(journeyPreview)){
     const previewDesign=readDesign(data.brand.homepage?.layout);
     return <StudioRoot design={previewDesign} page="home"><CustomerPreview target={journeyPreview} design={previewDesign} fmt={fmt}/></StudioRoot>;

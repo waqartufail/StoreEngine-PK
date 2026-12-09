@@ -2,6 +2,7 @@ import {readCutover,isFrozen,routedEnvironment,cutoverView,authorizeCutover,exec
 import {listSqlArchives,inspectSqlArchive,manageSqlArchive,archiveVerificationStatus} from "./sqlArchiveManagement.mjs";
 import {planStoreRecovery,executeStoreRecovery,recoveryHistory,transactionalHistory,planTransactionalRecovery,stageTransactionalRecovery,inspectTransactionalRecovery,publishTransactionalRecovery,reconcileTenantRecovery} from "./storeRecovery.mjs";
 import {confirmRecoveryOtp} from "./portalSecurity.mjs";
+import {assertTenantAvailable,tenantMaintenanceEnabled,acquireTenantOperation,releaseTenantOperation,withTenantOperation,tenantMaintenanceView,changeTenantMaintenance,acknowledgeAbandonedTenantOperation,tenantRecoveryOperation,tenantMaintenanceResponse} from "./tenantMaintenance.mjs";
 import {backupView,configureBackups,createBackup,verifyBackup,runScheduledBackups} from "./workspaceBackups.mjs";
 import {loginChallenge,verifyChallenge,stampSession,checkSession,securitySettings,audit,auditPage,policyView,savePolicy,completeRequiredEnrollment,trustedLogin,createTrustedDevice,bindTrustedSession,auditDevice} from "./portalSecurity.mjs";
 import {openToken} from "./postex.mjs";
@@ -387,6 +388,7 @@ async function runCommerceMaintenance(env){
  const summary=await readWorkspace(db,{summaryOnly:true});if(!summary)return;
  const next=nextMaintenanceStore(summary.data.stores,cursor?.store_id||0);if(!next)return;
  await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
+ const lease=await acquireTenantOperation(db,next.id,"commerce",{skip:true});if(!lease)return;try{
  const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
  try{if(nextScheduledReport(shop))await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===shop.id);if(s&&active(s))generateScheduledReport(s);},{id:shop.id});}catch(e){console.error("Scheduled report",e.message);}
  try{await queueWorkflows(env,shop);}catch{}
@@ -427,6 +429,7 @@ async function runCommerceMaintenance(env){
  if(order)try{await bookPostEx(env,shop.id,order.id);}catch{}
  for(const o of courierTrackingChecks(shop))try{await syncPostExTracking(env,shop.id,o.id);}catch{}
  if(sandboxAvailable(env)&&shop.growth?.payoutProvider?.automatic&&shop.growth?.commissions?.some(c=>c.status==="Approved"&&!c.testPayout))try{await runAffiliateTestTransfer(env,shop.id,undefined,true);}catch{}
+ }finally{await releaseTenantOperation(db,lease);}
 }
 async function dispatch(request, env, data, selector=null, validatedSession=undefined) {
   const db = env.DB;
@@ -440,8 +443,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
-  const login=async(role,store,version)=>{const trusted=await trustedLogin(env,role,store,version,b.trustedDevice);if(trusted){const result=await createSession(db,role,store,version);await stampSession(db,result.token,trusted.actor,trusted.revision);await bindTrustedSession(db,result.token,trusted.digest);await audit(db,role,store,version,"Trusted device login","Success",env,request);return result;}const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
-  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=ch=>{let version=ch.session_version;if(role==="admin"){const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
+  const login=async(role,store,version)=>{if(role==="admin")await assertTenantAvailable(db,store);const trusted=await trustedLogin(env,role,store,version,b.trustedDevice);if(trusted){const result=await createSession(db,role,store,version);await stampSession(db,result.token,trusted.actor,trusted.revision);await bindTrustedSession(db,result.token,trusted.digest);await audit(db,role,store,version,"Trusted device login","Success",env,request);return result;}const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
+  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=async ch=>{let version=ch.session_version;if(role==="admin"){await assertTenantAvailable(db,ch.store_id);const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=await validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
   const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
@@ -483,8 +486,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/tenant-maintenance"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return tenantMaintenanceView(db,state.stores);await throttle(db,"tenant-maintenance:"+session.session_version,12);const reauth=code=>confirmRecoveryOtp(env,session,code);return b.action==="acknowledge"?acknowledgeAbandonedTenantOperation(db,state.stores,session.session_version,b,reauth):changeTenantMaintenance(db,state.stores,session.session_version,b,reauth);}
     if(api==="/owner/sql-archives"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"sql-archives:"+session.session_version,12);if(method==="GET")return listSqlArchives(env,url.searchParams);if(b.action==="inspect")return archiveVerificationStatus(env,b.id);return manageSqlArchive(env,b,code=>confirmRecoveryOtp(env,session,code));}
-    if(api==="/owner/backups"&&["GET","PUT","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return {...await backupView(env),recoveries:await recoveryHistory(env),transactionalRecoveries:await transactionalHistory(env)};await throttle(db,"workspace-backup:"+session.session_version,8);if(method==="PUT")return configureBackups(env,b);if(b.action==="verify")return verifyBackup(env,b.id);if(b.action==="planTransactions")return planTransactionalRecovery(env,session.session_version,b.id,readWorkspace,b.mode??"transactions");if(b.action==="stageTransactions")return stageTransactionalRecovery(env,session.session_version,b,readWorkspace,code=>confirmRecoveryOtp(env,session,code));if(b.action==="inspectTransactions")return inspectTransactionalRecovery(env,b.id,readWorkspace);if(b.action==="reconcileTransactions")return reconcileTenantRecovery(env,session.session_version,b,readWorkspace);if(b.action==="publishTransactions")return publishTransactionalRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data,history,extra=[],guard)=>{if(!guard)fail("Recovery commit guard missing.",409);if(snap.generation){const changed=data.stores.filter((s,i)=>JSON.stringify(s)!==JSON.stringify(snap.data.stores[i]));if(changed.length!==1||data.stores.length!==snap.data.stores.length)fail("Tenant write scope mismatch.",409);const statements=partitionWriteStatements(db,snap.generation,snap.revision,data,splitJson,[changed[0].id]);if(statements.length+extra.length+3>50)fail("Recovery exceeds atomic database statement budget.",413);try{await db.batch([guard.before,...statements,...extra,history,guard.after]);}catch(e){if(/workspace_conflict|recovery_conflict/.test(String(e)))fail("The workspace or recovery changed concurrently.",409);throw e;}}else await writeWorkspace(db,snap.revision,data,[...extra,history,guard.after],[guard.before]);},code=>confirmRecoveryOtp(env,session,code));if(b.action==="planRestore")return planStoreRecovery(env,session.session_version,b.id,readWorkspace);if(b.action==="restorePresentation")return executeStoreRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data)=>snap.generation?writePartition(db,snap,data,splitJson):writeWorkspace(db,snap.revision,data),code=>confirmRecoveryOtp(env,session,code));if(b.action==="create"&&b.confirm===true)return createBackup(env,readWorkspace,b.scope,b.storeId);fail("Unknown backup action.");}
+    if(api==="/owner/backups"&&["GET","PUT","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return {...await backupView(env),recoveries:await recoveryHistory(env),transactionalRecoveries:await transactionalHistory(env)};await throttle(db,"workspace-backup:"+session.session_version,8);if(method==="PUT")return configureBackups(env,b);if(b.action==="verify")return verifyBackup(env,b.id);if(b.action==="planTransactions")return tenantRecoveryOperation(db,b.action,b,()=>planTransactionalRecovery(env,session.session_version,b.id,readWorkspace,b.mode??"transactions"));if(b.action==="stageTransactions")return tenantRecoveryOperation(db,b.action,b,()=>stageTransactionalRecovery(env,session.session_version,b,readWorkspace,code=>confirmRecoveryOtp(env,session,code)));if(b.action==="inspectTransactions")return inspectTransactionalRecovery(env,b.id,readWorkspace);if(b.action==="reconcileTransactions")return tenantRecoveryOperation(db,b.action,b,()=>reconcileTenantRecovery(env,session.session_version,b,readWorkspace));if(b.action==="publishTransactions")return tenantRecoveryOperation(db,b.action,b,()=>publishTransactionalRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data,history,extra=[],guard)=>{if(!guard)fail("Recovery commit guard missing.",409);if(snap.generation){const changed=data.stores.filter((s,i)=>JSON.stringify(s)!==JSON.stringify(snap.data.stores[i]));if(changed.length!==1||data.stores.length!==snap.data.stores.length)fail("Tenant write scope mismatch.",409);const statements=partitionWriteStatements(db,snap.generation,snap.revision,data,splitJson,[changed[0].id]);if(statements.length+extra.length+3>50)fail("Recovery exceeds atomic database statement budget.",413);try{await db.batch([guard.before,...statements,...extra,history,guard.after]);}catch(e){if(/workspace_conflict|recovery_conflict/.test(String(e)))fail("The workspace or recovery changed concurrently.",409);throw e;}}else await writeWorkspace(db,snap.revision,data,[...extra,history,guard.after],[guard.before]);},code=>confirmRecoveryOtp(env,session,code)));if(b.action==="planRestore")return tenantRecoveryOperation(db,b.action,b,()=>planStoreRecovery(env,session.session_version,b.id,readWorkspace));if(b.action==="restorePresentation")return tenantRecoveryOperation(db,b.action,b,()=>executeStoreRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data)=>snap.generation?writePartition(db,snap,data,splitJson):writeWorkspace(db,snap.revision,data),code=>confirmRecoveryOtp(env,session,code)));if(b.action==="create"&&b.confirm===true)return createBackup(env,readWorkspace,b.scope,b.storeId);fail("Unknown backup action.");}
     if(api==="/owner/security-policy"&&["GET","PUT"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return policyView(db);await throttle(db,"security-policy:"+session.session_version,5);return savePolicy(env,session,b);}
     if(api==="/owner/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.session_version,10);return securitySettings(env,session,b,method,token);}
     if(api==="/owner/audit-access"&&method==="GET")return {monitor:session.session_version===state.executive.email};
@@ -532,11 +536,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const shop=state.stores.find(s=>s.id===b.shopId);
       const domain=shop?.domainAddon?.domain;
       if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
-      const verified=await verifyDomain(env,domain);
-      const result=await txn(true,d=>executiveDomain(d,method,b,verified));
+      const result=await withTenantOperation(db,shop.id,"executive",async()=>{const verified=await verifyDomain(env,domain);return txn(true,d=>executiveDomain(d,method,b,verified));});
       return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     }
-    const result = await txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    const target=api.match(/^\/owner\/stores\/(\d+)$/)?.[1]||api==="/owner/custom-domains"&&b.shopId;
+    const apply=()=>txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
+    const result=method!=="GET"&&target?await withTenantOperation(db,Number(target),"executive",apply):await apply();
     if(api==="/owner/stores"&&method==="GET")return storePresence(db,result,state);
     if(api==="/owner/custom-domains")return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     if (method === "DELETE" && result?.deletedStoreId != null) {
@@ -556,6 +561,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if (!shop)
       fail("Check your email and password.", 401);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
+    await assertTenantAvailable(db,shop.id);
     if (shop.status === "AwaitingVerification") {
       // Email verification and platform approval are independent. Verification
       // never grants a store session or starts the trial.
@@ -960,14 +966,15 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   fail("Unavailable.", 404);
 }
 const worker = {
-  async scheduled(controller,env,ctx){if(env.DB){const cutover=await readCutover(env.DB);if(isFrozen(cutover))return;env=await routedEnvironment(env,cutover);}ctx.waitUntil(monitorService(env));if(env.DB&&env.WORKSPACE_BACKUPS)ctx.waitUntil(runScheduledBackups(env,readWorkspace).catch(()=>console.error("Workspace backup failed")));if(env.DB)ctx.waitUntil(runCommerceMaintenance(env).catch(e=>console.error("Commerce maintenance",e.message)));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;}).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
+  async scheduled(controller,env,ctx){if(env.DB){const cutover=await readCutover(env.DB);if(isFrozen(cutover))return;env=await routedEnvironment(env,cutover);}ctx.waitUntil(monitorService(env));if(env.DB&&env.WORKSPACE_BACKUPS)ctx.waitUntil(runScheduledBackups(env,readWorkspace).catch(()=>console.error("Workspace backup failed")));if(env.DB)ctx.waitUntil(runCommerceMaintenance(env).catch(e=>console.error("Commerce maintenance",e.message)));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;},(id,fn)=>withTenantOperation(env.DB,Number(id),"marketing",fn,{skip:true})).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id}),(id,fn)=>withTenantOperation(env.DB,Number(id),"design",fn,{skip:true})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     return worker.handle(request,env);
   },
   async handle(request, env) {
     const url = new URL(request.url);
     const origin = request.headers.get("Origin");
-    let allowed = frontendOrigins(env);
+    let allowed = frontendOrigins(env),tenantLease=null,leaseDb=null;
+    const gate=async(id,hold=true)=>{if(!id)return;if(hold){if(tenantLease){if(tenantLease.storeId!==Number(id))fail("Tenant request scope changed.",409);return;}leaseDb=env.DB;tenantLease=await acquireTenantOperation(leaseDb,id);}else await assertTenantAvailable(env.DB,id);};
     try {
       const expectedEnvironment=request.headers.get("X-Buildzy-Expected-Environment");
       const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
@@ -988,7 +995,7 @@ const worker = {
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
         if(session?.role!=="admin")fail("Please sign in.",401);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
-        if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
+        if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);await gate(shop.id,request.method!=="GET");
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
         if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
@@ -1000,6 +1007,7 @@ const worker = {
         const snapshot=await readWorkspace(env.DB);
         const shop=domainStore(snapshot?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
+        if(await tenantMaintenanceEnabled(env.DB,shop.id)&&!url.pathname.startsWith("/api/"))return tenantMaintenanceResponse();await gate(shop.id,request.method!=="GET");
         return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data,snapshot.generation?{id:shop.id}:null));
       }
       if (url.pathname === "/internal/bootstrap") {
@@ -1046,6 +1054,7 @@ const worker = {
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
         if(session?.role!=="admin"||session.expires_at<Date.now())fail("Please sign in to an active store.",401);
+        await gate(session.store_id,false);
         // Both projections must match the same authoritative revision.
         const metadata=await readStoreModel(env.DB);
         if(metadata){
@@ -1099,6 +1108,8 @@ const worker = {
       if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
       if (request.method !== "GET" && request.headers.get("X-NW-Request") !== "portal" && !(request.method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(url.pathname)))
         fail("Missing request header.", 403);
+      if(storeMatch){const shop=findStoreBySlug(snapshot.data,storeMatch[1]);if(shop)await gate(shop.id,request.method!=="GET");}
+      else if(url.pathname.startsWith("/api/admin/")){const adminSession=validatedSession??await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));if(adminSession?.role==="admin"&&adminSession.expires_at>Date.now())await gate(adminSession.store_id,true);}
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
       const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?(validatedSession!==undefined?validatedSession:await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""))):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null,validatedSession!==undefined?validatedSession:audited?candidateActor:undefined);}catch(e){if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);}catch{console.error("Portal audit rejection write failed");}throw e;}if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);}catch{console.error("Portal audit outcome write failed");}
       if (result?.sse) {
@@ -1112,10 +1123,9 @@ const worker = {
       if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
       const headers = cors(origin, allowed);
       if(env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev")headers.set("X-Buildzy-Environment","dev");else if(env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa")headers.set("X-Buildzy-Environment","qa");
-      return Response.json({
-        message: status === 500 ? "The service could not complete the request." : e.message,
-      }, { status, headers });
-    }
+      if(e.tenantMaintenance){headers.set("Retry-After","60");headers.set("X-Robots-Tag","noindex");}
+      return Response.json({message:status===500?"The service could not complete the request.":e.message,...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});
+    }finally{if(tenantLease)try{await releaseTenantOperation(leaseDb,tenantLease);}catch(e){console.error("Tenant operation lease release failed",e.message);}}
   },
 };
 

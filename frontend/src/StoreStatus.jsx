@@ -67,7 +67,7 @@ export default function StoreStatus({slug, name, mode="loading", retry, detail})
       <div className="storeStatusName">{title}</div>
       {loading ? <><span className="storeStatusTrack" aria-hidden="true"/><p>{detail || "Preparing your shopping experience"}</p></> :
        welcome ? <><h1>Find your next favorite.</h1><p>Open a store using the link shared by its merchant.</p><small>Powered by Store Engine</small></> :
-       <><h1>This store is currently unavailable</h1><p>We couldn't open this store. Check your store link or try again shortly.</p>
+       <><h1>{mode==="maintenance"?"We’ll be back shortly":"This store is currently unavailable"}</h1><p>{mode==="maintenance"?"This store is temporarily under maintenance. Please try again shortly.":"We couldn’t open this store. Check your store link or try again shortly."}</p>
        <button type="button" className="storeStatusRetry" onClick={retry||(()=>location.reload())}><RefreshCw size={17}/> Try again</button></>}
     </section>
   </main>;
