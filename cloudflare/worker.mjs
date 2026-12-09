@@ -90,7 +90,8 @@ import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPaymen
 
 import {sealToken} from "./postex.mjs";
 import {courierAdapter,courierCatalog,trackingSupported,dhlTrackingView,saveDhlTracking} from "./courierAdapters.mjs";
-import {reserveRefund,refundBalance,validateRefundAck,completeRefund} from "./gatewayRefunds.mjs";
+import {signedSafepayEvent} from "./safepayEvidence.mjs";
+import {reserveRefund,refundBalance,validateRefundAck,completeRefund,recordSafepayRefundEvent} from "./gatewayRefunds.mjs";
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const maxChunkChars = 180000; // Bound D1 values stay below the 2 MB row limit.
 // Keep an atomic write below D1's Workers Free limit of 50 queries/invocation.
@@ -776,7 +777,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(!provider)fail("Payment provider unavailable.",409);
     const credentials=await openPaymentCredentials(shop,provider,env),adapter=paymentAdapter(provider,credentials);
     let event;
-    if(webhook){event=await adapter.verifyWebhook(webhookRaw,request.headers,pending);if(!event)return {received:true};}
+    if(webhook){if(b.type==="payment.refunded"){event=await signedSafepayEvent(webhookRaw,request.headers.get("X-SFPY-SIGNATURE"),credentials.webhookSecret);return txn(true,d=>{const s=bySlug(d,slug),p=s.sandboxPayments?.find(x=>x.id===pending.id&&x.transactionId===pending.transactionId),cfg=s.paymentProviders?.find(x=>x.id===provider.id&&x.environment===provider.environment);if(!p||JSON.stringify(cfg)!==JSON.stringify(provider))fail("Refund provider changed.",409);return recordSafepayRefundEvent(s,p,event,credentials.apiKey);});}event=await adapter.verifyWebhook(webhookRaw,request.headers,pending);if(!event)return {received:true};}
     if(pending.status!=="pending")return webhook?{received:true}:sandboxStatus(shop,pending,!!b.access);
     const data=await adapter.fetchStatus(pending.transactionId);
     const diagnostic=adapter.diagnostics(pending,data);

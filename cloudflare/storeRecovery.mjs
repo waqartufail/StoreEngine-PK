@@ -50,6 +50,16 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  candidate.version=Math.max(Number(current.version)||0,Number(candidate.version)||0)+1;
  return stagedReplacement(workspace,candidate);
  }
+// A successful atomic commit is never reported as failed because readback is
+// temporarily unavailable. Report the committed outcome and independent health.
+export async function verifyPublishedTenant(db,read,revision,expected){
+ try{const snap=await read(db,{id:expected.id});if(!snap||snap.revision<revision+1)return {status:"Review",reason:"Committed revision unavailable"};
+ if(snap.revision!==revision+1)return {status:"Review",reason:"Newer workspace writes prevent an exact recovery readback"};
+ const actual=snap.data.stores.find(x=>x.id===expected.id);
+ if(JSON.stringify(actual)!==JSON.stringify(expected))return {status:"Review",reason:"Committed tenant differs from planned candidate"};
+ return {status:"Match",revision:snap.revision};
+ }catch{return {status:"Review",reason:"Committed recovery readback unavailable"};}
+}
  export async function publishTransactionalRecovery(env,actor,b,read,write,reauth){
  const db=env.DB;await init(db);
  const r=await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=? AND status='Quarantined'").bind(String(b.id||""),actor).first();
@@ -65,7 +75,7 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  if(!only){
  const financial=verifyRecoveryFinancialOrders(current,rawArchive,archived);
  const verifiedTerminal=await verifyTerminalOrders(env,current,archived,async(e,shop,o)=>{if(!trackingSupported(o.courier))fail("Unsupported courier recovery adapter.",409);return courierAdapter(o.courier,e).track(shop,o.tracking);},financial);
- const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,observeGatewayRecovery,verifiedTerminal,financial);
+ const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,(e,shop,source,p)=>observeGatewayRecovery(e,shop,source,p,{requireRefundIdentities:true}),verifiedTerminal,financial);
  replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid,verifiedTerminal,true,financial);
  health=validateRecoveredStore(current,replacement.data.stores.find(x=>x.id===r.store_id));if(health.status!=="Match")fail("Recovery integrity check failed: "+health.issues[0],409);}
 
@@ -82,7 +92,8 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  try{
  const history=db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id);
  if(only)await commitIndependentTables(db,snap.revision,extra,history,guard);else await write(db,snap,replacement.data,history,extra,guard);
- return {id:r.id,status:"Restored",preBackup:pre.id,health,liveWrite:true,scope:only?"independent-d1-tables":source.independent?"logical-store-and-independent-tables":"logical-store",tableInsertsPlanned:extra.length};
+ const readback=await verifyPublishedTenant(db,read,snap.revision,only?current:replacement.data.stores.find(x=>x.id===r.store_id));
+ return {id:r.id,status:"Restored",preBackup:pre.id,health,readback,liveWrite:true,scope:only?"independent-d1-tables":source.independent?"logical-store-and-independent-tables":"logical-store",tableInsertsPlanned:extra.length};
  }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(recoveryFailureState(outcome)==="Restored")return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health};await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
  }
 

@@ -17,6 +17,7 @@ const schemas={
  "account_enum_tokens": "run_id TEXT NOT NULL,scope TEXT NOT NULL,token TEXT NOT NULL,PRIMARY KEY(run_id,scope,token)",
  "account_enum_done": "run_id TEXT NOT NULL,scope TEXT NOT NULL,PRIMARY KEY(run_id,scope)",
  "account_enum_verify": "run_id TEXT NOT NULL,scope TEXT NOT NULL,last_id TEXT NOT NULL,sum TEXT NOT NULL,count INTEGER NOT NULL,currency TEXT NOT NULL,PRIMARY KEY(run_id,scope)",
+ "design_schedule": "id TEXT PRIMARY KEY,store_id TEXT NOT NULL,due INTEGER NOT NULL,kind TEXT NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL,finished INTEGER,error TEXT",
  "marketing_jobs": "id TEXT PRIMARY KEY,store_id TEXT NOT NULL,channel TEXT NOT NULL,recipient TEXT NOT NULL,subject TEXT NOT NULL,message TEXT NOT NULL,due INTEGER NOT NULL,status TEXT NOT NULL,kind TEXT NOT NULL,reference TEXT,error TEXT",
  "marketing_rules": "store_id TEXT PRIMARY KEY,settings TEXT NOT NULL",
  "gsc_keywords": "store_id TEXT PRIMARY KEY,settings TEXT NOT NULL",
