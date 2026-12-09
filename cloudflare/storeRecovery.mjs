@@ -23,7 +23,7 @@ export async function inspectTransactionalRecovery(env,id){await init(env.DB);co
  // Never discard newer order/payment evidence or roll back credentials and integration queues.
  export function safeTransactionalReplacement(workspace,archived){
  const current=workspace.stores.find(s=>s.id===archived.id),candidate=transactionalCandidate(current,archived);
- candidate.orders=recoveryOrderChanges(current.orders,candidate.orders);
+ candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products);
  const restorable=new Set(["orders","brand","products","categories","collections","customers","warehouses","inventory","version"]);
  const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  for(const key of new Set([...Object.keys(current),...Object.keys(candidate)])){
