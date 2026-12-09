@@ -1,3 +1,4 @@
+import {ebayLocalItem} from "./ebayLocalItem.mjs";
 // Opt-in bounded replenishment on existing managed offers. Physical holds are never released automatically.
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const channels=["amazon","tiktok","ebay","daraz"],qty=n=>Number.isSafeInteger(n)&&n>=0&&n<=999999;
@@ -5,7 +6,7 @@ const rows=s=>s.marketplaceReplenishment??=[];
 const same=(r,p,v)=>r.productId===p&&(r.variantId??null)===(v??null);
 const item=(s,p,v)=>{const x=s.products?.find(x=>x.id===p);if(!x||x.published===false||["bundle","digital"].includes(x.productType))return null;return x.variants?.length?x.variants.find(x=>x.id===v):v==null?x:null;};
 const warehouse=(x,id)=>x?.warehouseStock?.[id]??(id==="main"&&!x?.warehouseStock?x?.stock:null);
-function target(s,channel,id,connection){const r=channel==="ebay"?s.ebayStockPolicies?.find(x=>x.id===id&&x.connection===connection&&x.environment==="production"):s.channelReconciliation?.find(x=>x.id===id&&x.channel===channel&&x.connectionRevision===connection);if(!r)return null;const policy=channel==="ebay"?r:r[{amazon:"amazonDecrease",tiktok:"tiktokDecrease",daraz:"darazStock"}[channel]];const x=item(s,r.productId,r.variantId);if(!x||!policy)return null;return {r,policy,x,sku:channel==="ebay"?"buildzy-"+s.id+"-"+r.productId:r.externalSku};}
+function target(s,channel,id,connection){const r=channel==="ebay"?s.ebayStockPolicies?.find(x=>x.id===id&&x.connection===connection&&x.environment==="production"):s.channelReconciliation?.find(x=>x.id===id&&x.channel===channel&&x.connectionRevision===connection);if(!r)return null;const policy=channel==="ebay"?r:r[{amazon:"amazonDecrease",tiktok:"tiktokDecrease",daraz:"darazStock"}[channel]];const x=item(s,r.productId,r.variantId);if(!x||!policy)return null;return {r,policy,x,sku:channel==="ebay"?ebayLocalItem(s,r)?.sku||"":r.externalSku};}
 function held(s,channel,id,connection,t){return (s.channelReservations||[]).find(r=>r.channel===channel&&r.connection===connection&&r.mappingId===(channel==="ebay"?null:id)&&same(r,t.r.productId,t.r.variantId)&&r.sku===t.sku);}
 function capacity(s,p,t){const h=held(s,p.channel,p.targetId,p.connection,t);if(!h||!qty(h.quantity)||!qty(t.x.stock))return 0;const others=(s.channelReservations||[]).filter(r=>r!==h&&same(r,t.r.productId,t.r.variantId)).reduce((n,r)=>n+r.quantity,0),local=warehouse(t.x,p.warehouse);if(!qty(local)||!qty(others))return 0;
  // Other channel holds are conservatively charged against the selected warehouse first.
