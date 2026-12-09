@@ -11,7 +11,7 @@ export function domainRoutingReady(env){return domainSetupStatus(env).ready;}
 export function domainTarget(env){return domainRoutingReady(env)?new URL(env.PAGES_ORIGIN).hostname:"";}
 async function dns(name,type){
  const u=new URL("https://cloudflare-dns.com/dns-query");u.searchParams.set("name",name);u.searchParams.set("type",type);
- const r=await fetch(u,{headers:{Accept:"application/dns-json"}});
+ const r=await fetch(u,{headers:{Accept:"application/dns-json"},redirect:"error",signal:AbortSignal.timeout(12000)});
  if(!r.ok)fail("DNS verification could not be completed.");
  return (await r.json()).Answer||[];
 }
@@ -25,8 +25,8 @@ async function pagesDomain(env,domain,create){
  const target=domainTarget(env),project=target.slice(0,-10);
  const base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(env.CUSTOM_DOMAIN_ACCOUNT_ID)+"/pages/projects/"+encodeURIComponent(project)+"/domains";
  const headers={Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN,"Content-Type":"application/json"};
- let res=await fetch(base+"/"+encodeURIComponent(domain.hostname),{headers});
- if(res.status===404&&create)res=await fetch(base,{method:"POST",headers,body:JSON.stringify({name:domain.hostname})});
+ let res=await fetch(base+"/"+encodeURIComponent(domain.hostname),{headers,redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(res.status===404&&create)res=await fetch(base,{method:"POST",headers,body:JSON.stringify({name:domain.hostname}),redirect:"error",signal:AbortSignal.timeout(12000)});
  const data=await res.json().catch(()=>null),row=data?.result;
  if(!res.ok||!data?.success||row?.name!==domain.hostname||!row.id)fail("Pages hostname registration or verification failed. Check Pages Write permission and retry.",502);
  const cn=await dns(domain.hostname,"CNAME");
@@ -70,3 +70,16 @@ export async function customDomainResponse(request,env,shop,dispatch,market=null
  html=replaceHead(html,seoHead({origin:url.origin,language:url.searchParams.get("lang"),slug:shop.slug,brand:d.brand,product,productId:id,...pageRecord(url,d),custom:true,privatePage:url.searchParams.has("order")||status!==200}));
  return new Response(html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
 }
+
+ // A manual Pages deletion is not sufficient until the authenticated project API
+ // confirms the exact hostname is absent. Wait out concurrent provisioning calls.
+ export async function verifyRetiredRegionalDomain(env,row,fetcher=fetch,now=Date.now()){
+ if(!domainRoutingReady(env)||row?.status!=="Retired"||row.cleanedAt||!Number.isFinite(Date.parse(row.retiredAt))||now-Date.parse(row.retiredAt)<120000)fail("Wait at least two minutes after retirement, then verify Pages cleanup.");
+ const project=domainTarget(env).slice(0,-10),base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(env.CUSTOM_DOMAIN_ACCOUNT_ID)+"/pages/projects/"+encodeURIComponent(project),headers={Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN};
+ const get=url=>fetcher(url,{headers,redirect:"error",signal:AbortSignal.timeout(12000)});
+ const p=await get(base),body=await p.json().catch(()=>null);
+ if(!p.ok||!body?.success||body.result?.name!==project)fail("Could not verify the correct Pages project.",502);
+ const r=await get(base+"/domains/"+encodeURIComponent(row.hostname));
+ if(r.status!==404)fail("Retired hostname is still registered or Pages cleanup cannot be verified.");
+ return {removed:true,hostname:row.hostname,requestId:row.requestId};
+ }

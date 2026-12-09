@@ -4,11 +4,11 @@ const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});}
 const rows=s=>s.domainAddon?.regionalDomains||[];
 const entitlement=(s,selfService)=>selfService||s.domainAddon?.license?.status==="Approved";
 export function enabledRegionalMarkets(s){return Array.isArray(s.marketRules)?s.marketRules.filter(r=>r.enabled).map(r=>r.country):s.regionalMarketCountries||[];}
-export function regionalMarketEnabled(state,s,country){return enabledRegionalMarkets(s).includes(country)&&deliveryMarketAllowed(state,s,country,{existing:true});}
+export function regionalMarketEnabled(state,s,country){const countries=enabledRegionalMarkets(s);return countries.includes(country)&&deliveryMarketAllowed(state,Array.isArray(s.marketRules)?s:{...s,marketRules:countries.map(country=>({country}))},country,{existing:true});}
 export function reservedRegionalHost(state,host){return state.stores.some(s=>rows(s).some(r=>r.hostname===host&&!r.cleanedAt));}
 export function regionalDomainView(state,s,selfService=false){return {unlocked:entitlement(s,selfService),countries:enabledRegionalMarkets(s).filter(c=>regionalMarketEnabled(state,s,c)),domains:rows(s).map(r=>({...r,routable:r.status==="Active"&&entitlement(s,selfService)&&regionalMarketEnabled(state,s,r.country)}))};}
 export function regionalHostRoute(state,host,selfService=false){
- if(!host)return null;const hits=state.stores.flatMap(s=>rows(s).filter(r=>r.hostname===host&&!r.cleanedAt).map(r=>({s,r})));
+ if(!host||!Array.isArray(state?.stores))return null;const hits=state.stores.flatMap(s=>rows(s).filter(r=>r.hostname===host&&!r.cleanedAt).map(r=>({s,r})));
  if(hits.length!==1)return null;const {s,r}=hits[0];if(!entitlement(s,selfService)||!regionalMarketEnabled(state,s,r.country))return null;
  const active=rows(s).filter(x=>x.country===r.country&&x.status==="Active"&&!x.cleanedAt);
  if(active.length!==1||r.status!=="Active"&&!(r.status==="Retired"&&r.redirect===true))return null;
@@ -25,7 +25,7 @@ export function regionalRequestCountry(state,s,host,selfService=false){
 export function regionalDomainAction(state,s,b,selfService,normalize,verified=null){
  const current=rows(s),row=current.find(r=>r.requestId===b.requestId);
  if(b.action==="RegionalCleanup"){
-  if(!row||row.status!=="Retired"||row.cleanedAt||b.confirmCleanup!==true)fail("Confirm retired hostname cleanup.");
+  if(!row||row.status!=="Retired"||row.cleanedAt||b.confirmCleanup!==true||verified?.removed!==true||verified.hostname!==row.hostname||verified.requestId!==row.requestId)fail("Verified retired hostname cleanup required.");
   s.domainAddon={...s.domainAddon,regionalDomains:current.map(r=>r===row?{...r,cleanedAt:new Date().toISOString(),redirect:false}:r)};s.version++;return regionalDomainView(state,s,selfService);
  }
  if(!entitlement(s,selfService)&&!["RegionalDisconnect","RegionalCancel"].includes(b.action))fail("Custom domain configuration is locked.",403);

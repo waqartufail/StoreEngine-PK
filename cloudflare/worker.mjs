@@ -1,3 +1,4 @@
+import {marketProductAllowed,marketPrice} from "../checkout-service/marketCommerce.mjs";
 import {matchesRecoveredOrderId} from "../checkout-service/recoveredIdentity.mjs";
 import {readCutover,isFrozen,routedEnvironment,cutoverView,authorizeCutover,executeCutover} from "./databaseCutover.mjs";
 import {listSqlArchives,inspectSqlArchive,manageSqlArchive,archiveVerificationStatus} from "./sqlArchiveManagement.mjs";
@@ -83,7 +84,7 @@ import {
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
 import {regionalDomainView,regionalDomainAction,regionalHostRoute,regionalDestinationHost,regionalRequestCountry,regionalMarketEnabled} from "../checkout-service/regionalDomains.mjs";
 import {executiveDomain,domainStore,merchantDomain,normalizeHostname} from "../checkout-service/domainAddon.mjs";
-import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
+import {verifyRetiredRegionalDomain,provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {paymentAdapter} from "./paymentAdapters.mjs";
@@ -535,7 +536,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const view=d=>({stores:d.stores.filter(s=>s.domainAddon?.regionalDomains?.length).map(s=>({id:s.id,name:s.name,...regionalDomainView(d,s,selfService)}))});
       if(method==="GET")return view(state);
       if(!["RegionalCleanup","RegionalDisconnect","RegionalCancel"].includes(b.action))fail("Unavailable.",404);
-      return withTenantOperation(db,Number(b.shopId),"executive",()=>txn(true,d=>{const shop=d.stores.find(s=>s.id===b.shopId);if(!shop)fail("Store unavailable.",404);regionalDomainAction(d,shop,b,selfService,normalizeHostname);return view(d);}));
+      return withTenantOperation(db,Number(b.shopId),"executive",async()=>{let evidence=null;if(b.action==="RegionalCleanup"){const shop=state.stores.find(s=>s.id===b.shopId),row=shop?.domainAddon?.regionalDomains?.find(r=>r.requestId===b.requestId);if(b.confirmCleanup!==true||!row)fail("Confirm retired hostname cleanup.",409);evidence=await verifyRetiredRegionalDomain(env,row);}return txn(true,d=>{const shop=d.stores.find(s=>s.id===b.shopId);if(!shop)fail("Store unavailable.",404);regionalDomainAction(d,shop,b,selfService,normalizeHostname,evidence);return view(d);});});
     }
     if(api==="/owner/global-markets"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>method==="GET"?globalMarkets(d):saveGlobalMarket(d,b));
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);return testPaymentProvider(state,null,b,env);}
@@ -989,6 +990,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       (method === "POST" && (action === "newsletter" || action === "coupon" || action?.endsWith("/rating")))) {
     if (method === "POST") await throttle(db, "feedback:" + slug, 120);
     const result=await publicApi(api, method, b);
+    if(method==="GET"&&action==="seo"&&hostMarket){const shop=bySlug(state,slug),rule=shop.marketRules?.find(r=>r.country===hostMarket&&r.enabled);if(rule){result.products=(result.products||[]).filter(p=>marketProductAllowed(rule,p.id)).map(p=>({...p,salePrice:marketPrice(rule,p)}));}}
     if(method==="GET"&&!action&&result?.brand){result.regionalDomainCountry=hostMarket;const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
     if(method==="GET"&&!action&&result?.brand)result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(env.GOOGLE_CLIENT_ID||state.googleClientId||""):"";
     return result;
@@ -1113,7 +1115,7 @@ const worker = {
       let selector=null,validatedSession;
       const storeMatch=url.pathname.match(/^\/api\/stores\/([a-z0-9-]+)(?:\/|$)/);
       if(storeMatch)selector={slug:storeMatch[1]};
-      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")&&!url.pathname.includes("/regional-custom-domains")){
+      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")){
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);

@@ -15,6 +15,7 @@ export async function onRequest(ctx){
   let route;try{route=await lookup({host:u.hostname});}catch{return new Response("Store unavailable",{status:503,headers});}
   if(!route?.slug||!route.primary)return new Response("Store unavailable",{status:404,headers});
   const page=["/","/index.html","/store.html"].includes(u.pathname);
+  if(page&&request.method==="GET"&&!route.market&&!route.redirect&&/^[A-Z]{2}$/.test(u.searchParams.get("market")||"")){try{const destination=await lookup({store:route.slug,market:u.searchParams.get("market")});if(destination?.market&&destination.slug===route.slug&&destination.primary&&destination.primary!==u.hostname)return redirect(destination.primary,route.slug,destination.market);}catch{}}
   if(page&&request.method==="GET"&&(route.redirect||u.searchParams.has("store")||route.market&&u.searchParams.has("market")))return redirect(route.primary,route.slug,route.market);
   if(route.redirect)return new Response("Store unavailable",{status:404,headers});
   const base="/api/stores/"+route.slug;
