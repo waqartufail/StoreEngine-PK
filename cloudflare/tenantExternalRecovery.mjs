@@ -1,0 +1,54 @@
+// Tenant recovery observations are read-only, revision-bound and resumable.
+// The candidate has no separate credentials: unchanged credentials are read from the live tenant.
+import {marketplaceOrderChecks,observeMarketplaceOrder} from "./recoveryMarketplaceOrders.mjs";
+import {marketplaceFinanceChecks,observeMarketplaceFinance} from "./recoveryMarketplaceFinance.mjs";
+import {coverageChecks,observeCoverage} from "./recoveryMarketplaceCoverage.mjs";
+import {recoveryBankChecks,observeRecoveryBank} from "./recoveryBank.mjs";
+import {observeGatewayRecovery} from "./recoveryGateway.mjs";
+const fail=m=>{throw Object.assign(Error(m),{status:409});};
+const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+const nonempty=v=>Array.isArray(v)?v.length>0:v&&typeof v==="object"?Object.keys(v).length>0:!!v;
+export const observedExternalKeys=new Set(["paymentProviders","sandboxPayments","amazonOrderObservations","otherOrderSync","channelFinanceSync","ebayPayoutReconciliation","darazPayouts","amazonFinance","accountPayoutObservations","bankIntegration"]);
+export function tenantExternalTasks(current,archived,createdAt){
+ const out=[],market=[...observedExternalKeys].filter(k=>/amazon|ebay|daraz|channel|otherOrder|payout/i.test(k)).some(k=>nonempty(current[k])||nonempty(archived[k]));
+ if(market){out.push(...marketplaceOrderChecks(current,archived),...marketplaceFinanceChecks(current,archived),...coverageChecks(current,archived,createdAt),...recoveryBankChecks(current,archived));}
+ // Existing paid sessions also need proof; changed/missing orders are checked again at publication.
+ for(const p of archived.sandboxPayments||[]){if(p.status==="paid"&&p.captureId&&p.transactionId)out.push({kind:"Payment",reference:String(p.id)});else if(!["failed","cancelled"].includes(p.status))out.push({kind:"Review",reference:String(p.id),reason:"Unresolved payment session"});}
+ if(out.length>1000)fail("External recovery check capacity exceeded.");
+ return out;
+}
+const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(stable(value)))),x=>x.toString(16).padStart(2,"0")).join("");
+async function init(db){await db.prepare("CREATE TABLE IF NOT EXISTS workspace_tenant_external_recovery(id TEXT PRIMARY KEY,revision INTEGER NOT NULL,task_hash TEXT NOT NULL,cursor INTEGER NOT NULL,total INTEGER NOT NULL,version INTEGER NOT NULL,status TEXT NOT NULL,progress TEXT NOT NULL,reason TEXT NOT NULL,started_at INTEGER NOT NULL,updated_at INTEGER NOT NULL)").run();}
+function view(r,total){return r?{status:r.status,cursor:r.cursor,total:r.total,reason:r.reason,updatedAt:r.updated_at,startedAt:r.started_at}:{status:total?"Not started":"Matched",cursor:0,total,reason:""};}
+export async function tenantExternalStatus(db,r,tasks){await init(db);const row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();if(!row||row.revision!==r.expected_revision||row.task_hash!==await hash(tasks))return view(null,tasks.length);return view(row,tasks.length);}
+export async function assertTenantExternal(db,r,tasks,now=Date.now()){
+ if(!tasks.length)return;
+ const v=await tenantExternalStatus(db,r,tasks);if(v.status!=="Matched"||v.cursor!==tasks.length||now-v.updatedAt>15*60000||now-v.startedAt>60*60000)fail("Complete fresh tenant external reconciliation before publication.");
+}
+async function observe(env,current,archived,t,progress){
+ if(t.kind==="Review")return {status:"Review",reason:t.reason};
+ const local={...env,RECOVERY_DB:env.DB};
+ if(t.kind==="Payment")return observeGatewayRecovery(local,archived,current,archived.sandboxPayments.find(p=>String(p.id)===t.reference));
+ if(t.kind==="MarketplaceOrder")return observeMarketplaceOrder(local,archived,current,t,{},progress);
+ if(["MarketplaceFinance","MarketplaceFinanceLegacy","MarketplacePayout"].includes(t.kind))return observeMarketplaceFinance(local,archived,current,t,{},progress);
+ if(t.kind==="RecoveryBank")return observeRecoveryBank(local,archived,current,t,progress);
+ if(["MarketplaceDiscovery","MarketplacePayoutDiscovery"].includes(t.kind))return observeCoverage(local,archived,current,t,progress);
+ return {status:"Review",reason:"Unsupported reconciliation check"};
+}
+export async function advanceTenantExternal(env,r,current,archived,tasks,{restart=false,observeCheck=observe}={}){
+ const db=env.DB;await init(db);if(!tasks.length)return view(null,0);
+ const fingerprint=await hash(tasks),now=Date.now();
+ let row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();
+ if(!row){await db.prepare("INSERT OR IGNORE INTO workspace_tenant_external_recovery VALUES(?,?,?,0,?,0,'Running','','',?,?)").bind(r.id,r.expected_revision,fingerprint,tasks.length,now,now).run();}
+ else if(restart===true){await db.prepare("UPDATE workspace_tenant_external_recovery SET revision=?,task_hash=?,cursor=0,total=?,version=version+1,status='Running',progress='',reason='',started_at=?,updated_at=? WHERE id=? AND version=?").bind(r.expected_revision,fingerprint,tasks.length,now,now,r.id,row.version).run();}
+ row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();
+ if(!row||row.task_hash!==fingerprint||row.revision!==r.expected_revision||row.total!==tasks.length)fail("Recovery reconciliation scope changed.");
+ if(row.status!=="Running")return view(row,tasks.length);
+ let result;try{result=await observeCheck(env,current,archived,tasks[row.cursor],row.progress?JSON.parse(row.progress):null);}catch{result={status:"Review",reason:"Provider check unavailable"};}
+ const cursor=row.cursor+(result.status==="Match"?1:0),status=result.status==="Match"?(cursor===tasks.length?"Matched":"Running"):result.status==="Continue"?"Running":"Review";
+ const progress=result.status==="Continue"?JSON.stringify(result.continuation):"";
+ if(new TextEncoder().encode(progress).length>60000)fail("Provider continuation exceeds safe storage capacity.");
+ const saved=await db.prepare("UPDATE workspace_tenant_external_recovery SET cursor=?,version=version+1,status=?,progress=?,reason=?,updated_at=? WHERE id=? AND version=? AND EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision=?) AND EXISTS(SELECT 1 FROM workspace_transactional_recovery WHERE id=? AND status='Quarantined') RETURNING id").bind(cursor,status,progress,String(result.reason||"").slice(0,300),Date.now(),r.id,row.version,r.expected_revision,r.id).first();
+ if(!saved)fail("Workspace or reconciliation changed; inspect candidate again.");
+ return tenantExternalStatus(db,r,tasks);
+}

@@ -1,6 +1,11 @@
 // Compare independently persisted enumeration evidence without exposing transaction bodies.
 // Recovery control remains in the original database. Missing or changed evidence blocks release.
 const tables=[
+["accounting_audit",["store_id","id","at","kind","status","detail"],["store_id","id"]],
+["acquisition_spend",["store_id","id","date","source","campaign","amount","note"],["store_id","id"]],
+["ad_spend_daily",["store_id","provider","account","date","currency","micros","observed_at"],["store_id","provider","account","date"]],
+["ad_spend_campaign",["store_id","provider","account","date","campaign_id","campaign_name","currency","micros","pkr_minor","fx_rate","fx_date","fx_source","observed_at"],["store_id","provider","account","date","campaign_id"]],
+["ad_spend_snapshots",["store_id","provider","account","date","observed_at","currency","fx_ready"],["store_id","provider","account","date"]],
 ["marketplace_read_credentials",["store_id","channel","revision","iv","cipher"],["store_id","channel"]],
 ["account_enum_runs",["store_id","channel","payout_id","connection","fingerprint","run_id","revision","phase","cursor","status","updated_at"],["store_id","channel","payout_id"]],
 ["account_enum_rows",["run_id","scope","id","body","amount","currency"],["run_id","scope","id"]],
