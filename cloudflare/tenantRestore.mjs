@@ -162,7 +162,7 @@ export async function verifyTerminalOrders(env,current,archived,track,financial=
  if((o.fulfillment==="pickup"||digitalOnly(o))&&o.booking==="Not required"&&!o.tracking&&o.status==="Delivered"){if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(financial.has(o.id)&&(o.giftCardId||manualPayment(o)))))fail("Pickup transaction evidence incomplete.");reconcileOrderInventory(o,current.products,archived.products);verifyReturnInventory(o,current.products,archived.products);verified.add(o.id);continue;}
  if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.booking!=="Booked"||!o.tracking||!o.courier||!shipmentStates[o.status].has(normalizedStatus(o.courierStatus)))fail("Archived shipment status or identity incomplete.");
  if(o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment&&!(financial.has(o.id)&&(o.giftCardId||manualPayment(o)))))fail("Shipment payment evidence incomplete.");
- const key=x=>String(x.courier||"").toLowerCase()+":"+x.tracking;
+ const key=x=>String(x.courier||"").trim().toLowerCase().replace(/^dhl express$/,"dhl")+":"+String(x.tracking||"").trim();
  if(archived.orders.filter(x=>x.tracking&&key(x)===key(o)).length!==1||current.orders.some(x=>x.id!==o.id&&x.tracking&&key(x)===key(o)))fail("Duplicate shipment tracking identity.");
  reconcileOrderInventory(o,current.products,archived.products);
  verifyReturnInventory(o,current.products,archived.products);
