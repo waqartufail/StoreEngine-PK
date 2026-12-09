@@ -6,7 +6,7 @@ import {acquisitionAdSpend} from "./advertisingSpend.mjs";
 import {adView,configureAds,runAdSpend} from "./advertisingSpend.mjs";
 import {replenishmentView,configureReplenishment} from "./marketplaceReplenishment.mjs";
 import {recordCart,acquisitionRecoveryReport,changeAcquisitionSpend} from "./acquisitionRecovery.mjs";
-import {retentionReport,customReport,savedReports,changeSavedReport} from "../checkout-service/advancedReports.mjs";
+import {retentionReport,customReport,savedReports,changeSavedReport,nextScheduledReport,generateScheduledReport,scheduledSnapshots} from "../checkout-service/advancedReports.mjs";
 import {recordPerformance,performanceReport} from "./performanceAnalytics.mjs";
 import {financialReport,changeFinancialReport} from "../checkout-service/financialReports.mjs";
 import {oauthView,oauthAction} from "./marketplaceOAuth.mjs";
@@ -373,6 +373,7 @@ async function runCommerceMaintenance(env){
  const next=nextMaintenanceStore(summary.data.stores,cursor?.store_id||0);if(!next)return;
  await db.prepare("INSERT INTO commerce_maintenance_cursor(id,store_id) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET store_id=excluded.store_id").bind(next.id).run();
  const snap=await readWorkspace(db,{id:next.id}),shop=snap?.data.stores.find(s=>s.id===next.id);if(!active(shop))return;
+ try{if(nextScheduledReport(shop))await transaction(db,true,d=>{const s=d.stores.find(x=>x.id===shop.id);if(s&&active(s))generateScheduledReport(s);},{id:shop.id});}catch(e){console.error("Scheduled report",e.message);}
  try{await queueWorkflows(env,shop);}catch{}
  try{await runAdSpend(env,shop);}catch{}
  let channelTask="";try{await db.prepare("CREATE TABLE IF NOT EXISTS channel_maintenance_cursor(store_id INTEGER PRIMARY KEY,task TEXT NOT NULL)").run();const prior=await db.prepare("SELECT task FROM channel_maintenance_cursor WHERE store_id=?").bind(shop.id).first();channelTask=nextChannelMaintenance(shop,prior?.task);if(channelTask)await db.prepare("INSERT INTO channel_maintenance_cursor VALUES(?,?) ON CONFLICT(store_id) DO UPDATE SET task=excluded.task").bind(shop.id,channelTask).run();}catch{channelTask="";}
@@ -614,6 +615,7 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/design-recovery"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>route(d,["admin","design-recovery"],url.searchParams,method,b,authorized(d,session)));
     if(api==="/admin/retention-report"&&method==="GET")return retentionReport(authorized(state,session),url.searchParams);
     if(api==="/admin/custom-reports/run"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"custom-report:"+shop.id,60);return customReport(shop,b);}
+    if(api==="/admin/custom-reports/snapshots"&&method==="GET")return scheduledSnapshots(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="GET")return savedReports(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="POST")return txn(true,d=>changeSavedReport(authorized(d,session),b));
     if(api==="/admin/acquisition-recovery"&&method==="GET")return acquisitionRecoveryReport(db,authorized(state,session),url.searchParams);

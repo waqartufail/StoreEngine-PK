@@ -34,12 +34,18 @@ export function validateDefinition(b){
  const status=b.status||"All",customerType=b.customerType||"All",country=b.country||"",payment=b.payment||"";if(!statuses.includes(status)||!["All","New","Returning","Unknown"].includes(customerType)||typeof country!=="string"||country&&!/^[A-Z]{2}$/.test(country)||typeof payment!=="string"||payment.length>100)fail("Invalid report filters.");
  const range=reportRange(new URLSearchParams({from:b.from||"",to:b.to||""}));const sortBy=b.sortBy??"group",sortDirection=b.sortDirection??"asc",category=b.category??"",product=b.product??"",attribution=b.attribution??"All";
  if(!["group",...b.metrics].includes(sortBy)||!["asc","desc"].includes(sortDirection)||typeof category!=="string"||category.length>80||typeof product!=="string"||product.length>160||!["All","Manual","Affiliate","Social","Unattributed"].includes(attribution))fail("Invalid report sorting or source filters.");
- return {name,dataSource,dimension:b.dimension,metrics:b.metrics.slice(),status,customerType,country,payment,category,product,attribution,sortBy,sortDirection,...range};
+ const formulas=b.formulas??[];if(!Array.isArray(formulas)||formulas.length>5||formulas.some(f=>!f||typeof f.name!=="string"||!f.name.trim()||f.name.length>50||!b.metrics.includes(f.left)||!b.metrics.includes(f.right)||!["+","-","*","/"].includes(f.operator)))fail("Choose valid calculated fields using selected metrics (maximum 5).");
+ const schedule=b.schedule??"off";if(!["off","daily","weekly","monthly"].includes(schedule))fail("Invalid report schedule.");
+ const chart=b.chart??"bar";if(!["none","bar","line"].includes(chart))fail("Invalid chart type.");
+ return {formulas:formulas.map(f=>({name:f.name.trim(),left:f.left,right:f.right,operator:f.operator})),schedule,chart,name,dataSource,dimension:b.dimension,metrics:b.metrics.slice(),status,customerType,country,payment,category,product,attribution,sortBy,sortDirection,...range};
 }
 const freshRow=()=>({orders:0,gross:0,discounts:0,refunds:0,shipping:0,tax:0,net:0,units:0,ids:new Set()});
 function accumulate(r,o){const subtotal=minor(o.subtotal),gross=(o.items||[]).reduce((n,i)=>n+minor(i.listPrice??i.unitPrice)*(Number.isSafeInteger(i.quantity)?i.quantity:0),0);r.orders++;r.gross+=Math.max(gross,subtotal);r.discounts+=Math.max(0,gross-subtotal)+minor(o.couponDiscount)+minor(o.newsletterDiscount)+minor(o.loyaltyDiscount);r.refunds+=(o.refunds||[]).reduce((n,x)=>n+minor(x.amount),0);r.shipping+=minor(o.shipping);r.tax+=minor(o.tax);r.net+=net(o);r.units+=(o.items||[]).reduce((n,i)=>n+(Number.isSafeInteger(i.quantity)?i.quantity:0),0);const id=identity(o);if(id)r.ids.add(id);}
 function project(r,selected){const {ids,...rest}=r;return Object.fromEntries(selected.map(k=>[k,k==="customers"?ids.size:k==="aov"?(r.orders?Math.round(r.net/r.orders):null):rest[k]]));}
-export function customReport(shop,b){
+const countMetrics=new Set(["orders","customers","units","expenseCount"]);
+function calculated(row,formulas){return formulas.map(f=>{const a=row[f.left],b=row[f.right];if(a==null||b==null)return null;const x=countMetrics.has(f.left)?a:a/100,y=countMetrics.has(f.right)?b:b/100;const v=f.operator==="+"?x+y:f.operator==="-"?x-y:f.operator==="*"?x*y:y===0?null:x/y;return Number.isFinite(v)?v:null;});}
+export function customReport(shop,b){const result=baseReport(shop,b);const formulas=result.definition.formulas;return {...result,rows:result.rows.map(r=>({...r,calculated:calculated(r,formulas)})),total:{...result.total,calculated:calculated(result.total,formulas)}};}
+function baseReport(shop,b){
  const def=validateDefinition(b);if(def.dataSource!=="orders")return detailReport(shop,def);
  const all=ordered(shop),first=identityHistory(all),groups=new Map(),total=freshRow();
  for(const o of all){const d=day(o.createdAt),type=segment(o,first),country=o.country||"PK",payment=String(o.paymentMethod||"Unknown").slice(0,100);if(d<def.from||d>def.to||def.status!=="All"&&o.status!==def.status||def.customerType!=="All"&&type!==def.customerType||def.country&&country!==def.country||def.payment&&payment!==def.payment||def.attribution!=="All"&&source(o)!==def.attribution)continue;
@@ -71,3 +77,23 @@ export function changeSavedReport(shop,b){
  const def=validateDefinition(b.definition);if(rows.some(r=>r.id!==b.id&&r.definition.name.toLowerCase()===def.name.toLowerCase()))fail("A report with this name already exists.",409);
  const record={id:b.id,version:(prior?.version||0)+1,definition:def,updatedAt:new Date().toISOString()};if(prior)rows[index]=record;else rows.push(record);return savedReports(shop);
 }
+
+export function schedulePeriod(frequency,now=Date.now()){
+ const local=new Date(now+18000000),end=new Date(Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate())),start=new Date(end);
+ if(frequency==="daily")start.setUTCDate(start.getUTCDate()-1);
+ else if(frequency==="weekly"){end.setUTCDate(end.getUTCDate()-(end.getUTCDay()+6)%7);start.setTime(end.getTime());start.setUTCDate(start.getUTCDate()-7);}
+ else if(frequency==="monthly"){end.setUTCDate(1);start.setTime(end.getTime());start.setUTCMonth(start.getUTCMonth()-1);}
+ else return null;
+ end.setUTCDate(end.getUTCDate()-1);return {from:start.toISOString().slice(0,10),to:end.toISOString().slice(0,10)};
+}
+export function nextScheduledReport(shop,now=Date.now()){
+ for(const r of shop.customReports||[]){const range=schedulePeriod(r.definition.schedule,now);if(range&&r.lastScheduledTo!==range.to)return {record:r,range};}return null;
+}
+export function generateScheduledReport(shop,now=Date.now()){
+ const next=nextScheduledReport(shop,now);if(!next)return false;
+ const {record,range}=next,result=customReport(shop,{...record.definition,...range}),limit=100;
+ const snapshot={reportId:record.id,version:record.version,from:range.from,to:range.to,generatedAt:new Date(now).toISOString(),result:{...result,rows:result.rows.slice(0,limit)},truncated:result.rows.length>limit};
+ const rows=(shop.customReportSnapshots||[]).filter(s=>s.reportId!==record.id||s.version!==record.version||s.to!==range.to);
+ shop.customReportSnapshots=[snapshot,...rows].slice(0,10);record.lastScheduledTo=range.to;return true;
+}
+export function scheduledSnapshots(shop){return (shop.customReportSnapshots||[]).filter(s=>(shop.customReports||[]).some(r=>r.id===s.reportId));}
