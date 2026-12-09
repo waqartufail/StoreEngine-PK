@@ -55,6 +55,7 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  const replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid,verifiedTerminal);
  const health=validateRecoveredStore(current,replacement.data.stores.find(x=>x.id===r.store_id));if(health.status!=="Match")fail("Recovery integrity check failed: "+health.issues[0],409);
  const source=await load(env,r.backup_id);
+ if(JSON.stringify(source.data)!==JSON.stringify(archived))fail("Candidate and authenticated source differ.",409);
  const extra=source.independent?tenantRecoveryStatements(db,r.store_id,source.independent,await captureTenantTables(db,r.store_id,snap.revision)):[];
  const pre=await createBackup(env,read,"tenant",r.store_id);
  if(pre.status!=="Verified")fail("Verified tenant pre-publication backup required.",409);
@@ -64,5 +65,5 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  try{
  await write(db,snap,replacement.data,db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id),extra);
  return {id:r.id,status:"Restored",preBackup:pre.id,health,liveWrite:true,scope:source.independent?"logical-store-and-missing-report-rows":"logical-store",tableInsertsPlanned:extra.length};
- }catch(e){await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Publication failed or outcome uncertain; inspect history.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
+ }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(outcome?.status==="Restored")return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health};await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
  }

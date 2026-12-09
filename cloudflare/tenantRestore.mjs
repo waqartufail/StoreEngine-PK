@@ -152,13 +152,16 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  ad_spend_snapshots:[["store_id","provider","account","date","observed_at","currency","fx_ready"],["store_id","provider","account","date"]]
  };
  const [cols,keys]=specs[table],identity=row=>JSON.stringify(keys.map(k=>String(row[k])));
- const by=new Map(existing.map(r=>[identity(r),r])),seen=new Set();
+ const by=new Map(existing.map(r=>[identity(r),r])),seen=new Set(),missing=[];
  for(const row of rows){
  if(String(row.store_id)!==String(storeId)||keys.some(k=>row[k]===null||row[k]===undefined||String(row[k])==="")||seen.has(identity(row))||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&(!["string","number"].includes(typeof row[k])||typeof row[k]==="number"&&!Number.isFinite(row[k]))))fail("Invalid archived tenant row.");
  seen.add(identity(row));if(by.has(identity(row)))continue;
- statements.push(db.prepare("INSERT INTO "+table+" ("+cols.join(",")+") VALUES ("+cols.map(()=>"?").join(",")+") ON CONFLICT("+keys.join(",")+") DO NOTHING").bind(...cols.map(k=>row[k])));
- if(statements.length>8)fail("Tenant row recovery exceeds atomic batch limit.");
+ missing.push(cols.map(k=>row[k]));
  }
+ let chunk=[],size=2;
+ const flush=()=>{if(!chunk.length)return;statements.push(db.prepare("INSERT INTO "+table+" ("+cols.join(",")+") SELECT "+cols.map((_,i)=>"json_extract(value,'$["+i+"]')").join(",")+" FROM json_each(?) WHERE 1 ON CONFLICT("+keys.join(",")+") DO NOTHING").bind(JSON.stringify(chunk)));chunk=[];size=2;};
+ for(const row of missing){const n=new TextEncoder().encode(JSON.stringify(row)).length+1;if(n>60000)fail("Tenant row exceeds recovery statement size.");if(size+n>60000)flush();chunk.push(row);size+=n;}
+ flush();if(statements.length>8)fail("Tenant row recovery exceeds atomic batch budget.");
  }
  return statements;
 }
