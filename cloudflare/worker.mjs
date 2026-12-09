@@ -966,7 +966,7 @@ const worker = {
       const cutover=await readCutover(env.DB);
       if(url.pathname==="/internal/database-cutover"){if(origin||!["GET","POST"].includes(request.method))fail("Unavailable.",404);await authorizeCutover(env,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));const result=request.method==="GET"?await cutoverView(env):await executeCutover(env,await readBody(request,16000),readWorkspace);return Response.json(result,{headers:{"Cache-Control":"no-store"}});}
       if(url.pathname==="/api/owner/database-cutover"&&["GET","OPTIONS"].includes(request.method)){if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);const headers=cors(origin,allowed);if(request.method==="OPTIONS"){headers.set("Access-Control-Allow-Headers","Authorization, Content-Type, X-NW-Request, X-Buildzy-Offline-Id, X-Buildzy-Expected-Environment");headers.set("Access-Control-Allow-Methods","GET, OPTIONS");return new Response(null,{status:204,headers});}const authEnv=isFrozen(cutover)?env:await routedEnvironment(env,cutover),session=await readSession(authEnv.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,"")),snap=await readWorkspace(authEnv.DB,{summaryOnly:true});if(session?.role!=="executive"||session.expires_at<=Date.now()||session.session_version!==snap?.data?.executive?.email)fail("Primary Executive required.",403);return Response.json(await cutoverView(env),{headers});}
-      if(isFrozen(cutover)){const headers=cors(origin,allowed);headers.set("Retry-After","60");return Response.json({message:"Database recovery maintenance is in progress.",status:"maintenance"},{status:503,headers});}
+      if(isFrozen(cutover)){const headers=cors(origin,allowed);headers.set("X-Buildzy-Environment",deploymentEnvironment);headers.set("Retry-After","60");return Response.json({message:"Database recovery maintenance is in progress.",status:"maintenance"},{status:503,headers});}
       env=await routedEnvironment(env,cutover);
 
       const revokeHook=url.pathname.match(/^\/api\/webhooks\/marketplace\/(meta|tiktok|ebay)(?:\/(sandbox))?$/);if(revokeHook){if(revokeHook[2]&&revokeHook[1]!=="ebay")fail("Unavailable.",404);if(env.MARKETPLACE_WEBHOOK_ORIGIN!==url.origin)fail("Webhook origin unavailable.",404);return await revocationWebhook(request,env,revokeHook[1],revokeHook[2]||"production");}
@@ -1100,6 +1100,7 @@ const worker = {
       const status = Number.isInteger(e.status) ? e.status : 500;
       if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
       const headers = cors(origin, allowed);
+      if(env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev")headers.set("X-Buildzy-Environment","dev");else if(env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa")headers.set("X-Buildzy-Environment","qa");
       return Response.json({
         message: status === 500 ? "The service could not complete the request." : e.message,
       }, { status, headers });

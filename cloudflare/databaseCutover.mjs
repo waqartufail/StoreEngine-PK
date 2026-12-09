@@ -7,7 +7,7 @@ const schema=[
 "CREATE TRIGGER IF NOT EXISTS buildzy_cutover_history_update AFTER UPDATE ON buildzy_cutover_control BEGIN INSERT INTO buildzy_cutover_history(revision,phase,recovery_id,at,archive_digest,review_reference,action) VALUES(NEW.revision,NEW.phase,NEW.recovery_id,NEW.updated_at,NEW.archive_digest,NEW.review_reference,NEW.last_action); END"
 ];
 const empty=()=>({phase:"Original",revision:0,recovery_id:"",frozen_at:0,archive_digest:"",review_reference:"",updated_at:0});
-export async function readCutover(db){try{return await db.prepare("SELECT * FROM buildzy_cutover_control WHERE id=1").first()||empty();}catch(e){if(/no such table.*buildzy_cutover_control/i.test(String(e)))return empty();throw e;}}
+export async function readCutover(db){const exists=await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='buildzy_cutover_control'").first();if(!exists)return empty();const state=await db.prepare("SELECT * FROM buildzy_cutover_control WHERE id=1").first();if(!state)fail("Database cutover control is incomplete.",503);return state;}
 export async function initCutover(env){const db=env.DB;for(const q of schema)await db.prepare(q).run();await db.prepare("INSERT OR IGNORE INTO buildzy_cutover_control VALUES(1,?,'Original',0,'',0,0,'','','Initialize')").bind(backupNamespace(env)).run();}
 export function isFrozen(state){return ["Maintenance","CandidateMaintenance"].includes(state.phase);}
 export function assertCutoverState(state,environment){if(!["Original","Maintenance","CandidateMaintenance","RecoveryActive"].includes(state.phase)||state.environment&&state.environment!==environment||state.phase!=="Original"&&!uuid.test(state.recovery_id))fail("Invalid database cutover state; traffic blocked.",503);}

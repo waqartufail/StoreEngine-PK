@@ -26,6 +26,7 @@ export async function onRequest({request,env}){
   const response=await send();
   if(health){
    const data=await response.json().catch(()=>null);
+   if(!response.ok&&response.headers.get("X-Buildzy-Environment")===environment)return jsonError(data?.message||"Worker database unavailable.",503);
    if(response.headers.get("X-Buildzy-Environment")!==environment)return jsonError("API binding points to the wrong environment or Worker version. Deploy the matching Worker first.",503);
    if(!response.ok||data?.status!=="ok"||data.initialized!==true)return jsonError(data?.message||"Worker database is not initialized or healthy.");
    return Response.json({status:"ok",environment,worker:"storeengine-api-"+environment,database:data.database,initialized:true},{headers:{"Cache-Control":"no-store"}});
