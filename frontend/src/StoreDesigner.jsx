@@ -3,7 +3,7 @@ import "./customSectionEditor.css";
 import {DescriptionEditor} from "./Description";
 import {readRecovery,writeRecovery,duplicateSection,moveSection} from "./designRecovery";
 import {ImageUrlField} from "./AdminDesignFields";
-import {Undo2,Redo2,Monitor,Tablet,Smartphone,Maximize2,RotateCcw,Trash2,GripVertical} from "lucide-react";
+import {ArrowLeft,Undo2,Redo2,Monitor,Tablet,Smartphone,Maximize2,RotateCcw,Trash2,GripVertical} from "lucide-react";
 import {contentGroups,checkoutPages} from "./designNavigation.js";
 import JourneyEditor from "./JourneyEditor";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -116,13 +116,23 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
     </div>
   );
 }
-export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer",content,extraTabs=[],renderExtra }) {
+export default function StoreDesigner({ brand, savedLayout, busy, save, mode="designer",content,extraTabs=[],renderExtra,canvasExit,canvasMessage }) {
   const [history,setHistory]=useState(()=>({past:[],present:readDesign(brand.homepage?.layout),future:[]}));
   const design=history.present;
   function setDesign(update){setHistory(prev=>{const next=typeof update==="function"?update(prev.present):update;if(JSON.stringify(next)===JSON.stringify(prev.present))return prev;return {past:[...prev.past.slice(-39),prev.present],present:next,future:[]};});}
   function undo(){setHistory(prev=>prev.past.length?{past:prev.past.slice(0,-1),present:prev.past.at(-1),future:[prev.present,...prev.future]}:prev);}
   function redo(){setHistory(prev=>prev.future.length?{past:[...prev.past,prev.present],present:prev.future[0],future:prev.future.slice(1)}:prev);}
-  const journeyMode=mode==="journey",contentMode=Object.hasOwn(contentGroups,mode);
+  const [canvasArea,setCanvasArea]=useState("design");
+  const isCanvas=Boolean(canvasExit);
+  const journeyMode=mode==="journey"||(isCanvas&&canvasArea==="journey"),contentMode=Object.hasOwn(contentGroups,mode);
+  const exitButton=useRef(null),exitDialog=useRef(null);
+  const [exitError,setExitError]=useState(""),[exitSaving,setExitSaving]=useState(false);
+  const exitSaveLock=useRef(false);
+  useEffect(()=>{
+    if(!isCanvas)return;
+    window.scrollTo(0,0);
+    exitButton.current?.focus({preventScroll:true});
+  },[isCanvas]);
   const [customerKind,setCustomerKind]=useState("guest"),[checkoutPage,setCheckoutPage]=useState("bag");
   const [studioTarget,setStudioTarget]=useState(journeyMode?"bag":contentMode?(mode==="store"?"header":mode):"website");
   const [group, setGroup] = useState(journeyMode?"journey":contentMode?"content":"studio");
@@ -143,13 +153,49 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     sectionNames[id] || design.blocks[id]?.title || "Untitled section";
   const [notice, setNotice] = useState("");
   const audit=useMemo(()=>designAudit(design),[design]);
-  useEffect(()=>{if(!dirty)return;const guard=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[dirty]);
   const [recovery,setRecovery]=useState(()=>({...readRecovery(brand.slug),revision:null}));
   const [recoveryBusy,setRecoveryBusy]=useState(false);
   useEffect(()=>{let live=true;if(mode!=="designer")return;setRecoveryBusy(true);api("/admin/design-recovery").then(x=>{if(live)setRecovery(x);}).catch(e=>{if(live)setNotice("Server recovery unavailable: "+e.message);}).finally(()=>{if(live)setRecoveryBusy(false);});return()=>{live=false;};},[brand.slug,mode,savedLayout]);
   const dragId=useRef(null),contentDrag=useRef(null);
   async function recover(change){if(recoveryBusy||recovery.revision===null){setNotice("Server recovery is unavailable. Export your design instead.");return false;}setRecoveryBusy(true);try{const next=change(recovery);const result=await api("/admin/design-recovery","PUT",{revision:recovery.revision,draft:next.draft,library:next.library});setRecovery(result);return true;}catch(e){setNotice(e.message);return false;}finally{setRecoveryBusy(false);}}
-  async function draftSave(){if(await recover(old=>({...old,draft:{at:new Date().toISOString(),layout:design}})))setNotice("Draft saved to your store account. Live store unchanged.");}
+  const matchesDraft=useMemo(()=>{
+    if(!isCanvas||!recovery.draft?.layout)return false;
+    const saved=JSON.stringify(recovery.draft.layout),current=JSON.stringify(design);
+    return current===saved||current===JSON.stringify(readDesign(saved));
+  },[isCanvas,design,recovery.draft]);
+  const changedSinceSave=dirty&&!matchesDraft;
+  useEffect(()=>{
+    if(!changedSinceSave)return;
+    const guard=e=>{e.preventDefault();e.returnValue="";};
+    window.addEventListener("beforeunload",guard);
+    return()=>window.removeEventListener("beforeunload",guard);
+  },[changedSinceSave]);
+  async function draftSave(){
+    const written=await recover(old=>({...old,draft:{at:new Date().toISOString(),layout:design}}));
+    if(written)setNotice("Draft saved to your store account. Live store unchanged.");
+    return written;
+  }
+  function switchCanvasArea(area){
+    if(area===canvasArea)return;
+    setCanvasArea(area);
+    setGroup(area==="journey"?"journey":"studio");
+    setStudioTarget(area==="journey"?checkoutPage:"website");
+  }
+  function requestExit(){
+    if(!changedSinceSave){canvasExit();return;}
+    setExitError("");
+    exitDialog.current?.showModal();
+  }
+  async function saveAndExit(){
+    if(exitSaveLock.current)return;
+    exitSaveLock.current=true;
+    setExitSaving(true);
+    setExitError("");
+    try{
+      if(await draftSave()){exitDialog.current?.close();canvasExit();}
+      else setExitError("Draft could not be saved. Stay in Studio and retry, or discard these edits.");
+    }finally{exitSaveLock.current=false;setExitSaving(false);}
+  }
   function restoreLayout(layout){if(!layout||!window.confirm("Load this snapshot into the editor? Live store remains unchanged until Save design."))return;setDesign(readDesign(JSON.stringify(layout)));setGroup("studio");}
   function copySection(){const id="block-"+crypto.randomUUID();setDesign(prev=>duplicateSection(prev,group,id));setGroup(id);}
   function copyPage(){const id="page-"+crypto.randomUUID();setDesign(prev=>{let next={...prev,pages:{...prev.pages,[id]:{...prev.pages[group],title:(prev.pages[group].title+" copy").slice(0,100),published:false,nav:false}}};if(prev.studio[group])next.studio={...prev.studio,[id]:structuredClone(prev.studio[group])};for(const [key,b] of Object.entries(prev.blocks))if(b.page===group)next=duplicateSection(next,key,"block-"+crypto.randomUUID(),id);return next;});setGroup(id);}
@@ -235,7 +281,11 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
     if(issues.length&&!window.confirm("Design has "+issues.length+" accessibility warnings. Publish anyway?"))return;
     setNotice("");
     // Previous published layout is captured by the server in the same transaction as publishing.
-    save(normalized);
+    if(isCanvas){
+      const published=readDesign(JSON.stringify(normalized));
+      setHistory(prev=>prev.present===design?{...prev,present:published}:prev);
+      save(published);
+    }else save(normalized);
   }
   function move(i, step) {
     setDesign((prev) => {
@@ -244,7 +294,35 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
       return { ...prev, order };
     });
   }
+  const Layout=isCanvas?"main":React.Fragment;
   return (
+    <Layout {...(isCanvas?{className:"bzCanvasWorkspace","aria-label":"Buildzy Canvas"}:{})}>
+    {canvasExit&&<>
+      <header className="bzCanvasToolbar">
+        <button className="secondary" ref={exitButton} type="button" disabled={busy||uploading} onClick={requestExit}><ArrowLeft size={17} aria-hidden="true"/> Exit Studio</button>
+        <h1>Buildzy Canvas</h1>
+        <nav aria-label="Canvas editor area">
+          <button type="button" aria-pressed={canvasArea==="design"} onClick={()=>switchCanvasArea("design")}>Storefront</button>
+          <button type="button" aria-pressed={canvasArea==="journey"} onClick={()=>switchCanvasArea("journey")}>Checkout</button>
+        </nav>
+        <span className="bzCanvasStatus" role="status">{changedSinceSave?"Unsaved edits":dirty?"Draft saved":"Published layout"}</span>
+        <button type="button" className="secondary" disabled={busy||uploading||recoveryBusy||recovery.revision===null||!changedSinceSave} onClick={draftSave}>Save draft</button>
+        <button type="button" className="cta" disabled={busy||uploading||!dirty} onClick={submit}>Publish design</button>
+      </header>
+      <Message text={canvasMessage}/>
+      {recovery.draft&&!changedSinceSave&&!dirty&&<div className="bzCanvasResume"><button type="button" className="secondary" onClick={()=>{restoreLayout(recovery.draft.layout);if(canvasArea==="journey")setGroup("journey");}}>Resume saved draft</button></div>}
+      <dialog className="bzCanvasExitDialog" ref={exitDialog} aria-labelledby="bz-canvas-exit-title" onCancel={e=>{if(exitSaving)e.preventDefault();}}>
+        <h2 id="bz-canvas-exit-title">Exit with unsaved edits?</h2>
+        <p>Save a draft to continue later, or discard these edits. Your live store will not change.</p>
+        {exitError&&<p role="alert">{exitError}</p>}
+        {recovery.revision===null&&<p role="status">Draft saving is unavailable. Stay in Studio to keep editing.</p>}
+        <div className="actions">
+          <button className="secondary" type="button" autoFocus disabled={exitSaving} onClick={()=>exitDialog.current?.close()}>Stay in Studio</button>
+          <button className="secondary" type="button" disabled={exitSaving} onClick={()=>{exitDialog.current?.close();canvasExit();}}>Discard edits</button>
+          <button className="cta" type="button" disabled={exitSaving||recoveryBusy||recovery.revision===null} onClick={saveAndExit}>{exitSaving?"Saving draft…":"Save draft and exit"}</button>
+        </div>
+      </dialog>
+    </>}
     <div className="bzDesignerStack"><div className={"bzDesignerTabFrame bzHasAttachedTabs"}>
       {!journeyMode&&!contentMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Design studio view"><button type="button" role="tab" aria-selected={group!=="order"} onClick={()=>setGroup("studio")}>Universal Design Editor</button><button type="button" role="tab" aria-selected={group==="order"} onClick={()=>setGroup("order")}><GripVertical size={17}/> Homepage Section Order (Drag & Drop)</button></div>}
       {journeyMode&&<div className="bzAttachedTabs" role="tablist" aria-label="Customer type">{[["guest","Guest User"],["signed","Signed in User"]].map(([id,label])=><button key={id} type="button" role="tab" aria-selected={customerKind===id} onClick={()=>{setCustomerKind(id);if(id==="guest"&&checkoutPage.startsWith("customer-")){setCheckoutPage("bag");setStudioTarget("bag");}}}>{label}</button>)}</div>}
@@ -362,20 +440,20 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             )
           )}
           {!journeyMode&&!contentMode&&<details className="adminGridFull bzDesignRecovery"><summary>Drafts, backups & reusable sections</summary><div className="bzStudioActions"><button type="button" disabled={recoveryBusy||recovery.revision===null} onClick={draftSave}>Save draft</button><button type="button" disabled={!recovery.draft} onClick={()=>restoreLayout(recovery.draft?.layout)}>Load draft</button><button type="button" onClick={exportLayout}>Export design template</button><label>Import design template<input type="file" accept=".json,application/json" onChange={e=>{importLayout(e.target.files?.[0]);e.target.value="";}}/></label><button type="button" disabled={recoveryBusy||recovery.revision===null} onClick={async()=>{const local=readRecovery(brand.slug);if(!window.confirm("Import older browser draft and reusable sections? Current server draft is preserved when present."))return;if(await recover(old=>({...old,draft:old.draft||local.draft,library:[...new Map([...old.library,...local.library].map(x=>[x.id,x])).values()].slice(0,20)})))setNotice("Browser draft and sections imported. Older browser history remains on this device.");}}>Import browser backups</button></div><h3>Previous published layout snapshots</h3>{recovery.versions.map((v,i)=><div key={i} className="bzStudioActions"><span>{new Date(v.at).toLocaleString()}</span><button type="button" onClick={()=>restoreLayout(v.layout)}>Restore to editor</button></div>)}<h3>Reusable sections</h3>{recovery.library.map(item=><div key={item.id} className="bzStudioActions"><span>{item.title}</span><button type="button" onClick={()=>insertSection(item)}>Insert section</button><button type="button" className="remove" onClick={()=>recover(old=>({...old,library:old.library.filter(x=>x.id!==item.id)}))}>Remove</button></div>)}<small>Recovery snapshots are stored in this store account. Older browser-only backups can be exported separately.</small></details>}
-          {group!=="content"&&<details className="adminGridFull bzDesignRecovery"><summary>Design validation & accessibility ({audit.length})</summary><small>Checks cover custom content and explicit styles, not a full rendered accessibility audit.</small><p>Layout size: {JSON.stringify(design).length.toLocaleString()} / 48,000 characters</p>{audit.length?audit.map((x,i)=><p key={i}>{x.level}: {x.message}</p>):<p>No issues found by these checks.</p>}</details>}{group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
+          {group!=="content"&&<details className="adminGridFull bzDesignRecovery"><summary>Design validation & accessibility ({audit.length})</summary><small>Checks cover custom content and explicit styles, not a full rendered accessibility audit.</small><p>Layout size: {JSON.stringify(design).length.toLocaleString()} / 48,000 characters</p>{audit.length?audit.map((x,i)=><p key={i}>{x.level}: {x.message}</p>):<p>No issues found by these checks.</p>}</details>}{group!=="content"&&changedSinceSave && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
           {!journeyMode&&!contentMode&&group!=="order"&&<div className="adminDesignerActions bzTwoActions"><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
           </button></div>}
           {group!=="content"&&<div className="adminDesignerActions bzTwoActions">
-          <button
+          {!canvasExit&&<button
             className="cta"
             type="button"
             disabled={busy||uploading}
             onClick={submit}
           >
             Save design
-          </button>
+          </button>}
           {!journeyMode&&!contentMode&&<button
             className="secondary"
             type="button"
@@ -404,5 +482,6 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
         /></section>
       {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined} onPosition={!journeyMode&&!contentMode?(id,box)=>setDesign(prev=>updateVisualBox(prev,id,device,box)):undefined}/></dialog>}
     </div>
+    </Layout>
   );
 }

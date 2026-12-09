@@ -109,6 +109,9 @@ jobs:
       - name: Verify admin import and table alignment
         working-directory: frontend
         run: node tests/adminTableLayout.mjs
+      - name: Verify Buildzy Canvas launch and exit
+        working-directory: frontend
+        run: node tests/buildzyCanvas.mjs
       - name: Build frontend
         run: npm run build:local --prefix frontend
       - name: Verify Pages build output

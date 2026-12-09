@@ -4,6 +4,8 @@ import FinancialReports from "./FinancialReports";
 import ChannelIcon from "./ChannelIcon";
 import {channelMenu,channelTab,channelId} from "./commerceNavigation.mjs";
 import LaunchStudio from "./LaunchStudio";
+import StoreDesigner from "./StoreDesigner";
+import "./buildzyCanvas.css";
 import ChannelFeed from "./ChannelFeed";
 import {Rocket} from "lucide-react";
 import {GrowthAdmin,MarketingAutomation} from "./GrowthMarketing";
@@ -41,7 +43,7 @@ import {
   link,
   local,
 } from "./navigation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { Header, Message, useAction, api, useTheme, exportJson } from "./ui";
 import { LoginPage } from "./Accounts";
@@ -108,6 +110,9 @@ const menuGroups=adminModules.map(m=>({...m,Icon:moduleIcons[m.id]}));
 const panelIcons={commerceChannels:Globe2,launchStudio:Rocket,announcement:Megaphone,headerDesigner:MenuSquare,categoryDesigner:Grid3X3,collectionDesigner:Layers,responsiveBanners:Image,wishlistDesigner:Star,footerDesigner:PanelBottom,dashboard:LayoutDashboard,plan:ShieldCheck,products:Package,details:FileText,warehouses:Warehouse,orders:ClipboardList,manualOrders:Receipt,customers:Users,designer:Palette,journey:ShoppingBag,customerAuth:LogIn,menu:MenuSquare,store:Globe2,businessTemplates:Layers,hero:Image,collections:Grid3X3,featured:Star,catalog:Grid3X3,story:BookOpen,footer:PanelBottom,languages:Languages,storeSeo:Search,productSeo:Search,promotions:Tags,campaigns:Ticket,newsletter:Mail,campaignReport:ChartLine,abandoned:ShoppingBag,giftCards:Gift,shipping:Truck,markets:Globe,payments:CreditCard,salesReports:ChartLine,profitLoss:CreditCard,returningCustomers:Users,customReportBuilder:FileText,traffic:BarChart3,domainPayment:Lock,domainConfig:Globe,publish:Settings2,profile:UserRound};
 function PanelArtwork({Icon=Settings2}){return <div className="bzAdminPanelArtwork" aria-hidden="true"><Icon strokeWidth={0.8}/><Icon strokeWidth={0.7}/></div>;}
 export function Admin({ settings, refresh, logout }) {
+  const [canvasOpen,setCanvasOpen]=useState(false);
+  const canvasLauncher=useRef(null),canvasScroll=useRef(null);
+  const canvasAction=useAction();
   const [tab, setTab] = useState(tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
   const [paymentProviders,setPaymentProviders]=useState([]);
@@ -226,6 +231,30 @@ export function Admin({ settings, refresh, logout }) {
       config: settings.config,
     });
   }
+  function openCanvas() {
+    canvasScroll.current=[window.scrollX,window.scrollY];
+    canvasAction.setMessage("");
+    setCanvasOpen(true);
+  }
+  function closeCanvas() {
+    if(currentTab()!=="launchStudio")go("launchStudio");
+    setCanvasOpen(false);
+    requestAnimationFrame(()=>{
+      window.scrollTo(...(canvasScroll.current||[0,0]));
+      canvasLauncher.current?.focus({preventScroll:true});
+    });
+  }
+  function publishCanvas(layout) {
+    return canvasAction.run(async()=>{
+      await api("/admin/brand","PUT",{
+        ...settings.brand,
+        homepage:{...settings.brand.homepage,layout:JSON.stringify(layout)},
+        version:settings.version,
+      });
+      await refresh();
+      canvasAction.setMessage("Store design published.");
+    });
+  }
   function go(key) {
     const destination=key,channel=channelId(key);setSelectedChannel(channel);
     key=paymentTab(key);
@@ -238,7 +267,8 @@ export function Admin({ settings, refresh, logout }) {
     window.scrollTo(0,0);
   }
   return (
-    <div className="merchantShell bzWorkspace" data-bz-role="admin">
+    <>
+    <div className="merchantShell bzWorkspace" data-bz-role="admin" hidden={canvasOpen}>
       <PortalAtmosphere/>
       <aside className="merchantRail" aria-label="Administration">
         <PortalBrand role="admin" theme={settings.brand.theme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="merchant-navigation"/>
@@ -269,7 +299,7 @@ export function Admin({ settings, refresh, logout }) {
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
-            {tab==="commerceChannels"?<ChannelFeed key={settings.brand.slug+":"+selectedChannel} selectedChannel={selectedChannel} allowedMarketplaces={settings.region?.allowedMarketplaces} customChannel={channelItems.find(c=>c.id===selectedChannel&&c.custom)} onSelectChannel={c=>go(c?channelTab(c):"commerceChannels")} products={products} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href}/>:tab==="launchStudio"?<LaunchStudio key={settings.brand.slug} settings={settings} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href} go={go}/>:["storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway key={settings.brand.slug+":"+selectedPayment} selectedProvider={selectedPayment} methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="marketingAutomation"?<MarketingAutomation key={settings.brand.slug} storeName={settings.brand.name}/>:tab==="growthRewards"?<GrowthAdmin key={settings.brand.slug}/>:tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","productDiscovery","footerDesigner","siteAppearance","sectionAnimations"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab==="designSchedule"?<DesignSchedule key={settings.brand.slug}/>:tab==="mobileTesting"?<MobileLayoutTesting key={settings.brand.slug} settings={settings}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "cookieConsent" ? <section className="panel form"><h2>Cookie Consent</h2><CookieConsentSettings key={settings.brand.slug} brand={settings.brand} onSaved={refresh}/></section> : tab==="returningCustomers" ? <ReturningCustomers key={settings.brand.slug}/> : tab==="customReportBuilder" ? <CustomReportBuilder key={settings.brand.slug}/> : ["productPerformance","acquisitionReports","conversionReports","averageOrderValue","trafficSources","abandonedReports"].includes(tab) ? <PerformanceReports key={settings.brand.slug+":"+tab} mode={tab}/> : ["salesReports","profitLoss"].includes(tab) ? <FinancialReports key={settings.brand.slug+":"+tab} mode={tab}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
+            {tab==="commerceChannels"?<ChannelFeed key={settings.brand.slug+":"+selectedChannel} selectedChannel={selectedChannel} allowedMarketplaces={settings.region?.allowedMarketplaces} customChannel={channelItems.find(c=>c.id===selectedChannel&&c.custom)} onSelectChannel={c=>go(c?channelTab(c):"commerceChannels")} products={products} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href}/>:tab==="launchStudio"?<><section className="panel bzCanvasLaunchCard" aria-labelledby="bz-canvas-launch-title"><div><h2 id="bz-canvas-launch-title">Buildzy Canvas</h2><p>Design your storefront and checkout in a full-page workspace.</p></div><button ref={canvasLauncher} type="button" className="cta" onClick={openCanvas}><Rocket size={18} aria-hidden="true"/> Launch Studio</button></section><LaunchStudio key={settings.brand.slug} settings={settings} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl||new URL("/?store="+encodeURIComponent(settings.brand.slug),location.origin).href} go={go}/></>:["storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"].includes(tab) ? <SeoManagement key={tab} mode={tab} settings={settings} products={products} refresh={refresh} reloadProducts={reloadProducts} storeUrl={customStoreUrl||publisher.storeUrl}/> : tab==="campaigns" ? <MarketingSettings key={settings.brand.slug} settings={settings} refresh={refresh} showReport={false}/> : tab==="newsletter" ? <NewsletterSettings settings={settings} refresh={refresh}/> : tab==="campaignReport" ? <CampaignReport/> : tab === "markets" ? <MarketRules/> : tab === "payments" ? <PaymentGateway key={settings.brand.slug+":"+selectedPayment} selectedProvider={selectedPayment} methods={<Settings tab="payments" settings={settings} reload={refresh}/>} /> : tab === "profile" ? <Profile account={account}/> : tab === "manualOrders" ? <ManualOrders settings={settings}/> : tab==="giftCards" ? <GiftCardDesigner settings={settings}/> : tab==="marketingAutomation"?<MarketingAutomation key={settings.brand.slug} storeName={settings.brand.name}/>:tab==="growthRewards"?<GrowthAdmin key={settings.brand.slug}/>:tab==="abandoned" ? <Retention key={tab} kind={tab} settings={settings}/> : ["announcement","headerDesigner"].includes(tab) ? <HeaderDesignTabs settings={settings} products={products} refresh={refresh} initial={tab}/> : ["categoryDesigner","collectionDesigner","responsiveBanners","wishlistDesigner","productDiscovery","footerDesigner","siteAppearance","sectionAnimations"].includes(tab) ? <AdvancedStoreDesigner key={tab+settings.brand.slug} mode={tab} settings={settings} products={products} refresh={refresh}/> : tab==="designSchedule"?<DesignSchedule key={settings.brand.slug}/>:tab==="mobileTesting"?<MobileLayoutTesting key={settings.brand.slug} settings={settings}/> : tab === "customerAuth" ? <CustomerAuthDesigner key={settings.brand.slug} settings={settings} refresh={refresh}/> : tab === "customers" ? <Customers/> : tab === "warehouses" ? <Warehouses/> : tab === "dashboard" ? <Overview settings={settings} go={go}/> : tab === "plan" ? <MerchantPlans settings={settings}/> : tab === "businessTemplates" ? <MerchantBusinessTemplates settings={settings} refresh={refresh}/> : tab === "cookieConsent" ? <section className="panel form"><h2>Cookie Consent</h2><CookieConsentSettings key={settings.brand.slug} brand={settings.brand} onSaved={refresh}/></section> : tab==="returningCustomers" ? <ReturningCustomers key={settings.brand.slug}/> : tab==="customReportBuilder" ? <CustomReportBuilder key={settings.brand.slug}/> : ["productPerformance","acquisitionReports","conversionReports","averageOrderValue","trafficSources","abandonedReports"].includes(tab) ? <PerformanceReports key={settings.brand.slug+":"+tab} mode={tab}/> : ["salesReports","profitLoss"].includes(tab) ? <FinancialReports key={settings.brand.slug+":"+tab} mode={tab}/> : tab === "traffic" ? <TrafficReport/> : ["domainPayment","domainConfig"].includes(tab) ? <MerchantDomains defaultStoreUrl={publisher.storeUrl || (window.NW_LOCAL?.checkoutOrigin ? new URL("index.html?store="+encodeURIComponent(settings.brand.slug),location.href).href : new URL("/store/"+encodeURIComponent(settings.brand.slug),location.origin).href)} onDomainData={setDomainData}/> : tab === "publish" ? (
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>
@@ -316,6 +346,10 @@ export function Admin({ settings, refresh, logout }) {
         )}
       </main>
     </div>
+    {canvasOpen&&<StoreDesigner key={settings.brand.slug} brand={settings.brand}
+      savedLayout={settings.brand.homepage?.layout} busy={canvasAction.busy}
+      save={publishCanvas} canvasExit={closeCanvas} canvasMessage={canvasAction.message}/>}
+    </>
   );
 }
 export function AccountPortal({ role, Dashboard }) {
