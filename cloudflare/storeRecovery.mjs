@@ -17,3 +17,39 @@ function candidateKey(env,r){return backupNamespace(env)+"/transactional-recover
 export async function planTransactionalRecovery(env,actor,id,read){const {row,data}=await load(env,id),snap=await read(env.DB),current=snap?.data.stores.find(s=>s.id===row.store_id),candidate=transactionalCandidate(current,data),identity=stagedReplacement(snap.data,candidate).report,plan=crypto.randomUUID(),now=Date.now();await env.DB.prepare("INSERT INTO workspace_transactional_recovery(id,backup_id,store_id,actor,expected_revision,created_at,expires_at,status) VALUES(?,?,?,?,?,?,?,'Preview')").bind(plan,id,row.store_id,actor,snap.revision,now,now+300000).run();return {id:plan,storeId:row.store_id,backupRevision:row.revision,expectedRevision:snap.revision,expiresAt:now+300000,counts:{products:candidate.products.length,orders:candidate.orders.length,customers:Array.isArray(candidate.customers)?candidate.customers.length:null},confirmation:"STAGE-TRANSACTIONS-"+row.store_id,mode:"Isolated recovery candidate",identity,liveWrite:false};}
 export async function stageTransactionalRecovery(env,actor,b,read,reauth){const db=env.DB;await init(db);const r=await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=? AND status='Preview' AND expires_at>?").bind(String(b.id||""),actor,Date.now()).first();if(!r||b.confirmation!=="STAGE-TRANSACTIONS-"+r.store_id)fail("Valid preview and typed confirmation required.",409);await reauth(b.code);const reservation=await db.prepare("UPDATE workspace_transactional_recovery SET status='Running' WHERE id=? AND status='Preview' AND expires_at>? RETURNING id").bind(r.id,Date.now()).first();if(!reservation)fail("Recovery already reserved.",409);try{const {data}=await load(env,r.backup_id),snap=await read(db);if(snap?.revision!==r.expected_revision)fail("Workspace changed; create new preview.",409);const candidate=transactionalCandidate(snap.data.stores.find(x=>x.id===r.store_id),data),identity=stagedReplacement(snap.data,candidate).report,pre=await createBackup(env,read,"store",r.store_id);if(pre.status!=="Verified")fail("Pre-recovery backup failed.",409);await db.prepare("UPDATE workspace_transactional_recovery SET pre_backup=? WHERE id=? AND status='Running'").bind(pre.id,r.id).run();const latest=await read(db,{id:r.store_id});if(latest?.revision!==r.expected_revision)fail("Workspace changed during recovery.",409);const m=candidateManifest(env,r),key=candidateKey(env,r),cipher=await sealBackup(env,m,candidate);await env.WORKSPACE_BACKUPS.put(key,cipher,{customMetadata:{format:"2",environment:m.environment,scope:m.scope,manifest:JSON.stringify(m)}});const obj=await env.WORKSPACE_BACKUPS.get(key);if(!obj||obj.size!==cipher.byteLength)fail("Recovery candidate read-back failed.",502);const roundtrip=await openBackup(env,m,await obj.arrayBuffer());if(JSON.stringify(roundtrip)!==JSON.stringify(candidate))fail("Recovery candidate mismatch.",502);const published=await db.prepare("UPDATE workspace_transactional_recovery SET status='Quarantined',object_key=?,bytes=? WHERE id=? AND status='Running' AND EXISTS(SELECT 1 FROM workspace_meta WHERE id=1 AND revision=?) RETURNING id").bind(key,cipher.byteLength,r.id,r.expected_revision).first();if(!published)fail("Workspace changed before recovery candidate publication.",409);return {id:r.id,status:"Quarantined",preBackup:pre.id,liveWrite:false};}catch(e){await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Recovery candidate not published; inspect storage and revision before retry.' WHERE id=? AND status='Running'").bind(r.id).run();throw e;}}
 export async function inspectTransactionalRecovery(env,id){await init(env.DB);const r=await env.DB.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND status='Quarantined'").bind(String(id||"")).first();if(!r||r.object_key!==candidateKey(env,r))fail("Quarantined recovery unavailable.",404);const obj=await env.WORKSPACE_BACKUPS?.get(r.object_key);if(!obj||obj.size!==r.bytes)fail("Recovery candidate missing.",409);const data=await openBackup(env,candidateManifest(env,r),await obj.arrayBuffer());return {id:r.id,storeId:r.store_id,integrity:"Verified",status:r.status,counts:{products:data.products.length,orders:data.orders.length,customers:Array.isArray(data.customers)?data.customers.length:null},liveWrite:false,requiredReview:["Payment and refund evidence","Courier bookings and shipments","Marketplace orders, stock and outbound jobs","Customer and integration identities","Independent D1 tables and assets","Global order and product ID counters"]};}
+
+ // Live publication is deliberately restricted until tenant-specific external reconciliation is available.
+ // Never discard newer order/payment evidence or roll back credentials and integration queues.
+ export function safeTransactionalReplacement(workspace,archived){
+ const current=workspace.stores.find(s=>s.id===archived.id),candidate=transactionalCandidate(current,archived);
+ const restorable=new Set(["brand","products","categories","collections","customers","warehouses","inventory","version"]);
+ const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ for(const key of new Set([...Object.keys(current),...Object.keys(candidate)])){
+ if(!restorable.has(key)&&canonical(current[key])!==canonical(candidate[key]))fail("Live transaction, identity or integration state differs: "+key,409);
+ }
+ // Until provider/queue reconciliation is available, any existing external commerce state blocks live publication.
+ for(const key of Object.keys(current)){
+ if(!/payment|refund|courier|shipment|marketplace|amazon|ebay|daraz|tiktok|channel|fulfillment|queue|jobs|ledger/i.test(key))continue;
+ const v=current[key];if(Array.isArray(v)?v.length>0:v&&typeof v==="object"?Object.keys(v).length>0:!!v)fail("External commerce state requires recovery reconciliation: "+key,409);
+ }
+ candidate.version=Math.max(Number(current.version)||0,Number(candidate.version)||0)+1;
+ return stagedReplacement(workspace,candidate);
+ }
+ export async function publishTransactionalRecovery(env,actor,b,read,write,reauth){
+ const db=env.DB;await init(db);
+ const r=await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=? AND status='Quarantined'").bind(String(b.id||""),actor).first();
+ if(!r||b.confirmation!=="PUBLISH-TRANSACTIONS-"+r.store_id||r.object_key!==candidateKey(env,r))fail("Verified candidate and explicit publication confirmation required.",409);
+ await reauth(b.code);
+ const snap=await read(db);if(!snap||snap.revision!==r.expected_revision)fail("Workspace changed; create a fresh recovery candidate.",409);
+ const obj=await env.WORKSPACE_BACKUPS?.get(r.object_key);if(!obj||obj.size!==r.bytes)fail("Recovery candidate missing.",409);
+ const archived=await openBackup(env,candidateManifest(env,r),await obj.arrayBuffer());
+ const replacement=safeTransactionalReplacement(snap.data,archived);
+ const pre=await createBackup(env,read,"tenant",r.store_id);
+ if(pre.status!=="Verified")fail("Verified tenant pre-publication backup required.",409);
+ const reserved=await db.prepare("UPDATE workspace_transactional_recovery SET status='Publishing',pre_backup=? WHERE id=? AND actor=? AND status='Quarantined' RETURNING id").bind(pre.id,r.id,actor).first();
+ if(!reserved)fail("Recovery already reserved.",409);
+ try{
+ await write(db,snap,replacement.data,db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id));
+ return {id:r.id,status:"Restored",preBackup:pre.id,liveWrite:true,scope:"logical-store"};
+ }catch(e){await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Publication failed or outcome uncertain; inspect history.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
+ }
