@@ -187,3 +187,6 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  assert.equal(embeddedErrorCategory({errorMessage:"request is not authorized to perform this action"}),"Authorization rejected");
  assert.equal(embeddedErrorCategory({errorMessage:"private token"}),"No recognized provider error code");
 }
+
+// Retry only a transient GET transport failure; Google discovery never sends a stale owner token.
+{globalThis.location=new URL("https://storeengine-dev-web.pages.dev/admin.html");const origin=serviceOrigin();sessions.set("storeengine.session./."+origin+".owner","stale-owner");let attempts=0;globalThis.fetch=async(url,options)=>{attempts++;assert.equal(options.headers.Authorization,undefined);if(attempts===1)throw new TypeError("connection reset");return Response.json({clientId:"test"});};assert.equal((await serviceClient(origin,true)("/auth/owner/google")).clientId,"test");assert.equal(attempts,2);globalThis.location=legacyLocation;}

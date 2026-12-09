@@ -34,6 +34,7 @@ export async function onRequest({request,env}){
   const h=new Headers(response.headers);if(!/^\/api\/media\/[a-f0-9]{64}$/.test(url.pathname))h.set("Cache-Control","no-store");
   // Do not follow or expose arbitrary redirects from an upstream API.
   if(response.status>=300&&response.status<400)return jsonError("Unexpected API redirect.");
+  if(request.method==="GET"&&["/api/admin/settings","/api/auth/owner/google"].includes(url.pathname)){const body=await response.arrayBuffer();h.delete("Content-Length");h.delete("Content-Encoding");return new Response(body,{status:response.status,headers:h});}
   return new Response(response.body,{status:response.status,headers:h});
  }catch(e){console.error("Buildzy upstream failure",environment,url.pathname.replace(/\\d+/g,":id"),String(e?.message||e).slice(0,180));return jsonError("Buildzy "+environment.toUpperCase()+" Worker could not be reached through the API binding.");}
 }

@@ -171,12 +171,12 @@ export function serviceClient(origin, merchant = false) {
     const headers = method === "GET" && path!=="/admin/media" ? {} : { "X-NW-Request": "portal" };
     if (body) headers["Content-Type"] = "application/json";
     const loginRequest=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path);
-    if (merchant && !loginRequest && sessionStorage.getItem(key))
+    if (merchant && !loginRequest && !(method==="GET"&&path==="/auth/owner/google") && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
     if(offlineId){if(sessionStorage.getItem(key)!==expectedToken)throw Object.assign(Error("Sign in to the original session."),{status:401});headers["X-Buildzy-Offline-Id"]=offlineId;}
     let res;
     try {
-      res = await fetch(endpoint + "/api" + path, {
+      const send=()=>fetch(endpoint + "/api" + path, {
         method,
         headers,
         cache: "no-store",
@@ -184,6 +184,7 @@ export function serviceClient(origin, merchant = false) {
         signal: AbortSignal.timeout(25000),
         body: body ? JSON.stringify(body) : undefined,
       });
+      try{res=await send();}catch(error){if(method!=="GET"||endpoint===origin||error?.name==="TimeoutError"||error?.name==="AbortError")throw error;await new Promise(resolve=>setTimeout(resolve,350));res=await send();}
     } catch (error) {
       const route=path.split("?")[0].replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,100),timeout=error?.name==="TimeoutError"||error?.name==="AbortError";
       throw Object.assign(Error((timeout?"Buildzy API request timed out":"Buildzy API connection failed")+" ("+method+" "+route+"). Check /api/connection-health on this Pages site."),{network:true});
