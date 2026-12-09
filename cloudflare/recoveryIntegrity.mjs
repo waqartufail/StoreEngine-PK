@@ -13,7 +13,7 @@ function historyEnd(p){const h=list(p.inventoryHistory);return h.length?h.at(-1)
 function catalog(s){return new Map(list(s.products).map(p=>[p.id,p]));}
 function physicalItem(products,productId,variantId){const p=products.get(productId);if(!p||["bundle","digital"].includes(p.productType))return null;const variants=list(p.variants);return variants.length?variants.find(v=>v.id===variantId)||null:variantId==null?p:null;}
 function bundleQuantity(shop,p,products){const components=list(p.bundleItems);if(!components.length||new Set(components.map(c=>c.productId)).size!==components.length||list(p.variants).length)return null;let qty=10000000;for(const c of components){const child=products.get(c.productId);if(!child||child.productType==="bundle"||child.productType==="digital"||list(child.variants).length||!integer(child.stock)||!integer(c.quantity)||!c.quantity)return null;qty=Math.min(qty,Math.floor(unreservedStock(shop,child)/c.quantity));}return integer(qty)?qty:null;}
-export function reconcileDerivedInventory(current,candidate){
+export function reconcileDerivedInventory(current,candidate,{deriveBundles=true,requireHistoryForAllocation=false}={}){
  const shop=structuredClone(candidate),products=catalog(shop),before=catalog(current),warehouses=new Set(["main",...list(shop.warehouses).map(w=>w.id)]),repairs=[];
  function repair(p,field,from,to){if(from===to)return;repairs.push({productId:p.id,field,before:from,after:to});p.version=(integer(p.version)?p.version:0)+1;}
  for(const p of products.values()){
@@ -22,7 +22,7 @@ export function reconcileDerivedInventory(current,candidate){
  // Exact retained allocation can repair a corrupt map, never a redistribution.
  for(const v of variants.length?variants:[p]){
  const prior=variants.length?list(old?.variants).find(x=>x.id===v.id):old;
- if(allocationTotal(v,warehouses)!==v.stock&&prior&&prior.stock===v.stock&&allocationTotal(prior,warehouses)===prior.stock&&stable(old.inventoryHistory)===stable(p.inventoryHistory)&&stable(old.productType)===stable(p.productType)){
+ if(allocationTotal(v,warehouses)!==v.stock&&prior&&prior.stock===v.stock&&allocationTotal(prior,warehouses)===prior.stock&&stable(old.inventoryHistory)===stable(p.inventoryHistory)&&stable(old.productType)===stable(p.productType)&&(!requireHistoryForAllocation||list(p.inventoryHistory).length>0)){
  const original=v.warehouseStock;v.warehouseStock=structuredClone(alloc(prior));repair(p,variants.length?"variant "+v.id+" allocation":"warehouse allocation",original??null,v.warehouseStock);
  }}
  // Parent stock is a derived total only where every variant is independently valid
@@ -30,10 +30,10 @@ export function reconcileDerivedInventory(current,candidate){
  if(variants.length&&variants.every(v=>integer(v.stock)&&allocationTotal(v,warehouses)===v.stock)){
  const sum=variants.reduce((n,v)=>n+v.stock,0);
  const matchingLive=old?.stock===sum&&stable(list(old.variants).map(v=>[v.id,v.stock,alloc(v)]))===stable(variants.map(v=>[v.id,v.stock,alloc(v)]));
- if(integer(sum)&&p.stock!==sum&&(historyEnd(p)===sum||matchingLive)){const from=p.stock;p.stock=sum;repair(p,"variant aggregate stock",from,sum);}
+ if(integer(sum)&&p.stock!==sum&&(historyEnd(p)===sum||!requireHistoryForAllocation&&matchingLive)){const from=p.stock;p.stock=sum;repair(p,"variant aggregate stock",from,sum);}
  }
  }
- for(const p of products.values())if(p.productType==="bundle"){const qty=bundleQuantity(shop,p,products);if(qty!==null&&qty!==p.stock){const from=p.stock;p.stock=qty;repair(p,"derived bundle availability",from,qty);}}
+ if(deriveBundles)for(const p of products.values())if(p.productType==="bundle"){const qty=bundleQuantity(shop,p,products);if(qty!==null&&qty!==p.stock){const from=p.stock;p.stock=qty;repair(p,"derived bundle availability",from,qty);}}
  return {store:shop,repairs};
 }
 export function dependentRecordIssues(current,shop){

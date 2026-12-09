@@ -1,6 +1,6 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
-import {dependentRecordIssues,inventoryConsistencyIssues} from "./recoveryIntegrity.mjs";
+import {dependentRecordIssues,inventoryConsistencyIssues,reconcileDerivedInventory} from "./recoveryIntegrity.mjs";
 import {restorableTenantTables,preservedTenantTables,derivedTenantTables} from "./tenantTableSchemas.mjs";
 const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","ad_spend_history","search_daily","marketing_jobs","design_schedule","marketing_rules","gsc_keywords","marketplace_oauth_revocation_history"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
@@ -53,7 +53,7 @@ function evidenceLines(o,currentProducts,archivedProducts){
 }
 export function reconcileOrderInventory(o,currentProducts,archivedProducts){evidenceLines(o,currentProducts,archivedProducts);return true;}
 export function recoveryInventoryBaseline(current,candidate){
- const live=new Map(current.products.map(p=>[p.id,p])),byOrder=new Set(candidate.orders.map(o=>o.id));
+ const repaired=reconcileDerivedInventory(candidate,current,{deriveBundles:false,requireHistoryForAllocation:true}).store,live=new Map(repaired.products.map(p=>[p.id,p])),byOrder=new Set(candidate.orders.map(o=>o.id));
  if(current.orders.some(o=>!byOrder.has(o.id)))fail("Additional live orders require reconciliation.");
  return candidate.products.map(p=>{const old=live.get(p.id);return !old||continuousRecoveryStock(p,old)?p:old;});
 }
