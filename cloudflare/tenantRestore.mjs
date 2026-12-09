@@ -21,7 +21,51 @@ export function reconcileOrderInventory(o,currentProducts,archivedProducts){
  }
  return true;
 }
-export function recoveryOrderChanges(current,archived,currentProducts=[],archivedProducts=[],verifiedPaid=new Set()){
+
+const terminalStates=new Set(["Shipped","Delivered","Cancelled"]);
+const normalizedStatus=x=>String(x||"").trim().toLowerCase().replace(/[_-]+/g," ").replace(/\s+/g," ");
+const shipmentStates={Shipped:new Set(["shipped","in transit","out for delivery","dispatched","picked up","transit"]),Delivered:new Set(["delivered"])};
+function uncomplicatedTerminal(o){return !o.digitalFulfilled&&!o.refunds?.length&&!o.returns?.length&&!o.gatewayRefundAttempts?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
+export function verifyCancellationInventory(o,currentProducts,archivedProducts){
+ reconcileOrderInventory(o,currentProducts,archivedProducts);
+ if(!Number.isFinite(Date.parse(o.inventoryRestoredAt))||!Array.isArray(o.inventoryRestored)||o.inventoryRestored.length!==o.items.length||!Array.isArray(o.inventoryRestoreMissing)||o.inventoryRestoreMissing.length)fail("Complete cancellation stock return evidence required.");
+ for(const i of o.items){const id=i.productId??i.id,p=currentProducts.find(x=>x.id===id);
+ const rows=o.inventoryRestored.filter(x=>x.productId===id&&x.quantity===i.quantity&&!x.variantId);
+ const h=p.inventoryHistory||[],sale=h.findIndex(x=>x.reason==="Sale"&&x.reference===o.requestId&&x.delta===-i.quantity);
+ const returns=h.map((x,j)=>({x,j})).filter(({x})=>x.reason==="Cancellation"&&x.reference===String(o.id));
+ if(rows.length!==1||returns.length!==1||returns[0].j<=sale||returns[0].x.delta!==i.quantity||returns[0].x.after-returns[0].x.before!==i.quantity)fail("Unique prior cancellation stock return not proven.");
+ }
+ return true;
+}
+export async function verifyTerminalOrders(env,current,archived,track){
+ const candidates=archived.orders.filter(o=>terminalStates.has(o.status)&&stable(current.orders.find(x=>x.id===o.id))!==stable(o));
+ if(candidates.length>2)fail("Recover at most two terminal orders per publication.");
+ const verified=new Set();
+ for(const o of candidates){
+ const live=current.orders.find(x=>x.id===o.id);
+ if(!uncomplicatedTerminal(o)||live&&!uncomplicatedTerminal(live))fail("Terminal order has unresolved financial or fulfillment evidence.");
+ // Never downgrade an already delivered or cancelled order.
+ if(live&&terminalStates.has(live.status)&&live.status!==o.status&&!(live.status==="Shipped"&&o.status==="Delivered"))fail("Terminal order reversal prohibited.");
+ if(live){const mutable=new Set(["status","courierStatus","inventoryRestoredAt","inventoryRestored","inventoryRestoreMissing"]);for(const k of new Set([...Object.keys(live),...Object.keys(o)]))if(!mutable.has(k)&&stable(live[k])!==stable(o[k]))fail("Terminal order identity or transaction data differs.");}
+ validateAmount(o);
+ if(o.status==="Cancelled"){
+ if(o.isCod!==true||o.paymentVerified||o.gatewayPayment||o.paymentReference||o.tracking||o.booking!=="Unbooked"||live&&(!openStates.has(live.status)||live.inventoryRestoredAt))fail("Cancellation requires unpaid unbooked COD and original stock-return proof.");
+ verifyCancellationInventory(o,current.products,archived.products);
+ }else{
+ if(o.inventoryRestoredAt||o.inventoryRestored?.length||o.booking!=="Booked"||!o.tracking||!o.courier||!shipmentStates[o.status].has(normalizedStatus(o.courierStatus)))fail("Archived shipment status or identity incomplete.");
+ if(o.isCod===true&&(o.paymentVerified||o.gatewayPayment||o.paymentReference)||o.isCod!==true&&(!o.paymentVerified||!o.gatewayPayment))fail("Shipment payment evidence incomplete.");
+ const key=x=>String(x.courier||"").toLowerCase()+":"+x.tracking;
+ if(archived.orders.filter(x=>x.tracking&&key(x)===key(o)).length!==1||current.orders.some(x=>x.id!==o.id&&x.tracking&&key(x)===key(o)))fail("Duplicate shipment tracking identity.");
+ reconcileOrderInventory(o,current.products,archived.products);
+ const observed=await track(env,current,o);
+ if(!shipmentStates[o.status].has(normalizedStatus(observed?.status)))fail("Fresh shipment status does not confirm restored status.");
+ }
+ verified.add(o.id);
+ }
+ return verified;
+}
+
+export function recoveryOrderChanges(current,archived,currentProducts=[],archivedProducts=[],verifiedPaid=new Set(),verifiedTerminal=new Set()){
  const before=new Map(current.map(o=>[o.id,o])),after=new Map(archived.map(o=>[o.id,o]));
  if(before.size!==current.length||after.size!==archived.length||current.some(o=>!after.has(o.id)))fail("Additional live orders require reconciliation; never delete them.");
  const refs=new Set(),numbers=new Set();
@@ -29,8 +73,9 @@ export function recoveryOrderChanges(current,archived,currentProducts=[],archive
  return archived.map(o=>{
  if(o.requestId){if(refs.has(o.requestId))fail("Duplicate order request identity.");refs.add(o.requestId);}if(o.orderNumber){if(numbers.has(o.orderNumber))fail("Duplicate order number.");numbers.add(o.orderNumber);}
  const live=before.get(o.id);
- if(!live){if(!eligible(o)&&!verifiedPaid.has(o.id))fail("Missing order requires payment and shipment reconciliation.");validateAmount(o);reconcileOrderInventory(o,currentProducts,archivedProducts);return structuredClone(o);}
+ if(!live){if(verifiedTerminal.has(o.id)){if(o.isCod!==true&&!verifiedPaid.has(o.id))fail("Terminal payment evidence missing.");return structuredClone(o);}if(!eligible(o)&&!verifiedPaid.has(o.id))fail("Missing order requires payment and shipment reconciliation.");validateAmount(o);reconcileOrderInventory(o,currentProducts,archivedProducts);return structuredClone(o);}
  if(stable(live)===stable(o))return structuredClone(o);
+ if(verifiedTerminal.has(o.id)){if(o.isCod!==true&&!verifiedPaid.has(o.id))fail("Terminal payment evidence missing.");return structuredClone(o);}
  if(!eligible(live)||!eligible(o))fail("Order changes require payment and shipment reconciliation.");
  const keys=new Set([...Object.keys(live),...Object.keys(o)]);
  for(const k of keys)if(!editable.has(k)&&stable(live[k])!==stable(o[k]))fail("Live transaction, identity or integration state differs: order "+o.id+" "+k);
@@ -39,20 +84,20 @@ export function recoveryOrderChanges(current,archived,currentProducts=[],archive
  });
 }
 // Paid recovery requires an existing, unique local paid session and fresh read-only provider evidence.
-export async function verifyMissingPaidOrders(env,current,archived,observe){
- const missing=archived.orders.filter(o=>!current.orders.some(x=>x.id===o.id)&&o.paymentVerified===true);
+export async function verifyMissingPaidOrders(env,current,archived,observe,verifiedTerminal=new Set()){
+ const missing=archived.orders.filter(o=>(!current.orders.some(x=>x.id===o.id)||verifiedTerminal.has(o.id))&&o.paymentVerified===true);
  if(missing.length>2)fail("Recover at most two missing paid orders per publication.");
  const verified=new Set();
  if(!missing.length)return verified;
  if(stable(current.sandboxPayments)!==stable(archived.sandboxPayments)||stable(current.paymentProviders)!==stable(archived.paymentProviders))fail("Payment session or provider configuration differs.");
  for(const o of missing){
  const g=o.gatewayPayment;
- if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||o.booking!=="Unbooked"||o.tracking||!openStates.has(o.status)||o.inventoryRestoredAt||o.digitalFulfilled||o.refunds?.length||o.returns?.length||o.gatewayRefundAttempts?.length||o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid)fail("Paid order requires additional reconciliation.");
+ if(o.isCod!==false||!g||!["stripe","safepay"].includes(g.adapterId)||!["sandbox","live"].includes(g.environment)||!g.tracker||!g.captureId||o.paymentReference!==g.tracker||(!verifiedTerminal.has(o.id)&&(o.booking!=="Unbooked"||o.tracking||!openStates.has(o.status)))||o.inventoryRestoredAt||o.digitalFulfilled||o.refunds?.length||o.returns?.length||o.gatewayRefundAttempts?.length||o.giftCardId||o.giftCardAmount||o.loyaltyPoints||o.loyaltyDiscount||o.couponCode||o.couponDiscount||o.newsletterDiscount||o.affiliateCode||o.customerUid)fail("Paid order requires additional reconciliation.");
  const sessions=current.sandboxPayments||[];
  const matching=sessions.filter(p=>p.orderId===o.id||p.transactionId===g.tracker||p.captureId===g.captureId);
  if(matching.length!==1)fail("Unique existing paid session required.");
  const p=matching[0];
- if(p.status!=="paid"||p.orderId!==o.id||p.providerId!==g.providerId||p.adapterId!==g.adapterId||p.environment!==g.environment||p.transactionId!==g.tracker||p.captureId!==g.captureId||p.amount!==minor(o.total)||!p.id||! /^[A-Z]{3}$/.test(p.currency)||current.orders.some(x=>x.gatewayPayment?.tracker===g.tracker||x.gatewayPayment?.captureId===g.captureId)||archived.orders.filter(x=>x.gatewayPayment?.tracker===g.tracker||x.gatewayPayment?.captureId===g.captureId).length!==1)fail("Paid session identity conflict.");
+ if(p.status!=="paid"||p.orderId!==o.id||p.providerId!==g.providerId||p.adapterId!==g.adapterId||p.environment!==g.environment||p.transactionId!==g.tracker||p.captureId!==g.captureId||p.amount!==minor(o.total)||!p.id||! /^[A-Z]{3}$/.test(p.currency)||current.orders.some(x=>x.id!==o.id&&(x.gatewayPayment?.tracker===g.tracker||x.gatewayPayment?.captureId===g.captureId))||archived.orders.filter(x=>x.gatewayPayment?.tracker===g.tracker||x.gatewayPayment?.captureId===g.captureId).length!==1)fail("Paid session identity conflict.");
  validateAmount(o);reconcileOrderInventory(o,current.products,archived.products);
  const result=await observe(env,archived,current,p);
  if(result?.status!=="Match")fail("Fresh gateway capture and refund balance verification failed.");

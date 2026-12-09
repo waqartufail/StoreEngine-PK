@@ -1,6 +1,7 @@
 import {backupNamespace,openBackup,sealBackup,createBackup,initBackups,captureTenantTables} from "./workspaceBackups.mjs";
+import {courierAdapter,trackingSupported} from "./courierAdapters.mjs";
 import {observeGatewayRecovery} from "./recoveryGateway.mjs";
-import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders} from "./tenantRestore.mjs";
+import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,verifyTerminalOrders} from "./tenantRestore.mjs";
 import {stagedReplacement} from "./recoveryIdentity.mjs";
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const fields=["name","logo","banner","bannerSlides","browserTitle","theme","homepage","header","footer","colors","typography","announcement","layout"];
@@ -22,9 +23,9 @@ export async function inspectTransactionalRecovery(env,id){await init(env.DB);co
 
  // Live publication is deliberately restricted until tenant-specific external reconciliation is available.
  // Never discard newer order/payment evidence or roll back credentials and integration queues.
- export function safeTransactionalReplacement(workspace,archived,verifiedPaid=new Set()){
+ export function safeTransactionalReplacement(workspace,archived,verifiedPaid=new Set(),verifiedTerminal=new Set()){
  const current=workspace.stores.find(s=>s.id===archived.id),candidate=transactionalCandidate(current,archived);
- candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products,verifiedPaid);
+ candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products,verifiedPaid,verifiedTerminal);
  const restorable=new Set(["orders","brand","products","categories","collections","customers","warehouses","inventory","version"]);
  const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  for(const key of new Set([...Object.keys(current),...Object.keys(candidate)])){
@@ -48,8 +49,9 @@ export async function inspectTransactionalRecovery(env,id){await init(env.DB);co
  const obj=await env.WORKSPACE_BACKUPS?.get(r.object_key);if(!obj||obj.size!==r.bytes)fail("Recovery candidate missing.",409);
  const archived=await openBackup(env,candidateManifest(env,r),await obj.arrayBuffer());
  const current=snap.data.stores.find(x=>x.id===r.store_id);
- const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,observeGatewayRecovery);
- const replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid);
+ const verifiedTerminal=await verifyTerminalOrders(env,current,archived,async(e,shop,o)=>{if(!trackingSupported(o.courier))fail("Unsupported courier recovery adapter.",409);return courierAdapter(o.courier,e).track(shop,o.tracking);});
+ const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,observeGatewayRecovery,verifiedTerminal);
+ const replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid,verifiedTerminal);
  const source=await load(env,r.backup_id);
  const extra=source.independent?tenantRecoveryStatements(db,r.store_id,source.independent,await captureTenantTables(db,r.store_id,snap.revision)):[];
  const pre=await createBackup(env,read,"tenant",r.store_id);
