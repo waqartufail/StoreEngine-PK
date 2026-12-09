@@ -244,7 +244,7 @@ export function Admin({ settings, refresh, logout }) {
         <PortalBrand role="admin" theme={settings.brand.theme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="merchant-navigation"/>
         <div className="merchantIdentity bzMerchantIdentity">
           {settings.brand.logo ? <img src={settings.brand.logo} alt="" /> : <span className="merchantInitial">{settings.brand.name?.slice(0,1)}</span>}
-          <div><strong>{settings.brand.name}</strong><small>Store administration</small></div>
+          <div><strong>{settings.brand.name}</strong><small>Store administration{settings.region?.businessCountryName?" · "+settings.region.businessCountryName:""}</small>{settings.region?.regionMismatch&&<small title="Network location does not change your registered business country">Network region: {settings.region.detectedCountry}</small>}</div>
 
         </div>
         <nav id="merchant-navigation" className="merchantNav" data-open={menuOpen}>

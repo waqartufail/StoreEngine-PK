@@ -86,7 +86,7 @@ import {provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,dom
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {paymentAdapter} from "./paymentAdapters.mjs";
-import {merchantGatewayCatalog,globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,newStoreApproval,markVerifiedForApproval} from "../checkout-service/globalMarkets.mjs";
+import {merchantRegion,courierConfigurationAllowed,validateRegionalCourierSettings,merchantGatewayCatalog,globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,newStoreApproval,markVerifiedForApproval} from "../checkout-service/globalMarkets.mjs";
 import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
@@ -355,7 +355,7 @@ function customerOrderView(o,includeItems){
 async function bookPostEx(env,shopId,orderId){
  const reserve=await transaction(env.DB,true,d=>{
   const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
-  if(!active(shop)||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
+  if(!active(shop)||!courierConfigurationAllowed(d,shop,"PostEx")||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
   if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
   const payload=courierAdapter(o.courier,env).prepare(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
@@ -573,7 +573,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     }
     if(shop.status==="Pending")fail("Your store is awaiting Executive approval.",403);
     if(shop.status!=="Active")fail("Store inactive or awaiting review.",403);
-    return login("admin",shop.id,shop.sessionVersion);
+    const result=await login("admin",shop.id,shop.sessionVersion);return result?.token?{...result,region:merchantRegion(state,shop,request)}:result;
   }
   if (api === "/auth/admin/logout" && method === "POST") {
     if(session?.role==="admin"&&session.expires_at>Date.now()){
@@ -689,10 +689,11 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       }catch{}
       return txn(true,d=>{const s=authorized(d,session);const result=completeRefund(s,orderId,reserved.attempt.id,verified,error);if(verified)reconcileGrowth(s);return result;});
     }
-    if(api==="/admin/couriers/catalog"&&method==="GET")return courierCatalog;
-    if(api==="/admin/couriers/aramex/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return aramexView(shop);await throttle(db,"courier-config:"+shop.id,10);return txn(true,d=>saveAramexTracking(authorized(d,session),env,b));}
-    const oauthCourier=api.match(/^\/admin\/couriers\/(fedex|ups)\/tracking$/)?.[1];if(oauthCourier&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return oauthTrackingView(shop,oauthCourier);await throttle(db,"courier-config:"+shop.id,10);return txn(true,d=>saveOauthTracking(authorized(d,session),env,oauthCourier,b));}
-    if(api==="/admin/couriers/dhl/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return dhlTrackingView(shop);await throttle(db,"dhl-config:"+shop.id,10);return txn(true,d=>saveDhlTracking(authorized(d,session),env,b));}
+    if(api==="/admin/region"&&method==="GET")return merchantRegion(state,authorized(state,session),request);
+    if(api==="/admin/couriers/catalog"&&method==="GET"){const shop=authorized(state,session);return courierCatalog.filter(c=>courierConfigurationAllowed(state,shop,c.id));}
+    if(api==="/admin/couriers/aramex/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return aramexView(shop);if(!courierConfigurationAllowed(state,shop,"aramex")&&b.enabled!==false)fail("Courier disabled for this country.",409);await throttle(db,"courier-config:"+shop.id,10);return txn(true,d=>saveAramexTracking(authorized(d,session),env,b));}
+    const oauthCourier=api.match(/^\/admin\/couriers\/(fedex|ups)\/tracking$/)?.[1];if(oauthCourier&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return oauthTrackingView(shop,oauthCourier);if(!courierConfigurationAllowed(state,shop,oauthCourier)&&b.enabled!==false)fail("Courier disabled for this country.",409);await throttle(db,"courier-config:"+shop.id,10);return txn(true,d=>saveOauthTracking(authorized(d,session),env,oauthCourier,b));}
+    if(api==="/admin/couriers/dhl/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return dhlTrackingView(shop);if(!courierConfigurationAllowed(state,shop,"dhl")&&b.enabled!==false)fail("Courier disabled for this country.",409);await throttle(db,"dhl-config:"+shop.id,10);return txn(true,d=>saveDhlTracking(authorized(d,session),env,b));}
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
     if(api==="/admin/sandbox-payments/reconcile"&&method==="POST"){
       if(!sandboxAvailable(env))fail("Sandbox payment service unavailable.",503);
@@ -711,12 +712,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt,lastAutoCheckAt:p.lastAutoCheckAt,lastAutoDiagnostic:p.lastAutoDiagnostic}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if(api==="/admin/couriers/postex/token"&&method==="PUT"){
-      const shop=authorized(state,session),sealed=await sealToken(env,shop.id,b.token);
+      const shop=authorized(state,session);if(!courierConfigurationAllowed(state,shop,"postex"))fail("Courier disabled for this country.",409);const sealed=await sealToken(env,shop.id,b.token);
       return txn(true,d=>{authorized(d,session).postExSecret=sealed;return {configured:true};});
     }
     if(api==="/admin/couriers/automation"&&["GET","PUT"].includes(method)){
       return txn(method==="PUT",d=>{const shop=authorized(d,session);
-        if(method==="PUT"){if(typeof b.enabled!=="boolean"||b.tracking!==undefined&&typeof b.tracking!=="boolean")fail("Invalid automation setting.");shop.autoPostEx=b.enabled;if(b.tracking!==undefined)shop.autoPostExTracking=b.tracking;}
+        if(method==="PUT"){if(b.enabled&&!courierConfigurationAllowed(d,shop,"postex"))fail("Courier disabled for this country.",409);if(typeof b.enabled!=="boolean"||b.tracking!==undefined&&typeof b.tracking!=="boolean")fail("Invalid automation setting.");shop.autoPostEx=b.enabled;if(b.tracking!==undefined)shop.autoPostExTracking=b.tracking;}
         return {enabled:!!shop.autoPostEx,tracking:!!shop.autoPostExTracking,configured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
       });
     }
@@ -726,7 +727,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(bookingMatch&&method==="POST")return bookPostEx(env,authorized(state,session).id,Number(bookingMatch[1]));
     if(api==="/admin/settings"&&method==="GET"){
       const shop=authorized(state,session,renewal);
-      return {...route(state,api.slice(1).split("/"),url.searchParams,method,b,shop),postExConfigured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET};
+      return {...route(state,api.slice(1).split("/"),url.searchParams,method,b,shop),postExConfigured:!!shop.postExSecret&&!!env.POSTEX_ENCRYPTION_SECRET,region:merchantRegion(state,shop,request)};
     }
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
@@ -761,13 +762,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         const receipts=(shop.offlineEditReceipts||[]).filter(x=>Date.now()-x.at<7*86400000);
         const previous=receipts.find(x=>x.id===offlineId);
         if(previous){if(previous.hash!==payloadHash)fail("Offline edit identifier conflict.",409);return previous.result;}
+        if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);
         const result=route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);
         shop.offlineEditReceipts=[...receipts.slice(-99),{id:offlineId,hash:payloadHash,at:Date.now(),result}];
         return result;
       });
     }
-    const result=await txn(method !== "GET", (d) =>
-      route(d, api.slice(1).split("/"), url.searchParams, method, b, authorized(d, session, renewal)));
+    const result=await txn(method !== "GET", (d) => {const shop=authorized(d,session,renewal);if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);});
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }

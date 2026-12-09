@@ -1,4 +1,5 @@
 import ConnectionStatus from "./ConnectionStatus";
+import {regionalCourierId} from "../../checkout-service/globalMarkets.mjs";
 import CourierRecoveryConfig from "./CourierRecoveryConfig";
 import AramexTrackingConfig from "./AramexTrackingConfig";
 import React, { useState, useEffect } from "react";
@@ -9,7 +10,7 @@ export default function PostExToken({ settings,guided=false,selected=[] }) {
     [email, setEmail] = useState(settings.adminEmail || ""),
     [configured, setConfigured] = useState(settings.postExConfigured);
   const a = useAction(),[replace,setReplace]=useState(false);
-  const showPostEx=!guided||selected.some(x=>String(x).toLowerCase()==="postex"),showDhl=!guided||selected.some(x=>String(x).toLowerCase().includes("dhl"));
+  const can=id=>!settings.region||settings.region.allowedCouriers.some(c=>c.id===id);const showPostEx=can("postex")&&(!guided||selected.some(x=>regionalCourierId(x)==="postex")),showDhl=can("dhl")&&(!guided||selected.some(x=>regionalCourierId(x)==="dhl"));
   const [automation,setAutomation]=useState(null),[catalog,setCatalog]=useState([]),[dhl,setDhl]=useState(null),[dhlKey,setDhlKey]=useState("");
   useEffect(()=>{if(!local)api("/admin/couriers/dhl/tracking").then(setDhl).catch(()=>{});},[]);
   useEffect(()=>{if(!local)api("/admin/couriers/catalog").then(setCatalog).catch(()=>{});},[]);
@@ -48,8 +49,8 @@ export default function PostExToken({ settings,guided=false,selected=[] }) {
       setToken("");
     });
   }
-  const oauthIds=["fedex","ups"].filter(id=>!guided||selected.some(s=>String(s).toLowerCase()===id));
-  const showAramex=!guided||selected.some(s=>String(s).toLowerCase()==="aramex");
+  const oauthIds=["fedex","ups"].filter(id=>can(id)&&(!guided||selected.some(s=>regionalCourierId(s)===id)));
+  const showAramex=can("aramex")&&(!guided||selected.some(s=>regionalCourierId(s)==="aramex"));
   if(guided&&!showPostEx&&!showDhl&&!oauthIds.length&&!showAramex)return <p>Selected delivery services use manual dispatch unless a supported adapter is configured.</p>;
   return (
     <section className="panel">

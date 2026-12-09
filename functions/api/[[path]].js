@@ -22,7 +22,7 @@ export async function onRequest({request,env}){
  headers.set("X-Buildzy-Expected-Environment",environment);
  if(health)headers.delete("Authorization");
  try{
-  const send=()=>env.API.fetch(new Request(upstream,{method:request.method,headers,...(request.body?{body:request.body,duplex:"half"}:{}),redirect:"manual"}));
+  const send=()=>env.API.fetch(new Request(upstream,{method:request.method,headers,...(request.cf?{cf:request.cf}:{}),...(request.body?{body:request.body,duplex:"half"}:{}),redirect:"manual"}));
   const response=await send();
   if(health){
    const data=await response.json().catch(()=>null);

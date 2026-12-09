@@ -33,3 +33,17 @@ test("Pakistan-first Executive gateway configuration allowlist separates permiss
  const ae=globalMarkets(state).find(x=>x.country==="AE");saveGlobalMarket(state,{...ae,paymentGateways:["stripe"]});assert.deepEqual(allowedGatewayIds(state,"AE"),["stripe"]);assert.equal(globalMarkets(state).find(x=>x.country==="AE").registrationOpen,false);
  assert.throws(()=>saveGlobalMarket(state,{...pk,paymentGateways:["unknown"]}),/Invalid payment gateway/);
 });
+
+import {detectedCountry,merchantRegion,allowedCourierIds,courierConfigurationAllowed,validateRegionalCourierSettings} from "../checkout-service/globalMarkets.mjs";
+test("network region detection is informational; Executive region controls courier permissions",()=>{
+ const shop={id:1,businessCountry:"PK",config:{couriers:[{name:"PostEx",enabled:true},{name:"DHL Express",enabled:true}],defaultShipper:"PostEx"}},state={stores:[shop]};
+ assert.equal(detectedCountry({cf:{country:"PK"}}),"PK");assert.equal(detectedCountry({cf:{country:"XX"}}),null);assert.equal(detectedCountry({headers:new Headers({"CF-IPCountry":"US"})}),null);
+ const region=merchantRegion(state,shop,{cf:{country:"AE"}});assert.equal(region.businessCountry,"PK");assert.equal(region.detectedCountry,"AE");assert.equal(region.regionMismatch,true);
+ assert.ok(region.allowedCouriers.some(c=>c.id==="postex"));assert.deepEqual(allowedCourierIds(state,"AE"),[]);
+ const pk=globalMarkets(state).find(x=>x.country==="PK");saveGlobalMarket(state,{...pk,couriers:["postex","mp"]});
+ assert.equal(courierConfigurationAllowed(state,shop,"M&P"),true);assert.equal(courierConfigurationAllowed(state,shop,"DHL Express"),false);
+ assert.doesNotThrow(()=>validateRegionalCourierSettings(state,shop,shop.config));
+ assert.throws(()=>validateRegionalCourierSettings(state,shop,{...shop.config,couriers:[...shop.config.couriers,{name:"UPS",enabled:true}]}),/not enabled/);
+ assert.throws(()=>validateRegionalCourierSettings(state,shop,{...shop.config,defaultShipper:"DHL Express"}),/not enabled/);
+ assert.equal(merchantRegion(state,shop,{}).detectedCountry,null);
+});
