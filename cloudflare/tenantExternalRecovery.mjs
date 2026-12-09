@@ -40,10 +40,11 @@ export async function advanceTenantExternal(env,r,current,archived,tasks,{restar
  const fingerprint=await hash(tasks),now=Date.now();
  let row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();
  if(!row){await db.prepare("INSERT OR IGNORE INTO workspace_tenant_external_recovery VALUES(?,?,?,0,?,0,'Running','','',?,?)").bind(r.id,r.expected_revision,fingerprint,tasks.length,now,now).run();}
- else if(restart===true){await db.prepare("UPDATE workspace_tenant_external_recovery SET revision=?,task_hash=?,cursor=0,total=?,version=version+1,status='Running',progress='',reason='',started_at=?,updated_at=? WHERE id=? AND version=?").bind(r.expected_revision,fingerprint,tasks.length,now,now,r.id,row.version).run();}
+ else if(restart===true){await db.prepare("UPDATE workspace_tenant_external_recovery SET revision=?,task_hash=?,cursor=0,total=?,version=version+1,status='Running',progress='',reason='',started_at=?,updated_at=? WHERE id=? AND version=? AND EXISTS(SELECT 1 FROM workspace_transactional_recovery WHERE id=? AND status='Quarantined')").bind(r.expected_revision,fingerprint,tasks.length,now,now,r.id,row.version,r.id).run();}
  row=await db.prepare("SELECT * FROM workspace_tenant_external_recovery WHERE id=?").bind(r.id).first();
  if(!row||row.task_hash!==fingerprint||row.revision!==r.expected_revision||row.total!==tasks.length)fail("Recovery reconciliation scope changed.");
  if(row.status!=="Running")return view(row,tasks.length);
+ if(now-row.started_at>60*60000)fail("Reconciliation expired; restart external checks.");
  let result;try{result=await observeCheck(env,current,archived,tasks[row.cursor],row.progress?JSON.parse(row.progress):null);}catch{result={status:"Review",reason:"Provider check unavailable"};}
  const cursor=row.cursor+(result.status==="Match"?1:0),status=result.status==="Match"?(cursor===tasks.length?"Matched":"Running"):result.status==="Continue"?"Running":"Review";
  const progress=result.status==="Continue"?JSON.stringify(result.continuation):"";
