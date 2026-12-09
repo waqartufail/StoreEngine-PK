@@ -1,3 +1,4 @@
+import {visualCanvasScript} from "./visualCanvas.js";
 import "./customSectionEditor.css";
 import {DescriptionEditor} from "./Description";
 import {readRecovery,writeRecovery,duplicateSection,moveSection} from "./designRecovery";
@@ -9,16 +10,17 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
 import { designGroups, readDesign, sectionNames } from "./storeDesign";
 import StudioEditor,{studioItems} from "./StudioEditor";
-import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent,universalTargets,validStudioTarget,cleanDesignTokens,cleanStylePresets,reorderCanvas,designAudit} from "./universalDesign.js";
+import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent,universalTargets,validStudioTarget,cleanDesignTokens,cleanStylePresets,reorderCanvas,designAudit,updateVisualBox} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
-export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,onSelect,previewProducts }) {
+export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,onSelect,onPosition,previewProducts }) {
   const [source, setSource] = useState(null),
     [error, setError] = useState("");
   const [localDevice, setLocalDevice] = useState("Desktop"),
     [width, setWidth] = useState(0);
   const device=controlledDevice||localDevice,setDevice=onDevice||setLocalDevice;
-  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false),[inspect,setInspect]=useState(false); const nonce=useRef(crypto.randomUUID());
+  const frame = useRef(null), iframe=useRef(null); const [canvasEdit,setCanvasEdit]=useState(false),[inspect,setInspect]=useState(false); const nonce=useRef(crypto.randomUUID());const [positionEdit,setPositionEdit]=useState(false),[snap,setSnap]=useState(true);
+  useEffect(()=>{if(!positionEdit||!onPosition)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-position"||e.data?.nonce!==nonce.current)return;const {id,box}=e.data;if(typeof id==="string"&&box&&typeof box==="object")onPosition(id,box);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[positionEdit,onPosition]);
   useEffect(()=>{if(!canvasEdit||!onReorder)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-reorder"||e.data?.nonce!==nonce.current)return;const {from,to}=e.data;if(typeof from==="string"&&typeof to==="string")onReorder(from,to);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[canvasEdit,onReorder]);
   useEffect(()=>{if(!inspect||!onSelect)return;const receive=e=>{if(e.source!==iframe.current?.contentWindow||e.data?.type!=="buildzy-preview-select"||e.data?.nonce!==nonce.current)return;const id=e.data.target;if(typeof id==="string"&&validStudioTarget(id,design.blocks,design.pages))onSelect(id);};window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);},[inspect,onSelect,design.blocks,design.pages]);
   useEffect(() => {
@@ -62,11 +64,12 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
     });
     const guarded=rendered.replace("<head>","<head><script>window.addEventListener('error',function(e){var root=document.getElementById('root');if(root&&!root.children.length){root.textContent='Preview rendering failed: '+(e.message||'Unknown error');root.style.cssText='padding:24px;color:#fff;background:#333';}});</"+"script>");
     if(inspect){const targets=Object.entries(universalTargets(draft)).map(([id,t])=>[id,t.selector]);const json=JSON.stringify(targets).replace(/</g,"\\u003c");const script="<script>(()=>{const targets="+json+";let old=null;function pick(node){if(!(node instanceof Element))return null;let best=null;for(const [id,selector] of targets){const el=node.closest(selector);if(el&&el.closest(\x27.bzUniversalStore\x27)&&(!best||best.el===el||best.el.contains(el)))best={id,el};}return best;}document.addEventListener(\x27pointermove\x27,e=>{const hit=pick(e.target);if(old&&old!==hit?.el)old.style.outline=old.dataset.bzOldOutline||\x27\x27;if(hit&&old!==hit.el){old=hit.el;old.dataset.bzOldOutline=old.style.outline;old.style.outline=\x272px dashed #3981e6\x27;}},true);document.addEventListener(\x27click\x27,e=>{e.preventDefault();e.stopImmediatePropagation();const hit=pick(e.target);if(hit)parent.postMessage({type:\x27buildzy-preview-select\x27,nonce:"+JSON.stringify(nonce.current)+",target:hit.id},\x27*\x27);},true);document.addEventListener(\x27submit\x27,e=>{e.preventDefault();e.stopImmediatePropagation();},true);})();<"+"/script>";return guarded.replace("</body>",script+"</body>");}
+    if(positionEdit){const ids=Object.values(draft.blocks||{}).flatMap(b=>(b.content||[]).map(v=>v.id)).filter(id=>/^element-[a-z0-9-]{1,80}$/.test(id));return guarded.replace("</body>","<script>"+visualCanvasScript({ids,nonce:nonce.current,snap})+"</"+"script></body>");}
     if(!canvasEdit)return guarded;
     const allowed=JSON.stringify([...draft.order,...Object.values(draft.blocks||{}).flatMap(b=>(b.content||[]).map(v=>v.id))]).replace(/</g,"\\u003c");
     const script="<script>(()=>{let from=null;const allowed="+allowed+";const selector='[data-studio-element],[data-section]';function pick(n){if(!(n instanceof Element))return null;const el=n.closest(selector);const id=el?.dataset.studioElement||el?.dataset.section;return allowed.includes(id)?{el,id}:null;}function ready(){document.querySelectorAll(selector).forEach(n=>{const id=n.dataset.studioElement||n.dataset.section;if(!allowed.includes(id))return;n.draggable=true;n.style.outline='1px dashed #5689bc';n.style.cursor='grab';});}new MutationObserver(ready).observe(document.body,{childList:true,subtree:true});ready();document.addEventListener('dragstart',e=>{const hit=pick(e.target);if(!hit)return;from=hit.id;e.dataTransfer.setData('text/plain',from);e.stopPropagation();},true);document.addEventListener('dragover',e=>{if(from&&pick(e.target))e.preventDefault();});document.addEventListener('drop',e=>{const hit=pick(e.target);if(!from||!hit)return;e.preventDefault();parent.postMessage({type:'buildzy-preview-reorder',nonce:"+JSON.stringify(nonce.current)+",from,to:hit.id},'*');from=null;});document.addEventListener('dragend',()=>from=null);document.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();},true);document.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();},true);})();<"+"/script>";
     return guarded.replace("</body>",script+"</body>");
-  }, [source, brand, draft, group,customerKind,canvasEdit,inspect,slug,previewProducts]);
+  }, [source, brand, draft, group,customerKind,canvasEdit,inspect,positionEdit,snap,slug,previewProducts]);
   const viewport = device === "Desktop" ? 1280 : device==="Tablet"?768:375;
   const scale = Math.min(1, width / viewport);
   const height = device === "Desktop" ? 720 : 740;
@@ -84,7 +87,8 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
             <Icon size={19}/>
           </button>
         ))}
-        {onSelect&&<button type="button" aria-pressed={inspect} onClick={()=>{setCanvasEdit(false);setInspect(v=>!v);}}>{inspect?"Finish element selection":"Select element on preview"}</button>}{onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>{setInspect(false);setCanvasEdit(v=>!v);}}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
+        {onSelect&&<button type="button" aria-pressed={inspect} onClick={()=>{setPositionEdit(false);setCanvasEdit(false);setInspect(v=>!v);}}>{inspect?"Finish element selection":"Select element on preview"}</button>}{onReorder&&<button type="button" aria-pressed={canvasEdit} onClick={()=>{setPositionEdit(false);setInspect(false);setCanvasEdit(v=>!v);}}>{canvasEdit?"Finish canvas editing":"Reorder on canvas"}</button>}
+        {onPosition&&<button type="button" aria-pressed={positionEdit} onClick={()=>{setInspect(false);setCanvasEdit(false);setPositionEdit(v=>!v);}}>{positionEdit?"Finish positioning":"Position / resize on canvas"}</button>}{positionEdit&&<label className="check"><input type="checkbox" checked={snap} onChange={e=>setSnap(e.target.checked)}/>Snap 5% grid</label>}
         {onOpen&&<button type="button" className="secondary" onClick={onOpen}><Maximize2 size={16}/> Open preview</button>}
       </div>
       <Message text={error} />
@@ -396,9 +400,9 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
           slug={brand.slug}
           brand={brand}
           design={design}
-          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined} onOpen={()=>setModalOpen(true)}
+          group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined} onPosition={!journeyMode&&!contentMode?(id,box)=>setDesign(prev=>updateVisualBox(prev,id,device,box)):undefined} onOpen={()=>setModalOpen(true)}
         /></section>
-      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined}/></dialog>}
+      {modalOpen&&<dialog ref={modal} className="adminDesignerDialog" aria-label="Store preview" onClose={()=>setModalOpen(false)} onClick={e=>{if(e.target===modal.current)modal.current.close();}}><div className="adminDesignerPreviewHeading"><h3>Store preview</h3><button type="button" className="secondary" onClick={()=>modal.current.close()}>Close preview</button></div><Preview slug={brand.slug} brand={brand} design={design} group={journeyMode?checkoutPage:contentMode?(mode==="store"?"header":mode):group==="studio"?studioTarget:group} customerKind={customerKind} device={previewDevice} onDevice={setPreviewDevice} onSelect={!journeyMode&&!contentMode?id=>{setStudioTarget(id);setGroup("studio");if(id.startsWith("customer-"))setCustomerKind("signed");}:undefined} onReorder={!journeyMode&&!contentMode?(from,to)=>setDesign(prev=>reorderCanvas(prev,from,to)):undefined} onPosition={!journeyMode&&!contentMode?(id,box)=>setDesign(prev=>updateVisualBox(prev,id,device,box)):undefined}/></dialog>}
     </div>
   );
 }

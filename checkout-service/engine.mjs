@@ -1331,7 +1331,7 @@ const studioTargets={
 };
 const studioContainers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
 const studioFields=[
- ["canvasLayout","Custom content layout","choice",["flow","grid"]],["gridColumn","Grid start column (1–12)","number",1,12],["gridSpan","Grid width (columns)","number",1,12],["gridRow","Grid start row","number",1,60],["gridRows","Grid height (rows)","number",1,12],
+ ["canvasLayout","Custom content layout","choice",["flow","grid","free"]],["canvasHeight","Free canvas height (px)","number",120,1600],["canvasX","Horizontal position (%)","number",0,100],["canvasY","Vertical position (%)","number",0,100],["canvasW","Element width (%)","number",5,100],["canvasH","Element height (%)","number",5,100],["canvasLayer","Element layer","number",0,30],["gridColumn","Grid start column (1–12)","number",1,12],["gridSpan","Grid width (columns)","number",1,12],["gridRow","Grid start row","number",1,60],["gridRows","Grid height (rows)","number",1,12],
  ["minHeight","Minimum height (px)","number",0,900],["paddingX","Horizontal padding (px)","number",0,100],["paddingY","Vertical padding (px)","number",0,100],["lineHeight","Line height (%)","number",100,250],["letterSpacing","Letter spacing (px)","number",0,8],
  ["flexDirection","Content direction","choice",["row","column"]],["justify","Content distribution","choice",["start","center","end","space-between"]],["itemsAlign","Cross-axis alignment","choice",["start","center","end","stretch"]],["wrap","Wrap content","choice",["wrap","nowrap"]],
  ["colorToken","Background color token","choice",["primary","surface","accent"]],["textToken","Text color token","choice",["primary","text","accent"]],["radiusToken","Use global radius","choice",["on"]],["spacingToken","Use global padding","choice",["on"]],
@@ -1364,7 +1364,8 @@ function studioTargetFields(k){
  const container=studioContainers.has(k)||k.startsWith("journey-")||["customer-portal","customer-order","receipt-content"].includes(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
-  if(key==="canvasLayout")return k.startsWith("block-");
+  if(["canvasLayout","canvasHeight"].includes(key))return k.startsWith("block-");
+  if(["canvasX","canvasY","canvasW","canvasH","canvasLayer"].includes(key))return k.startsWith("element-");
   if(["gridColumn","gridSpan","gridRow","gridRows"].includes(key))return k.startsWith("element-");
   if(key==="background")return true;
   if(key.startsWith("banner"))return studioBannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
