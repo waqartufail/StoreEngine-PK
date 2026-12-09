@@ -80,3 +80,40 @@ export async function moyasarRecovery(p,o,c,fetcher=fetch){
  return p.amount;
 }
 const listRefunds=o=>o.refunds||[];
+
+/** Account-wide Moyasar discovery. Only documented read endpoints; no refund/capture execution. */
+export async function moyasarDiscovery(p,c,t,target,state=null,fetcher=fetch){
+ if(!["live","sandbox"].includes(p.environment)||!id(c.secretKey,p.environment==="live"?/^sk_live_[A-Za-z0-9_]+$/:/^sk_test_[A-Za-z0-9_]+$/))fail("Moyasar environment/key mismatch");
+ if(!Number.isSafeInteger(t.after)||!Number.isSafeInteger(t.before)||t.after<0||t.before<=t.after||t.before-t.after>31*86400)fail("Invalid discovery window");
+ const page=state?.page??1,seen=new Set(state?.seen||[]);
+ if(!Number.isSafeInteger(page)||page<1||page>1000||seen.size>10000||seen.size!==(state?.seen||[]).length)fail("Moyasar continuation invalid");
+ const q=new URLSearchParams({page:String(page),"created[gt]":new Date(t.after*1000).toISOString(),"created[lt]":new Date(t.before*1000).toISOString()});
+ const result=await request("https://api.moyasar.com/v1/payments?"+q,{method:"GET",headers:{Authorization:"Basic "+btoa(c.secretKey+":"),Accept:"application/json"}},fetcher);
+ const m=result.meta,rows=result.payments;
+ if(!Array.isArray(rows)||rows.length>1000||m?.current_page!==page||!minor(m.total_count)||m.total_count>10000||!minor(m.total_pages)||m.total_pages>1000||page>Math.max(1,m.total_pages)||state&& (state.total!==m.total_count||state.pages!==m.total_pages))fail("Incomplete or changed Moyasar listing");
+ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+ const sessions=(target.sandboxPayments||[]).filter(x=>x.providerId===p.id&&x.environment===p.environment);
+ for(const z of rows){
+  const created=Date.parse(z.created_at);
+  if(!id(z.id,uuid)||seen.has(z.id)||!Number.isFinite(created)||created<t.after*1000||created>t.before*1000||!minor(z.amount)||!minor(z.refunded)||!minor(z.captured)||z.refunded>z.amount||z.captured>z.amount||!["initiated","paid","authorized","failed","refunded","captured","voided","verified","expired"].includes(z.status))fail("Invalid or duplicate Moyasar transaction");
+  seen.add(z.id);
+  const local=sessions.filter(x=>x.transactionId===z.id);
+  const paid=["paid","captured","refunded"].includes(z.status);
+  if(paid||z.captured>0||z.refunded>0||z.metadata?.buildzy_payment_id){
+   if(local.length!==1||local[0].id!==z.metadata?.buildzy_payment_id||local[0].amount!==z.amount||local[0].currency!==z.currency)fail("Moyasar payment absent or different in recovery");
+   if(paid&&(local[0].status!=="paid"||local[0].captureId!==z.id||!twoDecimalCurrency(z.currency)))fail("Moyasar capture differs");
+   if(!paid&&(z.captured>0||z.refunded>0||local[0].status==="paid"||["initiated","authorized"].includes(z.status)))fail("Moyasar outcome unresolved");
+  }else if(local.some(x=>x.status==="paid")||z.status==="authorized")fail("Moyasar outcome unresolved");
+ }
+ if(seen.size>m.total_count)fail("Moyasar listing count differs");
+ if(page<Math.max(1,m.total_pages)){
+  if(m.next_page!==page+1||!rows.length||seen.size>=m.total_count)fail("Moyasar pagination stalled");
+  return {status:"Continue",continuation:{page:page+1,seen:[...seen],total:m.total_count,pages:m.total_pages}};
+ }
+ if(m.next_page!==null||seen.size!==m.total_count)fail("Moyasar listing incomplete");
+ for(const x of sessions.filter(x=>x.status==="paid")){
+  const created=Date.parse(x.createdAt);if(!Number.isFinite(created))fail("Local payment creation time missing");
+  if(created>=t.after*1000&&created<=t.before*1000&&!seen.has(x.transactionId))fail("Local paid Moyasar transaction absent from provider listing");
+ }
+ return {status:"Match",reason:"Moyasar account payment listing traversed; individual refund evidence checked separately"};
+}
