@@ -1,7 +1,7 @@
 import {AnalyticsTable} from "./AnalyticsTable";
 import React, { useEffect, useState } from "react";
 import { Activity, ArrowUpRight, Box, CreditCard, PackageCheck, ShieldCheck, Truck, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { api } from "./ui";
+import { api,money } from "./ui";
 
 function useReport(path,slug) {
   const [data, setData] = useState(null);
@@ -62,7 +62,7 @@ export function Overview({settings,go}) {
     <Tile label="Courier" icon={Truck} go={()=>go("shipping")}><strong>{enabled(settings.config.couriers)}</strong><small>Enabled courier services</small></Tile>
     <Tile label="Payment" icon={CreditCard} go={()=>go("payments")}><strong>{enabled(settings.config.payments)}</strong><small>Enabled payment methods</small></Tile>
     <Tile label="Active plan" icon={ShieldCheck} go={()=>go("plan")}><strong>{planName(settings.plan)}</strong><small>{settings.expiresAt?"Expires "+new Date(settings.expiresAt).toLocaleDateString():"View plan details"}</small></Tile>
-  </div></>;
+  </div><PinnedReports key={settings.brand.slug} go={go}/></>;
 }
 
 function chartRows(days, group, month, year) {
@@ -105,3 +105,5 @@ export function TrafficReport() {
     {window.NW_LOCAL && !window.NW_LOCAL.checkoutOrigin && <p>Connect the checkout service to measure visits across devices on GitHub Pages.</p>}
   </section>;
 }
+
+function PinnedReports({go}){const [rows,S]=useState([]),[error,E]=useState("");useEffect(()=>{let live=true;api("/admin/custom-reports/dashboard").then(r=>{if(live)S(r);}).catch(e=>{if(live)E(e.message);});return()=>{live=false;};},[]);if(!rows.length&&!error)return null;return <section className="panel form"><h2>Custom report dashboard</h2>{error&&<p role="alert">{error}</p>}<div className="metricGrid">{rows.map(r=><Tile key={r.id} label={r.name} icon={Activity} go={()=>go("customReportBuilder")}>{r.total?r.metrics.map(k=><small key={k}>{k}: {r.total[k]==null?"Unavailable":["orders","customers","units","expenseCount"].includes(k)?r.total[k]:money(r.total[k]/100)}</small>):<small>Run saved version or enable a schedule to populate this tile.</small>}<small>{r.from} – {r.to}</small>{r.generatedAt&&<small>Generated {new Date(r.generatedAt).toLocaleString()}</small>}</Tile>)}</div></section>;}

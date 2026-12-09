@@ -6,7 +6,7 @@ import {acquisitionAdSpend} from "./advertisingSpend.mjs";
 import {adView,configureAds,runAdSpend} from "./advertisingSpend.mjs";
 import {replenishmentView,configureReplenishment} from "./marketplaceReplenishment.mjs";
 import {recordCart,acquisitionRecoveryReport,changeAcquisitionSpend} from "./acquisitionRecovery.mjs";
-import {retentionReport,customReport,savedReports,changeSavedReport,nextScheduledReport,generateScheduledReport,scheduledSnapshots} from "../checkout-service/advancedReports.mjs";
+import {retentionReport,customReport,savedReports,changeSavedReport,nextScheduledReport,generateScheduledReport,scheduledSnapshots,runSavedOrDraftReport,reportHistory,reportHistoryResult,dashboardReports} from "../checkout-service/advancedReports.mjs";
 import {recordPerformance,performanceReport} from "./performanceAnalytics.mjs";
 import {financialReport,changeFinancialReport} from "../checkout-service/financialReports.mjs";
 import {oauthView,oauthAction} from "./marketplaceOAuth.mjs";
@@ -614,7 +614,9 @@ async function dispatch(request, env, data, selector=null) {
     if(api==="/admin/search-console"&&["GET","POST"].includes(method))return searchConsole(env,authorized(state,session),method,b);
     if(api==="/admin/design-recovery"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>route(d,["admin","design-recovery"],url.searchParams,method,b,authorized(d,session)));
     if(api==="/admin/retention-report"&&method==="GET")return retentionReport(authorized(state,session),url.searchParams);
-    if(api==="/admin/custom-reports/run"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"custom-report:"+shop.id,60);return customReport(shop,b);}
+    if(api==="/admin/custom-reports/run"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"custom-report:"+shop.id,30);return txn(true,d=>runSavedOrDraftReport(authorized(d,session),b));}
+    if(api==="/admin/custom-reports/history"&&method==="GET"){const shop=authorized(state,session);const id=url.searchParams.get("id");return id?reportHistoryResult(shop,id):reportHistory(shop);}
+    if(api==="/admin/custom-reports/dashboard"&&method==="GET")return dashboardReports(authorized(state,session));
     if(api==="/admin/custom-reports/snapshots"&&method==="GET")return scheduledSnapshots(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="GET")return savedReports(authorized(state,session));
     if(api==="/admin/custom-reports"&&method==="POST")return txn(true,d=>changeSavedReport(authorized(d,session),b));
