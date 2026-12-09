@@ -23,6 +23,11 @@ export async function verify(fetcher=fetch){
  };
  const expected=process.env.GITHUB_SHA;
  if(expected){const release=await (await get("/buildzy-release.json?commit="+expected)).json();assert.equal(release.commit,expected,"Stale Pages deployment");}
+ // A missing public promo asset exercises the deployed Worker route without
+ // uploading data or needing a merchant account.
+ const promo=await fetcher(base+"/api/media/"+"0".repeat(64),{cache:"no-store",signal:AbortSignal.timeout(15000)});
+ assert.equal(promo.status,404,"Promo media route returned an unexpected status");
+ assert.equal(await promo.text(),"Media not found","Promo media Worker has not yet been deployed");
  await checkFrontend("/index.html","bzPriceSlider");
  await checkFrontend("/index.html","shareStyle");
  await checkFrontend("/admin.html","searchAnalyticsRefresh");

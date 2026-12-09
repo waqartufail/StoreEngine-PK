@@ -9,7 +9,7 @@
 .bzCanvasHeroBlock:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#16101aac 0%,#16101a25 82%);z-index:-1;pointer-events:none}
 .bzCanvasHeroCopy{width:100%;padding:24px clamp(15px,5vw,68px);overflow-wrap:anywhere}
 .bzCanvasHeroCopy h2{font-size:clamp(1.5rem,5vw,3.25rem);margin:0}.bzCanvasHeroCopy p{white-space:pre-wrap}
-.bzCanvasPlay,.bzCanvasSlideButtons{position:absolute;right:12px;bottom:12px}
+.bzCanvasSlideButtons{position:absolute;right:12px;bottom:12px}
 .bzCanvasHeroBlock .bzCanvasSlideButtons{left:12px;right:auto}
 .bzCanvasSlideButtons{display:flex;gap:6px}.bzCanvasStyledBlock:has(.bzCanvasSlideButtons){position:relative;padding-bottom:56px}
 .bzCanvasReveal{animation:bzCanvasFade .3s ease-out}.bzCanvasHeroBlock[data-motion=slide] .bzCanvasReveal{animation:bzCanvasSlide .35s ease-out}.bzCanvasHeroBlock[data-motion=flip] .bzCanvasReveal{animation:bzCanvasFlip .4s ease-out}.bzCanvasHeroBlock[data-motion=zoom] .bzCanvasReveal{animation:bzCanvasZoom .3s ease-out}
@@ -74,14 +74,12 @@
 .bzCanvasHeroFront::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#16101aac,#16101a25 82%);z-index:-1;pointer-events:none}
 .bzCanvasHeroBack{opacity:0;pointer-events:none;text-align:center;background:#20172a;padding:18px}
 .bzCanvasHeroBack .bzCanvasHeroMedia{z-index:0;pointer-events:auto;border:0}
-.bzCanvasWatch{justify-self:center}
 .bzCanvasHeroBlock[data-reveal=true] .bzCanvasHeroBack{opacity:1;pointer-events:auto}
 .bzCanvasHeroBlock[data-reveal=true] .bzCanvasHeroFront{opacity:0;pointer-events:none}
 .bzCanvasHeroBlock[data-motion=flip] .bzCanvasHeroBack{transform:rotateY(-180deg);opacity:1}
 .bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroBack{transform:rotateY(0deg)}
 .bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroFront{transform:rotateY(180deg);opacity:1}
 .bzCanvasHeroBlock[data-motion=flip] .bzCanvasReveal{animation:none}
-.bzCanvasPlay{z-index:2;bottom:auto;top:8px;right:8px}
 .bzCanvasProduct .bzCanvasCardFace{min-height:0;aspect-ratio:auto;min-block-size:clamp(155px,22vw,245px)}
 .bzCanvasProduct[data-shape=circle] .bzCanvasCardFace{aspect-ratio:1;min-block-size:0}
 .bzCanvasCardFront,.bzCanvasCardBack{grid-area:1/1}
@@ -100,3 +98,23 @@
 @media(max-width:650px){.bzCanvasCardGrid{grid-template-columns:repeat(var(--bz-card-mobile,2),minmax(0,1fr));gap:5px}}
 .bzVisualStage[data-device=mobile] .bzCanvasCardGrid{grid-template-columns:repeat(var(--bz-card-mobile,2),minmax(0,1fr));gap:5px}
 @media(prefers-reduced-motion:reduce){.bzCanvasHeroFront,.bzCanvasHeroBack{transition:none}}
+
+.bzCanvasScreenReader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(.bzCanvasHeroBlock,.bzCanvasProduct)[data-interactive=true]{cursor:pointer}
+:is(.bzCanvasHeroBlock,.bzCanvasProduct):focus-visible{outline:2px solid var(--accent,#7335d4);outline-offset:2px}
+/* Leave a strip of the banner itself tappable without covering the provider controls. */
+.bzCanvasHeroBlock[data-media=embed] .bzCanvasHeroBack iframe{height:calc(100% - 32px)}
+.bzCanvasCardFace[data-back=true]{background:var(--bz-canvas-back-bg)}
+.bzCanvasCardFront[inert],.bzCanvasCardBack[inert]{visibility:hidden;pointer-events:none}
+.bzCanvasCardBack{color:var(--bz-canvas-back-ink);overflow:hidden}
+.bzCanvasCardBack[data-photo=true] .bzCanvasCardBackInfo{background:color-mix(in srgb,var(--bz-canvas-back-bg) 86%,transparent)}
+.bzCanvasCardBack[data-layout=stack][data-photo=true]{grid-template-rows:minmax(0,1fr) auto}
+.bzCanvasCardBack[data-layout=split][data-photo=true]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.bzCanvasCardBack[data-layout=split][data-photo=true] .bzCanvasCardBackInfo{text-align:start;justify-items:start}
+.bzCanvasCardBack>img{width:100%;height:100%;min-height:0;object-fit:cover}
+.bzCanvasProduct[data-shape=circle] .bzCanvasCardBack[data-layout=split] .bzCanvasCardBackInfo{padding-inline:5px 20%;font-size:.8rem}
+.bzCanvasCardControls[data-side=back]{color:var(--bz-canvas-back-ink);background:var(--bz-canvas-back-bg);border-radius:12px;margin-top:5px}
+.bzCanvasCardControls:not(:empty){display:grid;gap:5px;padding:7px}
+.bzCanvasCardControls:empty{display:none}
+.bzCanvasCardControls .bzVariantSelector :is(select,.bzVariantSelectLabel){width:100%;min-width:0}
+.bzCanvasShareMenu button[data-brand=instagram] svg{fill:currentColor}

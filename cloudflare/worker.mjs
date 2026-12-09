@@ -996,7 +996,7 @@ const worker = {
       const revokeHook=url.pathname.match(/^\/api\/webhooks\/marketplace\/(meta|tiktok|ebay)(?:\/(sandbox))?$/);if(revokeHook){if(revokeHook[2]&&revokeHook[1]!=="ebay")fail("Unavailable.",404);if(env.MARKETPLACE_WEBHOOK_ORIGIN!==url.origin)fail("Webhook origin unavailable.",404);return await revocationWebhook(request,env,revokeHook[1],revokeHook[2]||"production");}
       const fontMatch=url.pathname.match(/^\/api\/fonts\/([a-zA-Z0-9_-]+)\/([a-f0-9]{64})$/);if(fontMatch&&request.method==="GET")return serveFont(env.DB,fontMatch[1],fontMatch[2]);
       const mediaId=url.pathname.match(/^\/api\/media\/([a-f0-9]{64})$/)?.[1];
-      if(mediaId&&request.method==="GET")return serveMedia(env.DB,mediaId);
+      if(mediaId&&["GET","HEAD"].includes(request.method))return serveMedia(env.DB,mediaId,request);
       if(url.pathname==="/api/admin/media"&&["GET","POST","DELETE"].includes(request.method)){
         if(!allowed.includes(origin)||request.headers.get("X-NW-Request")!=="portal")fail("Invalid upload origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
@@ -1007,7 +1007,7 @@ const worker = {
         if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
         const body=await readBody(request,1500000);
-        await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt",env,request);try{const result=await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected",env,request);throw e;}
+        await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt",env,request);try{const result=await saveMedia(env.DB,body.promo??body.image,env.PAGES_ORIGIN,shop.id,body.name,body.promo!==undefined);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected",env,request);throw e;}
       }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){

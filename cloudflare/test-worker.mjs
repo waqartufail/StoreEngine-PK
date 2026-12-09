@@ -209,6 +209,27 @@ const savedMenu = { ...menuConfig, enabled:true,style:"glass",placement:"top",ba
 };
 assert.equal(menuValidationError(savedMenu),"");
 assert.ok(menuValidationError({ ...savedMenu,items:[{label:"Unsafe",kind:"external",value:"javascript:alert(1)"}] }));
+{
+ const bytes=Buffer.from([0,0,0,16,102,116,121,112,105,115,111,109,0,0,0,0]);
+ const payload={name:"test.mp4",promo:"data:video/mp4;base64,"+bytes.toString("base64")};
+ assert.equal((await api("/admin/media","POST",payload)).code,401);
+ assert.equal((await api("/admin/media","POST",{...payload,promo:"data:video/mp4;base64,AAAA"},merchant.data.token)).code,400);
+ const upload=await api("/admin/media","POST",payload,merchant.data.token);
+ assert.equal(upload.code,200);
+ const mediaUrl="https://storeengine-api.test/api/media/"+upload.data.id;
+ const saved=await worker.fetch(new Request(mediaUrl),env);
+ assert.equal(saved.headers.get("Content-Type"),"video/mp4");
+ assert.deepEqual(Buffer.from(await saved.arrayBuffer()),bytes);
+ const partial=await worker.fetch(new Request(mediaUrl,{headers:{Range:"bytes=4-7"}}),env);
+ assert.equal(partial.status,206);
+ assert.equal(partial.headers.get("Content-Range"),"bytes 4-7/16");
+ assert.equal(await partial.text(),"ftyp");
+ const head=await worker.fetch(new Request(mediaUrl,{method:"HEAD"}),env);
+ assert.equal(head.headers.get("Accept-Ranges"),"bytes");assert.equal(head.headers.get("Content-Length"),"16");
+ assert.equal((await worker.fetch(new Request(mediaUrl,{headers:{Range:"bytes=100-"}}),env)).status,416);
+ assert.equal((await api("/admin/media","GET",undefined,merchant.data.token)).data.items.some(x=>x.id===upload.data.id),false);
+}
+
 const menuSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
 assert.equal((await api("/admin/brand","PUT",{
   ...menuSettings.brand,version:menuSettings.version,

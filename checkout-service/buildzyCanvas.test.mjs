@@ -74,3 +74,15 @@ test("card layout and Canvas menu are validated before reaching the storefront",
  assert.equal(design.menu.items[0].value,"Tea");
  assert.equal(cleanBuildzyCanvas({version:1,menu:{...good,items:[{label:"Bad",kind:"external",value:"javascript:alert(1)"}]}}).menu,undefined);
 });
+
+test("card back presets, Instagram, and independent Add presentation survive persistence",()=>{
+ const old=cleanBuildzyCanvas({version:1,card:{action:"plus"}}).card;
+ assert.equal(old.addFormat,"plus");
+ const card=cleanBuildzyCanvas({version:1,card:{action:"both",backLayout:"split",backColor:"#224466",backBackground:"url(bad)",addFormat:"text",addLabel:"  Buy now  ",share:["instagram","instagram"]}}).card;
+ assert.equal(card.action,"both");
+ assert.equal(card.backLayout,"split");
+ assert.equal(card.backColor,"#224466");
+ assert.equal(card.backBackground,"#fff6eb");
+ assert.equal(card.addLabel,"Buy now");
+ assert.deepEqual(card.share,["instagram"]);
+});

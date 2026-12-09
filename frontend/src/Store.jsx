@@ -1,4 +1,4 @@
-import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle} from "./CanvasSurface";
+import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
 import {sessionSocialAttribution,socialLanding} from "../../checkout-service/socialAttribution.mjs";
@@ -128,11 +128,13 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
   };
   if(design.canvas?.card){
     const config=design.canvas.card;
+    const cardMode=detailMode?"select":design.cardVariantMode;
+    const variantPicker=requiresChoice?<VariantSelector product={p} mode={cardMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:null;
     return <CanvasProductCard config={config} product={{...p,imageUrl:p.imageUrl||p.gallery?.[0]||brand.logo||logo}}
       url={new URL(detailUrl,location.href).href} price={fmt(p.salePrice)}
       preview={Boolean(window.NW_LOCAL?.preview)} test
-      add={<button type="button" className="cta" aria-label={detailMode?"Choose options for "+p.name:"Add "+p.name+" to bag"} disabled={disabled} onClick={()=>detailMode?location.assign(detailUrl):change(itemId,(bag.items[itemId]||0)+1)}>{detailMode?t("Choose options"):config.action==="plus"?"+":t("Add to bag")}</button>}
-      variantControl={sections.Variant} wishlist={wish&&<WishButton product={p} wish={wish}/>}/>;
+      add={<button type="button" className="cta" aria-label={"Add "+p.name+" to bag"} disabled={(requiresChoice&&!variant)||available<=(bag.items[itemId]||0)} onClick={()=>change(itemId,(bag.items[itemId]||0)+1)}>{canvasAddText(config,t)}</button>}
+      variantControl={variantPicker} wishlist={wish&&<WishButton product={p} wish={wish}/>}/>;
   }
   const order=Object.keys(sections).sort((a,b)=>Number(design["card"+a+"Position"]?.slice(4))-Number(design["card"+b+"Position"]?.slice(4)));
   return <article className="product bzIndependentCard" data-variant-mode={design.cardVariantMode} data-card-template={design.cardTemplate} data-card-spacing={design.cardSpacing} data-card-surface={design.cardSurface} data-photo-fit={design.cardPhotoFit} style={{"--bz-card-ratio":design.cardPhotoRatio}}>

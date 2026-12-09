@@ -1,5 +1,7 @@
 import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
 // Shared between checkout Worker, the live storefront and Canvas Studio.
+export const promoMaxBytes=1024*1024;
+export const promoFileTypes={mp4:"video/mp4",webm:"video/webm",gif:"image/gif"};
 export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
 export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",section:"Section",footer:"Footer"};
 export const canvasIcons={
@@ -9,7 +11,7 @@ export const canvasIcons={
   search:["Search","SearchCheck","ScanSearch","ZoomIn","SearchCode"],
   menu:["Menu","AlignJustify","LayoutList","List","PanelLeft","Ellipsis"],
 };
-export const canvasSocial={whatsapp:"WhatsApp",facebook:"Facebook",x:"X",linkedin:"LinkedIn",pinterest:"Pinterest",copy:"Copy link"};
+export const canvasSocial={whatsapp:"WhatsApp",facebook:"Facebook",x:"X",linkedin:"LinkedIn",pinterest:"Pinterest",instagram:"Instagram",copy:"Copy link"};
 const one=(v,values,fallback)=>values.includes(v)?v:fallback;
 const s=(v,max)=>typeof v==="string"?v.slice(0,max):"";
 export const canvasColor=(v,otherwise="")=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:otherwise;
@@ -58,7 +60,12 @@ export function cleanCanvasCard(raw={}){
     share:Array.isArray(raw?.share)?[...new Set(raw.share.filter(x=>typeof x==="string"&&Object.hasOwn(canvasSocial,x)))]:[],
     desktopColumns:num(raw?.desktopColumns,1,6,4),mobileColumns:num(raw?.mobileColumns,1,3,2),
     backImage:canvasUrl(raw?.backImage),backImageMode:one(raw?.backImageMode,["none","alternate","custom"],raw?.backImage?"custom":"none"),
-    backTitle:raw?.backTitle===true,backDescription:raw?.backDescription===true,
+    backTitle:raw?.backTitle!==false,backDescription:raw?.backDescription===true,
+    backLayout:one(raw?.backLayout,["cover","stack","split"],"cover"),
+    backColor:canvasColor(raw?.backColor,canvasColor(raw?.color,"#261935")),
+    backBackground:canvasColor(raw?.backBackground,canvasColor(raw?.background,"#fff6eb")),
+    addFormat:one(raw?.addFormat,["plus","text"],raw?.action==="plus"?"plus":"text"),
+    addLabel:s(raw?.addLabel,32).trim(),
     actionSide:one(raw?.actionSide,["front","back","both","hidden"],"back"),
     sharePlacement:one(raw?.sharePlacement,["below","front","back","hidden"],"below"),
     shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),

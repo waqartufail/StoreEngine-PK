@@ -1,16 +1,17 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
-import {canvasPromo,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
 import {optimizeDesignImage} from "./designImage";
-import {CanvasBlock,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasPageHeight,canvasBlockBox,canvasGridStyle} from "./CanvasSurface";
+import {CanvasBlock,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasPageHeight,canvasBlockBox,canvasGridStyle,canvasAddText} from "./CanvasSurface";
 import "./visualCanvasStudio.css";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
 import {readStoreMenu,menuValidationError} from "./menuConfig";
 import StoreMenuEditor from "./StoreMenuEditor";
 import StoreMenu from "./StoreMenu";
+import VariantSelector from "./VariantSelector";
 
 const blank=()=>({version:1,pages:{}});
 const emptyPage={blocks:[],color:"",image:"",layout:"flow"};
@@ -23,10 +24,10 @@ function Select({label,value,choices,edit}){
 function Input({label,value,edit,type="text",...props}){return <label>{label}<input aria-label={label} type={type} value={value??""} onChange={e=>edit(type==="number"?Number(e.target.value):e.target.value)} {...props}/></label>;}
 function Check({label,value,edit}){return <label className="check"><input type="checkbox" checked={!!value} onChange={e=>edit(e.target.checked)}/>{label}</label>;}
 function Color({label,value,edit}){return <label>{label}<div className="bzVisualColor"><input type="color" aria-label={label} value={value||"#ffffff"} onChange={e=>edit(e.target.value)}/><span>{value||"Theme default"}</span><button type="button" onClick={()=>edit("")} disabled={!value}>Reset</button></div></label>;}
-function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",validator=canvasUrl}){
+function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",uploadLabel="Upload file",validator=canvasUrl}){
  const [text,T]=useState(value||""),[error,E]=useState(false);
  useEffect(()=>{T(value||"");E(false);},[value]);
- return <div className="bzVisualSource"><label>{label}<input aria-label={label} type="url" value={text} placeholder="https://" onChange={e=>T(e.target.value)} onBlur={()=>{const url=validator(text.trim());E(!!text&&!url);if(!text||url)edit(url);}}/></label>{error&&<small role="alert">Use a valid HTTPS URL.</small>}{upload&&<label className="bzVisualUpload">Upload file<input aria-label={"Upload "+label} type="file" accept={accept} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f,edit);e.target.value="";}}/></label>}</div>;
+ return <div className="bzVisualSource"><label>{label}<input aria-label={label} type="url" value={text} placeholder="https://" onChange={e=>T(e.target.value)} onBlur={()=>{const url=validator(text.trim());E(!!text&&!url);if(!text||url)edit(url);}}/></label>{error&&<small role="alert">Use a valid HTTPS URL.</small>}{upload&&<label className="bzVisualUpload">{uploadLabel}<input aria-label={uploadLabel==="Upload file"?"Upload "+label:uploadLabel} type="file" accept={accept} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f,edit);e.target.value="";}}/></label>}</div>;
 }
 function BrandLogo({h,brand,device}){
  const src=h.logo||brand.logo||engineFavicon;
@@ -42,6 +43,12 @@ function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},int
  </div>{separate&&nav}</div>;
 }
 const samples=[{id:"sample",name:"Karak Chai Blend",salePrice:850,imageUrl:""}];
+function PreviewProductCard({config,product,test=false,showBack=false}){
+ const [selected,setSelected]=useState("");
+ return <CanvasProductCard config={config} product={product} price={money(product.salePrice)} preview test={test} showBack={showBack}
+   variantControl={<VariantSelector product={product} value={selected} onChange={setSelected} compact/>}
+   add={<button type="button" className="cta" disabled={!!product.variants?.length&&!selected}>{canvasAddText(config)}</button>}/>;
+}
 const savedKey=x=>JSON.stringify(x||blank());
 const trimPages=(canvas)=>cleanBuildzyCanvas(canvas)||blank();
 export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasExit,canvasMessage}){
@@ -169,6 +176,22 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    }catch(e){B(e.message||"Upload failed.");}
    finally{if(url)URL.revokeObjectURL(url);I(false);op.current=false;}
  }
+ async function uploadPromo(file,done,kind){
+   if(op.current)return;
+   const extension=file.name.split(".").at(-1)?.toLowerCase();
+   const mime=Object.hasOwn(promoFileTypes,extension)?promoFileTypes[extension]:"";
+   if(!mime||(kind==="gif")!==(mime===promoFileTypes.gif)||file.size>promoMaxBytes||!file.size){
+     B(kind==="gif"?"Choose a GIF up to 1 MiB.":"Choose an MP4 or WebM up to 1 MiB.");return;
+   }
+   op.current=true;I(true);B("");
+   try{
+     const raw=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not read the promo file."));reader.readAsDataURL(file);});
+     const result=await api("/admin/media","POST",{promo:"data:"+mime+";base64,"+String(raw).split(",")[1],name:file.name});
+     const url=canvasUrl(result.url);if(!url)throw Error("Upload did not return a usable HTTPS URL.");
+     done(url);B("Promo uploaded. Preview it before publishing.");
+   }catch(e){B(e.message||"Promo upload failed.");}
+   finally{I(false);op.current=false;}
+ }
  function payload(){
    if(canvas.menu){const issue=menuValidationError(menu);if(issue)throw Error("Store menu: "+issue);}
    const next={...original,canvas:trimPages(canvas),journey};
@@ -201,6 +224,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    apply(()=>now);L(now);B("Saved draft loaded.");
  }
  const canvasProducts=catalog.length?catalog.slice(0,12):samples;
+ const cardSample=canvasProducts.find(p=>p.variants?.length)||{...canvasProducts[0],variantOptionName:"Size",variants:[{id:"small",label:"Small",stock:5},{id:"large",label:"Large",stock:8}]};
  const selectedIcon=select.startsWith("icon-")?select.slice(5):"bag";
  const selectedImage=header.custom?.[selectedIcon]||"";
  const choiceIcon=v=>updateCanvas(c=>{const h=cleanCanvasHeader(c.header),custom={...h.custom};delete custom[selectedIcon];return {...c,header:{...h,useCustom:true,icons:{...h.icons,[selectedIcon]:v},custom}};});
@@ -262,12 +286,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            {!preview&&<button type="button" className="bzVisualInsert" aria-label={"Add block before "+(b.label||canvasBlocks[b.type])} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i)} onClick={()=>{K(i);Y(true);if(select.startsWith("icon-"))pick("page");}}>+{slot===i?" Choose a block":""}</button>}
            <div className="bzVisualBlock" data-selected={!preview&&select===b.id} style={canvasBlockBox(b)} onClick={()=>{if(!preview&&select!==b.id)pick(b.id);}}>
              {!preview&&select===b.id&&<button type="button" draggable={!locked} className="bzVisualHandle" onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}}><GripVertical size={14}/>{canvasBlocks[b.type]}</button>}
-             <div onClickCapture={noEdit}><CanvasBlock block={b} preview test={preview||select===b.id}>{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(card)}>{canvasProducts.map(p=><div key={p.id} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><CanvasProductCard config={card} product={p} price={money(p.salePrice)} preview test={preview} add={<button type="button">{card.action==="plus"?"+":"Add to bag"}</button>}/></div>)}</div>}</CanvasBlock></div>
+             <div onClickCapture={noEdit}><CanvasBlock block={b} preview test={preview||select===b.id}>{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(card)}>{canvasProducts.map(p=><div key={p.id} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={card} product={p} test={preview}/></div>)}</div>}</CanvasBlock></div>
              {!preview&&select===b.id&&<button type="button" className="bzVisualResize" aria-label="Resize control" onPointerDown={e=>sizeStart(e,b)} onPointerMove={sizeMove} onPointerUp={sizeEnd} onPointerCancel={sizeCancel}>↘</button>}
            </div>
          </React.Fragment>)}
          {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{K(activePage.blocks.length);Y(true);if(select.startsWith("icon-"))pick("page");}}>＋ Add a block here</button>}
-         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · Default</p><CanvasProductCard config={card} product={canvasProducts[0]} price={money(canvasProducts[0].salePrice)} preview add={<button type="button">{card.action==="plus"?"+":"Add to bag"}</button>}/></div><div><p>Back · On hover</p><CanvasProductCard config={card} product={canvasProducts[0]} price={money(canvasProducts[0].salePrice)} preview showBack add={<button type="button">{card.action==="plus"?"+":"Add to bag"}</button>}/></div></div>}
+         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · Default</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
        {!preview&&(select==="logo"||select.startsWith("icon-"))&&<section className="bzVisualLogoPreviews"><h2>Logo previews</h2><p>Desktop</p><HeaderPreview h={header} brand={brand} device="desktop" pick={pick}/><p>Mobile</p><HeaderPreview h={header} brand={brand} device="mobile" pick={pick}/></section>}
@@ -299,7 +323,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          </>}
          {tab==="Interaction"&&<>
            {["hero","gallery","image"].includes(block.type)?<Select label="Effect" value={block.hover} choices={["none","fade","slide","flip","zoom"]} edit={v=>patchBlock("hover",v)}/>:<p>Use the button link in Content to set this block's action.</p>}
-           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source key={block.mediaKind} label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)} validator={v=>canvasPromo(v,block.mediaKind)?canvasUrl(v):""}/><p>Use a direct MP4, WebM or GIF link. YouTube and Vimeo reveal a Watch button; the video must allow embedding. On mobile, tap Play promo.</p></>}
+           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source key={block.mediaKind} label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)} validator={v=>canvasPromo(v,block.mediaKind)?canvasUrl(v):""} upload={(file,done)=>uploadPromo(file,done,block.mediaKind)} uploadLabel={block.mediaKind==="gif"?"Upload GIF":"Upload video"} accept={block.mediaKind==="gif"?"image/gif,.gif":"video/mp4,video/webm,.mp4,.webm"}/><p>Upload a public promo file up to 1 MiB, or paste a direct MP4, WebM or GIF link. YouTube and Vimeo links must allow embedding. On mobile, tap the banner to flip it.</p></>}
            {block.type==="gallery"&&<Select label="On click" value={block.click} choices={{lightbox:"Open full screen",none:"Do nothing"}} edit={v=>patchBlock("click",v)}/>}
          </>}
          <div className="bzVisualTabs"><button type="button" aria-label="Move up" disabled={locked||activePage.blocks[0]?.id===block.id} onClick={()=>move(block.id,activePage.blocks.findIndex(b=>b.id===block.id)-1)}><ArrowUp size={16}/></button><button type="button" aria-label="Move down" disabled={locked||activePage.blocks.at(-1)?.id===block.id} onClick={()=>move(block.id,activePage.blocks.findIndex(b=>b.id===block.id)+2)}><ArrowDown size={16}/></button><button type="button" aria-label="Delete control" disabled={locked} onClick={()=>{pageAt(page,p=>({...p,blocks:p.blocks.filter(b=>b.id!==block.id)}));pick("page");}}><Trash2 size={16}/></button></div>
@@ -325,14 +349,22 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
          <Select label="Hover effect" value={card.hover} choices={["none","flip","fade","slide","zoom"]} edit={v=>patchCard("hover",v)}/>
          <Select label="Price placement" value={card.price} choices={{above:"Above product name",below:"Below product name",overlay:"On the image",back:"Back of card"}} edit={v=>patchCard("price",v)}/>
-         <Select label="Card action" value={card.action} choices={{both:"Add to bag and View details",add:"Add to bag",plus:"+ only",details:"View details"}} edit={v=>patchCard("action",v)}/>
+         <Select label="Card action" value={card.action==="plus"?"add":card.action} choices={{both:"Add to bag and View details",add:"Add to bag",details:"View details"}} edit={v=>patchCard("action",v)}/>
+         {card.action!=="details"&&<><Select label="Add button format" value={card.addFormat} choices={{plus:"Plus sign (+)",text:"Button text"}} edit={v=>patchCard("addFormat",v)}/>
+           {card.addFormat==="text"&&<Input label="Add button text" value={card.addLabel} placeholder="Add to bag" edit={v=>patchCard("addLabel",v)} maxLength={32}/>}</>}
          <Select label="Show card action on" value={card.actionSide} choices={{front:"Front",back:"Back",both:"Both sides",hidden:"Hide"}} edit={v=>patchCard("actionSide",v)}/>
+         <h3>Back of card</h3>
+         {card.hover==="none"&&<p>Choose a hover effect to enable the back.</p>}
+         <Select label="Back layout" value={card.backLayout} choices={{cover:"Full image with overlay",stack:"Image above details",split:"Image beside details"}} edit={v=>patchCard("backLayout",v)}/>
+         <Color label="Back background color" value={card.backBackground} edit={v=>patchCard("backBackground",v)}/>
+         <Color label="Back text color" value={card.backColor} edit={v=>patchCard("backColor",v)}/>
+         <p>Variants appear on the back when the product has options.</p>
          <Select label="Back image" value={card.backImageMode} choices={{none:"No image",alternate:"Next product gallery image",custom:"Custom image"}} edit={v=>patchCard("backImageMode",v)}/>
          {card.backImageMode==="custom"&&<Source label="Card back image" value={card.backImage} edit={v=>patchCard("backImage",v)} upload={upload}/>}
          <Check label="Show product name on back" value={card.backTitle} edit={v=>patchCard("backTitle",v)}/>
          <Check label="Show product description on back" value={card.backDescription} edit={v=>patchCard("backDescription",v)}/>
-         <Select label="Share button placement" value={card.sharePlacement} choices={{below:"Below card",front:"Front",back:"Back",hidden:"Hide"}} edit={v=>patchCard("sharePlacement",v)}/>
-         <p>Choose share destinations. If none are selected, visitors can still copy the product link.</p>
+         <Select label="Share button placement" value={card.sharePlacement} choices={{below:"Bottom of card (always)",front:"Bottom of front",back:"Bottom of back",hidden:"Hide"}} edit={v=>patchCard("sharePlacement",v)}/>
+         <p>Choose share destinations. If none are selected, visitors can still copy the product link. Instagram copies the product link for pasting.</p>
          <div className="bzVisualGlyphs">{Object.entries(canvasSocial).map(([k,label])=><button type="button" key={k} title={label} aria-label={label} aria-pressed={card.share.includes(k)} onClick={()=>patchCard("share",card.share.includes(k)?card.share.filter(x=>x!==k):[...card.share,k])}><CanvasSocialIcon name={k}/></button>)}</div>
          <Select label="Share icon" value={card.shareIcon} choices={canvasIcons.share} edit={v=>patchCard("shareIcon",v)}/><Source label="Custom share icon" value={card.shareImage} edit={v=>patchCard("shareImage",v)} upload={upload}/>
        </>}

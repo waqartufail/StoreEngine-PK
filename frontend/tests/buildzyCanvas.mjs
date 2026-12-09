@@ -31,13 +31,21 @@ try{
     page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
     const brand={slug:"canvas-test",name:"Canvas Test",browserTitle:"Canvas Test",theme:"royal",homepage:{},socialLinks:[]};
     let recovery={revision:0,draft:null,library:[],versions:[]};
-    let throwSave=true,publishes=0;
+    let throwSave=true,publishes=0,uploads=0;
+    const storedPath="/api/media/"+"b".repeat(64);
     await ctx.route("https://canvas.example/**",async route=>{
       const {pathname}=new URL(route.request().url()),method=route.request().method();
       if(pathname==="/admin"||pathname==="/store/canvas-test")return route.fulfill({contentType:"text/html",body:html});
-      if(pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
+      if(pathname==="/api/admin/media"&&method==="POST"){
+        const {promo,name}=route.request().postDataJSON();
+        assert.equal(name,"promo.webm");
+        assert.equal(promo,"data:video/webm;base64,"+promoVideo.toString("base64"));
+        uploads++;
+        return route.fulfill({json:{url:"https://canvas.example"+storedPath}});
+      }
+      if(pathname===storedPath||pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:4},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,variants:[],gallery:[]}))}});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:4},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
       if(pathname==="/api/admin/design-recovery"){
         if(method==="PUT"){
           if(throwSave){throwSave=false;return route.fulfill({status:503,json:{message:"Simulated save failure"}});}
@@ -51,7 +59,11 @@ try{
         assert.equal(req.version,1);
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
         assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"video");
+        assert.equal(layout.canvas.pages.home.blocks[0].media,"https://canvas.example"+storedPath);
         assert.equal(layout.canvas.card.sharePlacement,"back");
+        assert.equal(layout.canvas.card.backLayout,"split");
+        assert.equal(layout.canvas.card.addFormat,width>600?"plus":"text");
+        assert.ok(layout.canvas.card.share.includes("instagram"));
         assert.equal(layout.canvas.menu.items[0].label,"Browse teas");
         assert.equal(layout.canvas.header.icons.bag,"ShoppingCart");
         assert.equal(layout.canvas.card.shape,"circle");
@@ -102,11 +114,19 @@ try{
     await props.getByLabel("Effect",{exact:true}).selectOption("flip");
 
     const media=props.getByLabel("Promo media HTTPS URL",{exact:true});await media.fill("https://canvas.example/assets/promo.webm");await media.press("Tab");
+    await props.getByLabel("Upload video",{exact:true}).setInputFiles({name:"promo.webm",mimeType:"video/webm",buffer:promoVideo});
+    await canvas.getByText("Promo uploaded. Preview it before publishing.",{exact:true}).first().waitFor();
+    assert.equal(uploads,1);
+    assert.equal(await media.inputValue(),"https://canvas.example"+storedPath);
     await toolbox.getByRole("button",{name:"Products",exact:true}).click();
     await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
     await props.getByLabel("Hover effect",{exact:true}).selectOption("flip");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
+    await props.getByLabel("Add button format").selectOption(width>600?"plus":"text");
+    if(width<600)await props.getByLabel("Add button text").fill("Buy this tea");
+    await props.getByLabel("Back layout").selectOption("split");
+    await props.getByRole("button",{name:"Instagram",exact:true}).click();
     await props.getByLabel("Back image",{exact:true}).selectOption("custom");
     const rear=props.getByLabel("Card back image",{exact:true});await rear.fill("https://canvas.example/assets/cover.svg");await rear.press("Tab");
     await props.getByLabel("Show product name on back").check();
@@ -127,7 +147,7 @@ try{
     await props.getByRole("button",{name:"Apply recommendation",exact:true}).click();
     await canvas.getByRole("button",{name:"Preview",exact:true}).click();
     const previewHero=stage.locator(".bzCanvasHeroBlock");
-    if(width>600)await previewHero.hover();else await previewHero.getByRole("button",{name:"Play promo"}).tap();
+    if(width>600)await previewHero.hover();else await previewHero.tap({position:{x:10,y:12}});
     await stage.locator("video").evaluate(video=>new Promise((resolve,reject)=>{if(video.readyState>=2)return resolve();video.addEventListener("loadeddata",resolve,{once:true});setTimeout(()=>reject(Error("Studio promo did not load")),5000);}));
     await canvas.getByRole("button",{name:"Back to editing",exact:true}).click();
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
@@ -147,9 +167,11 @@ try{
     await load(shop,"/store/canvas-test");
     await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
     const hero=shop.locator(".bzCanvasHeroBlock");
-    if(width>600)await hero.hover();else await hero.getByRole("button",{name:"Play promo"}).tap();
+    if(width>600)await hero.hover();else await hero.tap({position:{x:10,y:12}});
     await shop.waitForFunction(()=>{const video=document.querySelector(".bzCanvasHeroBack video");return video?.videoWidth===32&&video.currentTime>0;});
     assert.equal(await hero.getAttribute("data-reveal"),"true");
+    assert.equal(await hero.getByRole("button",{name:/promo|cover/i}).count(),0);
+    if(width<600){await hero.tap({position:{x:10,y:12}});assert.equal(await hero.getAttribute("data-reveal"),"false");}
     const nav=shop.getByRole("navigation",{name:"Store navigation"});
     if(width<850)await nav.getByRole("button",{name:"Menu"}).click();
     await nav.getByRole("link",{name:"Browse teas"}).waitFor();
@@ -157,13 +179,27 @@ try{
     const grid=shop.locator(".bzCanvasCardGrid");
     assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?3:2);
     assert.equal(await shop.locator(".bzCanvasLogoApplied").count(),1);
-    const first=grid.locator("article").filter({hasText:"Karak Chai Blend"});
+    const first=grid.getByRole("article",{name:"Karak Chai Blend"});
     assert.equal(await first.getByRole("button",{name:"Share",exact:true}).count(),0);
-    if(width>600)await first.hover();else await first.getByRole("button",{name:"Show options"}).tap();
+    assert.equal(await first.getByRole("combobox").count(),0);
+    if(width>600)await first.hover();else await first.tap({position:{x:16,y:16}});
+    assert.equal(await first.getAttribute("data-back"),"true");
+    assert.equal(await first.getByRole("button",{name:/show options|show product/i}).count(),0);
+    const variant=first.getByRole("combobox",{name:"Size — Karak Chai Blend"});
+    const add=first.getByRole("button",{name:"Add Karak Chai Blend to bag"});
+    assert.ok(await add.isDisabled());
+    assert.equal(await variant.locator('option[value="small"]').evaluate(o=>o.disabled),true);
+    await variant.selectOption("large");
+    assert.equal(await add.textContent(),width>600?"+":"Buy this tea");
+    assert.equal(await first.evaluate(article=>article.lastElementChild.className),"bzCanvasShare");
     assert.equal(await first.locator(".bzCanvasCardBack").getAttribute("data-photo"),"true");
     await first.getByRole("button",{name:"Share",exact:true}).click();
     await first.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
-    await first.getByRole("button",{name:"Add Karak Chai Blend to bag"}).click();
+    await ctx.grantPermissions(["clipboard-read","clipboard-write"],{origin:"https://canvas.example"});
+    await first.getByRole("button",{name:"Instagram",exact:true}).click();
+    await first.getByRole("status").getByText("Link copied. Paste it in Instagram.").waitFor();
+    assert.match(await shop.evaluate(()=>navigator.clipboard.readText()),/products\/1/);
+    await add.click();
     await shop.getByRole("button",{name:"Bag (1)",exact:true}).waitFor();
     await exit.click();await launcher.waitFor();
     await launcher.click();await toolbox.getByRole("button",{name:"Text",exact:true}).click();await exit.click();
