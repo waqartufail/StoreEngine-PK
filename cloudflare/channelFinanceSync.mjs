@@ -16,7 +16,8 @@ export async function readTikTokFinance(c,externalId,fetcher=fetch){
  if(d?.order_id!==externalId||!/^[A-Z]{3}$/.test(d.currency||"")||!Array.isArray(d.sku_transactions)||d.sku_transactions.length>200)fail("Settlement identity requires review.",502);
  const amounts=Object.fromEntries(["revenue_amount","fee_and_tax_amount","shipping_cost_amount","settlement_amount"].map(k=>[k,decimal(d[k])]));
  if(Object.values(amounts).some(v=>v===null))fail("Settlement amount schema requires review.",502);
- return {currency:d.currency,...amounts,lines:d.sku_transactions.map(x=>({sku:safe(x.sku_id),statement:safe(x.statement_id),quantity:safe(x.quantity),settlement:decimal(x.settlement_amount),revenue:decimal(x.revenue_amount),refund:decimal(x.revenue_breakdown?.refund_subtotal_before_discount_amount),feeTax:decimal(x.fee_tax_amount),shipping:decimal(x.shipping_cost_amount)}))};
+ const fee=d.fee_tax_breakdown?.fee,statementId=typeof d.statement_id==="string"?d.statement_id:"",stamp=Number(d.statement_time),postedAt=Number.isSafeInteger(stamp)&&stamp>0&&stamp<4102444800?new Date(stamp*1000).toISOString():"";const feeEvidence=fee&&typeof fee==="object"&&!Array.isArray(fee)&&statementId&&postedAt&&Object.keys(fee).length<=100&&Object.values(fee).every(v=>decimal(v)!==null)?{fees:fee,statementId,postedAt}:null;
+ return {currency:d.currency,...amounts,feeEvidence,lines:d.sku_transactions.map(x=>({sku:safe(x.sku_id),statement:safe(x.statement_id),quantity:safe(x.quantity),settlement:decimal(x.settlement_amount),revenue:decimal(x.revenue_amount),refund:decimal(x.revenue_breakdown?.refund_subtotal_before_discount_amount),feeTax:decimal(x.fee_tax_amount),shipping:decimal(x.shipping_cost_amount)}))};
 }
 export function nextFinanceSync(s,connections,now=Date.now()){
  const out=[];
