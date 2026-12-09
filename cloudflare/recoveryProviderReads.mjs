@@ -1,6 +1,6 @@
 // Fixed-host, read-only recovery APIs. OAuth token exchange is the only authentication write.
 const fail=m=>{throw Error(m);},id=(v,re)=>typeof v==="string"&&re.test(v),minor=v=>Number.isSafeInteger(v)&&v>=0;
-export const recoveryReadAdapters=["safepay","stripe","paypal","razorpay","cashfree","paytabs","moyasar"];
+export const recoveryReadAdapters=["safepay","stripe","paypal","razorpay","cashfree","paytabs","moyasar","payu"];
 const currencies=new Set(["PKR","USD","GBP","EUR","AUD","CAD","INR","AED","SAR","SGD","NZD","HKD","MYR","THB","PHP","CHF","SEK","NOK","DKK","PLN","CZK","MXN","BRL"]);
 export function twoDecimalCurrency(c){return currencies.has(c);}
 const money=(m,c)=>{if(m?.currency_code!==c||typeof m.value!=="string"||!/^\d{1,12}(?:\.\d{1,2})?$/.test(m.value))fail("PayPal currency or amount invalid");const [a,b=""]=m.value.split(".");const n=Number(BigInt(a)*100n+BigInt(b.padEnd(2,"0")));if(!minor(n))fail("Amount overflow");return n;};
@@ -116,4 +116,35 @@ export async function moyasarDiscovery(p,c,t,target,state=null,fetcher=fetch){
   if(created>=t.after*1000&&created<=t.before*1000&&!seen.has(x.transactionId))fail("Local paid Moyasar transaction absent from provider listing");
  }
  return {status:"Match",reason:"Moyasar account payment listing traversed; individual refund evidence checked separately"};
+}
+
+/** PayU India: v2 payment verification and complete legacy action history.
+ * Only INR direct captures, with exact original merchant and refund IDs.
+ * POSTs are information queries, never payment or refund initiation. */
+export async function payuRecovery(p,o,c,fetcher=fetch){
+ const numeric=/^\d{1,30}$/,txn=/^[A-Za-z0-9_-]{1,100}$/;
+ if(!["sandbox","live"].includes(p.environment)||p.currency!=="INR"||p.id!==p.transactionId||!id(p.transactionId,txn)||!id(p.captureId,numeric)||!id(c.apiKey,/^[A-Za-z0-9_-]{1,128}$/)||!id(c.secretKey,/^[\x21-\x7e]{1,2048}$/)||c.secretKey.includes("|"))fail("PayU India merchant or transaction identity invalid");
+ const base=p.environment==="live"?"https://info.payu.in":"https://test.payu.in";
+ const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-512",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
+ const date=new Date().toUTCString(),body=JSON.stringify({txnId:[p.transactionId]}),sig=await sha(body+"|"+date+"|"+c.secretKey);
+ const result=await request(base+"/v3/transaction",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json",date,authorization:'hmac username="'+c.apiKey+'", algorithm="sha512", headers="date", signature="'+sig+'"',"Info-Command":"verify_payment"},body},fetcher);
+ if(result.status!==1||!Array.isArray(result.result)||result.result.length!==1)fail("PayU verification incomplete");
+ const z=result.result[0],expected=expectedRefunds(o,p,numeric);
+ if(numericId(z.mihpayId)!==p.captureId||z.txnId!==p.transactionId||z.originalCurrency!=="INR"||z.status!=="success"||z.unmappedStatus!=="captured"||decimalMinor(z.amount)!==p.amount||decimalMinor(z.originalAmount)!==p.amount||decimalMinor(z.netDebitAmount)!==p.amount||decimalMinor(z.discount)!==0||decimalMinor(z.additionalCharges)!==0||z.mcpCurrency!=null)fail("PayU capture identity or amount differs");
+ const command="check_action_status",hash=await sha(c.apiKey+"|"+command+"|"+p.captureId+"|"+c.secretKey);
+ const actions=await request(base+"/merchant/postservice?form=2",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded",Accept:"application/json"},body:new URLSearchParams({key:c.apiKey,command,var1:p.captureId,var2:"payuid",hash}).toString()},fetcher);
+ const details=actions.transaction_details,group=details?.[p.captureId];
+ if(actions.status!==1||!details||typeof details!=="object"||Array.isArray(details)||Object.keys(details).length!==1||!group||typeof group!=="object"||Array.isArray(group))fail("PayU action history incomplete");
+ const rows=Object.entries(group),refunds=new Set();let captures=0;
+ if(!rows.length||rows.length>1000)fail("PayU action history capacity exceeded");
+ for(const [key,r] of rows){
+  if(!id(key,numeric)||numericId(r?.request_id)!==key||numericId(r?.mihpayid)!==p.captureId||typeof r.status!=="string"||typeof r.action!=="string")fail("PayU action identity differs");
+  const status=r.status.toLowerCase(),action=r.action.toLowerCase(),amount=decimalMinor(r.amt);
+  if(!["capture","refund"].includes(action)||!["success","failure"].includes(status))fail("PayU unresolved or unsupported action");
+  if(status==="failure"){if(expected.map.has(key))fail("PayU expected refund failed");continue;}
+  if(action==="capture"){if(amount!==p.amount)fail("PayU capture amount differs");captures++;}
+  else {if(!expected.map.has(key)||expected.map.get(key)!==amount)fail("PayU refund identity or amount differs");refunds.add(key);}
+ }
+ if(captures!==1||refunds.size!==expected.map.size)fail("PayU capture/refund history incomplete");
+ return p.amount-expected.total;
 }

@@ -30,3 +30,23 @@ test("Moyasar account discovery traverses exact pages, rejects missing captures,
  await assert.rejects(()=>moyasarDiscovery(provider,credentials,t,target,first.continuation,f(undefined,3)));
  await assert.rejects(()=>moyasarDiscovery(provider,{secretKey:"sk_live_example"},t,target,null,f()));
 });
+
+import {payuRecovery} from "./recoveryProviderReads.mjs";
+test("PayU India verifies signed capture and exact complete refund action history",async()=>{
+ const p={id:"merchant-order",transactionId:"merchant-order",captureId:"21612493009",currency:"INR",environment:"sandbox",amount:10000},c={apiKey:"testMerchant",secretKey:"testSalt"},o={refunds:[{id:"local",providerRefundId:"21",providerVerified:true,amount:20}]};
+ const payment={mihpayId:21612493009,txnId:p.id,originalCurrency:"INR",status:"success",unmappedStatus:"captured",amount:100,originalAmount:100,netDebitAmount:100,discount:0,additionalCharges:0,mcpCurrency:null};
+ const capture={mihpayid:p.captureId,request_id:"20",action:"capture",status:"SUCCESS",amt:"100.00"},refund={mihpayid:p.captureId,request_id:"21",action:"refund",status:"success",amt:"20.00"};
+ const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-512",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");
+ const f=(rows={"20":capture,"21":refund},z=payment)=>async(url,opt)=>{
+ assert.equal(opt.method,"POST");assert.equal(opt.redirect,"manual");
+ if(url==="https://test.payu.in/v3/transaction"){assert.equal(opt.headers["Info-Command"],"verify_payment");assert.deepEqual(JSON.parse(opt.body),{txnId:[p.id]});assert.ok(opt.headers.authorization.includes(await sha(opt.body+"|"+opt.headers.date+"|"+c.secretKey)));return Response.json({status:1,result:[z]});}
+ assert.equal(url,"https://test.payu.in/merchant/postservice?form=2");const q=new URLSearchParams(opt.body);assert.equal(q.get("command"),"check_action_status");assert.equal(q.get("var1"),p.captureId);assert.equal(q.get("var2"),"payuid");assert.equal(q.get("hash"),await sha(c.apiKey+"|check_action_status|"+p.captureId+"|"+c.secretKey));return Response.json({status:1,transaction_details:{[p.captureId]:rows}});
+ };
+ assert.equal(await payuRecovery(p,o,c,f()),8000);
+ await assert.rejects(()=>payuRecovery(p,o,c,f({"20":capture})));
+ await assert.rejects(()=>payuRecovery(p,o,c,f({"20":capture,"21":{...refund,status:"QUEUED"}})));
+ await assert.rejects(()=>payuRecovery(p,o,c,f({"20":capture,"21":{...refund,amt:"19.99"}})));
+ await assert.rejects(()=>payuRecovery(p,o,c,f(undefined,{...payment,originalCurrency:"USD"})));
+ await assert.rejects(()=>payuRecovery(p,o,c,f(undefined,{...payment,mihpayId:21612493010})));
+ await assert.rejects(()=>payuRecovery({...p,environment:"invalid"},o,c,f()));
+});
