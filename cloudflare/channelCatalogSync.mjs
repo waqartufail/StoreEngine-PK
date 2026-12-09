@@ -16,7 +16,7 @@ export function configureCatalogSync(shop,b,connection,storeUrl){
  if(b.autoRemove===true&&b.confirmRemoval!==true)fail("Confirm removal of previously managed unpublished inputs.");
  if(b.enabled&&b.ids.some(id=>!eligible.has(id)&&!(c.connection===connection&&c.entries.some(e=>e.productId===id))))fail("Select eligible published physical products.",409);
  const old=c.connection===connection?new Map(c.entries.map(e=>[e.productId,e])):new Map();
- c.entries=b.ids.map(id=>{const prior=old.get(id);return prior?{...prior,status:b.retryReview&&prior.status==="Review"?"Pending":prior.status,...(b.retryReview&&prior.status==="Review"?{lastAttemptAt:null}:{})}:{productId:id,status:"Pending",sentFingerprint:null,lastAttemptAt:null};});
+ c.entries=b.ids.map(id=>{const prior=old.get(id);return prior?{...prior,status:b.retryReview&&["Review","Reviewed"].includes(prior.status)?"Pending":prior.status,...(b.retryReview&&["Review","Reviewed"].includes(prior.status)?{lastAttemptAt:null}:{})}:{productId:id,status:"Pending",sentFingerprint:null,lastAttemptAt:null};});
  c.enabled=b.enabled;c.autoRemove=b.autoRemove===true;c.connection=connection||"";c.revision++;return catalogSyncView(shop,connection,storeUrl);
 }
 export function nextCatalogSync(shop,connection,storeUrl,now=Date.now()){
@@ -24,7 +24,7 @@ export function nextCatalogSync(shop,connection,storeUrl,now=Date.now()){
  let rows;try{rows=buildChannelFeed(shop.products||[],storeUrl).rows;}catch{return null;}
  const byId=new Map(rows.map(r=>[Number(r.id),r]));
  for(const e of [...c.entries].sort((a,b)=>String(a.lastAttemptAt||"").localeCompare(String(b.lastAttemptAt||"")))){
-  const row=byId.get(e.productId),product=shop.products?.find(p=>p.id===e.productId);if(e.status==="Review"||e.status==="Sending"||e.lastAttemptAt&&now-Date.parse(e.lastAttemptAt)<3600000)continue;
+  const row=byId.get(e.productId),product=shop.products?.find(p=>p.id===e.productId);if(["Review","Sending","Reviewed"].includes(e.status)||e.lastAttemptAt&&now-Date.parse(e.lastAttemptAt)<3600000)continue;
   if(!row){if(c.autoRemove&&e.sentFingerprint&&e.inputName&&(!product||product.published===false))return {kind:"remove",productId:e.productId,hash:e.sentFingerprint,name:e.inputName,revision:c.revision,connection};continue;}
   const hash=fingerprint(row);if(e.sentFingerprint===hash)continue;
   return {kind:"upsert",productId:e.productId,hash,revision:c.revision,connection};
