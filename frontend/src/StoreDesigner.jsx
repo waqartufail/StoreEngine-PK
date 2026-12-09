@@ -1,4 +1,5 @@
 import "./customSectionEditor.css";
+import {DescriptionEditor} from "./Description";
 import {readRecovery,writeRecovery,duplicateSection,moveSection} from "./designRecovery";
 import {ImageUrlField} from "./AdminDesignFields";
 import {Undo2,Redo2,Monitor,Tablet,Smartphone,Maximize2,RotateCcw,Trash2,GripVertical} from "lucide-react";
@@ -8,7 +9,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { api, Message } from "./ui";
 import { designGroups, readDesign, sectionNames } from "./storeDesign";
 import StudioEditor,{studioItems} from "./StudioEditor";
-import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent,universalTargets,validStudioTarget,cleanDesignTokens,cleanStylePresets,reorderCanvas} from "./universalDesign.js";
+import {cleanStudio,cleanStudioUrl,cleanPages,cleanSectionContent,universalTargets,validStudioTarget,cleanDesignTokens,cleanStylePresets,reorderCanvas,designAudit} from "./universalDesign.js";
 import { fillTemplate, snapshot, storefrontTemplate } from "./exportStorefront";
 
 export function Preview({ slug, brand, design, group, customerKind="guest",device:controlledDevice,onDevice,onOpen,onReorder,onSelect,previewProducts }) {
@@ -43,7 +44,7 @@ export function Preview({ slug, brand, design, group, customerKind="guest",devic
   // Avoid rebuilding an embedded storefront for every keystroke in a section.
   const [draft, setDraft] = useState(design);
   useEffect(() => {
-    const timer = setTimeout(() => setDraft(design), 180);
+    const timer = setTimeout(() => setDraft(design), 350);
     return () => clearTimeout(timer);
   }, [design]);
   const html = useMemo(() => {
@@ -137,6 +138,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
   const name = (id) =>
     sectionNames[id] || design.blocks[id]?.title || "Untitled section";
   const [notice, setNotice] = useState("");
+  const audit=useMemo(()=>designAudit(design),[design]);
+  useEffect(()=>{if(!dirty)return;const guard=e=>{e.preventDefault();e.returnValue="";};window.addEventListener("beforeunload",guard);return()=>window.removeEventListener("beforeunload",guard);},[dirty]);
   const [recovery,setRecovery]=useState(()=>({...readRecovery(brand.slug),revision:null}));
   const [recoveryBusy,setRecoveryBusy]=useState(false);
   useEffect(()=>{let live=true;if(mode!=="designer")return;setRecoveryBusy(true);api("/admin/design-recovery").then(x=>{if(live)setRecovery(x);}).catch(e=>{if(live)setNotice("Server recovery unavailable: "+e.message);}).finally(()=>{if(live)setRecoveryBusy(false);});return()=>{live=false;};},[brand.slug,mode,savedLayout]);
@@ -224,6 +227,8 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
       );
       return;
     }
+    const issues=designAudit(normalized);if(issues.some(x=>x.level==="error")){setNotice("Resolve design validation errors before publishing.");return;}
+    if(issues.length&&!window.confirm("Design has "+issues.length+" accessibility warnings. Publish anyway?"))return;
     setNotice("");
     // Previous published layout is captured by the server in the same transaction as publishing.
     save(normalized);
@@ -319,15 +324,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
                 </select>
               </label>
               </div>
-              <label className="bzCustomSectionText">
-                Section text
-                <textarea
-                  aria-label="Custom section text"
-                  rows={4}
-                  value={block.text}
-                  onChange={(e) => updateBlock("text", e.target.value)}
-                />
-              </label>
+              <div className="bzCustomSectionText"><DescriptionEditor key={group} label="Custom section text" maxLength={4000} value={block.text} onChange={v=>updateBlock("text",v)}/></div>
               <div className="adminGridFull bzSectionMediaRow"><ImageUrlField label="Photo URL (optional)" value={block.image} onChange={v=>updateBlock("image",v)} onError={setNotice} onBusy={setUploading} disabled={uploading}/></div>
               </div>
               <div className="bzStudioEditor adminGridFull"><h3>Content blocks</h3><div className="bzStudioFields bzCustomGalleryRow" style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:12,alignItems:"end"}}>
@@ -335,7 +332,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
 <label>Desktop columns<select value={block.galleryColumns||"3"} onChange={e=>updateBlock("galleryColumns",e.target.value)}>{["2","3","4","5","6"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Mobile columns<select value={block.galleryMobile||"1"} onChange={e=>updateBlock("galleryMobile",e.target.value)}>{["1","2","3"].map(v=><option key={v}>{v}</option>)}</select></label>
 <label>Image ratio<select value={block.galleryRatio||"natural"} onChange={e=>updateBlock("galleryRatio",e.target.value)}>{[["natural","Original"],["1/1","Square"],["4/3","Landscape"],["3/4","Portrait"],["16/9","Wide"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-<label>Content gap (px)<input type="number" min="0" max="60" value={block.galleryGap??12} onChange={e=>updateBlock("galleryGap",Math.max(0,Math.min(60,Number(e.target.value))))}/></label></div><div className="bzStudioActions">{["text","image","video","button","products"].map(k=><button key={k} type="button" className="secondary" onClick={()=>addContent(k)} disabled={(block.content||[]).length>=30}>Add {k}</button>)}</div>{(block.content||[]).map((v,i)=><fieldset key={v.id} className="bzStudioFields" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=contentDrag.current;contentDrag.current=null;if(!from||from===v.id)return;setDesign(prev=>{const b=prev.blocks[group];if(!b)return prev;const ids=b.content.map(c=>c.id),next=moveSection(ids,from,v.id);return {...prev,blocks:{...prev.blocks,[group]:{...b,content:next.map(id=>b.content.find(c=>c.id===id))}}};});}}><legend draggable onDragStart={e=>{contentDrag.current=v.id;e.dataTransfer.setData("text/plain",v.id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{contentDrag.current=null;}} style={{cursor:"grab"}}><span className="bzDragHandle"><GripVertical size={17}/> Drag · {i+1}. {v.kind}</span></legend>{v.kind==="text"?<label className="bzStudioWide">Text<textarea rows={3} value={v.text||""} onChange={e=>editContent(i,"text",e.target.value)}/></label>:v.kind==="products"?<label className="bzStudioWide">Product IDs (comma separated, blank = latest)<input value={v.ids||""} onChange={e=>editContent(i,"ids",e.target.value)}/></label>:<>{v.kind==="image"?<div className="bzStudioWide bzContentImageRow"><ImageUrlField label="Image HTTPS URL" value={v.url} onChange={url=>editContent(i,"url",url)} onError={setNotice} onBusy={setUploading} disabled={uploading} extraField={<label className="bzImageAlt">Alternative text<input value={v.alt||""} onChange={e=>editContent(i,"alt",e.target.value)}/></label>}/></div>:<label className="bzStudioWide">HTTPS URL<input value={v.url||""} onChange={e=>editContent(i,"url",e.target.value)}/></label>}{v.kind!=="image"&&<label>{v.kind==="button"?"Button label":"Alternative text"}<input value={v.kind==="button"?v.label||"":v.alt||""} onChange={e=>editContent(i,v.kind==="button"?"label":"alt",e.target.value)}/></label>}</>}<div className="bzStudioActions bzStudioWide"><button type="button" disabled={!i} onClick={()=>moveContent(i,-1)}>↑</button><button type="button" disabled={i===block.content.length-1} onClick={()=>moveContent(i,1)}>↓</button><button type="button" onClick={()=>{setStudioTarget(v.id);setGroup("studio");}}>Style block</button><button type="button" className="remove" onClick={()=>removeContent(i)}>Remove</button></div></fieldset>)}</div>
+<label>Content gap (px)<input type="number" min="0" max="60" value={block.galleryGap??12} onChange={e=>updateBlock("galleryGap",Math.max(0,Math.min(60,Number(e.target.value))))}/></label></div><div className="bzStudioActions">{["text","image","video","button","products"].map(k=><button key={k} type="button" className="secondary" onClick={()=>addContent(k)} disabled={(block.content||[]).length>=30}>Add {k}</button>)}</div>{(block.content||[]).map((v,i)=><fieldset key={v.id} className="bzStudioFields" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=contentDrag.current;contentDrag.current=null;if(!from||from===v.id)return;setDesign(prev=>{const b=prev.blocks[group];if(!b)return prev;const ids=b.content.map(c=>c.id),next=moveSection(ids,from,v.id);return {...prev,blocks:{...prev.blocks,[group]:{...b,content:next.map(id=>b.content.find(c=>c.id===id))}}};});}}><legend draggable onDragStart={e=>{contentDrag.current=v.id;e.dataTransfer.setData("text/plain",v.id);e.dataTransfer.effectAllowed="move";}} onDragEnd={()=>{contentDrag.current=null;}} style={{cursor:"grab"}}><span className="bzDragHandle"><GripVertical size={17}/> Drag · {i+1}. {v.kind}</span></legend>{v.kind==="text"?<div className="bzStudioWide"><DescriptionEditor label="Content block text" maxLength={4000} value={v.text||""} onChange={value=>editContent(i,"text",value)}/></div>:v.kind==="products"?<label className="bzStudioWide">Product IDs (comma separated, blank = latest)<input value={v.ids||""} onChange={e=>editContent(i,"ids",e.target.value)}/></label>:<>{v.kind==="image"?<div className="bzStudioWide bzContentImageRow"><ImageUrlField label="Image HTTPS URL" value={v.url} onChange={url=>editContent(i,"url",url)} onError={setNotice} onBusy={setUploading} disabled={uploading} extraField={<label className="bzImageAlt">Alternative text<input value={v.alt||""} onChange={e=>editContent(i,"alt",e.target.value)}/></label>}/></div>:<label className="bzStudioWide">HTTPS URL<input value={v.url||""} onChange={e=>editContent(i,"url",e.target.value)}/></label>}{v.kind!=="image"&&<label>{v.kind==="button"?"Button label":"Alternative text"}<input value={v.kind==="button"?v.label||"":v.alt||""} onChange={e=>editContent(i,v.kind==="button"?"label":"alt",e.target.value)}/></label>}</>}<div className="bzStudioActions bzStudioWide"><button type="button" disabled={!i} onClick={()=>moveContent(i,-1)}>↑</button><button type="button" disabled={i===block.content.length-1} onClick={()=>moveContent(i,1)}>↓</button><button type="button" onClick={()=>{setStudioTarget(v.id);setGroup("studio");}}>Style block</button><button type="button" className="remove" onClick={()=>removeContent(i)}>Remove</button></div></fieldset>)}</div>
               <div className="adminGridFull bzStudioActions bzCustomSectionActions" style={{display:"flex",width:"100%",alignItems:"center",gap:12,flexWrap:"wrap"}}><button type="button" className="secondary" disabled={recoveryBusy||recovery.revision===null} onClick={saveSection}>Save reusable section</button><button type="button" className="secondary" onClick={copySection}>Duplicate section</button><button className="remove" style={{marginLeft:"auto",width:"auto"}} type="button" onClick={removeBlock}>Delete section</button></div>
             </>
           ) : (
@@ -361,7 +358,7 @@ export default function StoreDesigner({ brand, savedLayout, busy, save, mode="de
             )
           )}
           {!journeyMode&&!contentMode&&<details className="adminGridFull bzDesignRecovery"><summary>Drafts, backups & reusable sections</summary><div className="bzStudioActions"><button type="button" disabled={recoveryBusy||recovery.revision===null} onClick={draftSave}>Save draft</button><button type="button" disabled={!recovery.draft} onClick={()=>restoreLayout(recovery.draft?.layout)}>Load draft</button><button type="button" onClick={exportLayout}>Export design template</button><label>Import design template<input type="file" accept=".json,application/json" onChange={e=>{importLayout(e.target.files?.[0]);e.target.value="";}}/></label><button type="button" disabled={recoveryBusy||recovery.revision===null} onClick={async()=>{const local=readRecovery(brand.slug);if(!window.confirm("Import older browser draft and reusable sections? Current server draft is preserved when present."))return;if(await recover(old=>({...old,draft:old.draft||local.draft,library:[...new Map([...old.library,...local.library].map(x=>[x.id,x])).values()].slice(0,20)})))setNotice("Browser draft and sections imported. Older browser history remains on this device.");}}>Import browser backups</button></div><h3>Previous published layout snapshots</h3>{recovery.versions.map((v,i)=><div key={i} className="bzStudioActions"><span>{new Date(v.at).toLocaleString()}</span><button type="button" onClick={()=>restoreLayout(v.layout)}>Restore to editor</button></div>)}<h3>Reusable sections</h3>{recovery.library.map(item=><div key={item.id} className="bzStudioActions"><span>{item.title}</span><button type="button" onClick={()=>insertSection(item)}>Insert section</button><button type="button" className="remove" onClick={()=>recover(old=>({...old,library:old.library.filter(x=>x.id!==item.id)}))}>Remove</button></div>)}<small>Recovery snapshots are stored in this store account. Older browser-only backups can be exported separately.</small></details>}
-          {group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
+          {group!=="content"&&<details className="adminGridFull bzDesignRecovery"><summary>Design validation & accessibility ({audit.length})</summary><small>Checks cover custom content and explicit styles, not a full rendered accessibility audit.</small><p>Layout size: {JSON.stringify(design).length.toLocaleString()} / 48,000 characters</p>{audit.length?audit.map((x,i)=><p key={i}>{x.level}: {x.message}</p>):<p>No issues found by these checks.</p>}</details>}{group!=="content"&&dirty && <small className="adminGridFull">Unsaved design</small>}
           <div className="adminGridFull"><Message text={notice} /></div>
           {!journeyMode&&!contentMode&&group!=="order"&&<div className="adminDesignerActions bzTwoActions"><button type="button" className="secondary" onClick={addPage} disabled={Object.keys(design.pages||{}).length>=25}>Add custom page</button><button type="button" className="secondary" onClick={addBlock}>
             Add custom section
