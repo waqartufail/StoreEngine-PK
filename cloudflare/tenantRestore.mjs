@@ -1,11 +1,11 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
-const allowed=new Set(["acquisition_spend","report_carts"]);
+const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
 const minor=x=>{const n=Math.round(x*100);if(typeof x!=="number"||!Number.isSafeInteger(n)||n<0||Math.abs(x-n/100)>1e-8)fail("Invalid order amount.");return n;};
-function eligible(o){return o.isCod===true&&!o.paymentVerified&&!o.gatewayPayment&&!o.paymentReference&&!o.tracking&&o.booking==="Unbooked"&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&verifiedRefundLedger(o)&&!o.returns?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
+function eligible(o){return o.isCod===true&&!o.paymentVerified&&!o.gatewayPayment&&!o.paymentReference&&!o.tracking&&o.booking==="Unbooked"&&openStates.has(o.status)&&!o.inventoryRestoredAt&&!o.digitalFulfilled&&!o.refunds?.length&&!o.gatewayRefundAttempts?.length&&!o.returns?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
 export function validateAmount(o){if(!Array.isArray(o.items)||!o.items.length)fail("Order lines missing.");let subtotal=0;for(const i of o.items){if(!Number.isSafeInteger(i.quantity)||i.quantity<1)fail("Invalid order quantity.");subtotal+=minor(i.unitPrice)*i.quantity;}if(!Number.isSafeInteger(subtotal)||subtotal!==minor(o.subtotal)||minor(o.total)!==subtotal+minor(o.shipping)+minor(o.tax??0))fail("Order amount reconciliation failed.");}
 function stockProjection(p){return {stock:p.stock,warehouseStock:p.warehouseStock,variants:(p.variants||[]).map(v=>({id:v.id,stock:v.stock,warehouseStock:v.warehouseStock})),inventoryHistory:p.inventoryHistory};}
 function validAllocation(row){const values=Object.values(row.warehouseStock||{main:row.stock});return Number.isSafeInteger(row.stock)&&row.stock>=0&&values.every(x=>Number.isSafeInteger(x)&&x>=0)&&values.reduce((a,b)=>a+b,0)===row.stock;}
@@ -55,7 +55,7 @@ export function verifiedRefundLedger(o,full=false){
  let total=0;for(const r of refunds){const a=attempts.find(x=>x.id===r.id);if(!r.id||r.providerVerified!==true||!a||a.status!=="Verified"||a.amount!==minor(r.amount)||a.prior!==total||a.amount<=0)return false;total+=a.amount;}
  return total<=minor(o.total)&&(!full||total===minor(o.total));
 }
-function uncomplicatedTerminal(o){return !o.digitalFulfilled&&!o.refunds?.length&&!o.returns?.length&&!o.gatewayRefundAttempts?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
+function uncomplicatedTerminal(o){return !o.digitalFulfilled&&verifiedRefundLedger(o)&&!o.returns?.length&&!o.giftCardId&&!o.giftCardAmount&&!o.loyaltyPoints&&!o.loyaltyDiscount&&!o.couponCode&&!o.couponDiscount&&!o.newsletterDiscount&&!o.affiliateCode&&!o.customerUid;}
 export function verifyCancellationInventory(o,currentProducts,archivedProducts){
  const lines=evidenceLines(o,currentProducts,archivedProducts);
  if(!Number.isFinite(Date.parse(o.inventoryRestoredAt))||!Array.isArray(o.inventoryRestored)||o.inventoryRestored.length!==lines.length||!Array.isArray(o.inventoryRestoreMissing)||o.inventoryRestoreMissing.length)fail("Complete cancellation stock return evidence required.");
@@ -142,7 +142,7 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  for(const [table,rows] of Object.entries(archived.tables)){
  if(!allowed.has(table))continue;
  const existing=current.tables[table];if(!Array.isArray(rows)||!Array.isArray(existing))fail("Tenant table schema changed.");
- const cols=table==="acquisition_spend"?["store_id","id","date","source","campaign","amount","note"]:["store_id","id","source","campaign","stage","value","firstAt","lastAt","abandonedAt"];
+ const cols=table==="accounting_audit"?["store_id","id","at","kind","status","detail"]:table==="report_recovery_acceptance"?["store_id","id","acceptedAt"]:table==="acquisition_spend"?["store_id","id","date","source","campaign","amount","note"]:["store_id","id","source","campaign","stage","value","firstAt","lastAt","abandonedAt"];
  const by=new Map(existing.map(r=>[r.id,r])),seen=new Set();
  for(const row of rows){
  if(String(row.store_id)!==String(storeId)||typeof row.id!=="string"||!row.id||seen.has(row.id)||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&!["string","number"].includes(typeof row[k])))fail("Invalid archived tenant row.");
@@ -152,4 +152,8 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  }
  }
  return statements;
+}
+export function recoveryComparison(current,archived,others=[]){
+ const compare=(key)=>{const a=current[key]||[],b=archived[key]||[],old=new Map(a.map(x=>[x.id,x])),next=new Map(b.map(x=>[x.id,x]));return {current:a.length,archived:b.length,missing:b.filter(x=>!old.has(x.id)).length,changed:b.filter(x=>old.has(x.id)&&stable(old.get(x.id))!==stable(x)).length,liveOnly:a.filter(x=>!next.has(x.id)).length,collisions:b.filter(x=>others.some(s=>(s[key]||[]).some(y=>y.id===x.id))).length};};
+ return {orders:compare("orders"),products:compare("products"),changedSections:[...new Set([...Object.keys(current),...Object.keys(archived)])].filter(k=>stable(current[k])!==stable(archived[k])).sort(),paymentChecks:archived.orders.filter(x=>x.paymentVerified&&!current.orders.some(y=>y.id===x.id)).length,terminalChecks:archived.orders.filter(x=>terminalStates.has(x.status)&&stable(current.orders.find(y=>y.id===x.id))!==stable(x)).length};
 }
