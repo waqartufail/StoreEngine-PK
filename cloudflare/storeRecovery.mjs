@@ -5,7 +5,7 @@ import {initRecoveryCommitGuard,recoveryCommitStatements,recoveryFailureState} f
 import {backupNamespace,openBackup,sealBackup,createBackup,initBackups,captureTenantTables} from "./workspaceBackups.mjs";
 import {courierAdapter,trackingSupported} from "./courierAdapters.mjs";
 import {observeGatewayRecovery} from "./recoveryGateway.mjs";
-import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,verifyTerminalOrders,recoveryComparison,validateRecoveredStore,tenantTableComparison,mergeNewerTenantRecords} from "./tenantRestore.mjs";
+import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,verifyTerminalOrders,recoveryComparison,validateRecoveredStore,tenantTableComparison,mergeNewerTenantRecords,verifyRecoveryFinancialOrders} from "./tenantRestore.mjs";
 import {stagedReplacement} from "./recoveryIdentity.mjs";
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const fields=["name","logo","banner","bannerSlides","browserTitle","theme","homepage","header","footer","colors","typography","announcement","layout"];
@@ -27,9 +27,9 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
 
  // Live publication is deliberately restricted until tenant-specific external reconciliation is available.
  // Never discard newer order/payment evidence or roll back credentials and integration queues.
- export function safeTransactionalReplacement(workspace,archived,verifiedPaid=new Set(),verifiedTerminal=new Set(),externalMatched=false){
+ export function safeTransactionalReplacement(workspace,archived,verifiedPaid=new Set(),verifiedTerminal=new Set(),externalMatched=false,financial=new Set()){
  const current=workspace.stores.find(s=>s.id===archived.id),candidate=transactionalCandidate(current,archived);
- candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products,verifiedPaid,verifiedTerminal);
+ candidate.orders=recoveryOrderChanges(current.orders,candidate.orders,current.products,candidate.products,verifiedPaid,verifiedTerminal,financial);
  if(verifiedPaid.size){const old=current.sandboxPayments||[],next=candidate.sandboxPayments||[];const canonicalSession=x=>JSON.stringify(x);if(old.some(p=>!next.some(q=>canonicalSession(q)===canonicalSession(p)))||next.some(p=>!old.some(q=>canonicalSession(q)===canonicalSession(p))&&(!verifiedPaid.has(p.orderId)||p.status!=="paid")))fail("Payment session changes outside verified recovery.",409);}
  const restorable=new Set([...(verifiedPaid.size?["sandboxPayments"]:[]),"orders","brand","products","categories","collections","customers","warehouses","inventory","reportCosts","version"]);
  const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -57,9 +57,10 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  const current=snap.data.stores.find(x=>x.id===r.store_id),archived=mergeNewerTenantRecords(current,rawArchive);
  const source=await load(env,r.backup_id);
  const tasks=tenantExternalTasks(current,archived,r.created_at,source.independent);await assertTenantExternal(db,r,tasks);
- const verifiedTerminal=await verifyTerminalOrders(env,current,archived,async(e,shop,o)=>{if(!trackingSupported(o.courier))fail("Unsupported courier recovery adapter.",409);return courierAdapter(o.courier,e).track(shop,o.tracking);});
- const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,observeGatewayRecovery,verifiedTerminal);
- const replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid,verifiedTerminal,true);
+ const financial=verifyRecoveryFinancialOrders(current,rawArchive,archived);
+ const verifiedTerminal=await verifyTerminalOrders(env,current,archived,async(e,shop,o)=>{if(!trackingSupported(o.courier))fail("Unsupported courier recovery adapter.",409);return courierAdapter(o.courier,e).track(shop,o.tracking);},financial);
+ const verifiedPaid=await verifyMissingPaidOrders(env,current,archived,observeGatewayRecovery,verifiedTerminal,financial);
+ const replacement=safeTransactionalReplacement(snap.data,archived,verifiedPaid,verifiedTerminal,true,financial);
  const health=validateRecoveredStore(current,replacement.data.stores.find(x=>x.id===r.store_id));if(health.status!=="Match")fail("Recovery integrity check failed: "+health.issues[0],409);
  if(JSON.stringify(source.data)!==JSON.stringify(rawArchive))fail("Candidate and authenticated source differ.",409);
  const pre=await createBackup(env,read,"tenant",r.store_id);
