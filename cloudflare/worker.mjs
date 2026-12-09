@@ -1,6 +1,6 @@
 import {readCutover,isFrozen,routedEnvironment,cutoverView,authorizeCutover,executeCutover} from "./databaseCutover.mjs";
 import {listSqlArchives,inspectSqlArchive,manageSqlArchive,archiveVerificationStatus} from "./sqlArchiveManagement.mjs";
-import {planStoreRecovery,executeStoreRecovery,recoveryHistory,transactionalHistory,planTransactionalRecovery,stageTransactionalRecovery,inspectTransactionalRecovery} from "./storeRecovery.mjs";
+import {planStoreRecovery,executeStoreRecovery,recoveryHistory,transactionalHistory,planTransactionalRecovery,stageTransactionalRecovery,inspectTransactionalRecovery,publishTransactionalRecovery} from "./storeRecovery.mjs";
 import {confirmRecoveryOtp} from "./portalSecurity.mjs";
 import {backupView,configureBackups,createBackup,verifyBackup,runScheduledBackups} from "./workspaceBackups.mjs";
 import {loginChallenge,verifyChallenge,stampSession,checkSession,securitySettings,audit,auditPage,policyView,savePolicy,completeRequiredEnrollment,trustedLogin,createTrustedDevice,bindTrustedSession,auditDevice} from "./portalSecurity.mjs";
@@ -65,7 +65,7 @@ import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
-import {activeGeneration,readPartition,writePartition} from "./partition-storage.mjs";
+import {activeGeneration,readPartition,writePartition,partitionWriteStatements} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
@@ -141,7 +141,7 @@ async function readWorkspace(db,selector=null) {
   catch { fail("Stored workspace could not be read.", 503); }
   return { data, revision: meta.revision };
 }
-async function writeWorkspace(db, expectedRevision, data) {
+async function writeWorkspace(db, expectedRevision, data, extra=[]) {
   const chunks = splitJson(data);
   const token = crypto.randomUUID();
   const statements = [
@@ -150,6 +150,7 @@ async function writeWorkspace(db, expectedRevision, data) {
     db.prepare("INSERT INTO workspace_guard(id,write_token) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET write_token=excluded.write_token").bind(token),
     db.prepare("DELETE FROM workspace_chunks"),
     ...chunks.map((part, i) => db.prepare("INSERT INTO workspace_chunks(chunk_no,content) VALUES(?,?)").bind(i, part)),
+    ...extra,
   ];
   try { await db.batch(statements); }
   catch (e) {
@@ -481,7 +482,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
     if(api==="/owner/sql-archives"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"sql-archives:"+session.session_version,12);if(method==="GET")return listSqlArchives(env,url.searchParams);if(b.action==="inspect")return archiveVerificationStatus(env,b.id);return manageSqlArchive(env,b,code=>confirmRecoveryOtp(env,session,code));}
-    if(api==="/owner/backups"&&["GET","PUT","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return {...await backupView(env),recoveries:await recoveryHistory(env),transactionalRecoveries:await transactionalHistory(env)};await throttle(db,"workspace-backup:"+session.session_version,8);if(method==="PUT")return configureBackups(env,b);if(b.action==="verify")return verifyBackup(env,b.id);if(b.action==="planTransactions")return planTransactionalRecovery(env,session.session_version,b.id,readWorkspace);if(b.action==="stageTransactions")return stageTransactionalRecovery(env,session.session_version,b,readWorkspace,code=>confirmRecoveryOtp(env,session,code));if(b.action==="inspectTransactions")return inspectTransactionalRecovery(env,b.id);if(b.action==="planRestore")return planStoreRecovery(env,session.session_version,b.id,readWorkspace);if(b.action==="restorePresentation")return executeStoreRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data)=>snap.generation?writePartition(db,snap,data,splitJson):writeWorkspace(db,snap.revision,data),code=>confirmRecoveryOtp(env,session,code));if(b.action==="create"&&b.confirm===true)return createBackup(env,readWorkspace,b.scope,b.storeId);fail("Unknown backup action.");}
+    if(api==="/owner/backups"&&["GET","PUT","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return {...await backupView(env),recoveries:await recoveryHistory(env),transactionalRecoveries:await transactionalHistory(env)};await throttle(db,"workspace-backup:"+session.session_version,8);if(method==="PUT")return configureBackups(env,b);if(b.action==="verify")return verifyBackup(env,b.id);if(b.action==="planTransactions")return planTransactionalRecovery(env,session.session_version,b.id,readWorkspace);if(b.action==="stageTransactions")return stageTransactionalRecovery(env,session.session_version,b,readWorkspace,code=>confirmRecoveryOtp(env,session,code));if(b.action==="inspectTransactions")return inspectTransactionalRecovery(env,b.id);if(b.action==="publishTransactions")return publishTransactionalRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data,history)=>{if(snap.generation){const changed=data.stores.filter((s,i)=>JSON.stringify(s)!==JSON.stringify(snap.data.stores[i]));if(changed.length!==1||data.stores.length!==snap.data.stores.length)fail("Tenant write scope mismatch.",409);const statements=partitionWriteStatements(db,snap.generation,snap.revision,data,splitJson,[changed[0].id]);await db.batch([...statements,history]);}else await writeWorkspace(db,snap.revision,data,[history]);},code=>confirmRecoveryOtp(env,session,code));if(b.action==="planRestore")return planStoreRecovery(env,session.session_version,b.id,readWorkspace);if(b.action==="restorePresentation")return executeStoreRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data)=>snap.generation?writePartition(db,snap,data,splitJson):writeWorkspace(db,snap.revision,data),code=>confirmRecoveryOtp(env,session,code));if(b.action==="create"&&b.confirm===true)return createBackup(env,readWorkspace,b.scope,b.storeId);fail("Unknown backup action.");}
     if(api==="/owner/security-policy"&&["GET","PUT"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return policyView(db);await throttle(db,"security-policy:"+session.session_version,5);return savePolicy(env,session,b);}
     if(api==="/owner/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.session_version,10);return securitySettings(env,session,b,method,token);}
     if(api==="/owner/audit-access"&&method==="GET")return {monitor:session.session_version===state.executive.email};
