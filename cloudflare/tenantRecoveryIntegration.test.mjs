@@ -27,3 +27,27 @@ const manifest=JSON.parse(objects.get("dev/workspace-backups/"+source.id+".enc")
 const result=await publishTransactionalRecovery(env,actor,{id:plan.id,confirmation:"PUBLISH-TABLES-1"},read,atomicWrite,otp);DB.d.prepare("UPDATE workspace_backup_history SET created_at=? WHERE id=?").run(old,result.preBackup);await createBackup(env,read,"tenant",1);await cleanupBackups(env);assert.equal(objects.has("dev/workspace-backups/"+result.preBackup+".enc"),true);DB.d.prepare("UPDATE workspace_recovery_undo SET created_at=? WHERE id=?").run(old,plan.id);await cleanupRecoveryCandidates(env);await cleanupBackups(env);assert.equal(objects.has("dev/workspace-backups/"+result.preBackup+".enc"),false);});
 
 test("candidate and backup cleanup preserve objects referenced by a second database binding",async()=>{const {env,DB,read,objects}=fixture(),actor="owner",otp=async()=>{},backup=await createBackup(env,read,"tenant",1),plan=await planTransactionalRecovery(env,actor,backup.id,read,"tables");await stageTransactionalRecovery(env,actor,{id:plan.id,confirmation:plan.confirmation},read,otp);const otherDB=new D1();otherDB.d.exec("CREATE TABLE workspace_transactional_recovery(id TEXT,object_key TEXT);CREATE TABLE workspace_backup_history(id TEXT,status TEXT)");otherDB.d.prepare("INSERT INTO workspace_transactional_recovery VALUES(?,?)").run(plan.id,"dev/transactional-recovery/"+plan.id+".enc");otherDB.d.prepare("INSERT INTO workspace_backup_history VALUES(?,'Verified')").run(backup.id);env.RECOVERY_DB=otherDB;DB.d.prepare("UPDATE workspace_transactional_recovery SET created_at=? WHERE id=?").run(Date.now()-8*86400000,plan.id);assert.equal((await cleanupRecoveryCandidates(env)).cleaned,0);assert.ok(objects.has("dev/transactional-recovery/"+plan.id+".enc"));otherDB.d.exec("DELETE FROM workspace_transactional_recovery");assert.equal((await cleanupRecoveryCandidates(env)).cleaned,1);DB.d.prepare("UPDATE workspace_backup_history SET created_at=? WHERE id=?").run(Date.now()-8*86400000,backup.id);await createBackup(env,read,"tenant",1);await cleanupBackups(env);assert.ok(objects.has("dev/workspace-backups/"+backup.id+".enc"));});
+import {transactionalProgress} from "./storeRecovery.mjs";
+import {advanceTenantExternal,assertTenantExternal} from "./tenantExternalRecovery.mjs";
+test("E03 checkpoints survive refresh and are recovery actor scoped",async()=>{
+ const {env,read}=fixture(),owner="owner@example.test",backup=await createBackup(env,read,"tenant",1),plan=await planTransactionalRecovery(env,owner,backup.id,read,"tables");
+ await stageTransactionalRecovery(env,owner,{id:plan.id,confirmation:plan.confirmation},read,async()=>{});
+ const detail=await transactionalProgress(env,owner,plan.id);assert.equal(detail.status,"Quarantined");assert.ok(detail.phases[0].steps.every(x=>x.status==="Completed"));assert.ok(detail.phases[1].steps.every(x=>x.status==="Not recorded"));
+ assert.deepEqual((await inspectTransactionalRecovery(env,plan.id,read)).progress,detail);
+ await assert.rejects(()=>transactionalProgress(env,"other@example.test",plan.id),/unavailable/);
+ await publishTransactionalRecovery(env,owner,{id:plan.id,confirmation:"PUBLISH-TABLES-1"},read,async()=>{throw Error("logical write unexpected");},async()=>{});
+ const after=await transactionalProgress(env,owner,plan.id);assert.equal(after.status,"Restored");assert.ok(after.phases[1].steps.every(x=>x.status==="Completed"));
+});
+test("E04 retry preserves continuation and matched checks; structural conflicts cannot be bypassed",async()=>{
+ const {env,read}=fixture(),owner="owner@example.test",backup=await createBackup(env,read,"tenant",1),plan=await planTransactionalRecovery(env,owner,backup.id,read,"tables");
+ await stageTransactionalRecovery(env,owner,{id:plan.id,confirmation:plan.confirmation},read,async()=>{});
+ const r={id:plan.id,expected_revision:plan.expectedRevision},tasks=[{kind:"Payment",reference:"p1"},{kind:"Courier",reference:"o1"},{kind:"Review",reference:"structural",reason:"Conflicting identity"}];
+ let v=await advanceTenantExternal(env,r,store,store,tasks,{observeCheck:async()=>({status:"Match"})});assert.equal(v.cursor,1);
+ v=await advanceTenantExternal(env,r,store,store,tasks,{observeCheck:async()=>({status:"Continue",continuation:{page:2}})});assert.equal(v.cursor,1);
+ v=await advanceTenantExternal(env,r,store,store,tasks,{observeCheck:async()=>({status:"Review",reason:"Provider unavailable"})});assert.equal(v.rows[0].status,"Matched");assert.equal(v.rows[1].status,"Review");assert.equal(v.retryAllowed,true);
+ await assert.rejects(()=>assertTenantExternal(env.DB,r,tasks),/Complete fresh/);
+ await assert.rejects(()=>advanceTenantExternal(env,r,store,store,tasks,{retry:true,expectedVersion:v.version-1}),/changed/);
+ v=await advanceTenantExternal(env,r,store,store,tasks,{retry:true,expectedVersion:v.version,observeCheck:async(e,c,a,t,p)=>{assert.equal(t.reference,"o1");assert.deepEqual(p,{page:2});return {status:"Match"};}});assert.equal(v.cursor,2);
+ v=await advanceTenantExternal(env,r,store,store,tasks);assert.equal(v.requiresNewCandidate,true);assert.equal(v.retryAllowed,false);
+ await assert.rejects(()=>advanceTenantExternal(env,r,store,store,tasks,{retry:true,expectedVersion:v.version,observeCheck:async()=>({status:"Match"})}),/fresh candidate/);
+});
