@@ -3,8 +3,8 @@ const fail=(message,status=409,tenantMaintenance=false)=>{throw Object.assign(Er
 const message="This store is temporarily under maintenance. Please try again shortly.";
 const id=x=>{const n=Number(x);if(!Number.isSafeInteger(n)||n<1)fail("Invalid store ID.",400);return n;};
 const schema=["CREATE TABLE IF NOT EXISTS tenant_maintenance(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),revision INTEGER NOT NULL,reason TEXT NOT NULL,actor TEXT NOT NULL,changed_at INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS tenant_operation_lease(token TEXT PRIMARY KEY,store_id INTEGER NOT NULL,kind TEXT NOT NULL,started_at INTEGER NOT NULL)","CREATE INDEX IF NOT EXISTS tenant_operation_store ON tenant_operation_lease(store_id,kind)"];
-const initialized=new WeakMap();
-export async function initTenantMaintenance(db){let task=initialized.get(db);if(!task){task=db.batch(schema.map(sql=>db.prepare(sql))).catch(e=>{initialized.delete(db);throw e;});initialized.set(db,task);}await task;}
+const initialized=new WeakSet();
+export async function initTenantMaintenance(db){if(initialized.has(db))return;await db.batch(schema.map(sql=>db.prepare(sql)));initialized.add(db);}
 export async function tenantMaintenanceEnabled(db,storeId){await initTenantMaintenance(db);return (await db.prepare("SELECT enabled FROM tenant_maintenance WHERE store_id=?").bind(id(storeId)).first())?.enabled===1;}
 export async function assertTenantAvailable(db,storeId){if(await tenantMaintenanceEnabled(db,storeId))fail(message,503,true);}
 export async function acquireTenantOperation(db,storeId,kind="request",{skip=false}={}){

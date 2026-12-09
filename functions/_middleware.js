@@ -1,6 +1,7 @@
 import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect,robotsText} from "../checkout-service/seoPublic.mjs";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
-async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok)throw Object.assign(Error("Store unavailable"),{status:r.status});return r.json();}
+async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok){const body=await r.json().catch(()=>null);throw Object.assign(Error(body?.message||"Store unavailable"),{status:r.status,tenantMaintenance:body?.status==="tenant-maintenance"});}return r.json();}
+const maintenancePage=()=>new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Store maintenance</title><main style=\"max-width:32rem;margin:15vh auto;padding:2rem;font:1rem system-ui\"><h1>We’ll be back shortly</h1><p>This store is temporarily under maintenance. Please try again shortly.</p><p><a href=\"./\">Try again</a></p></main></html>",{status:503,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Retry-After":"60","X-Robots-Tag":"noindex"}});
 const missingPage=(u,d)=>{const p=u.searchParams.get("page"),q=u.searchParams.get("policy");return !!(p&&!d.pages?.includes(p)||q&&!d.policies?.includes(q));};
 const valid=s=>typeof s==="string"&&/^[a-z0-9-]{1,100}$/.test(s);
 export async function onRequest(ctx){
@@ -39,7 +40,7 @@ export async function onRequest(ctx){
    html=html.replace(marker,()=>JSON.stringify({apiOrigin:u.origin,slug:route.slug,customDomain:true,authEnvironment:route.authEnvironment}).replace(/</g,"\\\\u003c"));
    const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);const id=u.searchParams.get("product"),product=resolveProduct(d,id),status=id&&!product||missingPage(u,d)?404:200;
    return new Response(replaceHead(html,seoHead({origin:u.origin,language:u.searchParams.get("lang"),slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
-  }catch{return new Response("Store unavailable",{status:503,headers});}
+  }catch(e){return e.tenantMaintenance?maintenancePage():new Response("Store unavailable",{status:503,headers});}
  }
  const oldSlug=u.searchParams.get("store")||u.pathname.match(/^\/store\/([a-z0-9-]+)\/?$/)?.[1];
  if(env.API&&request.method==="GET"&&(["/","/index.html","/store.html"].includes(u.pathname)||/^\/store\/[a-z0-9-]+\/?$/.test(u.pathname))&&valid(oldSlug)){try{const route=await lookup({store:oldSlug});if(route?.primary)return redirect(route.primary,route.slug);}catch{}}
@@ -61,7 +62,7 @@ export async function onRequest(ctx){
  }
  const response=await next();if(!response.headers.get("Content-Type")?.includes("text/html"))return response;
  let brand,product,contentRecord={};let status=response.status;
- if(valid(slug)&&(!id||/^[a-z0-9-]{1,100}$/.test(id))){try{const d=await api(env,u,"/stores/"+slug+"/seo");const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);brand=d.brand;contentRecord=pageRecord(u,d);product=resolveProduct(d,id);if(id&&!product||missingPage(u,d))status=404;}catch(e){status=e.status===404?404:503;}}
+ if(valid(slug)&&(!id||/^[a-z0-9-]{1,100}$/.test(id))){try{const d=await api(env,u,"/stores/"+slug+"/seo");const moved=seoRedirect(u,d);if(moved)return Response.redirect(moved,301);brand=d.brand;contentRecord=pageRecord(u,d);product=resolveProduct(d,id);if(id&&!product||missingPage(u,d))status=404;}catch(e){if(e.tenantMaintenance)return maintenancePage();status=e.status===404?404:503;}}
  else if(slug||id)status=404;
  const h=new Headers(response.headers);h.set("Cache-Control","no-store");h.delete("Content-Length");h.delete("ETag");
  if(status!==200||!brand||u.searchParams.has("order"))h.set("X-Robots-Tag","noindex");

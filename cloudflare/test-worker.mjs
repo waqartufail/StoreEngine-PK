@@ -567,6 +567,23 @@ const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).da
 assert.equal(autoTrial.plan,"Trial");
 assert.equal(autoTrial.status,"Active");
 assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
+{
+ const {changeTenantMaintenance,acquireTenantOperation,releaseTenantOperation}=await import("./tenantMaintenance.mjs");
+ const list=(await api("/owner/stores","GET",undefined,owner.data.token)).data,storeId=autoTrial.id;
+ const start=await acquireTenantOperation(database,storeId);
+ assert.equal((await api("/owner/tenant-maintenance","GET",undefined,newMerchant.data.token)).code,401);
+ assert.equal((await api("/owner/tenant-maintenance","POST",{action:"enable",storeId,revision:0,reason:"Recovery",confirmation:"MAINTAIN-"+storeId},owner.data.token)).code>=400,true);
+ await changeTenantMaintenance(database,list,"executive@example.com",{action:"enable",storeId,revision:0,reason:"Recovery",confirmation:"MAINTAIN-"+storeId},async()=>{});
+ const view=await api("/owner/tenant-maintenance","GET",undefined,owner.data.token);assert.equal(view.code,200);assert.equal(view.data.stores.find(x=>x.id===storeId).phase,"Draining");
+ for(const [route,method,body,token] of [["/stores/new-shop","GET"],["/stores/new-shop/revision","GET"],["/stores/new-shop/orders","POST",{}],["/stores/new-shop/payment-status","POST",{}],["/stores/new-shop/payment-webhook","POST",{}],["/admin/overview","GET",undefined,newMerchant.data.token],["/admin/products?page=1&pageSize=10","GET",undefined,newMerchant.data.token],["/admin/media","POST",{image:"invalid"},newMerchant.data.token],["/owner/stores/"+storeId,"PUT",{action:"Deactivate"},owner.data.token]]){const blocked=await api(route,method,body,token);assert.equal(blocked.code,503,route);assert.equal(blocked.data.status,"tenant-maintenance",route);}
+ const login=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));assert.equal(login.code,503);
+ const other=await api("/stores/test-store","GET");assert.notEqual(other.code,503); // plan/account status is independent
+ const blockedResume=()=>changeTenantMaintenance(database,list,"executive@example.com",{action:"resume",storeId,revision:1,confirmation:"RESUME-"+storeId},async()=>{});await assert.rejects(blockedResume);
+ await releaseTenantOperation(database,start);assert.equal((await api("/owner/tenant-maintenance","GET",undefined,owner.data.token)).data.stores.find(x=>x.id===storeId).phase,"Ready");
+ await blockedResume();assert.equal((await api("/stores/new-shop","GET")).code,200);assert.equal((await api("/admin/overview","GET",undefined,newMerchant.data.token)).code,200);
+ const offline=await import("../frontend/local/offlineSync.js");assert.equal(offline.transient({status:503,tenantMaintenance:true}),false);
+}
+
 // City delivery: authoritative totals, backward compatibility, one shipment.
 const providerSpec={action:"save",name:"Example gateway",environment:"sandbox",auth:"Bearer Token",requestedEnabled:true,createUrl:"https://gateway.example.com/create",verifyUrl:"https://gateway.example.com/status",refundUrl:"",mapping:{transactionId:"data.id",status:"data.status"}};
 const merchantProvider=await api("/admin/payment-providers","PUT",providerSpec,newMerchant.data.token);

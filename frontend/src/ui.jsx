@@ -55,7 +55,7 @@ export async function api(path, method = "GET", body) {
         }[res.status] ||
         "The request failed. Please try again.",
     );
-    err.status = res.status;
+    err.status = res.status;err.tenantMaintenance=result?.status==="tenant-maintenance";
     if ([401, 403].includes(res.status) && !path.startsWith("/auth/"))
       window.dispatchEvent(
         new CustomEvent("access-lost", { detail: err.message }),

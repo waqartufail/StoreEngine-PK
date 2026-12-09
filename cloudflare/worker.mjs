@@ -522,7 +522,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       }
       return txn(false, (d) => executiveEmails(d, d.executive.email));
     }
-    if(api==="/owner/channel-requests"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>executiveChannelRequests(d,method,b));
+    if(api==="/owner/channel-requests"&&["GET","PUT"].includes(method))return method==="PUT"?withTenantOperation(db,b.storeId,"executive",()=>txn(true,d=>executiveChannelRequests(d,method,b))):executiveChannelRequests(state,method,b);
     if(api==="/owner/global-markets"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>method==="GET"?globalMarkets(d):saveGlobalMarket(d,b));
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);return testPaymentProvider(state,null,b,env);}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
@@ -539,7 +539,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const result=await withTenantOperation(db,shop.id,"executive",async()=>{const verified=await verifyDomain(env,domain);return txn(true,d=>executiveDomain(d,method,b,verified));});
       return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     }
-    const target=api.match(/^\/owner\/stores\/(\d+)$/)?.[1]||api==="/owner/custom-domains"&&b.shopId;
+    const target=api.match(/^\/owner\/stores\/(\d+)$/)?.[1]||api==="/owner/custom-domains"&&b.shopId||api==="/owner/templates"&&(b.shopId||b.storeId);
     const apply=()=>txn(method !== "GET", (d) => executiveRoute(d, api.slice(1).split("/"), method, b));
     const result=method!=="GET"&&target?await withTenantOperation(db,Number(target),"executive",apply):await apply();
     if(api==="/owner/stores"&&method==="GET")return storePresence(db,result,state);
@@ -1008,6 +1008,7 @@ const worker = {
         const shop=domainStore(snapshot?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
         if(!shop||!active(shop)||!domainRoutingReady(env))return new Response("Store unavailable.",{status:404,headers:{"Cache-Control":"no-store"}});
         if(await tenantMaintenanceEnabled(env.DB,shop.id)&&!url.pathname.startsWith("/api/"))return tenantMaintenanceResponse();await gate(shop.id,request.method!=="GET");
+        if(tenantLease){const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();if(current?.revision!==snapshot.revision)fail("Store changed while opening the request. Please retry.",409);}
         return await customDomainResponse(request,env,shop,async safeRequest=>dispatch(safeRequest,env,snapshot.data,snapshot.generation?{id:shop.id}:null));
       }
       if (url.pathname === "/internal/bootstrap") {
@@ -1110,6 +1111,7 @@ const worker = {
         fail("Missing request header.", 403);
       if(storeMatch){const shop=findStoreBySlug(snapshot.data,storeMatch[1]);if(shop)await gate(shop.id,request.method!=="GET");}
       else if(url.pathname.startsWith("/api/admin/")){const adminSession=validatedSession??await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));if(adminSession?.role==="admin"&&adminSession.expires_at>Date.now())await gate(adminSession.store_id,true);}
+      if(tenantLease){const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();if(current?.revision!==snapshot.revision)fail("Store changed while opening the request. Please retry.",409);}
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
       const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?(validatedSession!==undefined?validatedSession:await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""))):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null,validatedSession!==undefined?validatedSession:audited?candidateActor:undefined);}catch(e){if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);}catch{console.error("Portal audit rejection write failed");}throw e;}if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);}catch{console.error("Portal audit outcome write failed");}
       if (result?.sse) {
