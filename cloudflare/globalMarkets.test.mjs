@@ -14,3 +14,22 @@ test("registration never starts trial; email verified is not approval",()=>{
  assert.equal(markVerifiedForApproval(shop),true);assert.equal(shop.status,"Pending");assert.equal(shop.plan,"");assert.equal(shop.expiresAt,null);
  assert.doesNotThrow(()=>requireStoreActivation(state,shop));newStoreApproval(shop,true);assert.equal(shop.status,"Pending");assert.equal(shop.expiresAt,null);
 });
+
+import {allowedGatewayIds,merchantGatewayCatalog} from "../checkout-service/globalMarkets.mjs";
+import {paymentProviders} from "./paymentFoundation.mjs";
+import {sandboxMethods} from "./sandboxPayments.mjs";
+test("Pakistan-first Executive gateway configuration allowlist separates permissions from executable checkout",async()=>{
+ const state={stores:[]},shop={id:1,businessCountry:"PK",config:{payments:[]},orders:[],sandboxPayments:[]};state.stores.push(shop);
+ assert.deepEqual(allowedGatewayIds(state,"PK"),["safepay","jazzcash","easypaisa","custom"]);assert.deepEqual(allowedGatewayIds(state,"AE"),[]);
+ assert.deepEqual(merchantGatewayCatalog(state,shop).gateways.map(x=>x.id).sort(),["custom","easypaisa","jazzcash","safepay"]);
+ const form={action:"save",name:"JazzCash",adapterId:"jazzcash",environment:"sandbox",auth:"API Key",requestedEnabled:true,credentials:{apiKey:"merchant",secretKey:"secret"},merchantAccountId:"store_1"};
+ const env={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",FIREBASE_PROJECT_ID:"buildzy-dev",PAYMENT_ENCRYPTION_SECRET:"a".repeat(32)};
+ const rows=await paymentProviders(state,shop,"PUT",form,env);assert.equal(rows[0].configurationAllowed,true);assert.equal(rows[0].credentialsConfigured,true);assert.equal(rows[0].enabled,false);assert.equal(rows[0].merchantAccountId,"store_1");assert.ok(!JSON.stringify(rows).includes("credentialVault"));
+ await assert.rejects(()=>paymentProviders(state,shop,"PUT",{...form,name:"Stripe",adapterId:"stripe"},env),/not enabled by Executive/);
+ const safepay=await paymentProviders(state,shop,"PUT",{...form,name:"Safepay",adapterId:"safepay"},env);assert.ok(safepay.find(x=>x.adapterId==="safepay").enabled);assert.equal(sandboxMethods(shop,env,state).length,1);
+ const pk=globalMarkets(state).find(x=>x.country==="PK");saveGlobalMarket(state,{...pk,paymentGateways:["easypaisa"]});assert.equal(sandboxMethods(shop,env,state).length,0);
+ const saved=await paymentProviders(state,shop,"GET",{},env);assert.equal(saved.length,2);assert.ok(saved.every(x=>!x.configurationAllowed&&!x.enabled));
+ await assert.rejects(()=>paymentProviders(state,shop,"PUT",{...form,id:rows[0].id},env),/not enabled by Executive/);
+ const ae=globalMarkets(state).find(x=>x.country==="AE");saveGlobalMarket(state,{...ae,paymentGateways:["stripe"]});assert.deepEqual(allowedGatewayIds(state,"AE"),["stripe"]);assert.equal(globalMarkets(state).find(x=>x.country==="AE").registrationOpen,false);
+ assert.throws(()=>saveGlobalMarket(state,{...pk,paymentGateways:["unknown"]}),/Invalid payment gateway/);
+});

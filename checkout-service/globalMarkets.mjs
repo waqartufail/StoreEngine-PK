@@ -1,3 +1,4 @@
+import {gatewayCatalog,catalogEntry} from "./paymentCatalog.mjs";
 // Platform registration markets are distinct from each merchant's delivery markets.
 // Only PK has the existing registration/billing/checkout implementation.
 const presets=[
@@ -10,12 +11,24 @@ const presets=[
 ];
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 export const businessCountry=shop=>shop?.businessCountry||"PK";
+const pakistanGateways=["safepay","jazzcash","easypaisa","custom"];
+// Configuration permission is distinct from a reviewed, executable checkout adapter.
+export function allowedGatewayIds(state,country){
+ if(!presets.some(p=>p[0]===country))return [];
+ const saved=state?.globalMarkets?.find(r=>r.country===country)?.paymentGateways;
+ return Array.isArray(saved)?[...new Set(saved.filter(x=>typeof x==="string"&&catalogEntry(x)))]:country==="PK"?[...pakistanGateways]:[];
+}
+export function gatewayConfigurationAllowed(state,shop,id){return allowedGatewayIds(state,businessCountry(shop)).includes(id);}
+export function merchantGatewayCatalog(state,shop){
+ const country=businessCountry(shop),ids=allowedGatewayIds(state,country);
+ return {country,gateways:gatewayCatalog.filter(p=>ids.includes(p.id)).map(({id,name,status,recoverySupported,credentialLabels})=>({id,name,status,recoverySupported,credentialLabels}))};
+}
 const checklist=["payments","couriers","currency","subscription","tax","addresses","localization","compliance","endToEnd"];
 export function globalMarkets(state){
  return presets.map(([country,name,currency,timeZone,phoneCode,languages])=>{
   const saved=state.globalMarkets?.find(r=>r.country===country);
   const runtimeSupported=country==="PK";
-  return {country,name,currency,timeZone,phoneCode,languages,runtimeSupported,registrationOpen:runtimeSupported&&(saved?.registrationOpen??true),readiness:Object.fromEntries(checklist.map(k=>[k,saved?.readiness?.[k]===true])),notes:saved?.notes||"",storeCount:(state.stores||[]).filter(s=>businessCountry(s)===country).length};
+  return {country,name,currency,timeZone,phoneCode,languages,runtimeSupported,paymentGateways:allowedGatewayIds(state,country),registrationOpen:runtimeSupported&&(saved?.registrationOpen??true),readiness:Object.fromEntries(checklist.map(k=>[k,saved?.readiness?.[k]===true])),notes:saved?.notes||"",storeCount:(state.stores||[]).filter(s=>businessCountry(s)===country).length};
  });
 }
 export function registrationMarkets(state){return globalMarkets(state).filter(m=>m.registrationOpen).map(({country,name,currency})=>({country,name,currency}));}
@@ -28,7 +41,9 @@ export function saveGlobalMarket(state,body){
  const existing=globalMarkets(state).find(m=>m.country===body.country);
  if(!existing||typeof body.registrationOpen!=="boolean"||typeof body.notes!=="string"||body.notes.length>2000||!body.readiness||checklist.some(k=>typeof body.readiness[k]!=="boolean"))fail("Check global market configuration.");
  if(body.registrationOpen&&!existing.runtimeSupported)fail("Country runtime is not certified. Registration must remain closed.",409);
- const record={country:existing.country,registrationOpen:body.registrationOpen,notes:body.notes.trim(),readiness:Object.fromEntries(checklist.map(k=>[k,body.readiness[k]]))};
+ const ids=body.paymentGateways??existing.paymentGateways;
+ if(!Array.isArray(ids)||ids.length>gatewayCatalog.length||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=="string"||!catalogEntry(x)))fail("Invalid payment gateway selection.");
+ const record={country:existing.country,paymentGateways:[...ids],registrationOpen:body.registrationOpen,notes:body.notes.trim(),readiness:Object.fromEntries(checklist.map(k=>[k,body.readiness[k]]))};
  state.globalMarkets=[...(state.globalMarkets||[]).filter(m=>m.country!==record.country),record];
  return globalMarkets(state);
 }

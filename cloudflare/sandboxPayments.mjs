@@ -1,3 +1,4 @@
+import {gatewayConfigurationAllowed} from "../checkout-service/globalMarkets.mjs";
 import {adapterCapture,executableProvider,sandboxRuntime} from "./paymentAdapters.mjs";
 import {safepayOrderReference} from "./safepayEvidence.mjs";
 import {adapterId,catalogEntry,checkoutMode,gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
@@ -13,9 +14,9 @@ export function sandboxCheckoutOrigin(shop,env,origin){
 }
 export const sandboxName=p=>p.name+" (Sandbox)";
 export const providerCheckoutMode=checkoutMode;
-export function sandboxMethods(shop,env){
+export function sandboxMethods(shop,env,state={}){
  if(!sandboxAvailable(env))return [];
- return (shop.paymentProviders||[]).filter(p=>executableProvider(p,env)&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,adapterId:adapterId(p),countries:catalogEntry(adapterId(p)).countries,currencies:catalogEntry(adapterId(p)).currencies,checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on "+p.name+". No real charge."}));
+ return (shop.paymentProviders||[]).filter(p=>gatewayConfigurationAllowed(state,shop,adapterId(p))&&executableProvider(p,env)&&!shop.config.payments.some(x=>x.name===sandboxName(p))).map(p=>({name:sandboxName(p),kind:"gateway",providerId:p.id,adapterId:adapterId(p),countries:catalogEntry(adapterId(p)).countries,currencies:catalogEntry(adapterId(p)).currencies,checkoutMode:providerCheckoutMode(p),enabled:true,details:"Test payment on "+p.name+". No real charge."}));
 }
 export function sandboxQuote(shop,state,input,provider,checkout,prepare=()=>{}){
  const copy=structuredClone(shop),working={...state,stores:state.stores.map(s=>s.id===shop.id?copy:s)};
