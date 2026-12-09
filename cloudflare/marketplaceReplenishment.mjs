@@ -12,9 +12,11 @@ function capacity(s,p,t){const h=held(s,p.channel,p.targetId,p.connection,t);if(
  // Other channel holds are conservatively charged against the selected warehouse first.
  return Math.max(0,Math.min(p.maximum,t.policy.cap,h.quantity,t.x.stock-others,local-others-p.buffer));}
 function ready(s,p,t,now){const c=p.channel,conn=p.connection,policy=s.channelStockPolicy?.[c],sync=c==="amazon"?s.amazonAutoOrders:s.otherOrderSync?.[c];if(!policy?.enabled||policy.connection!==conn||!sync?.enabled||sync.connection!==conn||sync.status!=="Observed"||sync.window||!Number.isFinite(Date.parse(sync.cursor))||now-Date.parse(sync.cursor)>20*60000||Date.parse(sync.cursor)>now)return false;
+ if(c==="ebay"&&(!t.sku||!held(s,c,p.targetId,conn,t)||sync.rows?.length>=150))return false;
  const ledger=s.channelStockLedger||[];if(ledger.some(x=>x.channel===c&&/review/i.test(x.status)))return false;
  const observations=c==="amazon"?(s.amazonOrderObservations||[]).filter(o=>o.connectionRevision===conn):sync.rows||[];
  return observations.every(o=>{if(o.itemsTruncated||!Array.isArray(o.items)||!o.items.length||o.items.some(i=>!i.sku||!qty(i.quantity)||!i.quantity))return false;if(c==="daraz"&&(o.detailStatus!=="Observed"||o.detailObservedUpdate!==o.updatedAt))return false;if(!o.items.some(i=>i.sku===t.sku))return true;
+ if(c==="ebay"&&(o.environment!=="production"||o.paymentStatus!=="PAID"||o.sellerShipping!==true||o.cancelState!=="NONE_REQUESTED"))return false;
  if(["CANCELLED","CANCELED","RETURNED","UNFULFILLABLE"].includes(String(o.status).toUpperCase()))return true;
  if(c==="daraz"&&o.items.every(i=>["cancelled","canceled","returned"].includes(String(i.status).toLowerCase())))return true;
  return ledger.some(r=>r.channel===c&&r.externalId===o.externalId&&r.status==="Deducted"&&!r.restoredAt&&r.fingerprint===JSON.stringify(o.items.map(i=>[i.id,i.sku,i.quantity]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))));});}

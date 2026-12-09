@@ -1,3 +1,4 @@
+import {ebayLocalItem} from "./ebayLocalItem.mjs";
 // Explicitly held marketplace units remain physically in warehouse inventory
 // but unavailable to storefront checkout. No expiry or disconnect releases.
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
@@ -14,11 +15,12 @@ export function setReservation(s,b,connections,now=new Date().toISOString()){
  if((old?.quantity||0)!==b.expectedQuantity)fail("Reservation changed. Refresh.",409);
  const conn=connections[b.channel];
  if(b.channel==="daraz"&&old&&s.channelReconciliation?.some(x=>x.id===old.mappingId&&x.darazStock?.status==="Sending"))fail("Daraz stock submission in progress.",409);
+ if(b.channel==="ebay"&&s.ebayStockPolicies?.some(x=>x.productId===b.productId&&(x.variantId??null)===(b.variantId??null)&&["Sending","Review"].includes(x.status)))fail("Resolve uncertain eBay inventory submission before changing the hold.",409);
  if(b.quantity===0){if(!old)fail("No reservation to release.",409);if(b.verifiedRelease!==true)fail("Verify provider stock and reconcile pending orders before release.",409);old.quantity=0;old.updatedAt=now;return reservationView(s,connections);}
  const {p,v,stock}=local(s,b.productId,b.variantId);
  if(!conn)fail("Connect channel first.",409);
  let mappingId=null,sku="";
- if(b.channel==="ebay"){if(v)fail("eBay reservations currently support single-SKU items only.");sku="buildzy-"+s.id+"-"+p.id;}
+ if(b.channel==="ebay"){const x=ebayLocalItem(s,{productId:p.id,variantId:v?.id??null});if(!x)fail("Choose an unambiguous eBay SKU.",409);sku=x.sku;}
  else {const map=(s.channelReconciliation||[]).find(x=>x.id===b.mappingId&&x.channel===b.channel&&x.connectionRevision===conn&&same(x,p.id,v?.id));if(!map)fail("Select the exact connected SKU mapping.",409);mappingId=map.id;sku=map.externalSku;}
  if(old?.quantity>0&&(old.connection!==conn||old.mappingId!==mappingId||old.sku!==sku)&&b.verifiedRelease!==true)fail("Old seller account or SKU still holds stock. Reconcile it before reassignment.",409);
  if(old&&b.quantity<old.quantity&&b.verifiedRelease!==true)fail("Verify external quantity and outstanding orders before reducing reservation.",409);

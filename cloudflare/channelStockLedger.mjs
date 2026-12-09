@@ -1,3 +1,4 @@
+import {ebayLocalItems} from "./ebayLocalItem.mjs";
 import {consumeReservation} from "../checkout-service/channelReservations.mjs";
 import {externalInventorySale,externalInventoryRestore} from "../checkout-service/engine.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
@@ -20,7 +21,7 @@ function plan(s,channel,connection,o){
  const seen=new Set(),lines=[];
  for(const i of o.items){
   if(!i.id||seen.has(i.id)||!i.sku||i.programs?.length||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Order item identity or quantity needs review.",409);seen.add(i.id);
-  if(channel==="ebay"){const p=s.products?.find(p=>"buildzy-"+s.id+"-"+p.id===i.sku&&!p.variants?.length&&p.productType!=="bundle"&&p.productType!=="digital");if(!p)fail("No exact Buildzy single-SKU eBay inventory item: "+i.sku,409);lines.push({productId:p.id,variantId:null,quantity:i.quantity});continue;}
+  if(channel==="ebay"){const matches=ebayLocalItems(s).filter(p=>p.sku===i.sku);if(matches.length!==1)fail("No exact unambiguous Buildzy eBay SKU: "+i.sku,409);const p=matches[0];if(p.variantId!=null&&!s.channelReservations?.some(r=>r.channel==="ebay"&&r.connection===connection&&r.productId===p.id&&r.variantId===p.variantId&&r.sku===i.sku&&r.quantity>=i.quantity))fail("eBay variant requires sufficient dedicated stock.",409);lines.push({productId:p.id,variantId:p.variantId,quantity:i.quantity});continue;}
   const matches=(s.channelReconciliation||[]).filter(r=>r.channel===channel&&r.connectionRevision===connection&&r.externalSku===i.sku&&(channel!=="amazon"||r.location==="DEFAULT")&&(channel!=="daraz"||!r.location));
   if(matches.length!==1)fail("Missing or ambiguous SKU mapping: "+i.sku,409);
   if(channel==="daraz"&&!s.channelReservations?.some(r=>r.channel==="daraz"&&r.connection===connection&&r.mappingId===matches[0].id&&r.quantity>=i.quantity))fail("Daraz item has no sufficient dedicated reservation.",409);
