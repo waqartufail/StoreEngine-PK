@@ -13,7 +13,7 @@ import {recoveryOrderChanges,tenantRecoveryStatements,verifyMissingPaidOrders,ve
 import {stagedReplacement,collisionResolutionReport} from "./recoveryIdentity.mjs";
 import {reconcileDerivedInventory} from "./recoveryIntegrity.mjs";
 import {assertUnusedRecoveryAliases,resolveTenantRecordIds} from "./recoveryRemapping.mjs";
-import {prepareUndoJournal,rollbackJournal,recoveryLifecycleHistory,initRecoveryLifecycle,cleanupRecoveryCandidates} from "./recoveryLifecycle.mjs";
+import {verifyRestoredJournal,prepareUndoJournal,rollbackJournal,recoveryLifecycleHistory,initRecoveryLifecycle,cleanupRecoveryCandidates} from "./recoveryLifecycle.mjs";
 export {cleanupRecoveryCandidates};
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const fields=["name","logo","banner","bannerSlides","browserTitle","theme","homepage","header","footer","colors","typography","announcement","layout"];
@@ -74,6 +74,22 @@ export async function verifyPublishedTenant(db,read,revision,expected){
  return {status:"Match",revision:snap.revision};
  }catch{return {status:"Review",reason:"Committed recovery readback unavailable"};}
 }
+// Full post-publication check: exact workspace, independent inserts and revision.
+export async function verifyRecoveryPublication(db,read,r,expected){
+ try{
+  const revision=r.expected_revision+1,snap=await read(db);
+  if(!snap||snap.revision!==revision)return {status:"Review",reason:"Exact committed workspace revision unavailable"};
+  if(JSON.stringify(snap.data)!==JSON.stringify(expected))return {status:"Review",reason:"Committed workspace or another tenant differs from approved replacement"};
+  const tenant=expected.stores.find(s=>s.id===r.store_id);
+  if(!tenant)return {status:"Review",reason:"Committed tenant missing"};
+  const history=await db.prepare("SELECT status FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();
+  if(history?.status!=="Restored")return {status:"Review",reason:"Atomic recovery history unavailable"};
+  const journal=await verifyRestoredJournal(db,r.id,r.store_id,revision,tenant);
+  const final=await read(db,{summaryOnly:true});
+  if(final?.revision!==revision)return {status:"Review",reason:"Workspace changed during post-publication validation"};
+  return {status:"Match",revision,checks:{workspace:true,tenantIsolation:true,history:true,independentTables:journal.tables,independentRows:journal.rows}};
+ }catch{return {status:"Review",reason:"Committed independent evidence or workspace readback unavailable"};}
+}
  export async function publishTransactionalRecovery(env,actor,b,read,write,reauth){
  const db=env.DB;await init(db);
  const r=await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=? AND status='Quarantined'").bind(String(b.id||""),actor).first();
@@ -113,9 +129,9 @@ export async function verifyPublishedTenant(db,read,revision,expected){
  try{
  const history=db.prepare("UPDATE workspace_transactional_recovery SET status='Restored',error='' WHERE id=? AND status='Publishing'").bind(r.id);
  if(only)await commitIndependentTables(db,snap.revision,extra,history,guard);else await write(db,snap,replacement.data,history,extra,guard);
- await mark("Commit tenant replacement");const readback=await verifyPublishedTenant(db,read,snap.revision,only?current:replacement.data.stores.find(x=>x.id===r.store_id));
+ await mark("Commit tenant replacement");const readback=await verifyRecoveryPublication(db,read,r,only?snap.data:replacement.data);
  if(readback.status==="Match")await mark("Verify post-publication read-back");return {id:r.id,status:"Restored",preBackup:pre.id,health,readback,idRemaps:replacement?.remaps||[],liveWrite:true,scope:only?"independent-d1-tables":source.independent?"logical-store-and-independent-tables":"logical-store",tableInsertsPlanned:extra.length};
- }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(recoveryFailureState(outcome)==="Restored")return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health};await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
+ }catch(e){const outcome=await db.prepare("SELECT status,pre_backup FROM workspace_transactional_recovery WHERE id=?").bind(r.id).first();if(recoveryFailureState(outcome)==="Restored"){const readback=await verifyRecoveryPublication(db,read,r,only?snap.data:replacement.data);if(readback.status==="Match")await mark("Verify post-publication read-back");return {id:r.id,status:"Restored",preBackup:outcome.pre_backup,liveWrite:true,health,readback};}await db.prepare("UPDATE workspace_transactional_recovery SET status='Review',error='Atomic publication not confirmed; inspect revision and history before retry.' WHERE id=? AND status='Publishing'").bind(r.id).run();throw e;}
  }
 
 export async function reconcileTenantRecovery(env,actor,b,read){await init(env.DB);const r=await env.DB.prepare("SELECT * FROM workspace_transactional_recovery WHERE id=? AND actor=? AND status='Quarantined'").bind(String(b.id||""),actor).first();if(!r||r.object_key!==candidateKey(env,r))fail("Verified candidate required.",409);const snap=await read(env.DB);if(snap?.revision!==r.expected_revision)fail("Workspace changed; prepare a new candidate.",409);const obj=await env.WORKSPACE_BACKUPS?.get(r.object_key);if(!obj||obj.size!==r.bytes)fail("Recovery candidate missing.",409);const data=await openBackup(env,candidateManifest(env,r),await obj.arrayBuffer()),current=snap.data.stores.find(x=>x.id===r.store_id);const merged=tableOnlyId(r.id)?current:reviewedCandidate(current,data).store,source=await load(env,r.backup_id);return advanceTenantExternal(env,r,current,merged,externalTasks(current,merged,r,source.independent,data),{restart:b.restart===true,retry:b.retry===true,expectedVersion:b.expectedVersion});}

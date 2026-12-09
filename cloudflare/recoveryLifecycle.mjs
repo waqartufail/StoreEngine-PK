@@ -33,6 +33,19 @@ export async function prepareUndoJournal(db,r,preBackup,expected,archive,live){
  return {header,setup};
 }
 export async function undoStatus(db,id){await initRecoveryLifecycle(db);return db.prepare("SELECT * FROM workspace_recovery_undo WHERE id=?").bind(id).first();}
+export async function verifyRestoredJournal(db,id,storeId,revision,expected){
+ const h=await undoStatus(db,id);
+ if(!h||h.state!=="Ready"||h.store_id!==storeId||h.committed_revision!==revision||h.post_digest!==await recoveryDigest(expected))fail("Committed recovery journal identity differs.");
+ const names=(await db.prepare("SELECT DISTINCT table_name FROM workspace_recovery_undo_rows WHERE recovery_id=? ORDER BY table_name").bind(id).all()).results.map(x=>x.table_name);
+ let rows=0;
+ for(const name of names){
+  const table=ident(name),projection=body(name,"t");
+  const counts=await db.prepare("SELECT (SELECT COUNT(*) FROM workspace_recovery_undo_rows WHERE recovery_id=? AND table_name=?) AS expected,(SELECT COUNT(*) FROM "+table+" t JOIN workspace_recovery_undo_rows j ON j.recovery_id=? AND j.table_name=? AND j.row_id=t.rowid AND j.body="+projection+") AS matched").bind(id,name,id,name).first();
+  if(!counts||counts.expected!==counts.matched)fail("Committed independent table evidence differs: "+name);
+  rows+=counts.matched;
+ }
+ return {tables:names.length,rows};
+}
 export async function rollbackJournal(db,r,snapshot,current){
  const h=await undoStatus(db,r.id);
  if(!h||h.state!=="Ready"||r.status!=="Restored"||h.store_id!==r.store_id||h.pre_backup!==r.pre_backup||Date.now()-h.created_at>WINDOW||snapshot.revision!==h.committed_revision||await recoveryDigest(current)!==h.post_digest)fail("Rollback requires the exact committed tenant and revision within seven days.");

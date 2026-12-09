@@ -51,3 +51,26 @@ test("E04 retry preserves continuation and matched checks; structural conflicts 
  v=await advanceTenantExternal(env,r,store,store,tasks);assert.equal(v.requiresNewCandidate,true);assert.equal(v.retryAllowed,false);
  await assert.rejects(()=>advanceTenantExternal(env,r,store,store,tasks,{retry:true,expectedVersion:v.version,observeCheck:async()=>({status:"Match"})}),/fresh candidate/);
 });
+
+import {verifyRecoveryPublication} from "./storeRecovery.mjs";
+test("F01 post-publication health detects independent-table tampering and unrelated tenant drift",async()=>{
+ const {env,DB,read}=fixture(),actor="owner",otp=async()=>{},backup=await createBackup(env,read,"tenant",1);
+ DB.d.exec("DELETE FROM acquisition_spend WHERE store_id=1");
+ const plan=await planTransactionalRecovery(env,actor,backup.id,read,"tables");await stageTransactionalRecovery(env,actor,{id:plan.id,confirmation:plan.confirmation},read,otp);
+ const result=await publishTransactionalRecovery(env,actor,{id:plan.id,confirmation:"PUBLISH-TABLES-1"},read,atomicWrite,otp);assert.equal(result.readback.status,"Match");assert.equal(result.readback.checks.independentRows,1);
+ const r={id:plan.id,store_id:1,expected_revision:plan.expectedRevision},expected=(await read()).data;
+ DB.d.exec("UPDATE acquisition_spend SET amount=999 WHERE store_id=1");assert.equal((await verifyRecoveryPublication(DB,read,r,expected)).status,"Review");
+ DB.d.exec("UPDATE acquisition_spend SET amount=5 WHERE store_id=1");const changed=structuredClone(expected);changed.stores[1].name="tampered";assert.equal((await verifyRecoveryPublication(DB,async()=>({revision:4,data:changed}),r,expected)).status,"Review");
+});
+test("F04/F05 concurrent publication attempts cannot both commit; injected atomic failure rolls back and can resume",async()=>{
+ const {env,DB,read}=fixture(),actor="owner",otp=async()=>{},backup=await createBackup(env,read,"tenant",1);DB.d.exec("DELETE FROM acquisition_spend WHERE store_id=1");
+ const plan=await planTransactionalRecovery(env,actor,backup.id,read,"tables");await stageTransactionalRecovery(env,actor,{id:plan.id,confirmation:plan.confirmation},read,otp);
+ const original=DB.batch.bind(DB);let inject=true;
+ DB.batch=async stmts=>{if(inject&&stmts.some(x=>x.sql.includes("INSERT INTO workspace_recovery_commit_guard"))){inject=false;return original([...stmts,DB.prepare("INSERT INTO nonexistent_failure_table VALUES(1)")]);}return original(stmts);};
+ const pub=()=>publishTransactionalRecovery(env,actor,{id:plan.id,confirmation:"PUBLISH-TABLES-1"},read,atomicWrite,otp);
+ await assert.rejects(pub);assert.equal((await read()).revision,3);assert.equal(DB.d.prepare("SELECT count(*) n FROM acquisition_spend WHERE store_id=1").get().n,0);
+ DB.batch=original;
+ assert.equal((await resumeTransactionalRecovery(env,actor,{id:plan.id,confirmation:"RESUME-"+plan.id},read,otp)).status,"Quarantined");
+ const results=await Promise.allSettled([pub(),pub()]);assert.equal(results.filter(x=>x.status==="fulfilled").length,1);assert.equal((await read()).revision,4);
+ assert.equal(DB.d.prepare("SELECT count(*) n FROM acquisition_spend WHERE store_id=1").get().n,1);assert.equal(DB.d.prepare("SELECT amount FROM acquisition_spend WHERE store_id=2").get().amount,99);
+});
