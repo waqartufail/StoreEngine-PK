@@ -23,20 +23,42 @@ export function retentionReport(shop,query){
 export const dimensions=["none","day","month","year","status","country","payment","source","customerType"];
 export const metrics=["orders","gross","discounts","refunds","shipping","tax","net","aov","customers","units"];
 export const statuses=["All","Pending","Confirmed","Processing","Shipped","Delivered"];
+export const reportSources={orders:{dimensions,metrics},products:{dimensions:["none","day","month","year","product","status","country","payment","source","customerType"],metrics:["units","merchandiseValue"]},expenses:{dimensions:["none","day","month","year","category"],metrics:["expenseCount","expenseTotal"]}};
+function sortedRows(rows,def){const key=def.sortBy,sign=def.sortDirection==="desc"?-1:1;return rows.sort((a,b)=>{const x=a[key],y=b[key];if(x==null||y==null)return x==null?(y==null?0:1):-1;return sign*(typeof x==="number"&&typeof y==="number"?x-y:String(x).localeCompare(String(y)))||a.group.localeCompare(b.group);});}
 export function validateDefinition(b){
+ if(!b||typeof b!=="object")fail("Invalid report definition.");
+ const dataSource=b.dataSource??"orders";if(!Object.hasOwn(reportSources,dataSource))fail("Unsupported report data source.");
+ const schema=reportSources[dataSource];
  const name=typeof b.name==="string"?b.name.trim():"";if(!name||name.length>80)fail("Enter report name (1–80 characters).");
- if(!dimensions.includes(b.dimension)||!Array.isArray(b.metrics)||!b.metrics.length||b.metrics.length>metrics.length||new Set(b.metrics).size!==b.metrics.length||b.metrics.some(x=>!metrics.includes(x)))fail("Select supported dimension and metrics.");
+ if(!schema.dimensions.includes(b.dimension)||!Array.isArray(b.metrics)||!b.metrics.length||b.metrics.length>schema.metrics.length||new Set(b.metrics).size!==b.metrics.length||b.metrics.some(x=>!schema.metrics.includes(x)))fail("Select supported dimension and metrics.");
  const status=b.status||"All",customerType=b.customerType||"All",country=b.country||"",payment=b.payment||"";if(!statuses.includes(status)||!["All","New","Returning","Unknown"].includes(customerType)||typeof country!=="string"||country&&!/^[A-Z]{2}$/.test(country)||typeof payment!=="string"||payment.length>100)fail("Invalid report filters.");
- const range=reportRange(new URLSearchParams({from:b.from||"",to:b.to||""}));return {name,dimension:b.dimension,metrics:b.metrics.slice(),status,customerType,country,payment,...range};
+ const range=reportRange(new URLSearchParams({from:b.from||"",to:b.to||""}));const sortBy=b.sortBy??"group",sortDirection=b.sortDirection??"asc",category=b.category??"",product=b.product??"",attribution=b.attribution??"All";
+ if(!["group",...b.metrics].includes(sortBy)||!["asc","desc"].includes(sortDirection)||typeof category!=="string"||category.length>80||typeof product!=="string"||product.length>160||!["All","Manual","Affiliate","Social","Unattributed"].includes(attribution))fail("Invalid report sorting or source filters.");
+ return {name,dataSource,dimension:b.dimension,metrics:b.metrics.slice(),status,customerType,country,payment,category,product,attribution,sortBy,sortDirection,...range};
 }
 const freshRow=()=>({orders:0,gross:0,discounts:0,refunds:0,shipping:0,tax:0,net:0,units:0,ids:new Set()});
 function accumulate(r,o){const subtotal=minor(o.subtotal),gross=(o.items||[]).reduce((n,i)=>n+minor(i.listPrice??i.unitPrice)*(Number.isSafeInteger(i.quantity)?i.quantity:0),0);r.orders++;r.gross+=Math.max(gross,subtotal);r.discounts+=Math.max(0,gross-subtotal)+minor(o.couponDiscount)+minor(o.newsletterDiscount)+minor(o.loyaltyDiscount);r.refunds+=(o.refunds||[]).reduce((n,x)=>n+minor(x.amount),0);r.shipping+=minor(o.shipping);r.tax+=minor(o.tax);r.net+=net(o);r.units+=(o.items||[]).reduce((n,i)=>n+(Number.isSafeInteger(i.quantity)?i.quantity:0),0);const id=identity(o);if(id)r.ids.add(id);}
 function project(r,selected){const {ids,...rest}=r;return Object.fromEntries(selected.map(k=>[k,k==="customers"?ids.size:k==="aov"?(r.orders?Math.round(r.net/r.orders):null):rest[k]]));}
 export function customReport(shop,b){
- const def=validateDefinition(b),all=ordered(shop),first=identityHistory(all),groups=new Map(),total=freshRow();
- for(const o of all){const d=day(o.createdAt),type=segment(o,first),country=o.country||"PK",payment=String(o.paymentMethod||"Unknown").slice(0,100);if(d<def.from||d>def.to||def.status!=="All"&&o.status!==def.status||def.customerType!=="All"&&type!==def.customerType||def.country&&country!==def.country||def.payment&&payment!==def.payment)continue;
+ const def=validateDefinition(b);if(def.dataSource!=="orders")return detailReport(shop,def);
+ const all=ordered(shop),first=identityHistory(all),groups=new Map(),total=freshRow();
+ for(const o of all){const d=day(o.createdAt),type=segment(o,first),country=o.country||"PK",payment=String(o.paymentMethod||"Unknown").slice(0,100);if(d<def.from||d>def.to||def.status!=="All"&&o.status!==def.status||def.customerType!=="All"&&type!==def.customerType||def.country&&country!==def.country||def.payment&&payment!==def.payment||def.attribution!=="All"&&source(o)!==def.attribution)continue;
  const key=({none:"Total",day:d,month:d.slice(0,7),year:d.slice(0,4),status:o.status||"Unknown",country,payment,source:source(o),customerType:type})[def.dimension];if(!groups.has(key))groups.set(key,freshRow());accumulate(groups.get(key),o);accumulate(total,o);}
- return {definition:def,rows:[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([group,r])=>({group,...project(r,def.metrics)})),total:project(total,def.metrics),basis:"Order-date cohort; non-cancelled, non-sandbox orders; refunds to date; customers are distinct recognized identities, not additive across groups."};
+ return {definition:def,rows:sortedRows([...groups].map(([group,r])=>({group,...project(r,def.metrics)})),def),total:project(total,def.metrics),basis:"Order-date cohort; non-cancelled, non-sandbox orders; refunds to date; customers are distinct recognized identities, not additive across groups."};
+}
+function detailReport(shop,def){
+ const groups=new Map(),total=Object.fromEntries(def.metrics.map(k=>[k,0]));
+ const add=(key,values)=>{const row=groups.get(key)||{group:key,...Object.fromEntries(def.metrics.map(k=>[k,0]))};for(const k of def.metrics){row[k]+=values[k];total[k]+=values[k];}groups.set(key,row);};
+ const bucket=(d,extra)=>({none:"Total",day:d,month:d.slice(0,7),year:d.slice(0,4),...extra})[def.dimension];
+ if(def.dataSource==="expenses"){
+ for(const e of shop.reportExpenses||[]){const d=e.date;if(typeof d!=="string"||d<def.from||d>def.to||def.category&&e.category!==def.category||!Number.isSafeInteger(e.amount)||e.amount<0)continue;add(bucket(d,{category:e.category||"Unknown"}),{expenseCount:1,expenseTotal:e.amount});}
+ }else{
+ const all=ordered(shop),first=identityHistory(all);
+ for(const o of all){const d=day(o.createdAt),type=segment(o,first),country=o.country||"PK",payment=String(o.paymentMethod||"Unknown").slice(0,100);
+ if(d<def.from||d>def.to||def.status!=="All"&&o.status!==def.status||def.customerType!=="All"&&type!==def.customerType||def.country&&country!==def.country||def.payment&&payment!==def.payment||def.attribution!=="All"&&source(o)!==def.attribution)continue;
+ for(const i of o.items||[]){const product=String(i.productName||i.productId||i.id||"Unknown");if(def.product&&!product.toLowerCase().includes(def.product.toLowerCase()))continue;const qty=Number.isSafeInteger(i.quantity)&&i.quantity>0?i.quantity:0;add(bucket(d,{product,status:o.status||"Unknown",country,payment,source:source(o),customerType:type}),{units:qty,merchandiseValue:minor(i.unitPrice)*qty});}
+ }}
+ return {definition:def,rows:sortedRows([...groups.values()],def),total,basis:def.dataSource==="expenses"?"Recorded expense date; stored expense amounts in minor currency units.":"Order line merchandise value before order-level discounts and refunds; non-cancelled, non-sandbox orders; grouped by recorded product name."};
 }
 export function savedReports(shop){return (shop.customReports||[]).map(x=>({...x}));}
 export function changeSavedReport(shop,b){
