@@ -61,11 +61,11 @@ export async function inspectTransactionalRecovery(env,id,read){await init(env.D
  const health=validateRecoveredStore(current,replacement.data.stores.find(x=>x.id===r.store_id));if(health.status!=="Match")fail("Recovery integrity check failed: "+health.issues[0],409);
  const source=await load(env,r.backup_id);
  if(JSON.stringify(source.data)!==JSON.stringify(rawArchive))fail("Candidate and authenticated source differ.",409);
- const liveTables=source.independent?await captureTenantTables(db,r.store_id,snap.revision):null;
- const extra=source.independent?[...tenantRecoveryStatements(db,r.store_id,source.independent,liveTables),...await tenantAssetStatements(db,r.store_id,source.independent,liveTables)]:[];if(extra.length>8)fail("Combined tenant recovery exceeds atomic statement budget.",413);
  const pre=await createBackup(env,read,"tenant",r.store_id);
  if(pre.status!=="Verified")fail("Verified tenant pre-publication backup required.",409);
  const preVerified=await load(env,pre.id);if(preVerified.row.revision!==snap.revision||JSON.stringify(preVerified.data)!==JSON.stringify(current))fail("Pre-publication backup does not match current tenant revision.",409);
+ const liveTables=preVerified.independent;
+ const extra=source.independent?[...tenantRecoveryStatements(db,r.store_id,source.independent,liveTables),...await tenantAssetStatements(db,r.store_id,source.independent,liveTables)]:[];if(extra.length>8)fail("Combined tenant recovery exceeds atomic statement budget.",413);
  await initRecoveryCommitGuard(db);
  const guard=recoveryCommitStatements(db,r.id,snap.revision);
  const reserved=await db.prepare("UPDATE workspace_transactional_recovery SET status='Publishing',pre_backup=? WHERE id=? AND actor=? AND status='Quarantined' RETURNING id").bind(pre.id,r.id,actor).first();

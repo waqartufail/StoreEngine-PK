@@ -1,6 +1,6 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
-const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","search_daily"]);
+const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","ad_spend_history","search_daily"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
@@ -143,6 +143,7 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  if(!allowed.has(table))continue;
  const existing=current.tables[table];if(!Array.isArray(rows)||!Array.isArray(existing))fail("Tenant table schema changed.");
  const specs={
+ ad_spend_history:[["store_id","id","provider","account","date","mode","started_at","finished_at","status","campaigns","error"],["store_id","id"]],
  search_daily:[["store_id","day","term","searches","misses"],["store_id","day","term"]],
  accounting_audit:[["store_id","id","at","kind","status","detail"],["store_id","id"]],
  report_recovery_acceptance:[["store_id","id","acceptedAt"],["store_id","id"]],
@@ -156,7 +157,7 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  const by=new Map(existing.map(r=>[identity(r),r])),seen=new Set(),missing=[];
  for(const row of rows){
  if(String(row.store_id)!==String(storeId)||keys.some(k=>row[k]===null||row[k]===undefined||String(row[k])==="")||seen.has(identity(row))||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&(!["string","number"].includes(typeof row[k])||typeof row[k]==="number"&&!Number.isFinite(row[k]))))fail("Invalid archived tenant row.");
- seen.add(identity(row));if(table==="search_daily"){if(!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isSafeInteger(row.searches)||!Number.isSafeInteger(row.misses)||row.searches<1||row.misses<0||row.misses>row.searches)fail("Invalid search aggregate.");if(row.day<new Date(Date.now()-29*86400000).toISOString().slice(0,10))continue;}if(by.has(identity(row)))continue;
+ seen.add(identity(row));if(table==="ad_spend_history"){if(row.status==="Syncing"||row.finished_at===null)continue;if(!Number.isSafeInteger(row.started_at)||!Number.isSafeInteger(row.finished_at)||row.finished_at<row.started_at||!Number.isSafeInteger(row.campaigns)||row.campaigns<0||typeof row.status!=="string"||!row.status)fail("Invalid completed advertising history.");if(row.started_at<Date.now()-366*86400000)continue;}if(table==="search_daily"){if(!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isSafeInteger(row.searches)||!Number.isSafeInteger(row.misses)||row.searches<1||row.misses<0||row.misses>row.searches)fail("Invalid search aggregate.");if(row.day<new Date(Date.now()-29*86400000).toISOString().slice(0,10))continue;}if(by.has(identity(row)))continue;
  missing.push(cols.map(k=>row[k]));
  }
  let chunk=[],size=2;
@@ -182,9 +183,33 @@ export function validateRecoveredStore(current,archived){
  for(const o of archived.orders){for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
  return {status:errors.length?"Review":"Match",issues:errors.slice(0,100),issueCount:errors.length};
 }
+const derivedTenantTables=new Set(["entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enumeration_cursor"]);
+const protectedTenantTables=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","portal_audit","portal_audit_v2","analytics_sessions","marketplace_read_credentials","ad_spend_connections","account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"]);
+export function tenantTablePolicy(name){
+ if(allowed.has(name))return "Insert missing historical rows";
+ if(["store_media","store_fonts","public_media"].includes(name))return "Validated asset recovery";
+ if(derivedTenantTables.has(name))return "Rebuild from current state";
+ if(protectedTenantTables.has(name))return "Preserve live security / operational evidence";
+ return "Unclassified — manual review";
+}
 export function tenantTableComparison(archived,current){
  if(!archived)return [];
- return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name];return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:allowed.has(name)||["store_media","store_fonts","public_media"].includes(name),status:!Array.isArray(live)?"Schema missing":["store_media","store_fonts","public_media"].includes(name)?"Validated asset recovery":allowed.has(name)?"Insert missing only":stable(rows)===stable(live)?"Preserved":"Review required"};});
+ return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name],policy=tenantTablePolicy(name),supported=allowed.has(name)||["store_media","store_fonts","public_media"].includes(name);return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:supported,policy,status:!Array.isArray(live)?"Schema missing":supported?policy:stable(rows)===stable(live)?"Preserved":policy};});
+}
+// A later stock history can replace the archived stock only if it extends the
+// authenticated history continuously and keeps product/variant identity intact.
+export function continuousRecoveryStock(live,archived){
+ if(!live||!archived||live.id!==archived.id||live.productType!==archived.productType||live.productType==="bundle"||live.productType==="digital")return false;
+ const a=archived.inventoryHistory,b=live.inventoryHistory;
+ if(!Array.isArray(a)||!a.length||!Array.isArray(b)||b.length<=a.length||a.at(-1).after!==archived.stock||b.at(-1).after!==live.stock)return false;
+ if(a.some((x,i)=>stable(x)!==stable(b[i])))return false;
+ const variants=live.variants||[],oldVariants=archived.variants||[];
+ if(stable(variants.map(v=>[v.id,v.label]))!==stable(oldVariants.map(v=>[v.id,v.label])))return false;
+ if(variants.length){if(variants.some(v=>!validAllocation(v))||oldVariants.some(v=>!validAllocation(v))||variants.reduce((n,v)=>n+v.stock,0)!==live.stock||oldVariants.reduce((n,v)=>n+v.stock,0)!==archived.stock)return false;}
+ else if(!validAllocation(live)||!validAllocation(archived))return false;
+ let stock=archived.stock,at=Date.parse(a.at(-1).at);if(!Number.isFinite(at))return false;
+ for(const h of b.slice(a.length)){const time=Date.parse(h.at);if(!Number.isFinite(time)||time<at||h.before!==stock||!Number.isSafeInteger(h.after)||h.after<0||h.after-h.before!==h.delta||!h.reason)return false;stock=h.after;at=time;}
+ return stock===live.stock;
 }
 // Keep newer transactions and their inventory intact when recovering an older archive.
 // The authenticated archive stays unchanged; this deterministic overlay is derived from
@@ -198,11 +223,12 @@ export function mergeNewerTenantRecords(current,archive){
  const currentOrders=new Map(current.orders.map(o=>[o.id,o]));
  for(const o of archive.orders)if(stable(currentOrders.get(o.id))!==stable(o))collect(o,changed);
  // Never substitute live stock for the archive evidence of a transaction being repaired.
- for(const id of touched){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a))))fail("Newer and recovered orders share changed inventory; reconcile product "+id);}
+ const continued=new Set();for(const id of touched){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a)))){if(!continuousRecoveryStock(p,a))fail("Newer and recovered orders share changed inventory; reconcile product "+id);continued.add(id);}}
  // Keep all current inventory and catalog rows for unrelated products, including newer products.
- next.products=archive.products.map(a=>{const p=liveProducts.get(a.id);return p&&!changed.has(a.id)&&stable(stockProjection(p))!==stable(stockProjection(a))?structuredClone(p):structuredClone(a);});
+ next.products=archive.products.map(a=>{const p=liveProducts.get(a.id);return p&&(!changed.has(a.id)||continued.has(a.id))&&stable(stockProjection(p))!==stable(stockProjection(a))?structuredClone(p):structuredClone(a);});
  for(const p of current.products)if(!oldProducts.has(p.id))next.products.push(structuredClone(p));
  next.orders=[...next.orders,...structuredClone(newer)];
+ if(continued.size){for(const o of archive.orders){if(stable(currentOrders.get(o.id))===stable(o))continue;const ids=new Set();collect(o,ids);if([...ids].some(id=>continued.has(id))){reconcileOrderInventory(o,archive.products,archive.products);reconcileOrderInventory(o,next.products,next.products);}}}
  const keyFields=["customers","warehouses","categories","collections"];
  for(const key of keyFields){const a=archive[key],c=current[key];if(!Array.isArray(a)||!Array.isArray(c))continue;if([...a,...c].some(x=>x?.id==null))fail("Cannot merge records without stable identity: "+key);const old=new Map(a.map(x=>[x.id,x]));for(const row of c)old.set(row.id,row);next[key]=structuredClone([...old.values()]);}
  // Preserve current operational and financial data; restored paid sessions are separately verified.
