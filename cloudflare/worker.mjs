@@ -1,5 +1,6 @@
 import {combineAccounting} from "../checkout-service/accountingPolicy.mjs";
 import {accountingAudit,observeAccounting,accountingHistory} from "./accountingAudit.mjs";
+import {revocationWebhook} from "./marketplaceDeauthorization.mjs";
 import {settlementReport} from "../checkout-service/settlementAccounting.mjs";
 import {automaticExpenseReport} from "../checkout-service/automaticExpenses.mjs";
 import {acquisitionAdSpend} from "./advertisingSpend.mjs";
@@ -942,6 +943,7 @@ const worker = {
       const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
       if(expectedEnvironment&&expectedEnvironment!==deploymentEnvironment)fail("API binding points to a different environment.",409);
       if (!env.DB) fail("D1 binding DB is missing.", 503);
+      const revokeHook=url.pathname.match(/^\/api\/webhooks\/marketplace\/(meta|tiktok|ebay)(?:\/(sandbox))?$/);if(revokeHook){if(revokeHook[2]&&revokeHook[1]!=="ebay")fail("Unavailable.",404);if(env.MARKETPLACE_WEBHOOK_ORIGIN!==url.origin)fail("Webhook origin unavailable.",404);return await revocationWebhook(request,env,revokeHook[1],revokeHook[2]||"production");}
       const fontMatch=url.pathname.match(/^\/api\/fonts\/([a-zA-Z0-9_-]+)\/([a-f0-9]{64})$/);if(fontMatch&&request.method==="GET")return serveFont(env.DB,fontMatch[1],fontMatch[2]);
       const mediaId=url.pathname.match(/^\/api\/media\/([a-f0-9]{64})$/)?.[1];
       if(mediaId&&request.method==="GET")return serveMedia(env.DB,mediaId);
