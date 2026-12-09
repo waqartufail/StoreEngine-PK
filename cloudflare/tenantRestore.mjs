@@ -1,6 +1,6 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
-const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots"]);
+const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","search_daily"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
@@ -143,6 +143,7 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  if(!allowed.has(table))continue;
  const existing=current.tables[table];if(!Array.isArray(rows)||!Array.isArray(existing))fail("Tenant table schema changed.");
  const specs={
+ search_daily:[["store_id","day","term","searches","misses"],["store_id","day","term"]],
  accounting_audit:[["store_id","id","at","kind","status","detail"],["store_id","id"]],
  report_recovery_acceptance:[["store_id","id","acceptedAt"],["store_id","id"]],
  acquisition_spend:[["store_id","id","date","source","campaign","amount","note"],["store_id","id"]],
@@ -155,7 +156,7 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  const by=new Map(existing.map(r=>[identity(r),r])),seen=new Set(),missing=[];
  for(const row of rows){
  if(String(row.store_id)!==String(storeId)||keys.some(k=>row[k]===null||row[k]===undefined||String(row[k])==="")||seen.has(identity(row))||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&(!["string","number"].includes(typeof row[k])||typeof row[k]==="number"&&!Number.isFinite(row[k]))))fail("Invalid archived tenant row.");
- seen.add(identity(row));if(by.has(identity(row)))continue;
+ seen.add(identity(row));if(table==="search_daily"){if(!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isSafeInteger(row.searches)||!Number.isSafeInteger(row.misses)||row.searches<1||row.misses<0||row.misses>row.searches)fail("Invalid search aggregate.");if(row.day<new Date(Date.now()-29*86400000).toISOString().slice(0,10))continue;}if(by.has(identity(row)))continue;
  missing.push(cols.map(k=>row[k]));
  }
  let chunk=[],size=2;
@@ -183,5 +184,32 @@ export function validateRecoveredStore(current,archived){
 }
 export function tenantTableComparison(archived,current){
  if(!archived)return [];
- return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name];return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:allowed.has(name),status:!Array.isArray(live)?"Schema missing":allowed.has(name)?"Insert missing only":stable(rows)===stable(live)?"Preserved":"Review required"};});
+ return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name];return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:allowed.has(name)||["store_media","store_fonts","public_media"].includes(name),status:!Array.isArray(live)?"Schema missing":["store_media","store_fonts","public_media"].includes(name)?"Validated asset recovery":allowed.has(name)?"Insert missing only":stable(rows)===stable(live)?"Preserved":"Review required"};});
+}
+// Keep newer transactions and their inventory intact when recovering an older archive.
+// The authenticated archive stays unchanged; this deterministic overlay is derived from
+// the revision-bound live snapshot before external verification and atomic publication.
+export function mergeNewerTenantRecords(current,archive){
+ const next=structuredClone(archive),archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
+ if(!newer.length)return next;
+ const touched=new Set(),changed=new Set(),liveProducts=new Map(current.products.map(p=>[p.id,p])),oldProducts=new Map(archive.products.map(p=>[p.id,p]));
+ const collect=(o,set)=>{for(const i of o.items||[]){set.add(i.productId??i.id);for(const c of i.bundleComponents||[])set.add(c.productId);}};
+ for(const o of newer)collect(o,touched);
+ const currentOrders=new Map(current.orders.map(o=>[o.id,o]));
+ for(const o of archive.orders)if(stable(currentOrders.get(o.id))!==stable(o))collect(o,changed);
+ // Never substitute live stock for the archive evidence of a transaction being repaired.
+ for(const id of touched){const p=liveProducts.get(id),a=oldProducts.get(id);if(!p)continue;if(changed.has(id)&&(!a||stable(stockProjection(p))!==stable(stockProjection(a))))fail("Newer and recovered orders share changed inventory; reconcile product "+id);}
+ // Keep all current inventory and catalog rows for unrelated products, including newer products.
+ next.products=archive.products.map(a=>{const p=liveProducts.get(a.id);return p&&!changed.has(a.id)&&stable(stockProjection(p))!==stable(stockProjection(a))?structuredClone(p):structuredClone(a);});
+ for(const p of current.products)if(!oldProducts.has(p.id))next.products.push(structuredClone(p));
+ next.orders=[...next.orders,...structuredClone(newer)];
+ const keyFields=["customers","warehouses","categories","collections"];
+ for(const key of keyFields){const a=archive[key],c=current[key];if(!Array.isArray(a)||!Array.isArray(c))continue;if([...a,...c].some(x=>x?.id==null))fail("Cannot merge records without stable identity: "+key);const old=new Map(a.map(x=>[x.id,x]));for(const row of c)old.set(row.id,row);next[key]=structuredClone([...old.values()]);}
+ // Preserve current operational and financial data; restored paid sessions are separately verified.
+ const known=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments"]);
+ for(const key of new Set([...Object.keys(current),...Object.keys(next)])){if(known.has(key))continue;if(stable(current[key])!==stable(next[key]))fail("Newer operational state differs: "+key);}
+ const oldSessions=archive.sandboxPayments||[],liveSessions=current.sandboxPayments||[],ids=new Set(oldSessions.map(x=>x.id));
+ if(new Set(liveSessions.map(x=>x.id)).size!==liveSessions.length||new Set(oldSessions.map(x=>x.id)).size!==oldSessions.length)fail("Duplicate payment session identity");
+ if(Array.isArray(archive.sandboxPayments)||Array.isArray(current.sandboxPayments))next.sandboxPayments=[...structuredClone(oldSessions),...structuredClone(liveSessions.filter(x=>!ids.has(x.id)))];
+ return next;
 }
