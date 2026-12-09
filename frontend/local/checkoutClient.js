@@ -196,7 +196,7 @@ export function serviceClient(origin, merchant = false) {
         { status: res.status, network: !!offlineId && res.ok && !result },
       );
     if (verificationToken) await sendVerificationEmail(verificationToken);
-    if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path))
+    if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path)&&result?.token)
       sessionStorage.setItem(key, result.token);
     if (merchant && ["/auth/admin/logout","/auth/owner/logout"].includes(path))
       sessionStorage.removeItem(key);

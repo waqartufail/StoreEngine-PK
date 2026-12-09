@@ -5,7 +5,7 @@ import {googleIdentity} from "./CustomerFeatures";
 
 export function ExecutiveGoogleLogin({onSuccess}) {
   const box=useRef(null), callback=useRef(onSuccess);
-  const [error,setError]=useState(""), [ready,setReady]=useState(false);
+  const [error,setError]=useState(""), [ready,setReady]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState(""),a=useAction();
   callback.current=onSuccess;
   useEffect(()=>{
     if(location.protocol==="file:") return;
@@ -17,7 +17,7 @@ export function ExecutiveGoogleLogin({onSuccess}) {
       if(!live) return;
       id.initialize({client_id:clientId,callback:async ({credential})=>{
         if(!live)return;
-        try {await api("/auth/owner/google","POST",{credential});await callback.current();}
+        try {const result=await api("/auth/owner/google","POST",{credential});if(result?.mfaRequired){setChallenge(result.challenge);return;}await callback.current();}
         catch(e){setError(e.message);}
       }});
       id.renderButton(box.current,{type:"standard",theme:"outline",size:"large",text:"signin_with"});
@@ -26,7 +26,7 @@ export function ExecutiveGoogleLogin({onSuccess}) {
     mount().catch(e=>{if(live)setError(e.message);});
     return ()=>{live=false;};
   },[]);
-  return <div className="execGoogle">{ready && <small>Executive Google sign-in</small>}<div ref={box}/><Message text={error}/></div>;
+  return <div className="execGoogle">{ready && <small>Executive Google sign-in</small>}<div ref={box}/>{challenge&&<form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/auth/owner/mfa","POST",{challenge,code});setChallenge(null);setCode("");await callback.current();});}}><Field label="Executive authenticator or recovery code" value={code} onChange={e=>setCode(e.target.value.trim())} required autoComplete="one-time-code"/><button disabled={a.busy}>Verify Google sign-in</button></form>}<Message text={error||a.message}/></div>;
 }
 export function executiveUrl(){return local?"executive.html":"/owner";}
 export function ExecutiveTeam() {

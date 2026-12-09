@@ -23,7 +23,7 @@ import { api, Header, Field, Select, Message, useAction } from "./ui";
 export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
-  const [register,setRegister]=useState(false);
+  const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState("");
   const [registrationMarkets,setRegistrationMarkets]=useState(null),[marketError,setMarketError]=useState("");
   const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
@@ -51,7 +51,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
             "Registration received. Your store is pending owner approval.",
         );
       } else {
-        await api("/auth/" + role + "/login", "POST", body);
+        const result=await api("/auth/" + role + "/login", "POST", body);if(result?.mfaRequired){setChallenge(result.challenge);form.reset();return;}
         await onLogin();
       }
     });
@@ -81,7 +81,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 dashboard.
               </p>
             )}
-            <form className="form" onSubmit={(e) => submit(e, false)}>
+            {challenge?<form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/auth/"+role+"/mfa","POST",{challenge,code});setCode("");await onLogin();});}}><Field label="Authenticator or recovery code" value={code} onChange={e=>setCode(e.target.value.trim())} autoComplete="one-time-code" required/><button disabled={a.busy}>Verify sign in</button><button type="button" className="secondary" onClick={()=>{setChallenge(null);setCode("");}}>Start over</button></form>:<form className="form" onSubmit={(e) => submit(e, false)}>
               <Field
                 label="Email"
                 name="email"
@@ -106,7 +106,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={resetPassword}>
                 Forgot password? Send reset email
               </button>}
-            </form>
+            </form>}
             <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
             {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New here? Create your store →</button>}
           </section>}
