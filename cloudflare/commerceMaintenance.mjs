@@ -26,6 +26,7 @@ export function nextChannelMaintenance(shop,previous=""){
  ["details",Object.values(shop.otherOrderSync||{}).some(x=>x.enabled)],
  ["amazonWrites",!!(shop.amazonWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.amazonDecrease?.enabled))],
  ["tiktokWrites",!!(shop.tiktokWrites?.some(j=>j.status==="Queued")||shop.channelReconciliation?.some(r=>r.tiktokDecrease?.enabled))],
+ ["nativeBilling",!!(shop.nativeBilling?.safepay||shop.nativeBilling?.postex)],
  ["billingRead",!!shop.billingFeeds?.accounts?.some(a=>a.enabled)],
  ["bankRead",!!shop.bankIntegration?.accounts?.some(a=>a.enabled)],
  ["courierFulfillment",!!shop.courierFulfillment?.some(r=>r.status==="Waiting")],
