@@ -221,6 +221,12 @@ export function availableStock(s,p,v=null) {
     return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(unreservedStock(s,child)/i.quantity) : 0;
   }),10000000);
 }
+function availableMarketStock(s,rule,p,v=null){
+ if(!marketProductAllowed(rule,p.id))return 0;
+ if(p.productType==="bundle")return Math.min(availableStock(s,p),...(p.bundleItems||[]).map(i=>{const child=s.products.find(x=>x.id===i.productId);return child&&marketProductAllowed(rule,child.id)?Math.floor(marketStock(rule,child,null,availableStock(s,child))/i.quantity):0;}));
+ if(!v&&p.variants?.length)return p.variants.reduce((sum,row)=>sum+marketStock(rule,p,row,availableStock(s,p,row)),0);
+ return marketStock(rule,p,v,availableStock(s,p,v));
+}
 function refreshBundles(s) {
   for(const p of s.products.filter(p=>p.productType==="bundle")){
     const stock=availableStock(s,p);
@@ -286,7 +292,7 @@ function checkout(s, state, b) {
   const country=b.country||"PK",fulfillment=b.fulfillment||"delivery",rule=markets(s).find(r=>r.country===country&&r.enabled),commerce=marketCommerce(rule),priceAt=Date.now();
   if(!deliveryMarketAllowed(state,s,country,{existing:true}))fail("Delivery market is not enabled by Executive.",409);
   const payment = s.config.payments.find(
-    (p) => p.enabled && p.name === b.paymentMethod && marketPaymentAllowed(rule,p.name,p.kind)
+    (p) => p.enabled && p.name === b.paymentMethod && marketPaymentAllowed(rule,p.name,p.marketGateway===true?"gateway":p.kind)
   );
   if (!payment || payment.kind !== "cod" && !text(b.paymentReference) && !b.giftCardCode)
     fail("Select an enabled method and enter the payment reference.");
@@ -300,7 +306,7 @@ function checkout(s, state, b) {
     if (!p || !visibleProduct(p)||!marketProductAllowed(rule,p.id)) fail("Product unavailable in this market. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || marketStock(rule,p,v,availableStock(s,p,v)) < quantity || seen.has(key))
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || availableMarketStock(s,rule,p,v) < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
     const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
@@ -506,7 +512,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
       if (!p || !visibleProduct(p)||!marketProductAllowed(rule,p.id)) fail("Product unavailable in this market. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
-      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > marketStock(rule,p,v,availableStock(s,p,v)))
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > availableMarketStock(s,rule,p,v))
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
       const unitCents=Math.round(marketPrice(rule,p,priceAt)*100);subtotal += unitCents*item.quantity;
@@ -531,7 +537,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     shipping: s.config.shipping,
     marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>[r.country,{stock:publicProduct.productType==="bundle"?Math.min(...(publicProduct.bundleItems||[]).map(i=>{const child=s.products.find(x=>x.id===i.productId);return child&&marketProductAllowed(r,child.id)?Math.floor(marketStock(r,child,null,availableStock(s,child))/i.quantity):0;}),10000000):marketStock(r,s.products.find(x=>x.id===publicProduct.id),null,availableStock(s,publicProduct)),variants:Object.fromEntries((s.products.find(x=>x.id===publicProduct.id).variants||[]).map(v=>[v.id,marketStock(r,s.products.find(x=>x.id===publicProduct.id),v,availableStock(s,publicProduct,v))]))}]))}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -2676,7 +2682,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(Array.isArray(b.items)){
         if(!o.isCod||o.couponDiscount||o.newsletterDiscount)fail("Item editing is available for undiscounted COD orders only; use replacement orders otherwise.",409);
         if(!Number.isFinite(b.expectedTotal)||b.expectedTotal<0)fail("Review updated total.");
-        const input=manualOrderInput({...b,requestId:freshId(),paymentMethod:o.paymentMethod,paymentReference:o.paymentReference});
+        const input=manualOrderInput({...b,requestId:freshId(),paymentMethod:o.paymentMethod,paymentReference:o.paymentReference});input.country=o.country||"PK";input.fulfillment=o.fulfillment||"delivery";
         // Restore original reservations, then run the same authoritative checkout.
         // Any failure rolls back the entire workspace transaction.
         for(const item of o.items){
@@ -2693,7 +2699,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         const replacement=checkout(s,state,{...input,source:o.source||"Manual",socialAttribution:o.socialAttribution});
         s.orders=s.orders.filter(row=>row!==replacement);
         if(s.reportCosts){s.reportCosts[String(o.id)]=s.reportCosts[String(replacement.id)];delete s.reportCosts[String(replacement.id)];}
-        for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
+        for(const k of ["items","subtotal","shipping","tax","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;
       }else if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Use item editing to recalculate shipping or create a replacement order.",409);
       o.customerName=b.customerName.trim();o.phone=b.phone.trim();o.address=b.address.trim();

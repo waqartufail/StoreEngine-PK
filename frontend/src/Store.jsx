@@ -414,7 +414,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     return () => window.removeEventListener("keydown", escape);
   }, [drawer,embeddedPayment]);
   const [autoQuote,setAutoQuote]=useState(null);
-  useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,country,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token,country]);
+  useEffect(()=>{let current=true;setAutoQuote(null);if(!data?.automaticCouponsAvailable||!drawer||!Object.keys(bag.items).length)return;const items=Object.entries(bag.items).map(([id,quantity])=>{const [p,variantId]=id.split(":");return {productId:Number(p),variantId,quantity};});api(path+"/coupon","POST",{automatic:true,items,country,...(customerAccount?{firebaseIdToken:customerAccount.token}:{})}).then(r=>{if(current)setAutoQuote(r?{...r,bagKey:JSON.stringify(bag.items),country,automatic:true}:null);}).catch(()=>{});return()=>{current=false;};},[path,drawer,bag.requestId,data?.revision,customerAccount?.token,country]);
   async function resumeEmbedded(request=resumePayment){
     if(!request?.id||!request.access||resumeBusy)return;
     setResumeBusy(true);
@@ -518,7 +518,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         ? t("Home city delivery") : t("Out-of-city delivery")
     : "";
   const rule = data.newsletter;
-  const validQuote=q=>q&&q.bagKey===JSON.stringify(bag.items)&&Math.round(q.subtotal*100)===subCents;
+  const validQuote=q=>q&&q.country===country&&q.bagKey===JSON.stringify(bag.items)&&Math.round(q.subtotal*100)===subCents;
   const appliedCoupon=flow.coupon&&validQuote(couponQuote)?couponQuote:(!offer&&validQuote(autoQuote)?autoQuote:null);
   const couponActive=!!appliedCoupon;
   const rawCoupon=couponActive?Math.round(appliedCoupon.discount*100):0;
@@ -528,7 +528,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const net=subCents-discount-couponCents-reward.cents;
   const shipCents=market?(!physicalItems.length||fulfillment==="pickup"?0:marketShipping(market,grams,net)):legacyShipCents;
   const taxCents=market?Math.round((net+(market.taxShipping?shipCents:0))*market.taxRate/100):0;
-  const marketUnavailable=(Array.isArray(data.allowedDeliveryCountries)&&!data.allowedDeliveryCountries.includes(country))||marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled||!marketWeightAllowed(market,grams))));
+  const marketUnavailable=(!marketRules.length&&country!=="PK")||(Array.isArray(data.allowedDeliveryCountries)&&!data.allowedDeliveryCountries.includes(country))||marketRules.length>0&&(!market||(physicalItems.length>0&&(fulfillment==="pickup"?!market.pickup:!market.shippingEnabled||!marketWeightAllowed(market,grams))));
   const total = (net + shipCents + taxCents) / 100,
     method = payments.find((x) => x.name === pay) || payments[0];
   const estimatedMarketTotal=convertedEstimate(market,total);
@@ -551,7 +551,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     couponAction.run(async()=>{
       const result = await api(path+"/coupon","POST",{code,country,...(customerAccount?{firebaseIdToken:customerAccount.token}:{}),items:items.map(x=>({productId:x.productId,variantId:x.variantId,quantity:x.qty}))});
       setCouponInput(result.code);
-      setCouponQuote({...result,bagKey:JSON.stringify(bag.items)});
+      setCouponQuote({...result,country,bagKey:JSON.stringify(bag.items)});
       couponAction.setMessage(t("Coupon applied."));
     });
   }
@@ -623,7 +623,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
         {articles.length>0&&<a href={blogUrl("all")}>Blog</a>}{Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
         {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}>{canvasHeader?<CanvasIcon kind="search" header={canvasHeader}/>:<Search size={20}/>}</button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>advanced.wishlist.page?location.assign(wishlistUrl(slug)):setWishOpen(true)}>{canvasHeader?<CanvasIcon kind="wishlist" header={canvasHeader}/>:<Heart size={20}/>}</button>}
-        {marketRules.some(r=>r.enabled)&&<label className="storeLang"><select aria-label="Delivery market" value={country} onChange={e=>chooseMarket(e.target.value)}>{!marketRules.some(r=>r.enabled&&r.country===country)&&<option value={country} disabled>Choose market</option>}{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name} · {r.displayCurrency||"PKR"}</option>)}</select></label>}
+        {marketCommerce(activeMarket).showSelector&&marketRules.some(r=>r.enabled)&&<label className="storeLang"><select aria-label="Delivery market" value={country} onChange={e=>chooseMarket(e.target.value)}>{!marketRules.some(r=>r.enabled&&r.country===country)&&<option value={country} disabled>Choose market</option>}{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name} · {r.displayCurrency||"PKR"}</option>)}</select></label>}
         <label className="storeLang">
           <select
             aria-label={t("Language")}

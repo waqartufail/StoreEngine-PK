@@ -21,7 +21,7 @@ export function sandboxMethods(shop,env,state={}){
 export function sandboxQuote(shop,state,input,provider,checkout,prepare=()=>{}){
  const copy=structuredClone(shop),working={...state,stores:state.stores.map(s=>s.id===shop.id?copy:s)};
  const original=copy.config.payments;
- copy.config.payments=[...original,{name:sandboxName(provider),enabled:true,kind:"online"}];
+ copy.config.payments=[...original,{name:sandboxName(provider),enabled:true,kind:"online",marketGateway:true}];
  prepare(copy,input);
  const placed=checkout(copy,working,{...input,paymentMethod:sandboxName(provider),paymentReference:"Sandbox verification pending"});
  copy.config.payments=original;
