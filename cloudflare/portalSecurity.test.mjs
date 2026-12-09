@@ -1,2 +1,4 @@
 import test from "node:test";import assert from "node:assert/strict";import {totp,matchStep,base32,actorKey} from "./portalSecurity.mjs";
 test("TOTP RFC 6238 SHA1 vector and bounded time window",async()=>{const secret=new TextEncoder().encode("12345678901234567890");assert.equal(await totp(secret,1),"287082");assert.equal(await matchStep(secret,"287082",59000),1);assert.equal(await matchStep(secret,"287082",180000),null);assert.equal(base32(new TextEncoder().encode("foo")),"MZXW6");assert.notEqual(actorKey("admin",1,1),actorKey("admin",2,1));});
+
+test("TOTP refuses malformed and expired codes",async()=>{const secret=new TextEncoder().encode("12345678901234567890");for(const code of ["12345","1234567","abcdef",null])assert.equal(await matchStep(secret,code,59000),null);assert.equal(await matchStep(secret,"287082",120000),null);});

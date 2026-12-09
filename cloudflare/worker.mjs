@@ -965,10 +965,10 @@ const worker = {
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
-        if(request.method==="DELETE")return Response.json(await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||""),{headers:cors(origin,allowed)});
+        if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt");try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned");return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected");throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
         const body=await readBody(request,1500000);
-        return Response.json(await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name),{headers:cors(origin,allowed)});
+        await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt");try{const result=await saveMedia(env.DB,body.image,env.PAGES_ORIGIN,shop.id,body.name);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned");return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected");throw e;}
       }
       // Once configured, all non-platform hostnames are customer-only surfaces.
       if(env.CUSTOM_DOMAIN_API_HOST && url.hostname!==env.CUSTOM_DOMAIN_API_HOST && url.origin!==env.PAGES_ORIGIN){
