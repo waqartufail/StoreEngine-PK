@@ -7,11 +7,12 @@ import {recoveryBankChecks,observeRecoveryBank} from "./recoveryBank.mjs";
 import {enumerationRecoveryTasks,observeTenantEnumeration} from "./tenantEnumerationRecovery.mjs";
 import {observeRecoveryCheck} from "./recoveryReconciliation.mjs";
 import {observeGatewayRecovery} from "./recoveryGateway.mjs";
+import {externalQueueChecks,observeExternalQueue} from "./recoveryExternalQueues.mjs";
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const nonempty=v=>Array.isArray(v)?v.length>0:v&&typeof v==="object"?Object.keys(v).length>0:!!v;
 export const observedExternalKeys=new Set(["paymentProviders","sandboxPayments","amazonOrderObservations","otherOrderSync","channelFinanceSync","ebayPayoutReconciliation","darazPayouts","amazonFinance","accountPayoutObservations","bankIntegration","channelReconciliation","channelOrders"]);
-export function tenantExternalTasks(current,archived,createdAt,independent=null){
+export function tenantExternalTasks(current,archived,createdAt,independent=null,rawArchive=archived){
  const out=[],market=[...observedExternalKeys].filter(k=>/amazon|ebay|daraz|channel|otherOrder|payout/i.test(k)).some(k=>nonempty(current[k])||nonempty(archived[k]));
  if(market&&[...observedExternalKeys].some(k=>k!=="sandboxPayments"&&k!=="paymentProviders"&&stable(current[k])!==stable(archived[k]))){out.push(...marketplaceOrderChecks(current,archived),...marketplaceFinanceChecks(current,archived),...coverageChecks(current,archived,createdAt));}
  if(stable(current.bankIntegration)!==stable(archived.bankIntegration)||stable(current.accountPayoutObservations)!==stable(archived.accountPayoutObservations)||stable(current.ebayPayoutReconciliation)!==stable(archived.ebayPayoutReconciliation)||stable(current.darazPayouts)!==stable(archived.darazPayouts))out.push(...recoveryBankChecks(current,archived));
@@ -21,7 +22,7 @@ export function tenantExternalTasks(current,archived,createdAt,independent=null)
  for(const row of archived.orders||[]){const before=current.orders.find(o=>o.id===row.id);if(stable(before)===stable(row))continue;if(row.gatewayPayment&&!(archived.sandboxPayments||[]).some(p=>p.orderId===row.id&&p.transactionId===row.gatewayPayment.tracker&&p.captureId===row.gatewayPayment.captureId))out.push({kind:"Review",reference:String(row.id),reason:"Gateway order has no matching capture session"});}
  // Existing paid sessions also need proof; changed/missing orders are checked again at publication.
  for(const p of archived.sandboxPayments||[]){const old=current.sandboxPayments?.find(q=>q.id===p.id),o=archived.orders.find(q=>q.id===p.orderId),before=current.orders.find(q=>q.id===p.orderId);if(stable(old)===stable(p)&&stable(o)===stable(before))continue;if(p.status==="paid"&&p.captureId&&p.transactionId)out.push({kind:"Payment",reference:String(p.id)});else if(!["failed","cancelled"].includes(p.status))out.push({kind:"Review",reference:String(p.id),reason:"Unresolved payment session"});}
- out.push(...enumerationRecoveryTasks(archived,independent));
+ out.push(...enumerationRecoveryTasks(archived,independent),...externalQueueChecks(current,archived,rawArchive));
  if(out.length>1000)fail("External recovery check capacity exceeded.");
  return out;
 }
@@ -36,6 +37,7 @@ export async function assertTenantExternal(db,r,tasks,now=Date.now()){
 async function observe(env,current,archived,t,progress){
  if(t.kind==="Review")return {status:"Review",reason:t.reason};
  const local={...env,RECOVERY_DB:env.DB};
+ if(t.kind==="ExternalQueue")return observeExternalQueue(local,archived,current,t);
  if(t.kind==="TenantEnumeration")return observeTenantEnumeration(local,current,t,progress);
  if(["Inventory","Courier"].includes(t.kind))return observeRecoveryCheck(local,archived,current,t);
  if(t.kind==="Payment")return observeGatewayRecovery(local,archived,current,archived.sandboxPayments.find(p=>String(p.id)===t.reference),{requireRefundIdentities:true});

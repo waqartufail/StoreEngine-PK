@@ -1,6 +1,9 @@
 // Compare independently persisted enumeration evidence without exposing transaction bodies.
 // Recovery control remains in the original database. Missing or changed evidence blocks release.
 const tables=[
+["marketing_jobs",["store_id","id","channel","recipient","subject","message","due","status","kind","reference","error"],["id"]],
+["design_schedule",["store_id","id","due","kind","payload","status","created","finished","error"],["id"]],
+["supplier_api_credentials",["store_id","supplier_id","revision","iv","cipher"],["store_id","supplier_id"]],
 ["accounting_audit",["store_id","id","at","kind","status","detail"],["store_id","id"]],
 ["acquisition_spend",["store_id","id","date","source","campaign","amount","note"],["store_id","id"]],
 ["ad_spend_daily",["store_id","provider","account","date","currency","micros","observed_at"],["store_id","provider","account","date"]],

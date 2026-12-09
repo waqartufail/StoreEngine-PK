@@ -41,3 +41,6 @@ export async function submitSupplierOrder(c,o,guard,fetcher=fetch){const review=
  const response=await fetcher(url,{...opts,method:"POST",body:JSON.stringify(body)});if(![200,201,202,409].includes(response.status))return review;
  const after=await read();if(!after.ok)return review;const x=await after.json();return exact(o,x)?{status:"Accepted",reference:x.orderId}:review;
 }
+
+// Recovery never calls submitSupplierOrder. Read only an existing purchase order.
+export async function readSupplierOrderEvidence(c,o,fetcher=fetch){try{if(!validId(o.id)||o.api?.requestId!==o.id||!validId(o.api?.reference))return {status:"Review",reason:"Supplier receipt identity incomplete"};const r=await fetcher(c.base+"/purchase-orders/"+encodeURIComponent(o.id),{method:"GET",redirect:"manual",headers:{Authorization:"Bearer "+c.token,Accept:"application/json"},signal:AbortSignal.timeout(10000)});if(!r.ok)return {status:"Review",reason:"Supplier purchase order unavailable"};const data=await r.json();return exact(o,data)&&data.orderId===o.api.reference?{status:"Match",reason:"Supplier purchase order and original receipt match"}:{status:"Review",reason:"Supplier order identity or amount differs"};}catch{return {status:"Review",reason:"Supplier purchase order lookup unavailable"};}}

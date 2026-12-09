@@ -98,7 +98,7 @@ jobs:
         run: node --test cloudflare/portalSecurity.test.mjs cloudflare/enrollmentQr.test.mjs cloudflare/portalSecurity.integration.test.mjs cloudflare/workspaceBackups.test.mjs cloudflare/d1-disaster-recovery.test.mjs cloudflare/storeRecovery.test.mjs cloudflare/sqlArchiveManagement.test.mjs cloudflare/databaseCutover.test.mjs cloudflare/recoveryReconciliation.test.mjs cloudflare/recoveryMarketplaceOrders.test.mjs cloudflare/recoveryMarketplaceFinance.test.mjs cloudflare/recoveryMarketplaceCoverage.test.mjs cloudflare/recoveryBank.test.mjs cloudflare/accountPayoutRead.test.mjs cloudflare/accountPayoutSchedule.test.mjs cloudflare/accountTransactionEnumeration.test.mjs cloudflare/recoveryEvidence.test.mjs cloudflare/recoveryIdentity.test.mjs cloudflare/recoveryBackupTarget.test.mjs cloudflare/recoveryGateway.test.mjs
       - name: Tenant restoration integration and schema coverage tests
         if: ${{ !cancelled() }}
-        run: node --test cloudflare/tenantAssetRecovery.test.mjs cloudflare/tenantEnumerationRecovery.test.mjs cloudflare/tenantRecoveryCompletion.test.mjs cloudflare/tenantRecoveryIntegration.test.mjs cloudflare/tenantMaintenance.test.mjs cloudflare/recoveryIntegrity.test.mjs cloudflare/recoveryProviderReads.test.mjs
+        run: node --test cloudflare/tenantAssetRecovery.test.mjs cloudflare/tenantEnumerationRecovery.test.mjs cloudflare/tenantRecoveryCompletion.test.mjs cloudflare/tenantRecoveryIntegration.test.mjs cloudflare/tenantMaintenance.test.mjs cloudflare/recoveryIntegrity.test.mjs cloudflare/recoveryProviderReads.test.mjs cloudflare/recoveryExternalQueues.test.mjs
       - name: Worker and checkout integration tests
         run: node cloudflare/test-worker.mjs
       - name: Firebase client tests
