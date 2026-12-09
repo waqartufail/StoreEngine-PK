@@ -57,6 +57,7 @@ export async function rollbackJournal(db,r,snapshot,current){
  return {header:h,extra,guard,history,tableCount:names.length};
 }
 export async function recoveryLifecycleHistory(db,rows){await initRecoveryLifecycle(db);const headers=(await db.prepare("SELECT id,committed_revision,created_at,state FROM workspace_recovery_undo ORDER BY created_at DESC LIMIT 100").all()).results;return rows.map(r=>{const h=headers.find(x=>x.id===r.id);return {...r,canResume:["Preview","Running","Review","Publishing","Quarantined"].includes(r.status)&&Date.now()-r.created_at<DAY,rollbackUntil:h?.state==="Ready"&&r.status==="Restored"?h.created_at+WINDOW:null,committedRevision:h?.committed_revision??null};});}
+async function otherDatabaseReferences(env,id){const other=env.RECOVERY_CONTROL_DB||(env.RECOVERY_DB!==env.DB?env.RECOVERY_DB:null);if(!other||other===env.DB)return false;try{return await exists(other,"workspace_transactional_recovery")&&!!await other.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=? AND object_key<>\'\'").bind(id).first();}catch{return true;}}
 export async function cleanupRecoveryCandidates(env,{now=Date.now(),limit=8}={}){
  const db=env.DB,bucket=env.WORKSPACE_BACKUPS;if(!bucket||!await exists(db,"workspace_transactional_recovery"))return {cleaned:0,orphans:0,undoExpired:0};
  await initRecoveryLifecycle(db);
@@ -66,7 +67,7 @@ export async function cleanupRecoveryCandidates(env,{now=Date.now(),limit=8}={})
  const rows=(await db.prepare("SELECT * FROM workspace_transactional_recovery WHERE status='Expiring' OR status IN ('Preview','Quarantined') AND created_at<? OR status IN ('Review','Running','Publishing') AND created_at<? OR status IN ('Restored','RolledBack') AND object_key<>'' AND created_at<? AND NOT EXISTS(SELECT 1 FROM workspace_recovery_undo u WHERE u.id=workspace_transactional_recovery.id AND u.state='Ready' AND u.created_at>=?) ORDER BY created_at LIMIT ?").bind(now-DAY,now-WINDOW,now-WINDOW,now-WINDOW,limit).all()).results;
  let cleaned=0,orphans=0,undoExpired=0;
  for(const r of rows){
- if(!uuid.test(r.id))continue;
+ if(!uuid.test(r.id)||await otherDatabaseReferences(env,r.id))continue;
  const key=prefix+r.id+".enc";if(r.object_key&&r.object_key!==key)continue;
  const claimed=await db.prepare("UPDATE workspace_transactional_recovery SET status=CASE WHEN status IN ('Restored','RolledBack') THEN status ELSE 'Expiring' END,error=CASE WHEN status IN ('Restored','RolledBack') THEN error ELSE 'Candidate retention expired.' END WHERE id=? AND status=?"+noLease+" RETURNING status").bind(r.id,r.status).first();if(!claimed)continue;
  // A committed recovery's history is retained; only its candidate artifact is retired.
@@ -80,9 +81,9 @@ export async function cleanupRecoveryCandidates(env,{now=Date.now(),limit=8}={})
  // Do not touch unknown objects, live backups, or any candidate with a history row.
  if(typeof bucket.list==="function"){
  const prior=await db.prepare("SELECT cursor FROM workspace_recovery_cleanup_cursor WHERE id=1").first();const page=await bucket.list({prefix,limit:Math.min(100,limit*4),...(prior?.cursor?{cursor:prior.cursor}:{})});
- for(const x of page.objects||[]){if(orphans>=limit)break;const id=x.key.slice(prefix.length,-4);if(x.key!==prefix+id+".enc"||!uuid.test(id)||!Number.isFinite(new Date(x.uploaded).getTime())||new Date(x.uploaded).getTime()>now-WINDOW)continue;if(await db.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=?").bind(id).first())continue;
+ for(const x of page.objects||[]){if(orphans>=limit)break;const id=x.key.slice(prefix.length,-4);if(x.key!==prefix+id+".enc"||!uuid.test(id)||!Number.isFinite(new Date(x.uploaded).getTime())||new Date(x.uploaded).getTime()>now-WINDOW)continue;if(await db.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=?").bind(id).first()||await otherDatabaseReferences(env,id))continue;
  const obj=await bucket.get(x.key);if(!obj)continue;try{const m=JSON.parse(obj.customMetadata?.manifest||"null");if(!m||m.id!==id||m.environment!==backupNamespace(env)||m.scope!=="transactional-recovery"||m.format!==2||!Number.isSafeInteger(m.createdAt)||m.createdAt>now-WINDOW||!Number.isSafeInteger(m.storeId))continue;const data=await openBackup(env,m,await obj.arrayBuffer());if(data?.id!==m.storeId)continue;}catch{continue;}
- if(!await db.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=?").bind(id).first()){await bucket.delete(x.key);orphans++;}
+ if(!await db.prepare("SELECT id FROM workspace_transactional_recovery WHERE id=?").bind(id).first()&&!await otherDatabaseReferences(env,id)){await bucket.delete(x.key);orphans++;}
  }await db.prepare("INSERT INTO workspace_recovery_cleanup_cursor VALUES(1,?) ON CONFLICT(id) DO UPDATE SET cursor=excluded.cursor").bind(orphans>=limit?(prior?.cursor||""):(page.truncated?page.cursor||"":"")).run();}
  return {cleaned,orphans,undoExpired};
 }
