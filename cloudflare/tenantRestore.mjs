@@ -191,7 +191,7 @@ export function tenantTableComparison(archived,current){
 // the revision-bound live snapshot before external verification and atomic publication.
 export function mergeNewerTenantRecords(current,archive){
  const next=structuredClone(archive),archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
- if(!newer.length)return next;
+ if(!newer.length&&!current.products.some(p=>!archive.products.some(a=>a.id===p.id)))return next;
  const touched=new Set(),changed=new Set(),liveProducts=new Map(current.products.map(p=>[p.id,p])),oldProducts=new Map(archive.products.map(p=>[p.id,p]));
  const collect=(o,set)=>{for(const i of o.items||[]){set.add(i.productId??i.id);for(const c of i.bundleComponents||[])set.add(c.productId);}};
  for(const o of newer)collect(o,touched);
