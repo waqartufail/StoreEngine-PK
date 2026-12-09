@@ -16,12 +16,12 @@ export async function tenantAssetStatements(db,id,archive,current){
  if(refs.length){
  if(!Array.isArray(c.store_media))fail("Media library schema unavailable.");
  // Check all referenced objects, including shared assets owned by a different tenant.
- const result=await db.prepare("SELECT id,mime,content FROM public_media WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(refs.map(r=>r.id))).all();
+ const result=await db.prepare("SELECT id,mime,content FROM public_media WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(refs.map(r=>r.id))).all().catch(e=>{if(/no such table/i.test(String(e)))return {results:[]};throw e;});
  const existing=new Map(result.results.map(r=>[r.id,r])),archived=new Map(images.map(r=>[r.id,r]));
  for(const r of refs){const live=existing.get(r.id),old=archived.get(r.id);if(live){if(await hex(parseImage("data:"+live.mime+";base64,"+live.content).bytes)!==r.id)fail("Live image digest differs.");}else{if(!old)fail("Archived media content unavailable for reference.");statements.push(db.prepare("INSERT INTO public_media(id,mime,content) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING").bind(old.id,old.mime,old.content));}
  if(newRefs.some(x=>x.id===r.id))statements.push(db.prepare("INSERT INTO store_media(store_id,id,name,created_at) VALUES(?,?,?,?) ON CONFLICT(store_id,id) DO NOTHING").bind(String(id),r.id,r.name,r.created_at));}
  }
  const seen=new Set();for(const r of fonts){if(!owner(r,id)||!validId(r.id)||seen.has(r.id)||typeof r.name!=="string"||!r.name||r.name.length>80||await hex(fontBytes(r.content))!==r.id)fail("Invalid archived font identity or content.");seen.add(r.id);if((c.store_fonts||[]).some(x=>owner(x,id)&&x.id===r.id))continue;if(!Array.isArray(c.store_fonts))fail("Font schema unavailable.");statements.push(db.prepare("INSERT INTO store_fonts(store_id,id,name,content) VALUES(?,?,?,?) ON CONFLICT(store_id,id) DO NOTHING").bind(String(id),r.id,r.name,r.content));}
- if(statements.length>8)fail("Asset recovery exceeds atomic statement budget.");
+ if(statements.length>40)fail("Asset recovery exceeds atomic statement budget.");
  return statements;
 }

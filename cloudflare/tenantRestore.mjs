@@ -1,6 +1,7 @@
 // Only explicitly reviewed non-operational report tables can be written by recovery.
 // Insert missing records only; never replace newer observations, security or provider ledgers.
-const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","ad_spend_history","search_daily"]);
+import {restorableTenantTables,preservedTenantTables,derivedTenantTables} from "./tenantTableSchemas.mjs";
+const allowed=new Set(["acquisition_spend","report_carts","accounting_audit","report_recovery_acceptance","ad_spend_daily","ad_spend_campaign","ad_spend_snapshots","ad_spend_history","search_daily","marketing_jobs","marketing_rules","gsc_keywords","marketplace_oauth_revocation_history"]);
 const fail=m=>{throw Object.assign(Error(m),{status:409});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==="object"&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const openStates=new Set(["Pending","Confirmed","Processing"]);
@@ -197,9 +198,13 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  if(!Number.isSafeInteger(storeId)||storeId<1||!archived?.tables||!current?.tables)fail("Invalid tenant table snapshot.");
  const statements=[];
  for(const [table,rows] of Object.entries(archived.tables)){
- if(!allowed.has(table))continue;
+ if(!allowed.has(table)||Array.isArray(rows)&&!rows.length)continue;
  const existing=current.tables[table];if(!Array.isArray(rows)||!Array.isArray(existing))fail("Tenant table schema changed.");
  const specs={
+ marketing_jobs:[["id","store_id","channel","recipient","subject","message","due","status","kind","reference","error"],["id"]],
+ marketing_rules:[["store_id","settings"],["store_id"]],
+ gsc_keywords:[["store_id","settings"],["store_id"]],
+ marketplace_oauth_revocation_history:[["store_id","channel","event_id","status","created_at"],["store_id","channel","event_id"]],
  ad_spend_history:[["store_id","id","provider","account","date","mode","started_at","finished_at","status","campaigns","error"],["store_id","id"]],
  search_daily:[["store_id","day","term","searches","misses"],["store_id","day","term"]],
  accounting_audit:[["store_id","id","at","kind","status","detail"],["store_id","id"]],
@@ -214,13 +219,17 @@ export function tenantRecoveryStatements(db,storeId,archived,current){
  const by=new Map(existing.map(r=>[identity(r),r])),seen=new Set(),missing=[];
  for(const row of rows){
  if(String(row.store_id)!==String(storeId)||keys.some(k=>row[k]===null||row[k]===undefined||String(row[k])==="")||seen.has(identity(row))||Object.keys(row).length!==cols.length||cols.some(k=>!Object.hasOwn(row,k)||row[k]!==null&&(!["string","number"].includes(typeof row[k])||typeof row[k]==="number"&&!Number.isFinite(row[k]))))fail("Invalid archived tenant row.");
- seen.add(identity(row));if(table==="ad_spend_history"){if(row.status==="Syncing"||row.finished_at===null)continue;if(!Number.isSafeInteger(row.started_at)||!Number.isSafeInteger(row.finished_at)||row.finished_at<row.started_at||!Number.isSafeInteger(row.campaigns)||row.campaigns<0||typeof row.status!=="string"||!row.status)fail("Invalid completed advertising history.");if(row.started_at<Date.now()-366*86400000)continue;}if(table==="search_daily"){if(!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isSafeInteger(row.searches)||!Number.isSafeInteger(row.misses)||row.searches<1||row.misses<0||row.misses>row.searches)fail("Invalid search aggregate.");if(row.day<new Date(Date.now()-29*86400000).toISOString().slice(0,10))continue;}if(by.has(identity(row)))continue;
- missing.push(cols.map(k=>row[k]));
+ seen.add(identity(row));if(table==="marketing_jobs"){if(!["Accepted","Failed","Cancelled","Review"].includes(row.status))continue;if(!["email","sms"].includes(row.channel)||!Number.isSafeInteger(row.due)||typeof row.kind!=="string")fail("Invalid historical delivery job.");}if(table==="marketplace_oauth_revocation_history"&&(!["amazon","ebay","daraz","tiktok","meta"].includes(row.channel)||!Number.isFinite(Date.parse(row.created_at))||typeof row.status!=="string"))fail("Invalid revocation event.");if(table==="ad_spend_history"){if(row.status==="Syncing"||row.finished_at===null)continue;if(!Number.isSafeInteger(row.started_at)||!Number.isSafeInteger(row.finished_at)||row.finished_at<row.started_at||!Number.isSafeInteger(row.campaigns)||row.campaigns<0||typeof row.status!=="string"||!row.status)fail("Invalid completed advertising history.");if(row.started_at<Date.now()-366*86400000)continue;}if(table==="search_daily"){if(!/^\d{4}-\d{2}-\d{2}$/.test(row.day)||!Number.isSafeInteger(row.searches)||!Number.isSafeInteger(row.misses)||row.searches<1||row.misses<0||row.misses>row.searches)fail("Invalid search aggregate.");if(row.day<new Date(Date.now()-29*86400000).toISOString().slice(0,10))continue;}if(by.has(identity(row)))continue;
+ let restored=row;
+ if(table==="marketing_jobs")restored={...row,recipient:"",message:"",reference:null};
+ if(table==="marketing_rules"){const cfg=JSON.parse(row.settings);if(!cfg||typeof cfg!=="object"||Array.isArray(cfg)||!Number.isSafeInteger(cfg.delay)||cfg.delay<30||cfg.delay>1440||typeof cfg.message!=="string"||cfg.message.length>500)fail("Invalid marketing settings.");const workflows={};for(const k of ["welcome","birthday","winback","firstPurchase","repeatPurchase","vip","reviewRequest","reorder"]){const f=cfg.workflows?.[k];if(f&&typeof f==="object")workflows[k]={...f,enabled:false,startedAt:""};}restored={...row,settings:JSON.stringify({recovery:false,delay:cfg.delay,message:cfg.message,workflows})};}
+ if(table==="gsc_keywords"){const cfg=JSON.parse(row.settings);if(!cfg||!Array.isArray(cfg.keywords)||cfg.keywords.length>50||new Set(cfg.keywords).size!==cfg.keywords.length||cfg.keywords.some(k=>typeof k!=="string"||!k||k.length>120)||typeof cfg.property!=="string"||cfg.property.length>512)fail("Invalid keyword settings.");restored={...row,settings:JSON.stringify({keywords:cfg.keywords,property:""})};}
+ missing.push(cols.map(k=>restored[k]));
  }
  let chunk=[],size=2;
- const flush=()=>{if(!chunk.length)return;statements.push(db.prepare("INSERT INTO "+table+" ("+cols.join(",")+") SELECT "+cols.map((_,i)=>"json_extract(value,'$["+i+"]')").join(",")+" FROM json_each(?) WHERE 1 ON CONFLICT("+keys.join(",")+") DO NOTHING").bind(JSON.stringify(chunk)));chunk=[];size=2;};
+ const flush=()=>{if(!chunk.length)return;statements.push(db.prepare("INSERT INTO "+table+" ("+cols.join(",")+") SELECT "+cols.map((k,i)=>table==="marketing_jobs"&&k==="store_id"?"CASE WHEN NOT EXISTS(SELECT 1 FROM marketing_jobs j WHERE j.id=json_extract(value,'$[0]') AND j.store_id<>json_extract(value,'$[1]')) THEN json_extract(value,'$[1]') ELSE NULL END":"json_extract(value,'$["+i+"]')").join(",")+" FROM json_each(?) WHERE 1 ON CONFLICT("+keys.join(",")+") DO NOTHING").bind(JSON.stringify(chunk)));chunk=[];size=2;};
  for(const row of missing){const n=new TextEncoder().encode(JSON.stringify(row)).length+1;if(n>60000)fail("Tenant row exceeds recovery statement size.");if(size+n>60000)flush();chunk.push(row);size+=n;}
- flush();if(statements.length>8)fail("Tenant row recovery exceeds atomic batch budget.");
+ flush();if(statements.length>40)fail("Tenant row recovery exceeds atomic batch budget.");
  }
  return statements;
 }
@@ -240,19 +249,20 @@ export function validateRecoveredStore(current,archived){
  for(const o of archived.orders){for(const i of o.items||[]){const p=products.get(i.productId??i.id);if(!p){if(!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing product for recovered order: "+o.id);continue;}if(i.variantId&&!p.variants?.some(v=>v.id===i.variantId)&&!current.orders.some(x=>x.id===o.id&&stable(x)===stable(o)))errors.push("Missing order variant: "+o.id);}}
  return {status:errors.length?"Review":"Match",issues:errors.slice(0,100),issueCount:errors.length};
 }
-const derivedTenantTables=new Set(["account_enum_scheduler","entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enumeration_cursor"]);
-const protectedTenantTables=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","portal_audit","portal_audit_v2","analytics_sessions","marketplace_read_credentials","ad_spend_connections","account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"]);
 export function tenantTablePolicy(name){
+ if(name==="marketing_jobs")return "Restore terminal delivery history (no resend; recipient and body redacted)";
+ if(name==="marketing_rules")return "Restore missing settings with automation disabled";
+ if(name==="gsc_keywords")return "Restore keywords; reselect authorized property";
  if(allowed.has(name))return "Insert missing historical rows";
  if(["account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"].includes(name))return "Completed enumeration — verified provider evidence only";
  if(["store_media","store_fonts","public_media"].includes(name))return "Validated asset recovery";
  if(derivedTenantTables.has(name))return "Rebuild from current state";
- if(protectedTenantTables.has(name))return "Preserve live security / operational evidence";
+ if(preservedTenantTables.has(name))return "Preserve live security / operational evidence";
  return "Unclassified — manual review";
 }
 export function tenantTableComparison(archived,current){
  if(!archived)return [];
- return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name],policy=tenantTablePolicy(name),supported=allowed.has(name)||["store_media","store_fonts","public_media","account_enum_runs","account_enum_rows","account_enum_tokens","account_enum_done","account_enum_verify"].includes(name);return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:supported,policy,status:!Array.isArray(live)?"Schema missing":supported?policy:stable(rows)===stable(live)?"Preserved":policy};});
+ return Object.entries(archived.tables||{}).map(([name,rows])=>{const live=current?.tables?.[name],policy=tenantTablePolicy(name),supported=restorableTenantTables.has(name);return {name,archived:rows.length,current:Array.isArray(live)?live.length:null,restoreSupported:supported,policy,status:!Array.isArray(live)?supported?"Missing schema — recreate safely":"Schema missing — preserved":supported?policy:stable(rows)===stable(live)?"Preserved":policy};});
 }
 // A later stock history can replace the archived stock only if it extends the
 // authenticated history continuously and keeps product/variant identity intact.

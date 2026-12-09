@@ -1,0 +1,40 @@
+// Exact application-owned schemas; never execute DDL supplied by an archive.
+const schemas={
+ "acquisition_spend": "store_id INTEGER NOT NULL,id TEXT NOT NULL,date TEXT NOT NULL,source TEXT NOT NULL,campaign TEXT NOT NULL,amount INTEGER NOT NULL,note TEXT NOT NULL,PRIMARY KEY(store_id,id)",
+ "report_carts": "store_id INTEGER NOT NULL,id TEXT NOT NULL,source TEXT NOT NULL,campaign TEXT NOT NULL,stage TEXT NOT NULL,value INTEGER NOT NULL,firstAt INTEGER NOT NULL,lastAt INTEGER NOT NULL,abandonedAt INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(store_id,id)",
+ "accounting_audit": "store_id TEXT NOT NULL,id TEXT NOT NULL,at INTEGER NOT NULL,kind TEXT NOT NULL,status TEXT NOT NULL,detail TEXT NOT NULL,PRIMARY KEY(store_id,id)",
+ "report_recovery_acceptance": "store_id TEXT NOT NULL,id TEXT NOT NULL,acceptedAt INTEGER NOT NULL,PRIMARY KEY(store_id,id)",
+ "ad_spend_daily": "store_id INTEGER NOT NULL,provider TEXT NOT NULL,account TEXT NOT NULL,date TEXT NOT NULL,currency TEXT NOT NULL,micros INTEGER NOT NULL,observed_at INTEGER NOT NULL,PRIMARY KEY(store_id,provider,account,date)",
+ "ad_spend_campaign": "store_id INTEGER NOT NULL,provider TEXT NOT NULL,account TEXT NOT NULL,date TEXT NOT NULL,campaign_id TEXT NOT NULL,campaign_name TEXT NOT NULL,currency TEXT NOT NULL,micros INTEGER NOT NULL,pkr_minor INTEGER,fx_rate REAL,fx_date TEXT,fx_source TEXT,observed_at INTEGER NOT NULL,PRIMARY KEY(store_id,provider,account,date,campaign_id)",
+ "ad_spend_snapshots": "store_id INTEGER NOT NULL,provider TEXT NOT NULL,account TEXT NOT NULL,date TEXT NOT NULL,observed_at INTEGER NOT NULL,currency TEXT NOT NULL,fx_ready INTEGER NOT NULL,PRIMARY KEY(store_id,provider,account,date)",
+ "ad_spend_history": "store_id INTEGER NOT NULL,id TEXT NOT NULL,provider TEXT NOT NULL,account TEXT NOT NULL,date TEXT NOT NULL,mode TEXT NOT NULL,started_at INTEGER NOT NULL,finished_at INTEGER,status TEXT NOT NULL,campaigns INTEGER NOT NULL DEFAULT 0,error TEXT NOT NULL DEFAULT '',PRIMARY KEY(store_id,id)",
+ "search_daily": "store_id INTEGER NOT NULL, day TEXT NOT NULL, term TEXT NOT NULL, searches INTEGER NOT NULL, misses INTEGER NOT NULL, PRIMARY KEY(store_id,day,term)",
+ "store_media": "store_id TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(store_id,id)",
+ "public_media": "id TEXT PRIMARY KEY,mime TEXT NOT NULL,content TEXT NOT NULL",
+ "store_fonts": "store_id TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,content TEXT NOT NULL,PRIMARY KEY(store_id,id)",
+ "account_enum_runs": "store_id INTEGER NOT NULL,channel TEXT NOT NULL,payout_id TEXT NOT NULL,connection TEXT NOT NULL,fingerprint TEXT NOT NULL,run_id TEXT NOT NULL,revision INTEGER NOT NULL,phase TEXT NOT NULL,cursor TEXT,status TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(store_id,channel,payout_id)",
+ "account_enum_rows": "run_id TEXT NOT NULL,scope TEXT NOT NULL,id TEXT NOT NULL,body TEXT NOT NULL,amount TEXT NOT NULL,currency TEXT NOT NULL,PRIMARY KEY(run_id,scope,id)",
+ "account_enum_tokens": "run_id TEXT NOT NULL,scope TEXT NOT NULL,token TEXT NOT NULL,PRIMARY KEY(run_id,scope,token)",
+ "account_enum_done": "run_id TEXT NOT NULL,scope TEXT NOT NULL,PRIMARY KEY(run_id,scope)",
+ "account_enum_verify": "run_id TEXT NOT NULL,scope TEXT NOT NULL,last_id TEXT NOT NULL,sum TEXT NOT NULL,count INTEGER NOT NULL,currency TEXT NOT NULL,PRIMARY KEY(run_id,scope)",
+ "marketing_jobs": "id TEXT PRIMARY KEY,store_id TEXT NOT NULL,channel TEXT NOT NULL,recipient TEXT NOT NULL,subject TEXT NOT NULL,message TEXT NOT NULL,due INTEGER NOT NULL,status TEXT NOT NULL,kind TEXT NOT NULL,reference TEXT,error TEXT",
+ "marketing_rules": "store_id TEXT PRIMARY KEY,settings TEXT NOT NULL",
+ "gsc_keywords": "store_id TEXT PRIMARY KEY,settings TEXT NOT NULL",
+ "marketplace_oauth_revocation_history": "store_id TEXT NOT NULL,channel TEXT NOT NULL,event_id TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(store_id,channel,event_id)"
+};
+export const restorableTenantTables=new Set(Object.keys(schemas));
+export const preservedTenantTables=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","portal_audit","portal_audit_v2","analytics_sessions","marketplace_read_credentials","marketplace_connections","marketplace_oauth_pending","marketplace_oauth_discovery","marketplace_oauth_revocations","ad_spend_connections","gsc_credentials","supplier_api_credentials","merchant_channel_google","recovery_reconciliation_checks"]);
+export const derivedTenantTables=new Set(["account_enum_scheduler","entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enumeration_cursor","marketing_workflow_cursor","commerce_maintenance_cursor","partition_directory","partition_slugs"]);
+export const tableOnlyId=id=>typeof id==="string"&&/^tables-[a-f0-9-]{36}$/.test(id);
+export function recoveryConfirmation(id,storeId,action){return action.toUpperCase()+"-"+(tableOnlyId(id)?"TABLES":"TRANSACTIONS")+"-"+storeId;}
+export function prepareTenantSchemas(db,archive,live){
+ const tables={...live.tables},statements=[],needed=new Set(Object.keys(archive.tables||{}).filter(n=>restorableTenantTables.has(n)));
+ if(needed.has("store_media"))needed.add("public_media");
+ if([...needed].some(n=>n.startsWith("account_enum_")))for(const n of restorableTenantTables)if(n.startsWith("account_enum_"))needed.add(n);
+ for(const name of needed){if(Array.isArray(tables[name]))continue;
+ if(!(archive.tables[name]||[]).length&&name!=="public_media"&&!name.startsWith("account_enum_"))continue;
+ if((live.unclassified||[]).includes(name)&&name!=="public_media")throw Object.assign(Error("Existing tenant table has incompatible ownership: "+name),{status:409});
+ statements.push(db.prepare("CREATE TABLE IF NOT EXISTS "+name+" ("+schemas[name]+")"));tables[name]=[];
+ }
+ return {live:{...live,tables},statements};
+}
