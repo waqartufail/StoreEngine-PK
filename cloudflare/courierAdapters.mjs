@@ -1,16 +1,19 @@
 // Reviewed adapters only. Unsupported providers never receive traffic.
+import {oauthCouriers,trackConfiguredOAuth} from "./courierRecoveryReads.mjs";
 import {openToken,sealToken,bookingPayload,createBooking,trackPostEx} from "./postex.mjs";
 export const courierCatalog=Object.freeze([
  {id:"postex",name:"PostEx",countries:["PK"],capabilities:["booking","tracking"],status:"implemented"},
  {id:"dhl",name:"DHL Express",countries:[],capabilities:["tracking"],status:"tracking-implemented"},
- ...[["fedex","FedEx"],["ups","UPS"],["aramex","Aramex"],["tcs","TCS"],["leopards","Leopards"]].map(([id,name])=>({id,name,countries:[],capabilities:[],status:"adapter-required"}))
+ {id:"fedex",name:"FedEx",countries:[],capabilities:["tracking"],status:"tracking-implemented"},
+ {id:"ups",name:"UPS",countries:[],capabilities:["tracking"],status:"tracking-implemented"},
+ ...[["aramex","Aramex"],["tcs","TCS"],["leopards","Leopards"]].map(([id,name])=>({id,name,countries:[],capabilities:[],status:"adapter-required"}))
 ]);
 export function courierAdapter(name,env,fetcher=fetch){
- const id=String(name||"").toLowerCase();if(["dhl","dhl express"].includes(id))return {id:"dhl",track:async(shop,tracking)=>{if(!shop.dhlTracking?.enabled||!shop.dhlTracking.vault)throw Error("DHL tracking not configured.");const key=await openToken(env,{id:shop.id+":dhl",postExSecret:shop.dhlTracking.vault});return trackDhl(key,tracking,shop.dhlTracking.environment,fetcher);}};if(id!=="postex")throw Object.assign(Error("Courier adapter not implemented."),{status:409});
+ const id=String(name||"").trim().toLowerCase();if(oauthCouriers.includes(id))return {id,track:(shop,tracking)=>trackConfiguredOAuth(id,env,shop,tracking,fetcher)};if(["dhl","dhl express"].includes(id))return {id:"dhl",track:async(shop,tracking)=>{if(!shop.dhlTracking?.enabled||!shop.dhlTracking.vault)throw Error("DHL tracking not configured.");const key=await openToken(env,{id:shop.id+":dhl",postExSecret:shop.dhlTracking.vault});return trackDhl(key,tracking,shop.dhlTracking.environment,fetcher);}};if(id!=="postex")throw Object.assign(Error("Courier adapter not implemented."),{status:409});
  return {id,prepare:(shop,order)=>{if(order.country&&order.country!=="PK")throw Error("International PostEx booking not supported.");return bookingPayload(shop,order);},book:async(shop,payload)=>createBooking(await openToken(env,shop),payload,fetcher),track:async(shop,tracking)=>trackPostEx(await openToken(env,shop),tracking,fetcher)};
 }
 
-export const trackingSupported=name=>["postex","dhl","dhl express"].includes(String(name||"").toLowerCase());
+export const trackingSupported=name=>["postex","dhl","dhl express",...oauthCouriers].includes(String(name||"").toLowerCase());
 export function dhlTrackingView(shop){return {enabled:!!shop.dhlTracking?.enabled,configured:!!shop.dhlTracking?.vault,environment:shop.dhlTracking?.environment||"sandbox"};}
 export async function saveDhlTracking(shop,env,b){
  if(typeof b.enabled!=="boolean"||!["sandbox","live"].includes(b.environment))throw Object.assign(Error("Check DHL configuration."),{status:400});

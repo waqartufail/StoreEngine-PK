@@ -1,4 +1,4 @@
-import {exactDecimal,projectTikTokStatement} from "./recoveryMarketplaceFinance.mjs";
+import {exactDecimal,projectTikTokStatement,projectFinanceTransactions} from "./recoveryMarketplaceFinance.mjs";
 import {marketplaceConnectionRevision,readAmazonOrders,providerReadCredentials} from "./marketplaceRead.mjs";
 import {ebayOrderConnectionRevision,ebayOrderCredentials} from "./marketplaceAdapters.mjs";
 import {readOtherOrders} from "./multiChannelOrders.mjs";
@@ -17,7 +17,7 @@ export function merchantLedgerEvidence(source,target,row){
  try{
  const before=(source.channelOrders||[]).filter(x=>x.channel===row.channel&&x.externalId===row.externalId),same=(target.channelOrders||[]).filter(x=>x.channel===row.channel&&x.externalId===row.externalId);
  if(before.length!==1||same.length!==1||stable(before[0])!==stable(row))return false;
- if(row.channel!=="tiktok")return false; // other providers lack a reviewed merchant-ledger projection
+ if(row.channel!=="tiktok")return merchantLedgerNetEvidence(target,row);
  const observed=observations(target,row.channel).filter(x=>x.externalId===row.externalId),entries=(target.channelFinanceSync?.tiktok?.entries||[]).filter(x=>x.externalId===row.externalId&&x.status==="Observed"&&x.page==null&&x.staged==null);
  if(observed.length!==1||entries.length!==1||String(observed[0].status).toLowerCase()!==String(row.status).toLowerCase()||observed[0].createdAt.slice(0,10)!==row.date)return false;
  const st=projectTikTokStatement(entries[0].statement),p=observed[0].payment,minor=v=>{if(!Number.isSafeInteger(v)||v<0)fail("Invalid merchant amount");return BigInt(v)*10000n;},abs=v=>v<0n?-v:v;
@@ -27,7 +27,31 @@ export function merchantLedgerEvidence(source,target,row){
  return true;
  }catch{return false;}
 }
-export function marketplaceOrderChecks(source,target){const out=[];const review=(reference,reason)=>out.push({kind:"Review",storeId:target.id,reference,reason});for(const channel of channels){const a=observations(source,channel),b=observations(target,channel);if(new Set(a.map(x=>x.externalId)).size!==a.length||new Set(b.map(x=>x.externalId)).size!==b.length)review(channel,"Duplicate marketplace order identity");const prior=new Map(a.map(x=>[x.externalId,x]));for(const row of b){const old=prior.get(row.externalId);prior.delete(row.externalId);try{if(!old||!connection(target,channel,row)||connection(source,channel,old)!==connection(target,channel,row)||stable(projectRecoveryOrder(channel,old))!==stable(projectRecoveryOrder(channel,row)))review(channel+":"+row.externalId,"Marketplace order differs between original and recovery");else out.push({kind:"MarketplaceOrder",storeId:target.id,reference:channel+":"+row.externalId,channel,externalId:row.externalId});}catch{review(channel+":"+row.externalId,"Marketplace order detail incomplete or stale");}}for(const row of prior.values())review(channel+":"+row.externalId,"Marketplace order missing from recovery");}
+// All recognized provider transaction rows must reconcile the merchant net.
+ // Individual merchant cost/fee buckets are not asserted to be provider verified.
+ export function merchantLedgerNetEvidence(shop,row){try{
+ const ch=row.channel;if(!["amazon","ebay","daraz"].includes(ch))return false;
+ const obs=observations(shop,ch).filter(x=>x.externalId===row.externalId),entries=(shop.channelFinanceSync?.[ch]?.entries||[]).filter(e=>e.externalId===row.externalId&&e.status==="Observed"&&e.page==null&&e.staged==null);
+ if(obs.length!==1||entries.length!==1||obs[0].createdAt.slice(0,10)!==row.date)return false;
+ const state=String(obs[0].status).toLowerCase().replace(/[_ -]/g,""),allowed={Pending:["pending","unshipped","unpaid","notstarted"],Ready:["ready","readytoship","awaitingshipment"],Shipped:["shipped","intransit","fulfilled"],Delivered:["delivered"],Cancelled:["cancelled","canceled"],Returned:["returned","refunded"]};
+ if(!allowed[row.status]?.includes(state))return false;
+ const tx=projectFinanceTransactions(ch,entries[0].transactions),minor=v=>{if(!Number.isSafeInteger(v)||v<0)throw Error("Invalid merchant amount");return BigInt(v)*10000n;};
+ if(!tx.length||tx.some(z=>z.currency!==row.currency))return false;
+ const net=tx.reduce((n,z)=>n+BigInt(z.amount),0n),expected=minor(row.sales)-minor(row.fees)-minor(row.shipping)-minor(row.refunds);
+ if(net!==expected||row.refunds>row.sales)return false;
+ // Non-Amazon orders carry an independently observed paid total. Amazon's
+ // projection lacks it, so only unambiguous net-only rows can match.
+ if(ch!=="amazon"&&(obs[0].payment?.currency!==row.currency||BigInt(exactDecimal(obs[0].payment.amount))!==minor(row.sales)))return false;
+ if(ch==="amazon"&&(row.fees||row.shipping||row.refunds||tx.some(z=>z.breakdowns.length!==0)))return false;
+ // For eBay/Daraz require exact per-bucket evidence, not merely net equality.
+ if(ch==="daraz"&&(row.fees||row.shipping||row.refunds||tx.some(z=>BigInt(z.amount)<0n||z.withholding!==null&&BigInt(z.withholding)!==0n)))return false;
+ if(ch==="ebay"){
+ let gross=0n,fees=0n,shipping=0n,refunds=0n;
+ for(const z of tx){const n=BigInt(z.amount);if(z.type==="SALE"&&z.bookingEntry==="CREDIT"&&z.fee!==null&&z.feeCurrency===row.currency&&BigInt(z.fee)>=0n){gross+=n+BigInt(z.fee);fees+=BigInt(z.fee);}else if(z.type==="SHIPPING_LABEL"&&z.bookingEntry==="DEBIT"&&n<0n&&z.fee===null)shipping-=n;else if(z.type==="REFUND"&&z.bookingEntry==="DEBIT"&&n<0n&&z.fee!==null&&BigInt(z.fee)===0n)refunds-=n;else return false;}
+ if(gross!==minor(row.sales)||fees!==minor(row.fees)||shipping!==minor(row.shipping)||refunds!==minor(row.refunds))return false;
+ }
+ return true;}catch{return false;}}
+ export function marketplaceOrderChecks(source,target){const out=[];const review=(reference,reason)=>out.push({kind:"Review",storeId:target.id,reference,reason});for(const channel of channels){const a=observations(source,channel),b=observations(target,channel);if(new Set(a.map(x=>x.externalId)).size!==a.length||new Set(b.map(x=>x.externalId)).size!==b.length)review(channel,"Duplicate marketplace order identity");const prior=new Map(a.map(x=>[x.externalId,x]));for(const row of b){const old=prior.get(row.externalId);prior.delete(row.externalId);try{if(!old||!connection(target,channel,row)||connection(source,channel,old)!==connection(target,channel,row)||stable(projectRecoveryOrder(channel,old))!==stable(projectRecoveryOrder(channel,row)))review(channel+":"+row.externalId,"Marketplace order differs between original and recovery");else out.push({kind:"MarketplaceOrder",storeId:target.id,reference:channel+":"+row.externalId,channel,externalId:row.externalId});}catch{review(channel+":"+row.externalId,"Marketplace order detail incomplete or stale");}}for(const row of prior.values())review(channel+":"+row.externalId,"Marketplace order missing from recovery");}
 for(const row of target.channelOrders||[]){if(!channels.includes(row.channel)||!observations(target,row.channel).some(o=>o.externalId===row.externalId))review(String(row.channel)+":"+String(row.externalId),"Merchant order ledger lacks matching provider evidence");else if(!merchantLedgerEvidence(source,target,row))review(String(row.channel)+":"+String(row.externalId),"Merchant financial ledger requires independent amount and status review");}return out;}
 async function connectionRevision(env,shop,channel,deps){return channel==="ebay"?(deps.ebayOrderConnectionRevision||ebayOrderConnectionRevision)(env,shop):(deps.marketplaceConnectionRevision||marketplaceConnectionRevision)(env,shop,channel);}
 async function findOther(channel,credentials,row,deps){const after=Date.parse(row.updatedAt)-1000,before=Math.min(Date.now(),Date.parse(row.updatedAt)+1000);if(before<=after)fail("Order observation time invalid");let page=null,match=null;const seen=new Set();for(let n=0;n<3;n++){const data=await (deps.readOtherOrders||readOtherOrders)(channel,credentials,{after:iso(after),before:iso(before),page});if(!Array.isArray(data.rows))fail("Invalid order page");for(const item of data.rows){if(item.externalId===row.externalId){if(match)fail("Ambiguous order identity");match=item;}}if(data.nextPage==null){if(!match)fail("Order not found in original update window");return match;}const key=String(data.nextPage);if(seen.has(key))fail("Repeated page");seen.add(key);page=data.nextPage;}fail("Order search pagination requires review");}

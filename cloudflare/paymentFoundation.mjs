@@ -74,7 +74,8 @@ export async function paymentProviders(state,shop,method,body,env){
   let credentialVault=old?.environment===body.environment?old.credentialVault:undefined;
   if(body.credentials!==undefined){const v=body.credentials;if(!v||typeof v!=="object"||Array.isArray(v))registryError("Invalid credentials.");const credentials={};for(const k of ["apiKey","secretKey","webhookSecret"]){if(v[k]!==undefined&&v[k]!==""){if(typeof v[k]!=="string"||! /^[\x21-\x7e]{1,2048}$/.test(v[k]))registryError("Invalid credential format.");credentials[k]=v[k];}}if(!credentials.apiKey||!credentials.secretKey)registryError("Enter both API key and secret key.");credentialVault=await sealPaymentCredentials(env,shop?String(shop.id):"platform",id,body.environment,credentials);}
   if(body.clearCredentials===true)credentialVault=undefined;
-  const record={credentialVault,id,name,adapterId:chosenAdapter,environment:body.environment,auth:body.auth,checkoutMode,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
+  const merchantAccountId=field(body.merchantAccountId??old?.merchantAccountId??"",80);if(merchantAccountId&&!/^[A-Za-z0-9_-]+$/.test(merchantAccountId))registryError("Invalid merchant account ID.");
+  const record={credentialVault,id,name,...(merchantAccountId?{merchantAccountId}:{}),adapterId:chosenAdapter,environment:body.environment,auth:body.auth,checkoutMode,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
   target.paymentProviders=[...rows.filter(r=>r.id!==id),record];if(shop)shop.version=(shop.version||0)+1;
   return paymentProviders(state,shop,"GET",{},env);
  }

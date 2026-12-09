@@ -1,7 +1,7 @@
 // Shared, non-secret adapter catalog. Planned providers are not executable.
 export const gatewayCatalog=Object.freeze([
  {id:"safepay",name:"Safepay",countries:["PK"],currencies:["PKR"],modes:["hosted","embedded"],status:"sandbox-test",credentialLabels:["Merchant API key","Merchant secret key","Webhook secret (optional)"],hostedOrigins:["https://sandbox.api.getsafepay.com"],hostedPaths:["/embedded/"],capabilities:["session","verification","webhook","hosted","embedded-experimental"]},
- ...["Stripe","PayPal","Adyen","JazzCash","Easypaisa","Razorpay","PayTabs","PayU","Cashfree","Telr","HyperPay","Moyasar"].map(name=>({id:name.toLowerCase(),name,countries:[],currencies:[],modes:[],status:"adapter-required",capabilities:[]})),
+ ...["Stripe","PayPal","Adyen","JazzCash","Easypaisa","Razorpay","PayTabs","PayU","Cashfree","Telr","HyperPay","Moyasar"].map(name=>({id:name.toLowerCase(),name,countries:[],currencies:[],modes:[],status:"adapter-required",recoverySupported:["Stripe","PayPal","Razorpay"].includes(name),capabilities:[]})),
  {id:"custom",name:"Custom API specification",countries:[],currencies:[],modes:[],status:"review-required",capabilities:[]}
 ]);
 export const catalogEntry=id=>gatewayCatalog.find(p=>p.id===id);

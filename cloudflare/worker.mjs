@@ -91,6 +91,7 @@ import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
 import {sealToken} from "./postex.mjs";
+import {oauthTrackingView,saveOauthTracking} from "./courierRecoveryReads.mjs";
 import {courierAdapter,courierCatalog,trackingSupported,dhlTrackingView,saveDhlTracking} from "./courierAdapters.mjs";
 import {signedSafepayEvent} from "./safepayEvidence.mjs";
 import {reserveRefund,refundBalance,validateRefundAck,completeRefund,recordSafepayRefundEvent} from "./gatewayRefunds.mjs";
@@ -687,6 +688,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return txn(true,d=>{const s=authorized(d,session);const result=completeRefund(s,orderId,reserved.attempt.id,verified,error);if(verified)reconcileGrowth(s);return result;});
     }
     if(api==="/admin/couriers/catalog"&&method==="GET")return courierCatalog;
+    const oauthCourier=api.match(/^\/admin\/couriers\/(fedex|ups)\/tracking$/)?.[1];if(oauthCourier&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return oauthTrackingView(shop,oauthCourier);await throttle(db,"courier-config:"+shop.id,10);return txn(true,d=>saveOauthTracking(authorized(d,session),env,oauthCourier,b));}
     if(api==="/admin/couriers/dhl/tracking"&&["GET","PUT"].includes(method)){const shop=authorized(state,session);if(method==="GET")return dhlTrackingView(shop);await throttle(db,"dhl-config:"+shop.id,10);return txn(true,d=>saveDhlTracking(authorized(d,session),env,b));}
     if(api==="/admin/payment-reconciliation"&&method==="GET")return reconciliation(authorized(state,session));
     if(api==="/admin/sandbox-payments/reconcile"&&method==="POST"){
