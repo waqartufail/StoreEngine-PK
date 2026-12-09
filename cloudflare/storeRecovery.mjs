@@ -1,4 +1,4 @@
-import {prepareTenantSchemas,tableOnlyId,recoveryConfirmation,commitIndependentTables} from "./tenantTableSchemas.mjs";
+import {prepareTenantSchemas,tableOnlyId,recoveryConfirmation,commitIndependentTables,assertTenantTableCoverage} from "./tenantTableSchemas.mjs";
 import {enumerationRecoveryTasks} from "./tenantEnumerationRecovery.mjs";
 import {tenantEnumerationStatements} from "./tenantEnumerationRecovery.mjs";
 import {tenantAssetStatements} from "./tenantAssetRecovery.mjs";
@@ -83,6 +83,7 @@ export async function verifyPublishedTenant(db,read,revision,expected){
  const pre=await createBackup(env,read,"tenant",r.store_id);
  if(pre.status!=="Verified")fail("Verified tenant pre-publication backup required.",409);
  const preVerified=await load(env,pre.id);if(preVerified.row.revision!==snap.revision||JSON.stringify(preVerified.data)!==JSON.stringify(current))fail("Pre-publication backup does not match current tenant revision.",409);
+ if(source.independent)assertTenantTableCoverage(source.independent);
  const prepared=source.independent?prepareTenantSchemas(db,source.independent,preVerified.independent):null,liveTables=prepared?.live;
  const extra=source.independent?[...prepared.statements,...tenantRecoveryStatements(db,r.store_id,source.independent,liveTables),...await tenantAssetStatements(db,r.store_id,source.independent,liveTables),...tenantEnumerationStatements(db,archived,source.independent,liveTables)]:[];if(extra.length>40)fail("Combined tenant recovery exceeds atomic statement budget.",413);
  await initRecoveryCommitGuard(db);

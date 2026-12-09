@@ -299,7 +299,7 @@ export function mergeRecoveryCosts(current,archive,orders){
  }return out;
 }
 export function mergeNewerTenantRecords(current,archive){
- const next=structuredClone(archive);for(const key of ["growth","giftCards","customerAccounts","subscribers"]){if(Object.hasOwn(current,key))next[key]=structuredClone(current[key]);else delete next[key];}const archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
+ const next=structuredClone(archive);for(const key of ["growth","giftCards","customerAccounts","subscribers","postExSecret","dhlTracking"]){if(Object.hasOwn(current,key))next[key]=structuredClone(current[key]);else delete next[key];}const archivedIds=new Set(archive.orders.map(o=>o.id)),newer=current.orders.filter(o=>!archivedIds.has(o.id));
  if(!newer.length&&!current.products.some(p=>!archive.products.some(a=>a.id===p.id))){if(current.reportCosts||archive.reportCosts)next.reportCosts=mergeRecoveryCosts(current,archive,next.orders);return next;}
  const touched=new Set(),changed=new Set(),liveProducts=new Map(current.products.map(p=>[p.id,p])),oldProducts=new Map(archive.products.map(p=>[p.id,p]));
  const collect=(o,set)=>{for(const i of o.items||[]){set.add(i.productId??i.id);for(const c of i.bundleComponents||[])set.add(c.productId);}};
@@ -317,7 +317,7 @@ export function mergeNewerTenantRecords(current,archive){
  const keyFields=["customers","warehouses","categories","collections"];
  for(const key of keyFields){const a=archive[key],c=current[key];if(!Array.isArray(a)||!Array.isArray(c))continue;if([...a,...c].some(x=>x?.id==null))fail("Cannot merge records without stable identity: "+key);const old=new Map(a.map(x=>[x.id,x]));for(const row of c)old.set(row.id,row);next[key]=structuredClone([...old.values()]);}
  // Preserve current operational and financial data; restored paid sessions are separately verified.
- const known=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments","reportCosts","growth","giftCards","customerAccounts","subscribers"]);
+ const known=new Set(["orders","products","brand","categories","collections","customers","warehouses","inventory","version","sandboxPayments","reportCosts","growth","giftCards","customerAccounts","subscribers","postExSecret","dhlTracking"]);
  for(const key of new Set([...Object.keys(current),...Object.keys(next)])){if(known.has(key))continue;if(stable(current[key])!==stable(next[key]))fail("Newer operational state differs: "+key);}
  const oldSessions=archive.sandboxPayments||[],liveSessions=current.sandboxPayments||[],ids=new Set(oldSessions.map(x=>x.id));
  if(new Set(liveSessions.map(x=>x.id)).size!==liveSessions.length||new Set(oldSessions.map(x=>x.id)).size!==oldSessions.length)fail("Duplicate payment session identity");

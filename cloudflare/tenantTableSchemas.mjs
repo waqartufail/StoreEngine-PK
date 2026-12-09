@@ -24,7 +24,7 @@ const schemas={
  "marketplace_oauth_revocation_history": "store_id TEXT NOT NULL,channel TEXT NOT NULL,event_id TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(store_id,channel,event_id)"
 };
 export const restorableTenantTables=new Set(Object.keys(schemas));
-export const preservedTenantTables=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","portal_audit","portal_audit_v2","analytics_sessions","marketplace_read_credentials","marketplace_connections","marketplace_oauth_pending","marketplace_oauth_discovery","marketplace_oauth_revocations","ad_spend_connections","gsc_credentials","supplier_api_credentials","merchant_channel_google","recovery_reconciliation_checks"]);
+export const preservedTenantTables=new Set(["auth_sessions","admin_presence","portal_mfa_challenge","portal_audit","portal_audit_v2","analytics_sessions","marketplace_read_credentials","marketplace_connections","marketplace_oauth_pending","marketplace_oauth_discovery","marketplace_oauth_revocations","ad_spend_connections","gsc_credentials","supplier_api_credentials","merchant_channel_google","recovery_reconciliation_checks","workspace_backup_history","workspace_restore_history","workspace_transactional_recovery","workspace_recovery_commit_guard","workspace_tenant_external_recovery"]);
 export const derivedTenantTables=new Set(["account_enum_scheduler","entity_read_ready","product_read_rows","order_read_rows","customer_read_rows","channel_maintenance_cursor","account_enumeration_cursor","marketing_workflow_cursor","commerce_maintenance_cursor","partition_directory","partition_slugs"]);
 export const tableOnlyId=id=>typeof id==="string"&&/^tables-[a-f0-9-]{36}$/.test(id);
 export function recoveryConfirmation(id,storeId,action){return action.toUpperCase()+"-"+(tableOnlyId(id)?"TABLES":"TRANSACTIONS")+"-"+storeId;}
@@ -46,3 +46,5 @@ export async function commitIndependentTables(db,revision,extra,history,guard){
  if(!Number.isSafeInteger(revision)||revision<0||!guard?.before||!guard?.after||!history||!Array.isArray(extra)||extra.length>40)throw Object.assign(Error("Invalid independent recovery batch."),{status:409});
  return db.batch([guard.before,db.prepare("UPDATE workspace_meta SET revision=revision+1,write_token=? WHERE id=1 AND revision=?").bind(crypto.randomUUID(),revision),...extra,history,guard.after]);
 }
+
+export function assertTenantTableCoverage(archive){for(const name of Object.keys(archive?.tables||{}))if(!restorableTenantTables.has(name)&&!preservedTenantTables.has(name)&&!derivedTenantTables.has(name))throw Object.assign(Error("Tenant table has no reviewed recovery policy: "+name),{status:409});}
