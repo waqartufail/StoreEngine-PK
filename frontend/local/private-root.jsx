@@ -1,3 +1,4 @@
+import CertificateGallery from "../src/CertificateGallery";
 import React from "react";
 import ManualGuidePage from "../src/ManualGuide";
 import { createRoot } from "react-dom/client";
@@ -12,6 +13,7 @@ const subscribe = (fn) => {
 };
 function App() {
   React.useSyncExternalStore(subscribe, currentPath);
+  if(new URLSearchParams(location.search).get("certificatePreview")==="1")return <CertificateGallery/>;
   if(new URLSearchParams(location.search).has("manual"))return <ManualGuidePage/>;
   return (
     <AccountPortal
