@@ -112,13 +112,25 @@ export function saveGlobalMarket(state,body){
  state.globalMarkets=[...(state.globalMarkets||[]).filter(m=>m.country!==record.country),record];
  return globalMarkets(state);
 }
-export function newStoreApproval(shop,verified){
- shop.status=verified?"Pending":"AwaitingVerification";
- shop.plan="";shop.expiresAt=null;
+export const merchantTrialDays=14;
+function activateNewStoreTrial(shop,now){
+ const expiry=new Date(now);
+ expiry.setUTCDate(expiry.getUTCDate()+merchantTrialDays);
+ shop.status="Active";shop.plan="Trial";shop.expiresAt=expiry.toISOString();
+ delete shop.trialOnVerification;
 }
-export function markVerifiedForApproval(shop){
- if(shop.status==="AwaitingVerification"){shop.status="Pending";return true;}
- return false;
+export function startMerchantRegistration(shop,verified,now=Date.now()){
+ if(verified){activateNewStoreTrial(shop,now);return;}
+ shop.status="AwaitingVerification";shop.plan="";shop.expiresAt=null;
+ shop.trialOnVerification=true;
+}
+export function finishMerchantVerification(state,shop,now=Date.now()){
+ if(shop.status!=="AwaitingVerification")return false;
+ // Previously created applications keep their explicit manual review path.
+ if(shop.trialOnVerification!==true){shop.status="Pending";return false;}
+ requireRegistrationMarket(state,businessCountry(shop));
+ activateNewStoreTrial(shop,now);
+ return true;
 }
 export function requireStoreActivation(state,shop){
  if(shop.status==="AwaitingVerification")fail("Merchant must verify their email and sign in once before approval.",409);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,newStoreApproval,markVerifiedForApproval,requireStoreActivation} from "../checkout-service/globalMarkets.mjs";
+import {globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,startMerchantRegistration,finishMerchantVerification,requireStoreActivation} from "../checkout-service/globalMarkets.mjs";
 test("only supported market opens registration; closing does not alter existing stores",()=>{
  const state={stores:[{status:"Active",plan:"Lifetime"}]};
  const rows=globalMarkets(state);assert.equal(rows.find(r=>r.country==="PK").storeCount,1);
@@ -8,11 +8,28 @@ test("only supported market opens registration; closing does not alter existing 
  saveGlobalMarket(state,{...rows[0],registrationOpen:false});assert.deepEqual(registrationMarkets(state),[]);assert.equal(state.stores[0].status,"Active");
  assert.throws(()=>requireRegistrationMarket(state,"PK"),/not available/);assert.doesNotThrow(()=>requireStoreActivation(state,state.stores[0]));
 });
-test("registration never starts trial; email verified is not approval",()=>{
+test("new merchants start one trial only after any required email verification",()=>{
  const state={stores:[]},shop={businessCountry:"PK"};
- newStoreApproval(shop,false);assert.equal(shop.status,"AwaitingVerification");assert.throws(()=>requireStoreActivation(state,shop),/verify/);
- assert.equal(markVerifiedForApproval(shop),true);assert.equal(shop.status,"Pending");assert.equal(shop.plan,"");assert.equal(shop.expiresAt,null);
- assert.doesNotThrow(()=>requireStoreActivation(state,shop));newStoreApproval(shop,true);assert.equal(shop.status,"Pending");assert.equal(shop.expiresAt,null);
+ const signup=Date.UTC(2026,11,1),verified=Date.UTC(2026,11,8);
+ startMerchantRegistration(shop,false,signup);
+ assert.equal(shop.status,"AwaitingVerification");assert.equal(shop.plan,"");assert.equal(shop.expiresAt,null);
+ assert.throws(()=>requireStoreActivation(state,shop),/verify/);
+ assert.equal(finishMerchantVerification(state,shop,verified),true);
+ assert.equal(shop.status,"Active");assert.equal(shop.plan,"Trial");assert.equal(shop.expiresAt,"2026-12-22T00:00:00.000Z");
+ assert.equal(finishMerchantVerification(state,shop,verified+86400000),false);
+ assert.equal(shop.expiresAt,"2026-12-22T00:00:00.000Z");
+ const alreadyVerified={businessCountry:"PK"};startMerchantRegistration(alreadyVerified,true,signup);
+ assert.deepEqual(alreadyVerified,{businessCountry:"PK",status:"Active",plan:"Trial",expiresAt:"2026-12-15T00:00:00.000Z"});
+});
+test("existing review, rejected signups, and closed markets are not bypassed",()=>{
+ const state={stores:[]},old={businessCountry:"PK",status:"AwaitingVerification",plan:"",expiresAt:null};
+ assert.equal(finishMerchantVerification(state,old),false);assert.equal(old.status,"Pending");
+ const rejected={businessCountry:"PK"};startMerchantRegistration(rejected,false);
+ rejected.status="Rejected";assert.equal(finishMerchantVerification(state,rejected),false);
+ assert.equal(rejected.status,"Rejected");assert.equal(rejected.plan,"");
+ const closed={businessCountry:"PK"};startMerchantRegistration(closed,false);
+ saveGlobalMarket(state,{...globalMarkets(state)[0],registrationOpen:false});
+ assert.throws(()=>finishMerchantVerification(state,closed),/not available/);assert.equal(closed.status,"AwaitingVerification");
 });
 
 import {allowedGatewayIds,merchantGatewayCatalog} from "../checkout-service/globalMarkets.mjs";

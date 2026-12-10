@@ -117,7 +117,7 @@
 .bzCanvasCardFrontPhoto{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center var(--bz-canvas-image-position,center)}
 .bzCanvasCardFrame{position:relative;display:flex;flex-direction:column;width:calc(100% - 18px);height:calc(100% - 18px);min-width:0;padding:2px}
 .bzCanvasProduct[data-shape=circle] .bzCanvasCardFrame{width:72%;height:68%}
-.bzCanvasCardFaceScroll{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.bzCanvasCardFaceScroll{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
 .bzCanvasCardBackContent{margin-block:auto;min-width:0}
 .bzCanvasCardFrontContent{margin-block-start:auto;min-width:0}
 .bzCanvasCardFrontText{padding:4px 6px;border-radius:8px;line-height:1.15;display:grid;gap:2px;justify-items:center}
@@ -130,7 +130,10 @@
 .bzCanvasCardFrame>.bzCanvasShare{margin:1px 0 0;flex:none;z-index:2;line-height:1}
 .bzCanvasCardFrame>.bzCanvasShare>button{display:flex;gap:3px;min-height:24px;padding:2px 5px;font-size:.72rem;line-height:1;max-width:100%}
 .bzCanvasCardFrame>.bzCanvasShare>button :is(svg,img){width:14px;height:14px;flex:none}
-.bzCanvasCardFrame .bzCanvasShareMenu{position:absolute;inset-inline:0;bottom:100%;max-height:56px;overflow:auto;overscroll-behavior:contain;padding:2px;border-radius:7px;background:var(--bz-canvas-card-bg,#fff6eb);color:var(--ink,#22152f);justify-content:center}
+.bzCanvasCardFrame .bzCanvasShareMenu{position:absolute;inset-inline:0;bottom:100%;max-height:56px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px;border-radius:7px;background:var(--bz-canvas-card-bg,#fff6eb);color:var(--ink,#22152f);justify-content:center}
+/* Keep overflow content reachable via touch, wheel and focus, without drawing
+   tracks inside the card or its Share menu. */
+.bzCanvasCardFaceScroll::-webkit-scrollbar,.bzCanvasCardFrame .bzCanvasShareMenu::-webkit-scrollbar{display:none}
 .bzCanvasCardFrame .bzCanvasShareMenu svg{width:14px;height:14px}
 .bzCanvasCardFrame .bzCanvasShareMenu :is(a,button){min-width:23px;min-height:24px;padding:2px}
 .bzCanvasCardFrame .bzCanvasShareError{position:absolute;inset-inline:0;bottom:calc(100% + 30px);background:var(--surface,#fff);color:var(--ink,#22152f);padding:2px;font-size:.67rem;line-height:1.15}

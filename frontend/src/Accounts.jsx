@@ -53,10 +53,15 @@ export function LoginPage({ role, onLogin, reason , theme}) {
         const registration=await api("/auth/signup", "POST", body);
         form.reset();
         setRegister(false);
-        a.setMessage(
-          firebase ? (registration?.verificationRequired===false?"Registration received. Your store is pending Executive approval.":"Registration received. Verify your email, then sign in once to request Executive approval.") :
-            "Registration received. Your store is pending owner approval.",
-        );
+        const days=Number.isSafeInteger(registration?.trialDays)?registration.trialDays:14;
+        const message=firebase&&registration?.approvalRequired===false
+          ?registration.verificationRequired
+            ?"Verify your email, then sign in to start your "+days+"-day free trial."
+            :"Your "+days+"-day free trial is active. Sign in to manage your store."
+          :firebase&&registration?.verificationRequired
+            ?"Verify your email, then sign in once to request Executive approval."
+            :"Registration received. Your store is pending approval.";
+        a.setMessage(message);
       } else {
         const result=await api("/auth/" + role + "/login", "POST", body);if(result?.mfaRequired){setChallenge(result);form.reset();return;}
         await onLogin();
@@ -123,7 +128,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               <div className="authFormKicker">STORE REGISTRATION</div>
               <h2>Create your store</h2>
               <p className="muted">
-                {firebase&&requiresEmailVerification()?"Verify your email and sign in once. The Executive will review your registration before your trial begins.":"The Executive reviews registrations before your store opens."}
+                {firebase?(requiresEmailVerification()?"Verify your email and sign in to start your 14-day free trial.":"Your 14-day free trial starts as soon as you register."):"The Executive reviews registrations before your store opens."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/></>}

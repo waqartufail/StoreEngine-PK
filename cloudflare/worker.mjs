@@ -105,7 +105,7 @@ import {verifyRetiredRegionalDomain,provisionDomain,inspectDomain,verifyDomain,c
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {paymentAdapter} from "./paymentAdapters.mjs";
-import {marketplaceFinanceAllowed,requireRegionalFinance,regionalFinanceConnections,requireRegionalDispatch,merchantRegion,courierConfigurationAllowed,validateRegionalCourierSettings,merchantGatewayCatalog,globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,newStoreApproval,markVerifiedForApproval} from "../checkout-service/globalMarkets.mjs";
+import {marketplaceFinanceAllowed,requireRegionalFinance,regionalFinanceConnections,requireRegionalDispatch,merchantRegion,courierConfigurationAllowed,validateRegionalCourierSettings,merchantGatewayCatalog,globalMarkets,registrationMarkets,saveGlobalMarket,requireRegistrationMarket,merchantTrialDays,startMerchantRegistration,finishMerchantVerification} from "../checkout-service/globalMarkets.mjs";
 import {gatewaySupportsMarket} from "../checkout-service/paymentCatalog.mjs";
 import {sandboxAvailable,sandboxCheckoutOrigin,sandboxMethods,beginSandboxPayment,findSandboxPayment,findSandboxReturn,finishSandboxPayment,sandboxStatus,canResumeEmbedded} from "./sandboxPayments.mjs";
 
@@ -598,16 +598,20 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     await throttle(db, "all-logins", 120);
     const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
     await throttle(db, "email:" + user.email, 20);
-    const shop = state.stores.find((s) => s.email === user.email);
+    let shop = state.stores.find((s) => s.email === user.email);
     if(!shop){const f=staffCandidate(state,user.email);if(!f)fail("Check your email and password.",401);if(!user.verified)fail("Verify your Firebase email address before signing in.",403);if(!active(f.shop))fail("Staff access unavailable.",403);await assertTenantAvailable(db,f.shop.id);const result=f.row.status==="Invited"?await txn(true,d=>acceptStaffLogin(d,user,b.inviteCode)):await acceptStaffLogin(state,user,b.inviteCode);return login("admin",result.shopId,result.version);}
 
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
     await assertTenantAvailable(db,shop.id);
     if (shop.status === "AwaitingVerification") {
-      // Email verification and platform approval are independent. Verification
-      // never grants a store session or starts the trial.
-      await txn(true,d=>{const fresh=d.stores.find(s=>s.id===shop.id);if(fresh)markVerifiedForApproval(fresh);});
-      fail("Email verified. Your store is awaiting Executive approval.",403);
+      // Work from the committed record so retries or concurrent Executive
+      // moderation cannot reset a trial or turn a rejected tenant active.
+      shop=await withTenantOperation(db,shop.id,"request",()=>txn(true,d=>{
+        const fresh=d.stores.find(s=>s.id===shop.id&&s.email===user.email);
+        if(!fresh)fail("Check your email and password.",401);
+        finishMerchantVerification(d,fresh);
+        return fresh;
+      }));
     }
     if(shop.status==="Pending")fail("Your store is awaiting Executive approval.",403);
     if(shop.status!=="Active")fail("Store inactive or awaiting review.",403);
@@ -637,9 +641,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
       next.businessCountry=market.country;
-      newStoreApproval(next,user.verified);
+      startMerchantRegistration(next,user.verified);
       d.stores.push(next);
-      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:true,trialDays:14};
+      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:false,trialActive:next.status==="Active",trialDays:merchantTrialDays};
     });
   }
   if (api.startsWith("/admin/")) {

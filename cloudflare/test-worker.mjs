@@ -51,6 +51,7 @@ const users = new Map([
   ["exec-1", { email: "executive@example.com", emailVerified: true }],
   ["merchant-1", { email: "merchant@example.com", emailVerified: true }],
   ["new-1", { email: "new@example.com", emailVerified: false }],
+  ["new-dev-1", { email: "new-dev@example.com", emailVerified: false }],
 ]);
 function firebaseToken(uid) {
   const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -561,7 +562,8 @@ const freshSignup = await withUser("new-1", () => api("/auth/signup", "POST", {
   name: "New Shop", adminName: "New Owner", email: "new@example.com", firebaseIdToken: firebaseToken("new-1"),
 }));
 assert.equal(freshSignup.code, 200);
-assert.equal(freshSignup.data.slug,"new-shop");assert.equal(freshSignup.data.approvalRequired,true);
+assert.equal(freshSignup.data.slug,"new-shop");assert.equal(freshSignup.data.approvalRequired,false);
+assert.equal(freshSignup.data.verificationRequired,true);assert.equal(freshSignup.data.trialActive,false);
 const stores = (await api("/owner/stores", "GET", undefined, owner.data.token)).data;
 assert.equal(stores.find((s) => s.email === "new@example.com").status, "AwaitingVerification");
 assert.equal((await api("/owner/stores/"+stores.find(s=>s.email==="new@example.com").id,"PUT",{action:"Activate",plan:"Trial"},owner.data.token)).code,409);
@@ -574,19 +576,30 @@ const originalAuthEnv={PAGES_ORIGIN:env.PAGES_ORIGIN,FIREBASE_PROJECT_ID:env.FIR
 env.PAGES_ORIGIN="https://storeengine-dev-web.pages.dev";
 env.FIREBASE_PROJECT_ID="buildzy-dev";
 env.FIREBASE_REQUIRE_EMAIL_VERIFICATION="false";
-assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")},undefined,env.PAGES_ORIGIN))).code,403);
+const devSignup=await withUser("new-dev-1",()=>api("/auth/signup","POST",{
+ name:"Dev Trial Test",adminName:"Trial Test",email:"new-dev@example.com",firebaseIdToken:firebaseToken("new-dev-1")
+},undefined,env.PAGES_ORIGIN));
+assert.equal(devSignup.code,200);
+assert.equal(devSignup.data.verificationRequired,false);
+assert.equal(devSignup.data.approvalRequired,false);
+assert.equal(devSignup.data.trialActive,true);
+const devLogin=await withUser("new-dev-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-dev-1")},undefined,env.PAGES_ORIGIN));
+assert.equal(devLogin.code,200);
+assert.equal((await api("/stores/"+devSignup.data.slug,"GET",undefined,undefined,env.PAGES_ORIGIN)).code,200);
 Object.assign(env,originalAuthEnv);
-users.get("new-1").emailVerified=true;
-assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,403);
-const pendingApproval=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop");
-assert.equal(pendingApproval.status,"Pending");assert.equal(pendingApproval.businessCountry,"PK");assert.equal(pendingApproval.plan,"");
+const devTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug===devSignup.data.slug);
+assert.equal(devTrial.status,"Active");assert.equal(devTrial.plan,"Trial");
+assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,200);
 assert.equal((await api("/stores/new-shop","GET")).code,404);
-assert.equal((await api("/owner/stores/"+pendingApproval.id,"PUT",{action:"Activate",plan:"Trial"},owner.data.token)).code,204);
+users.get("new-1").emailVerified=true;
 const newMerchant=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));
 assert.equal(newMerchant.code,200);
 const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop");
 assert.equal(autoTrial.plan,"Trial");
-assert.equal(autoTrial.status,"Active");
+assert.equal(autoTrial.status,"Active");assert.equal(autoTrial.businessCountry,"PK");
+assert.equal((await api("/stores/new-shop","GET")).code,200);
+assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,200);
+assert.equal((await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop").expiresAt,autoTrial.expiresAt);
 assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
 {
  const {changeTenantMaintenance,acquireTenantOperation,releaseTenantOperation}=await import("./tenantMaintenance.mjs");
@@ -1193,7 +1206,7 @@ assert.equal(readAdminBrand(brandStorage,adminBrandKey("https://qa.example.com",
 assert.equal(cleanAdminBrand({...merchantBrand,logo:"javascript:alert(1)"}).logo,"");
 writeAdminBrand(brandStorage,brandKey,null,"session-a");
 assert.equal(readAdminBrand(brandStorage,brandKey,"session-a"),null);
-console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 200-template studio passed.");
+console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approval moderation, verified signup, auto Trial, payments, slugs, store deletion and 200-template studio passed.");
 
 {
  const {recoverRead,probeDatabase,monitorService,healthHistory}=await import("./recovery.mjs");

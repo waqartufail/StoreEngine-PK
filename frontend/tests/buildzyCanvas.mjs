@@ -211,6 +211,9 @@ try{
     await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
     assert.deepEqual(await props.getByLabel("Hover effect",{exact:true}).locator("option").evaluateAll(options=>options.map(x=>x.value)),effectOptions);
     await props.getByLabel("Hover effect",{exact:true}).selectOption("flip-vertical");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
+    const previewFaces=stage.locator(".bzVisualCards .bzCanvasCardFaceScroll");
+    await previewFaces.first().waitFor({state:"attached"});
+    assert.ok(await previewFaces.evaluateAll(faces=>faces.length>0&&faces.every(el=>getComputedStyle(el).scrollbarWidth==="none")));
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
     await props.getByLabel("Add button format").selectOption(width>600?"plus":"text");
@@ -545,6 +548,9 @@ try{
       await shop.waitForFunction(()=>document.querySelectorAll(".bzCanvasCardGrid article")[2]?.dataset.shape==="circle");
     }
     const first=grid.getByRole("article",{name:"Karak Chai Blend"});
+    assert.deepEqual(await first.locator(".bzCanvasCardFaceScroll").evaluateAll(faces=>faces.map(el=>({
+      scrollbar:getComputedStyle(el).scrollbarWidth,scrollable:getComputedStyle(el).overflowY==="auto",
+    }))),[{scrollbar:"none",scrollable:true},{scrollbar:"none",scrollable:true}]);
     assert.equal(await first.locator(".bzCanvasCardFront").getByRole("button",{name:"Share",exact:true}).count(),width>600?1:0);
     const front=await first.evaluate(card=>{
       const face=card.querySelector(".bzCanvasCardFace"),image=face.querySelector(".bzCanvasCardFrontPhoto");
@@ -584,6 +590,7 @@ try{
     assert.equal(await first.locator(".bzCanvasCardBack").getAttribute("data-photo"),"true");
     await first.getByRole("button",{name:"Share",exact:true}).click();
     await first.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
+    assert.equal(await first.locator(".bzCanvasShareMenu").evaluate(el=>getComputedStyle(el).scrollbarWidth),"none");
     await ctx.grantPermissions(["clipboard-read","clipboard-write"],{origin:"https://canvas.example"});
     await first.getByRole("button",{name:"Instagram",exact:true}).click();
     await first.getByRole("status").getByText("Link copied. Paste it in Instagram.").waitFor();
