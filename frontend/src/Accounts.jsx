@@ -1,3 +1,4 @@
+import {ExecutivePlatformSupport} from "./PlatformSupport";
 import DatabaseBackups from "./DatabaseBackups";
 import PortalMfaChallenge from "./PortalMfaChallenge";
 import SystemHealth from "./SystemHealth";
@@ -221,7 +222,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   }
   const executiveSections = [
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
-    {key:"Global Markets",label:"Global markets",Icon:Settings2},
+    {key:"Global Markets",label:"Global markets",Icon:Settings2},{key:"Platform Support",label:"Merchant support",Icon:Users},
     {key:"Channel Requests",label:"Channel requests",Icon:Settings2},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment gateway",label:"Payment gateways",Icon:CreditCard},
@@ -255,7 +256,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         </div>
         <Message text={a.message} />
         {page==="My profile" && <Profile account={account}/>}
-        {page==="Global Markets"&&<GlobalMarkets/>}
+        {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         

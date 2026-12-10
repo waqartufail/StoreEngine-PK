@@ -12,11 +12,11 @@ export const supportPolicy=s=>({...defaults,...s.supportPolicy});
 const rows=s=>s.supportTickets||[];
 const agents=s=>(s.staffAccess?.staff||[]).filter(x=>x.status==="Active"&&(s.staffAccess?.roles||[]).some(r=>r.id===x.roleId&&r.permissions.includes("support.read")&&r.permissions.includes("support.reply"))).map(({id,name})=>({id,name}));
 const limited=(v,n)=>Array.isArray(v)&&v.length<=n;
-export function supportPublic(s){const p=supportPolicy(s);return {enabled:p.enabled,title:p.title,availability:p.availability,firstReplyHours:p.firstReplyHours,faqs:p.faqs};}
+export function supportPublic(s){const p=supportPolicy(s);return {enabled:p.enabled,available:p.enabled||p.revision>0,title:p.title,availability:p.availability,firstReplyHours:p.firstReplyHours,faqs:p.faqs};}
 export function configureSupport(s,b){
  const prior=supportPolicy(s);if(b.revision!==prior.revision)fail("Support settings changed. Refresh.",409);
  if(typeof b.enabled!=="boolean"||!Number.isSafeInteger(b.firstReplyHours)||b.firstReplyHours<1||b.firstReplyHours>168||!Number.isSafeInteger(b.resolutionHours)||b.resolutionHours<b.firstReplyHours||b.resolutionHours>720||!limited(b.faqs,30)||!limited(b.templates,20))fail("Check support hours and article limits.");
- s.supportPolicy={enabled:b.enabled,title:clean(b.title,80),availability:clean(b.availability,500),firstReplyHours:b.firstReplyHours,resolutionHours:b.resolutionHours,faqs:b.faqs.map(x=>({question:clean(x.question,160),answer:clean(x.answer,2000)})),templates:b.templates.map(x=>({name:clean(x.name,80),text:clean(x.text,2000)})),revision:prior.revision+1};return supportPolicy(s);
+ s.supportPolicy={enabled:b.enabled,title:clean(b.title,80),availability:clean(b.availability,500),firstReplyHours:b.firstReplyHours,resolutionHours:b.resolutionHours,faqs:b.faqs.map(x=>({question:clean(x.question,160),answer:clean(x.answer,2000)})),templates:b.templates.map(x=>({name:clean(x.name,80),text:clean(x.text,2000)})),revision:prior.revision+1};s.version=(s.version||0)+1;return supportPolicy(s);
 }
 function projection(t,internal=false,now=Date.now()){
  const {accessHash,uid,history,messages,firstReplyDue,resolutionDue,...rest}=t;
@@ -31,6 +31,7 @@ function append(t,side,text,internal,actor,id,now){
  if(t.messages.length>=100)fail("Ticket conversation is full. Open a follow-up ticket.",409);
  t.messages.push({id,side,text:clean(text,2000),internal,actor,at:new Date(now).toISOString()});
 }
+const checkCapacity=s=>{if(new TextEncoder().encode(JSON.stringify(rows(s))).length>4*1024*1024)fail("Support storage limit reached. Contact the support administrator.",413);};
 const bump=(t,now)=>{t.revision++;t.updatedAt=new Date(now).toISOString();};
 async function access(s,b,user){
  const t=rows(s).find(t=>t.id===b.id);
@@ -51,7 +52,7 @@ export async function customerSupport(s,b,user=null,now=Date.now()){
   if(rows(s).filter(t=>!["Closed","Resolved"].includes(t.status)&&(user?.uid?t.uid===user.uid:t.email===email)).length>=10)fail("Too many open tickets. Reply to an existing ticket.",409);
   let orderId=null;if(b.orderId!==undefined&&b.orderId!==null&&b.orderId!==""){const o=s.orders.find(o=>o.id===Number(b.orderId));if(!o||!(user?.uid&&o.customerUid===user.uid)&&!(typeof b.trackingCode==="string"&&b.trackingCode.length>=16&&o.trackingCode===b.trackingCode))fail("Order or tracking code unavailable.",404);orderId=o.id;}
   const at=new Date(now).toISOString(),t={id:b.id,accessHash,uid:user?.uid||null,email,name:clean(b.name,100),subject:clean(b.subject,160),category:b.category,orderId,status:"Open",priority:"Normal",assignee:null,createdAt:at,updatedAt:at,revision:1,firstReplyDue:now+policy.firstReplyHours*3600000,resolutionDue:now+policy.resolutionHours*3600000,firstReplyAt:null,resolvedAt:null,messages:[],history:[]};
-  append(t,"Customer",b.text,false,"Customer",b.messageId,now);audit(t,"Created","Customer",now);(s.supportTickets??=[]).unshift(t);return projection(t);
+  append(t,"Customer",b.text,false,"Customer",b.messageId,now);audit(t,"Created","Customer",now);(s.supportTickets??=[]).unshift(t);checkCapacity(s);return projection(t);
  }
  if(!["read","reply","reopen","close"].includes(op))fail("Unknown ticket operation.");
  const t=await access(s,b,user);if(op==="read")return projection(t);
@@ -59,7 +60,7 @@ export async function customerSupport(s,b,user=null,now=Date.now()){
  if(op==="reply"){if(["Resolved","Closed"].includes(t.status)||!uuid(b.messageId))fail("Reopen the ticket before replying.",409);append(t,"Customer",b.text,false,"Customer",b.messageId,now);t.status="Waiting staff";}
  else if(op==="reopen"){if(!["Resolved","Closed"].includes(t.status))fail("Ticket is already open.",409);t.status="Waiting staff";t.resolvedAt=null;t.resolutionDue=now+policy.resolutionHours*3600000;}
  else{if(t.status!=="Resolved")fail("Only resolved tickets can be closed.",409);t.status="Closed";}
- audit(t,op,"Customer",now);bump(t,now);return projection(t);
+ audit(t,op,"Customer",now);bump(t,now);checkCapacity(s);return projection(t);
 }
 export function supportAdminView(s,q,principal=null,now=Date.now()){
  const page=Number(q.get("page")||1),status=q.get("status")||"All",priority=q.get("priority")||"All",search=(q.get("search")||"").trim().toLowerCase().slice(0,160),assigned=q.get("assigned")||"All";
@@ -85,5 +86,11 @@ export function supportAdminAction(s,b,principal=null,now=Date.now()){
   if(!allowed[t.status]?.includes(b.status))fail("Invalid ticket status transition.",409);
   t.status=b.status;if(b.status==="Resolved")t.resolvedAt=new Date(now).toISOString();else if(b.status==="Waiting staff"&&t.resolvedAt){t.resolvedAt=null;t.resolutionDue=now+supportPolicy(s).resolutionHours*3600000;}
  }else fail("Unknown support action.");
- audit(t,op==="status"?"Status: "+b.status:op,actor,now);bump(t,now);return projection(t,true,now);
+ audit(t,op==="status"?"Status: "+b.status:op,actor,now);bump(t,now);checkCapacity(s);return projection(t,true,now);
 }
+
+// A separate ticket namespace for merchant-to-platform requests. No access to
+// merchant customer tickets or orders is transferred to the Executive inbox.
+export function platformSupportModel(s){return {id:s.id,orders:[],supportTickets:s.platformSupportTickets||[],supportPolicy:{...defaults,enabled:true,title:"Buildzy platform support",availability:"Technical and account requests are accepted 24/7. A team member replies as available.",...(s.platformSupportPolicy||{})},version:0};}
+export function commitPlatformSupport(s,model){s.platformSupportTickets=model.supportTickets;s.platformSupportPolicy=model.supportPolicy;}
+export function platformMerchantIdentity(s){return {uid:"merchant:"+s.id,email:s.email};}

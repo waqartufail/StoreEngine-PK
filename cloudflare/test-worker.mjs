@@ -968,6 +968,30 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await detail()).data.fraudRisk.status,"Approved");
  assert.equal((await cancel(id)).code,204);assert.equal((await stockOf(vid)).stock,before);
 }
+// DEV-104 actual Worker API: guest ticket, private note, reply and
+// platform ticket isolation. A guessed access key never opens a ticket.
+{
+ const token=newMerchant.data.token,admin="/admin/support",pub="/stores/new-shop/support";
+ const settings=(await api(admin,"GET",undefined,token)).data.policy;
+ assert.equal((await api(admin,"PUT",{...settings,enabled:true},token)).code,200);
+ const id=crypto.randomUUID(),key="a".repeat(64),messageId=crypto.randomUUID();
+ const payload={operation:"create",id,key,messageId,name:"Customer",email:"support@example.com",subject:"Support test",category:"Delivery",text:"Please help"};
+ const created=await api(pub,"POST",payload);assert.equal(created.code,200,JSON.stringify(created.data));assert.equal(created.data.status,"Open");
+ assert.equal((await api(pub,"POST",{operation:"read",id,key:"b".repeat(64)})).code,404);
+ assert.equal((await api(pub,"POST",payload)).data.id,id);
+ assert.equal((await api(admin,"POST",{id,revision:1,operation:"note",text:"Private",messageId:crypto.randomUUID()},token)).code,200);
+ assert.equal((await api(admin,"POST",{id,revision:2,operation:"reply",text:"Public reply",messageId:crypto.randomUUID()},token)).code,200);
+ const read=await api(pub,"POST",{operation:"read",id,key});assert.equal(read.data.messages.length,2);assert.ok(!JSON.stringify(read.data).includes("Private"));
+ assert.equal((await api(pub,"POST",{operation:"reply",id,key,revision:3,text:"Thanks",messageId:crypto.randomUUID()})).data.status,"Waiting staff");
+ const merchantId=crypto.randomUUID(),merchant=await api("/admin/platform-support","POST",{...payload,id:merchantId,messageId:crypto.randomUUID(),subject:"Platform issue"},token);
+ assert.equal(merchant.code,200,JSON.stringify(merchant.data));assert.equal((await api(pub,"POST",{operation:"read",id:merchantId,key})).code,404);
+ const stores=await api("/owner/platform-support","GET",undefined,owner.data.token);assert.equal(stores.code,200);
+ const storeId=stores.data.stores.find(s=>s.id===autoTrial.id).id;
+ const executive=await api("/owner/platform-support?storeId="+storeId,"GET",undefined,owner.data.token);
+ assert.equal(executive.code,200);assert.equal(executive.data.rows.some(t=>t.id===id),false);assert.equal(executive.data.rows.some(t=>t.id===merchantId),true);
+ assert.equal((await api("/owner/platform-support","POST",{storeId,id:merchantId,revision:1,operation:"reply",text:"Executive response",messageId:crypto.randomUUID()},owner.data.token)).code,200);
+ assert.equal((await api("/admin/platform-support","POST",{operation:"read",id:merchantId},token)).data.messages.length,2);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
