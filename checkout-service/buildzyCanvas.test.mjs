@@ -86,3 +86,16 @@ test("card back presets, Instagram, and independent Add presentation survive per
  assert.equal(card.addLabel,"Buy now");
  assert.deepEqual(card.share,["instagram"]);
 });
+
+test("front image and text settings, expanded effects and legacy sharing are normalized",()=>{
+ const card=cleanBuildzyCanvas({version:1,card:{sharePlacement:"below",hover:"flip-vertical",imagePosition:"bottom",frontTitle:false,price:"hidden",frontNameColor:"#ABCDEF",frontPriceColor:"url(bad)",frontContrast:"dark"}}).card;
+ assert.equal(card.sharePlacement,"inside");
+ assert.equal(card.hover,"flip-vertical");
+ assert.equal(card.imagePosition,"bottom");
+ assert.equal(card.frontTitle,false);
+ assert.equal(card.price,"hidden");
+ assert.equal(card.frontNameColor,"#ABCDEF");
+ assert.equal(card.frontPriceColor,"#261935");
+ assert.equal(card.frontContrast,"dark");
+ assert.equal(cleanBuildzyCanvas({version:1,card:{hover:"unknown",sharePlacement:"hidden"}}).card.sharePlacement,"hidden");
+});

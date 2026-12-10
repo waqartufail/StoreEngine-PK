@@ -40,6 +40,7 @@ export function canvasPromo(v,kind="video"){
 export const canvasLink=v=>typeof v==="string"&&/^#[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(v)?v:canvasUrl(v);
 const num=(v,min,max,f)=>typeof v==="number"&&Number.isFinite(v)?Math.round(Math.min(max,Math.max(min,v))):f;
 const motion=["none","fade","slide","flip","zoom"];
+export const canvasCardEffects={none:"None",flip:"Horizontal flip","flip-vertical":"Vertical flip",fade:"Fade",slide:"Slide sideways","slide-up":"Slide up",zoom:"Zoom",tilt:"Tilt in",blur:"Unblur",bounce:"Bounce",wipe:"Wipe reveal"};
 const brandFit=["natural","circle","rounded","square"];
 const placement=["left","center","right"];
 export function cleanCanvasHeader(h={}){
@@ -55,7 +56,12 @@ export function cleanCanvasHeader(h={}){
 }
 export function cleanCanvasCard(raw={}){
   return {shape:one(raw?.shape,["circle","rounded","square"],"rounded"),
-    hover:one(raw?.hover,motion,"none"),price:one(raw?.price,["above","below","overlay","back"],"below"),
+    hover:one(raw?.hover,Object.keys(canvasCardEffects),"none"),price:one(raw?.price,["above","below","overlay","back","hidden"],"below"),
+    frontTitle:raw?.frontTitle!==false,
+    frontNameColor:canvasColor(raw?.frontNameColor,canvasColor(raw?.color,"#261935")),
+    frontPriceColor:canvasColor(raw?.frontPriceColor,canvasColor(raw?.color,"#261935")),
+    frontContrast:one(raw?.frontContrast,["soft","dark","none"],"soft"),
+    imagePosition:one(raw?.imagePosition,["top","center","bottom"],"center"),
     action:one(raw?.action,["add","plus","details","both"],"both"),
     share:Array.isArray(raw?.share)?[...new Set(raw.share.filter(x=>typeof x==="string"&&Object.hasOwn(canvasSocial,x)))]:[],
     desktopColumns:num(raw?.desktopColumns,1,6,4),mobileColumns:num(raw?.mobileColumns,1,3,2),
@@ -67,7 +73,7 @@ export function cleanCanvasCard(raw={}){
     addFormat:one(raw?.addFormat,["plus","text"],raw?.action==="plus"?"plus":"text"),
     addLabel:s(raw?.addLabel,32).trim(),
     actionSide:one(raw?.actionSide,["front","back","both","hidden"],"back"),
-    sharePlacement:one(raw?.sharePlacement,["below","front","back","hidden"],"below"),
+    sharePlacement:one(raw?.sharePlacement,["inside","front","back","hidden"],"inside"),
     shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
     color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
   };

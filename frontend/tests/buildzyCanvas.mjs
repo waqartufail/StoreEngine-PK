@@ -45,7 +45,7 @@ try{
       }
       if(pathname===storedPath||pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:4},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:4},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
       if(pathname==="/api/admin/design-recovery"){
         if(method==="PUT"){
           if(throwSave){throwSave=false;return route.fulfill({status:503,json:{message:"Simulated save failure"}});}
@@ -60,7 +60,10 @@ try{
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
         assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"video");
         assert.equal(layout.canvas.pages.home.blocks[0].media,"https://canvas.example"+storedPath);
-        assert.equal(layout.canvas.card.sharePlacement,"back");
+        assert.equal(layout.canvas.card.sharePlacement,width>600?"inside":"back");
+        assert.equal(layout.canvas.card.hover,"flip-vertical");
+        assert.equal(layout.canvas.card.frontNameColor,"#142a46");
+        assert.equal(layout.canvas.card.frontPriceColor,"#a92845");
         assert.equal(layout.canvas.card.backLayout,"split");
         assert.equal(layout.canvas.card.addFormat,width>600?"plus":"text");
         assert.ok(layout.canvas.card.share.includes("instagram"));
@@ -120,7 +123,7 @@ try{
     assert.equal(await media.inputValue(),"https://canvas.example"+storedPath);
     await toolbox.getByRole("button",{name:"Products",exact:true}).click();
     await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
-    await props.getByLabel("Hover effect",{exact:true}).selectOption("flip");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
+    await props.getByLabel("Hover effect",{exact:true}).selectOption("flip-vertical");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
     await props.getByLabel("Add button format").selectOption(width>600?"plus":"text");
@@ -130,7 +133,10 @@ try{
     await props.getByLabel("Back image",{exact:true}).selectOption("custom");
     const rear=props.getByLabel("Card back image",{exact:true});await rear.fill("https://canvas.example/assets/cover.svg");await rear.press("Tab");
     await props.getByLabel("Show product name on back").check();
-    await props.getByLabel("Share button placement").selectOption("back");
+    await props.getByLabel("Share button placement").selectOption(width>600?"inside":"back");
+    await props.getByLabel("Front name color",{exact:true}).fill("#142a46");
+    await props.getByLabel("Front price color",{exact:true}).fill("#a92845");
+    await props.getByLabel("Image crop focus",{exact:true}).selectOption("top");
     await toolbox.getByRole("button",{name:"Store menu",exact:true}).click();
     await props.getByLabel("Show menu on storefront").check();
     await props.getByLabel("Display name").nth(1).fill("Browse teas");
@@ -180,10 +186,19 @@ try{
     assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?3:2);
     assert.equal(await shop.locator(".bzCanvasLogoApplied").count(),1);
     const first=grid.getByRole("article",{name:"Karak Chai Blend"});
-    assert.equal(await first.getByRole("button",{name:"Share",exact:true}).count(),0);
+    assert.equal(await first.locator(".bzCanvasCardFront").getByRole("button",{name:"Share",exact:true}).count(),width>600?1:0);
+    const front=await first.evaluate(card=>{
+      const face=card.querySelector(".bzCanvasCardFace"),image=face.querySelector(".bzCanvasCardFrontPhoto");
+      const area=face.getBoundingClientRect(),photo=image.getBoundingClientRect();
+      return {fills:area.width===photo.width&&area.height===photo.height&&area.x===photo.x&&area.y===photo.y,
+        clip:getComputedStyle(face).borderRadius, fit:getComputedStyle(image).objectFit, crop:getComputedStyle(image).objectPosition,
+        color:getComputedStyle(face.querySelector(".bzCanvasCardFrontText h3 a")).color,price:getComputedStyle(face.querySelector(".bzCanvasCardFrontPrice")).color};
+    });
+    assert.deepEqual(front,{fills:true,clip:"50%",fit:"cover",crop:"50% 0%",color:"rgb(20, 42, 70)",price:"rgb(169, 40, 69)"});
     assert.equal(await first.getByRole("combobox").count(),0);
     if(width>600)await first.hover();else await first.tap({position:{x:16,y:16}});
     assert.equal(await first.getAttribute("data-back"),"true");
+    assert.equal(await first.locator(".bzCanvasCardBack").evaluate(el=>getComputedStyle(el).animationName),width>600?"bzCanvasCardFlipVertical":"none");
     assert.equal(await first.getByRole("button",{name:/show options|show product/i}).count(),0);
     const variant=first.getByRole("combobox",{name:"Size — Karak Chai Blend"});
     const add=first.getByRole("button",{name:"Add Karak Chai Blend to bag"});
@@ -192,20 +207,21 @@ try{
     await variant.selectOption("large");
     assert.equal(await add.textContent(),width>600?"+":"Buy this tea");
     await first.getByRole("link",{name:"View details",exact:true}).waitFor();
-    const layout=await first.evaluate(card=>{
-      const face=card.querySelector(".bzCanvasCardFace"),back=face.querySelector(".bzCanvasCardBack");
-      const viewport=back.querySelector(".bzCanvasCardBackViewport"),frame=viewport.getBoundingClientRect();
-      const circle=face.getBoundingClientRect(),r=circle.width/2,cx=circle.left+r,cy=circle.top+r;
-      const controls=[card.querySelector("select"),card.querySelector(".bzCanvasCardActions button"),card.querySelector(".bzCanvasCardActions a")];
-      const inside=controls.every(el=>{
+    const backFace=first.locator(".bzCanvasCardBack");
+    const share=backFace.getByRole("button",{name:"Share",exact:true});
+    const details=backFace.getByRole("link",{name:"View details",exact:true});
+    for(const el of [variant,add,details,share]){
+      await el.scrollIntoViewIfNeeded();
+      assert.equal(await el.evaluate(el=>{
+        const face=el.closest(".bzCanvasCardFace"),back=el.closest(".bzCanvasCardBack");
+        const viewport=el.closest(".bzCanvasCardFaceScroll")||el.closest(".bzCanvasCardFrame");
+        const frame=viewport.getBoundingClientRect(),circle=face.getBoundingClientRect(),r=circle.width/2;
         const {left,top,right,bottom}=el.getBoundingClientRect();
-        return back.contains(el)&&top>=frame.top-1&&bottom<=frame.bottom+1&&
-          [left,right].every(x=>[top,bottom].every(y=>Math.hypot(x-cx,y-cy)<=r+1));
-      });
-      const share=card.lastElementChild;
-      return {inside,isCircle:Math.abs(circle.width-circle.height)<1,shareBelow:share.classList.contains("bzCanvasShare")&&share.getBoundingClientRect().top>=circle.bottom};
-    });
-    assert.deepEqual(layout,{inside:true,isCircle:true,shareBelow:true});
+        return !!back&&Math.abs(circle.width-circle.height)<1&&top>=frame.top-1&&bottom<=frame.bottom+1&&
+          [left,right].every(x=>[top,bottom].every(y=>Math.hypot(x-circle.left-r,y-circle.top-r)<=r+1));
+      }),true);
+    }
+    assert.equal(await first.locator(":scope > .bzCanvasShare").count(),0);
     assert.equal(await first.locator(".bzCanvasCardBack").getAttribute("data-photo"),"true");
     await first.getByRole("button",{name:"Share",exact:true}).click();
     await first.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();

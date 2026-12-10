@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
-import {canvasPromo,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasCardEffects,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -347,8 +347,14 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <Select label="Cards per row · Mobile" value={card.mobileColumns} choices={["1","2","3"]} edit={v=>patchCard("mobileColumns",Number(v))}/>
 
          <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
-         <Select label="Hover effect" value={card.hover} choices={["none","flip","fade","slide","zoom"]} edit={v=>patchCard("hover",v)}/>
-         <Select label="Price placement" value={card.price} choices={{above:"Above product name",below:"Below product name",overlay:"On the image",back:"Back of card"}} edit={v=>patchCard("price",v)}/>
+         <Select label="Hover effect" value={card.hover} choices={canvasCardEffects} edit={v=>patchCard("hover",v)}/>
+         <h3>Front of card</h3>
+         <Select label="Image crop focus" value={card.imagePosition} choices={{top:"Top",center:"Center",bottom:"Bottom"}} edit={v=>patchCard("imagePosition",v)}/>
+         <Select label="Text backdrop" value={card.frontContrast} choices={{soft:"Light tinted panel",dark:"Dark panel",none:"No panel"}} edit={v=>patchCard("frontContrast",v)}/>
+         <Check label="Show product name on front" value={card.frontTitle} edit={v=>patchCard("frontTitle",v)}/>
+         {card.frontTitle&&<Color label="Front name color" value={card.frontNameColor} edit={v=>patchCard("frontNameColor",v)}/>}
+         {["above","below","overlay"].includes(card.price)&&<Color label="Front price color" value={card.frontPriceColor} edit={v=>patchCard("frontPriceColor",v)}/>}
+         <Select label="Price placement" value={card.price} choices={{above:"Above product name",below:"Below product name",overlay:"Price badge on image",back:"Back of card",hidden:"Hide price"}} edit={v=>patchCard("price",v)}/>
          <Select label="Card action" value={card.action==="plus"?"add":card.action} choices={{both:"Add to bag and View details",add:"Add to bag",details:"View details"}} edit={v=>patchCard("action",v)}/>
          {card.action!=="details"&&<><Select label="Add button format" value={card.addFormat} choices={{plus:"Plus sign (+)",text:"Button text"}} edit={v=>patchCard("addFormat",v)}/>
            {card.addFormat==="text"&&<Input label="Add button text" value={card.addLabel} placeholder="Add to bag" edit={v=>patchCard("addLabel",v)} maxLength={32}/>}</>}
@@ -363,7 +369,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {card.backImageMode==="custom"&&<Source label="Card back image" value={card.backImage} edit={v=>patchCard("backImage",v)} upload={upload}/>}
          <Check label="Show product name on back" value={card.backTitle} edit={v=>patchCard("backTitle",v)}/>
          <Check label="Show product description on back" value={card.backDescription} edit={v=>patchCard("backDescription",v)}/>
-         <Select label="Share button placement" value={card.sharePlacement} choices={{below:"Bottom of card (always)",front:"Bottom of front",back:"Bottom of back",hidden:"Hide"}} edit={v=>patchCard("sharePlacement",v)}/>
+         <Select label="Share button placement" value={card.sharePlacement} choices={{inside:"Inside both faces",front:"Inside front only",back:"Inside back only",hidden:"Hide"}} edit={v=>patchCard("sharePlacement",v)}/>
          <p>Choose share destinations. If none are selected, visitors can still copy the product link. Instagram copies the product link for pasting.</p>
          <div className="bzVisualGlyphs">{Object.entries(canvasSocial).map(([k,label])=><button type="button" key={k} title={label} aria-label={label} aria-pressed={card.share.includes(k)} onClick={()=>patchCard("share",card.share.includes(k)?card.share.filter(x=>x!==k):[...card.share,k])}><CanvasSocialIcon name={k}/></button>)}</div>
          <Select label="Share icon" value={card.shareIcon} choices={canvasIcons.share} edit={v=>patchCard("shareIcon",v)}/><Source label="Custom share icon" value={card.shareImage} edit={v=>patchCard("shareImage",v)} upload={upload}/>
