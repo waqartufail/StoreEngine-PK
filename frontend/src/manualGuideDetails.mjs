@@ -50,3 +50,29 @@ zh:[
 [["勾选 Published 并保存商品。","在新标签页打开店铺，检查售价、图片及规格。"],"已发布的口红显示在 Makeup 分类中。"]]
 };
 export const detailLabels={en:["Step","Example"],ur:["مرحلہ","مثال"],roman:["Step","Misaal"],ar:["الخطوة","مثال"],hi:["चरण","उदाहरण"],fr:["Étape","Exemple"],es:["Paso","Ejemplo"],zh:["步骤","示例"]};
+
+export const productHeadings={
+en:["Product Information","Pricing & Inventory","Quantity & Shipping","Images & Variants","Publishing & Verification"],
+roman:["Product Information","Pricing & Inventory","Quantity & Shipping","Images & Variants","Publishing & Verification"],
+ur:["پروڈکٹ کی معلومات","قیمت اور اسٹاک","مقدار اور شپنگ","تصاویر اور ویریئنٹس","اشاعت اور تصدیق"],
+ar:["معلومات المنتج","الأسعار والمخزون","الكمية والشحن","الصور والخيارات","النشر والتحقق"],
+hi:["उत्पाद जानकारी","मूल्य और स्टॉक","मात्रा और शिपिंग","चित्र और विकल्प","प्रकाशन और सत्यापन"],
+fr:["Informations produit","Prix et stock","Quantité et livraison","Images et variantes","Publication et vérification"],
+es:["Información del producto","Precios e inventario","Cantidad y envío","Imágenes y variantes","Publicación y verificación"],
+zh:["商品信息","价格和库存","数量和配送","图片和规格","发布和验证"]
+};
+export const productSections=[
+["Product Addition","Product Name / Description / Category"],
+["Stock quantity / SKU / Price","Cost price / Low stock threshold"],
+["Net quantity / Unit","Packed shipping weight / Shipping charge"],
+["Product images","Variant options"],
+["Published / Save","Storefront verification"]
+];
+// Roman Urdu uses actual field labels so merchants can locate the controls.
+export const productRomanExamples=[
+["Velvet Matte Lipstick","Name: Velvet Matte Lipstick; Description: Smooth matte finish; Category: Makeup"],
+["Stock: 120; SKU: COS-001; Price: PKR 1,250","Cost: PKR 650; Threshold: 15"],
+["Net quantity: 4 g","Weight: 0.035 kg; Shipping: PKR 150"],
+["Cover photo: lipstick-front.jpg","Shade: Ruby Red, Nude Pink, Coral; Placeholder: Select Shade"],
+["Published: checked","Makeup category mein lipstick aur uski price nazar aayegi."]
+];
