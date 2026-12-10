@@ -1,4 +1,4 @@
-import {managePush,runMobilePush} from "./mobilePush.mjs";
+import {managePush,runMobilePush,createNativePair} from "./mobilePush.mjs";
 import {mobilePolicy,saveMobilePolicy,validateIconPng} from "../checkout-service/mobileApp.mjs";
 import {configureWholesale,wholesaleAdminView,wholesaleAdminAction,wholesaleCustomer} from "../checkout-service/wholesale.mjs";
 import {configurePos,posView,posAction} from "../checkout-service/pointOfSale.mjs";
@@ -605,6 +605,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(session?.role==="admin")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);await deleteSession(db, token);
     return;
   }
+  if(api==="/mobile-pair"&&method==="POST"){await throttle(db,"native-mobile-pair",120);return createNativePair(db,env,b);}
   if (api === "/auth/signup" && method === "POST") {
     await throttle(db, "signup", 12);
     const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
@@ -1152,6 +1153,7 @@ const worker = {
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
       }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa","/api/auth/staff/invite"].includes(url.pathname))selector={summaryOnly:true};
+      else if(request.method==="POST"&&url.pathname==="/api/mobile-pair")selector={summaryOnly:true};
       else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google","/api/registration-markets","/api/owner/global-markets"].includes(url.pathname))selector={summaryOnly:true};
       const snapshot = await readWorkspace(env.DB,selector);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);
