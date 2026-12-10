@@ -45,7 +45,7 @@ try{
       }
       if(pathname===storedPath||pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:4},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
       if(pathname==="/api/admin/design-recovery"){
         if(method==="PUT"){
           if(throwSave){throwSave=false;return route.fulfill({status:503,json:{message:"Simulated save failure"}});}
@@ -70,6 +70,10 @@ try{
         assert.equal(layout.canvas.menu.items[0].label,"Browse teas");
         assert.equal(layout.canvas.header.icons.bag,"ShoppingCart");
         assert.equal(layout.canvas.card.shape,"circle");
+        assert.equal(layout.canvas.card.rules["row:2"].shape,"square");
+        assert.equal(layout.canvas.card.rules["row:3"].hover,"flip-vertical");
+        assert.equal(layout.canvas.card.rules["column:2"].hover,"wipe");
+        assert.equal(layout.canvas.card.rules.even.shape,"rounded");
         assert.equal(layout.journey.guest.mode,"sequential");
         brand.homepage={...req.homepage,layout:JSON.stringify(layout)};
         publishes++;
@@ -137,6 +141,23 @@ try{
     await props.getByLabel("Front name color",{exact:true}).fill("#142a46");
     await props.getByLabel("Front price color",{exact:true}).fill("#a92845");
     await props.getByLabel("Image crop focus",{exact:true}).selectOption("top");
+    const target=props.getByLabel("Style applies to");
+    const shape=props.getByLabel("Shape",{exact:true}),effect=props.getByLabel("Hover effect",{exact:true});
+    await target.selectOption("odd");await props.getByLabel("Text backdrop").selectOption("dark");
+    await target.selectOption("even");await shape.selectOption("rounded");
+    await target.selectOption("column");await props.getByLabel("Column number").selectOption("2");await effect.selectOption("wipe");
+    await target.selectOption("row");await props.getByLabel("Row number").fill("1");
+    await effect.selectOption("flip");
+    await props.getByLabel("Row number").fill("2");await shape.selectOption("square");await effect.selectOption("tilt");
+    await props.getByLabel("Row number").fill("3");await shape.selectOption("circle");await effect.selectOption("flip-vertical");
+    await props.getByLabel("Row number").fill("4");await shape.selectOption("square");
+    await props.getByRole("button",{name:"Remove this style override"}).click();
+    assert.equal(await shape.inputValue(),"rounded");
+    await props.getByLabel("Jump to a saved style").selectOption("row:2");
+    assert.equal(await shape.inputValue(),"square");
+    const sampleRow=stage.locator(".bzCanvasCardGrid [data-style-target=true] article").first();
+    assert.equal(await sampleRow.getAttribute("data-shape"),"square");
+    await target.selectOption("default");
     await toolbox.getByRole("button",{name:"Store menu",exact:true}).click();
     await props.getByLabel("Show menu on storefront").check();
     await props.getByLabel("Display name").nth(1).fill("Browse teas");
@@ -185,6 +206,26 @@ try{
     const grid=shop.locator(".bzCanvasCardGrid");
     assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?3:2);
     assert.equal(await shop.locator(".bzCanvasLogoApplied").count(),1);
+    const cardStyles=()=>grid.locator("article").evaluateAll(cards=>cards.map(el=>[
+      el.dataset.shape,el.querySelector(".bzCanvasCardFace").dataset.motion,el.querySelector(".bzCanvasCardFront").dataset.contrast
+    ]));
+    const checkStyles=async cols=>{
+      const styles=await cardStyles();
+      assert.equal(styles.length,9);
+      assert.deepEqual(styles[0],["circle","flip","dark"]);
+      assert.deepEqual(styles[1],["circle","flip","dark"]);
+      assert.deepEqual(styles[cols],["square","tilt","soft"]);
+      assert.deepEqual(styles[2*cols],["circle","flip-vertical","dark"]);
+      if(cols===2){assert.deepEqual(styles[6],["rounded","flip-vertical","soft"]);assert.deepEqual(styles[7],["rounded","wipe","soft"]);}
+    };
+    await checkStyles(width>600?3:2);
+    if(width>600){
+      await shop.setViewportSize({width:620,height:900});
+      await shop.waitForFunction(()=>document.querySelectorAll(".bzCanvasCardGrid article")[2]?.dataset.shape==="square");
+      await checkStyles(2);
+      await shop.setViewportSize({width,height:900});
+      await shop.waitForFunction(()=>document.querySelectorAll(".bzCanvasCardGrid article")[2]?.dataset.shape==="circle");
+    }
     const first=grid.getByRole("article",{name:"Karak Chai Blend"});
     assert.equal(await first.locator(".bzCanvasCardFront").getByRole("button",{name:"Share",exact:true}).count(),width>600?1:0);
     const front=await first.evaluate(card=>{

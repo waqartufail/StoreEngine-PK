@@ -1,16 +1,17 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
-import {canvasPromo,canvasCardEffects,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasCardEffects,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
 import {optimizeDesignImage} from "./designImage";
-import {CanvasBlock,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasPageHeight,canvasBlockBox,canvasGridStyle,canvasAddText} from "./CanvasSurface";
+import {CanvasBlock,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasPageHeight,canvasBlockBox,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import "./visualCanvasStudio.css";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
 import {readStoreMenu,menuValidationError} from "./menuConfig";
 import StoreMenuEditor from "./StoreMenuEditor";
 import StoreMenu from "./StoreMenu";
+import {sortProducts} from "./categories";
 import VariantSelector from "./VariantSelector";
 
 const blank=()=>({version:1,pages:{}});
@@ -42,6 +43,8 @@ function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},int
    <div className="bzVisualHeaderIcons">{(phone?["bag"]:["wishlist","search","bag"]).map(k=><button key={k} type="button" aria-label={"Edit "+k+" icon"} aria-pressed={selected==="icon-"+k} onClick={()=>pick("icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
  </div>{separate&&nav}</div>;
 }
+const cardScopes={default:"Default (all cards)",row:"Specific row",column:"Specific column",odd:"Odd rows (1, 3, 5…)",even:"Even rows (2, 4, 6…)"};
+const cardScopeLabel=(scope,index)=>scope==="row"?"Row "+index:scope==="column"?"Column "+index:cardScopes[scope];
 const samples=[{id:"sample",name:"Karak Chai Blend",salePrice:850,imageUrl:""}];
 function PreviewProductCard({config,product,test=false,showBack=false}){
  const [selected,setSelected]=useState("");
@@ -60,8 +63,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
  const [ratio,A]=useState(null);
  const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null);
+ const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
+ const responsiveGrid=useCanvasMobileGrid();
  const activePage=canvas.pages[page]||emptyPage,block=activePage.blocks.find(b=>b.id===select);
- const header=cleanCanvasHeader(canvas.header),card=cleanCanvasCard(canvas.card);
+ const header=cleanCanvasHeader(canvas.header),baseCard=cleanCanvasCard(canvas.card);
+ const cardTarget=cardScope==="column"?cardColumn:cardRow,ruleKey=canvasRuleKey(cardScope,cardTarget);
+ const card=canvasCardForEditor(baseCard,cardScope,cardTarget),rule=baseCard.rules?.[ruleKey];
+ const previewColumns=device==="mobile"||responsiveGrid?baseCard.mobileColumns:baseCard.desktopColumns;
  const startingMenu={...readStoreMenu(brand.homepage?.menu),row:cleanAdvancedStore(brand.homepage?.advancedStore).header.layout};
  const menu=canvas.menu||startingMenu;
  const changed=savedKey(state.now)!==savedKey(baseline),pending=changed&&savedKey(state.now)!==savedKey(loaded);
@@ -101,7 +109,23 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const patchPage=(key,value)=>pageAt(page,o=>({...o,[key]:value}));
  function patchBlock(key,value,id=select,idPage=page){pageAt(idPage,o=>({...o,blocks:o.blocks.map(b=>b.id===id?{...b,[key]:value,...(key==="width"?{left:Math.min(b.left,100-value)}:{})}:b)}));}
  const patchHeader=(key,value)=>updateCanvas(c=>({...c,header:{...cleanCanvasHeader(c.header),useCustom:true,[key]:value}}));
- const patchCard=(key,value)=>updateCanvas(c=>({...c,card:{...cleanCanvasCard(c.card),[key]:value}}));
+ function patchCard(key,value){
+   if(cardScope==="default"||key==="desktopColumns"||key==="mobileColumns"){
+     updateCanvas(c=>({...c,card:{...cleanCanvasCard(c.card),[key]:value}}));return;
+   }
+   if(!rule&&Object.keys(baseCard.rules||{}).length>=canvasRuleLimit){B("Remove a card style rule before adding another.");return;}
+   updateCanvas(c=>{
+     const current=cleanCanvasCard(c.card),rules=current.rules||{};
+     return {...c,card:{...current,rules:{...rules,[ruleKey]:{...rules[ruleKey],[key]:value}}}};
+   });
+ }
+ function removeCardRule(){
+   updateCanvas(c=>{const current=cleanCanvasCard(c.card),rules={...current.rules};delete rules[ruleKey];return {...c,card:{...current,rules}};});
+ }
+ function matchesCardTarget(index){
+   const {row,column}=canvasCardSlot(index,previewColumns);
+   return (cardScope==="row"&&row===cardRow)||(cardScope==="column"&&column===cardColumn)||(cardScope==="odd"&&row%2===1)||(cardScope==="even"&&row%2===0);
+ }
  function pick(id){F(id);T("Content");X("");G("Store");IF("All");}
  function pagePick(key){Q(key);pick("page");K(null);}
  function add(type,index=slot??activePage.blocks.length,left=0,top){
@@ -223,7 +247,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    const now={canvas:d.canvas||blank(),journey:d.journey||original.journey};
    apply(()=>now);L(now);B("Saved draft loaded.");
  }
- const canvasProducts=catalog.length?catalog.slice(0,12):samples;
+ const canvasProducts=catalog.length?sortProducts(catalog,"new").slice(0,24):samples;
+ const editingPattern=!preview&&select==="card"&&cardScope!=="default";
+ const stagedCount=editingPattern?Math.min(24,previewColumns*Math.max(3,cardScope==="row"?cardRow:1)):canvasProducts.length;
+ const stagedProducts=stagedCount>canvasProducts.length?[
+   ...canvasProducts,...Array.from({length:stagedCount-canvasProducts.length},(_,i)=>({...samples[0],id:"pattern-example-"+i,name:"Sample product "+(i+1)}))
+ ]:canvasProducts;
  const cardSample=canvasProducts.find(p=>p.variants?.length)||{...canvasProducts[0],variantOptionName:"Size",variants:[{id:"small",label:"Small",stock:5},{id:"large",label:"Large",stock:8}]};
  const selectedIcon=select.startsWith("icon-")?select.slice(5):"bag";
  const selectedImage=header.custom?.[selectedIcon]||"";
@@ -286,12 +315,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            {!preview&&<button type="button" className="bzVisualInsert" aria-label={"Add block before "+(b.label||canvasBlocks[b.type])} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i)} onClick={()=>{K(i);Y(true);if(select.startsWith("icon-"))pick("page");}}>+{slot===i?" Choose a block":""}</button>}
            <div className="bzVisualBlock" data-selected={!preview&&select===b.id} style={canvasBlockBox(b)} onClick={()=>{if(!preview&&select!==b.id)pick(b.id);}}>
              {!preview&&select===b.id&&<button type="button" draggable={!locked} className="bzVisualHandle" onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}}><GripVertical size={14}/>{canvasBlocks[b.type]}</button>}
-             <div onClickCapture={noEdit}><CanvasBlock block={b} preview test={preview||select===b.id}>{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(card)}>{canvasProducts.map(p=><div key={p.id} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={card} product={p} test={preview}/></div>)}</div>}</CanvasBlock></div>
+             <div onClickCapture={noEdit}><CanvasBlock block={b} preview test={preview||select===b.id}>{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(baseCard)}>{stagedProducts.map((p,index)=><div key={p.id} className="bzVisualGridCard" data-style-target={editingPattern&&matchesCardTarget(index)} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={canvasCardForSlot(baseCard,index,previewColumns)} product={p} test={preview}/></div>)}</div>}</CanvasBlock></div>
              {!preview&&select===b.id&&<button type="button" className="bzVisualResize" aria-label="Resize control" onPointerDown={e=>sizeStart(e,b)} onPointerMove={sizeMove} onPointerUp={sizeEnd} onPointerCancel={sizeCancel}>↘</button>}
            </div>
          </React.Fragment>)}
          {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{K(activePage.blocks.length);Y(true);if(select.startsWith("icon-"))pick("page");}}>＋ Add a block here</button>}
-         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · Default</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
+         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
        {!preview&&(select==="logo"||select.startsWith("icon-"))&&<section className="bzVisualLogoPreviews"><h2>Logo previews</h2><p>Desktop</p><HeaderPreview h={header} brand={brand} device="desktop" pick={pick}/><p>Mobile</p><HeaderPreview h={header} brand={brand} device="mobile" pick={pick}/></section>}
@@ -343,13 +372,25 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {canvas.menu&&<button type="button" onClick={()=>updateCanvas(c=>{const {menu,...rest}=c;return rest;})}>Use existing store menu</button>}
        </>}
        {!block&&select==="card"&&<>
-         <Select label="Cards per row · Desktop" value={card.desktopColumns} choices={["1","2","3","4","5","6"]} edit={v=>patchCard("desktopColumns",Number(v))}/>
-         <Select label="Cards per row · Mobile" value={card.mobileColumns} choices={["1","2","3"]} edit={v=>patchCard("mobileColumns",Number(v))}/>
+         <div className="bzVisualCardTargets">
+           <Select label="Style applies to" value={cardScope} choices={cardScopes} edit={setCardScope}/>
+           {cardScope==="row"&&<Input label="Row number" type="number" min={1} max={999} value={cardRow} edit={n=>setCardRow(Math.min(999,Math.max(1,Math.trunc(n)||1)))}/>}
+           {cardScope==="column"&&<Select label="Column number" value={cardColumn} choices={["1","2","3","4","5","6"]} edit={v=>setCardColumn(Number(v))}/>}
+           {cardScope!=="default"&&<p>{rule?"Custom style applied.":"Uses the inherited style until you change a setting."} {cardScope==="column"&&cardColumn>previewColumns?"This column is not present at the current preview width.":""}</p>}
+           {rule&&<button type="button" onClick={removeCardRule}>Remove this style override</button>}
+           {!!Object.keys(baseCard.rules||{}).length&&<Select label="Jump to a saved style" value={rule?ruleKey:""} choices={Object.fromEntries([["","Choose a style"],...Object.keys(baseCard.rules).map(k=>{const [scope,n]=k.split(":");return [k,cardScopeLabel(scope,n)];})])} edit={v=>{if(!v)return;const [scope,n]=v.split(":");setCardScope(scope);if(scope==="row")setCardRow(Number(n));if(scope==="column")setCardColumn(Number(n));}}/>}
+           <small>Specific rows override matching columns, then odd/even rows, then the default, for the settings you change. Products can move between rows on mobile.</small>
+           {editingPattern&&stagedProducts.length>canvasProducts.length&&<small>Sample cards are shown here only to help you design the grid.</small>}
+         </div>
+
+         <Select label="Cards per row · Desktop" value={baseCard.desktopColumns} choices={["1","2","3","4","5","6"]} edit={v=>patchCard("desktopColumns",Number(v))}/>
+         <Select label="Cards per row · Mobile" value={baseCard.mobileColumns} choices={["1","2","3"]} edit={v=>patchCard("mobileColumns",Number(v))}/>
 
          <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
          <Select label="Hover effect" value={card.hover} choices={canvasCardEffects} edit={v=>patchCard("hover",v)}/>
          <h3>Front of card</h3>
          <Select label="Image crop focus" value={card.imagePosition} choices={{top:"Top",center:"Center",bottom:"Bottom"}} edit={v=>patchCard("imagePosition",v)}/>
+         <Color label="Front background color" value={card.background} edit={v=>patchCard("background",v)}/>
          <Select label="Text backdrop" value={card.frontContrast} choices={{soft:"Light tinted panel",dark:"Dark panel",none:"No panel"}} edit={v=>patchCard("frontContrast",v)}/>
          <Check label="Show product name on front" value={card.frontTitle} edit={v=>patchCard("frontTitle",v)}/>
          {card.frontTitle&&<Color label="Front name color" value={card.frontNameColor} edit={v=>patchCard("frontNameColor",v)}/>}

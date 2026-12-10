@@ -1,4 +1,4 @@
-import React,{useEffect,useId,useRef,useState} from "react";
+import React,{useEffect,useId,useRef,useState,useSyncExternalStore} from "react";
 import {ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis} from "lucide-react";
 import icons from "./socialIcons.json";
 import {canvasSocial,canvasIcons,canvasPromo} from "../../checkout-service/buildzyCanvas.mjs";
@@ -102,6 +102,14 @@ function CanvasShare({config,url,name,image,preview}){
     {status&&<small role="status" className={copied?"bzCanvasScreenReader":"bzCanvasShareError"}>{status}</small>}
  </div>;
 }
+const mobileCanvasQuery="(max-width:650px)";
+const mobileCanvas=()=>typeof window!=="undefined"&&window.matchMedia(mobileCanvasQuery).matches;
+const subscribeCanvasWidth=notify=>{
+ const query=window.matchMedia(mobileCanvasQuery);
+ query.addEventListener("change",notify);
+ return ()=>query.removeEventListener("change",notify);
+};
+export const useCanvasMobileGrid=()=>useSyncExternalStore(subscribeCanvasWidth,mobileCanvas,()=>false);
 export const canvasGridStyle=config=>config?{"--bz-card-desktop":config.desktopColumns,"--bz-card-mobile":config.mobileColumns}:undefined;
 export function canvasAddText(config,t=s=>s){
  return config.addFormat==="plus"?"+":config.addLabel||t("Add to bag");

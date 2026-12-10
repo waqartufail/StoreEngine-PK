@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
-import {cleanBuildzyCanvas,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+import {cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
 
 const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
 
@@ -98,4 +98,25 @@ test("front image and text settings, expanded effects and legacy sharing are nor
  assert.equal(card.frontPriceColor,"#261935");
  assert.equal(card.frontContrast,"dark");
  assert.equal(cleanBuildzyCanvas({version:1,card:{hover:"unknown",sharePlacement:"hidden"}}).card.sharePlacement,"hidden");
+});
+
+test("row, column and alternating styles inherit independently and follow responsive slot positions",()=>{
+ const c=cleanBuildzyCanvas({version:1,card:{shape:"circle",hover:"flip",rules:{
+  odd:{hover:"fade",desktopColumns:1},even:{shape:"rounded",frontPriceColor:"#833344"},
+  "column:2":{hover:"wipe",sharePlacement:"hidden",customScript:"bad"},
+  "row:2":{shape:"square",hover:"tilt",backImage:"javascript:bad"},"row:3":{hover:"zoom"},
+  "row:0":{shape:"square"},"column:9":{shape:"square"}
+ }}}).card;
+ assert.deepEqual(Object.keys(c.rules),["odd","even","column:2","row:2","row:3"]);
+ assert.equal(c.rules.odd.desktopColumns,undefined);
+ assert.equal(c.rules["column:2"].customScript,undefined);
+ assert.equal(c.rules["row:2"].backImage,"");
+ assert.equal(canvasCardForSlot(c,1,3).hover,"wipe");
+ assert.equal(canvasCardForSlot(c,4,3).shape,"square");
+ assert.equal(canvasCardForSlot(c,4,3).hover,"tilt");
+ assert.equal(canvasCardForSlot(c,4,3).sharePlacement,"hidden");
+ assert.equal(canvasCardForSlot(c,4,3).frontPriceColor,"#833344");
+ assert.equal(canvasCardForSlot(c,4,2).hover,"zoom");
+ assert.equal(canvasCardForEditor(c,"row",2).frontPriceColor,"#833344");
+ assert.equal(canvasCardForEditor(c,"row",2).sharePlacement,"inside");
 });

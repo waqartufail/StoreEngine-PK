@@ -1,4 +1,5 @@
-import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText} from "./CanvasSurface";
+import {canvasCardForSlot} from "../../checkout-service/buildzyCanvas.mjs";
+import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
 import {sessionSocialAttribution,socialLanding} from "../../checkout-service/socialAttribution.mjs";
@@ -106,7 +107,7 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
-function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery}){
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery,canvasSlot}){
   const [selected,setSelected]=useState("");
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
@@ -127,7 +128,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
     Share:home?.productShareEnabled==="on"&&design.sharePosition!=="hidden"?<ProductShare home={home} slug={slug} product={p} t={t}/>:null
   };
   if(design.canvas?.card){
-    const config=design.canvas.card;
+    const config=canvasSlot?canvasCardForSlot(design.canvas.card,canvasSlot.index,canvasSlot.columns):design.canvas.card;
     const cardMode=detailMode?"select":design.cardVariantMode;
     const variantPicker=requiresChoice?<VariantSelector product={p} mode={cardMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:null;
     return <CanvasProductCard config={config} product={{...p,imageUrl:p.imageUrl||p.gallery?.[0]||brand.logo||logo}}
@@ -173,6 +174,7 @@ function AutoEmbeddedFields({enabled,prepare,children}){
  return children;
 }
 export default function Store({ slug, productId: requestedProduct }) {
+  const canvasMobileGrid=useCanvasMobileGrid();
   const path = "/stores/" + encodeURIComponent(slug),
     key = "nw.bag." + (window.NW_LOCAL?.scope || "/store/" + slug) + "." + slug,
     receiptKey = key + ".receipt";
@@ -460,6 +462,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const advanced=cleanAdvancedStore(home.advancedStore);
   const design = readDesign(home.layout);
   const canvas=design.canvas,canvasHeader=canvas?.header?.useCustom?canvas.header:null;
+  const canvasColumns=canvasMobileGrid?canvas?.card?.mobileColumns:canvas?.card?.desktopColumns;
   const canvasJourney=canvas?.pages[!checkout?"bag":journeyPreview?.startsWith("journey-")?journeyPreview.slice(8):flow.mode==="one"?"checkout":step];
   const blogParam=new URLSearchParams(location.search).get("blog");const articles=brand.seo?.blog||[];const article=articles.find(x=>x.slug===blogParam&&x.published);function blogUrl(id){const u=new URL(link("/store/"+slug),location.href);u.searchParams.set("blog",id);return u.href;}
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
@@ -677,7 +680,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         <CanvasPage page={canvas.pages.home} renderBlock={b=>
             <CanvasBlock block={b} preview={Boolean(window.NW_LOCAL?.preview)} test>
               {b.type==="products"&&<div className={canvas.card?"bzCanvasCardGrid":"bzCanvasLiveProducts"} style={canvasGridStyle(canvas.card)} data-layout={design.productLayout}>
-                {filtered.slice(0,progressive.count).map(p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>)}
+                {filtered.slice(0,progressive.count).map((p,index)=><CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>)}
                 {!filtered.length&&<p className="bzCanvasGridFull">{t("No products found")}</p>}
                 {progressive.count<filtered.length&&<button className="bzCanvasGridFull" type="button" onClick={progressive.load}>{t("Load more products")}</button>}
               </div>}
@@ -860,8 +863,8 @@ export default function Store({ slug, productId: requestedProduct }) {
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
                   <div className={canvas?.card?"bzCanvasCardGrid":"grid"} style={canvasGridStyle(canvas?.card)} data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
-                    {filtered.slice(0,progressive.count).map((p) => (
-                      <CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
+                    {filtered.slice(0,progressive.count).map((p,index) => (
+                      <CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
                     ))}
                   </div>
                   {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}

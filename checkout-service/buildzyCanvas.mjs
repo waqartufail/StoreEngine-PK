@@ -54,7 +54,7 @@ export function cleanCanvasHeader(h={}){
     useCustom:!!h?.useCustom,sticky:!!h?.sticky,icons,custom,
   };
 }
-export function cleanCanvasCard(raw={}){
+function cleanCanvasCardStyle(raw={}){
   return {shape:one(raw?.shape,["circle","rounded","square"],"rounded"),
     hover:one(raw?.hover,Object.keys(canvasCardEffects),"none"),price:one(raw?.price,["above","below","overlay","back","hidden"],"below"),
     frontTitle:raw?.frontTitle!==false,
@@ -77,6 +77,34 @@ export function cleanCanvasCard(raw={}){
     shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
     color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
   };
+}
+export const canvasRuleLimit=32;
+export const canvasRuleKey=(scope,index)=>scope==="row"||scope==="column"?scope+":"+index:scope;
+const validRuleKey=key=>/^(odd|even|row:[1-9]\d{0,2}|column:[1-6])$/.test(key);
+export function cleanCanvasCard(raw={}){
+  const base=cleanCanvasCardStyle(raw),source=raw?.rules;
+  if(!source||typeof source!=="object"||Array.isArray(source))return base;
+  const rules={};
+  for(const [key,patch] of Object.entries(source).filter(([key])=>validRuleKey(key)).slice(0,canvasRuleLimit)){
+    if(!patch||typeof patch!=="object"||Array.isArray(patch))continue;
+    const normalized=cleanCanvasCardStyle({...base,...patch});
+    const fields=Object.keys(base).filter(k=>k!=="desktopColumns"&&k!=="mobileColumns"&&Object.hasOwn(patch,k));
+    if(fields.length)rules[key]=Object.fromEntries(fields.map(k=>[k,normalized[k]]));
+  }
+  return Object.keys(rules).length?{...base,rules}:base;
+}
+export function canvasCardSlot(index,columns){
+  const count=num(columns,1,6,4),i=Number.isSafeInteger(index)&&index>=0?index:0;
+  return {row:Math.floor(i/count)+1,column:i%count+1};
+}
+export function canvasCardForSlot(config,index,columns){
+  if(!config?.rules)return config;
+  const {row,column}=canvasCardSlot(index,columns),rules=config.rules;
+  return {...config,...rules[row%2?"odd":"even"],...rules[canvasRuleKey("column",column)],...rules[canvasRuleKey("row",row)]};
+}
+export function canvasCardForEditor(config,scope,index){
+  if(!config?.rules||scope==="default")return config;
+  return {...config,...(scope==="row"?config.rules[index%2?"odd":"even"]:null),...config.rules[canvasRuleKey(scope,index)]};
 }
 export function cleanCanvasBlock(b={},kind=b?.type){
   if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
