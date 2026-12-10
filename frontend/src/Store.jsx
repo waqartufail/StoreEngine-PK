@@ -1,4 +1,4 @@
-import {MobileAppControl} from "./MobileApp";
+import {MobileAppControl,MobilePushControl} from "./MobileApp";
 import WholesaleStore from "./WholesaleStore";
 import {CanvasCartSummary} from "./CanvasCart";
 import StoreSupport from "./StoreSupport";
@@ -667,7 +667,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           </select>
         </label>
         {(data?.wholesaleAvailable||customerAccount)&&customerEnabled&&<WholesaleStore path={path} enabled={data?.wholesaleAvailable} account={customerAccount} onSignIn={()=>setCustomerMode("account")}/>}<StoreSupport path={path} policy={data?.support} account={customerAccount}/>{customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
-        {data?.mobileApp?.enabled&&<MobileAppControl role="store" slug={slug} market={fixedMarket||country} icons={data.mobileApp.icons}/>}
+        {data?.mobileApp?.enabled&&<MobileAppControl role="store" slug={slug} market={fixedMarket||country} icons={data.mobileApp.icons}/>} {data?.mobileApp?.enabled&&data.mobileApp.pushEnabled&&customerAccount&&<MobilePushControl role="store" slug={slug} account={customerAccount}/>}
         <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={openBag}>
           {storeMenu.bagDisplay !== "text" && (canvasHeader?<CanvasIcon kind="bag" header={canvasHeader}/>:<ShoppingBag size={20} aria-hidden="true"/>)}
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
