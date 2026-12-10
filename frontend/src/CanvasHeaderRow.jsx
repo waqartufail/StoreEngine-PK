@@ -29,7 +29,7 @@ export function CanvasHeaderAction({action,hrefFor=item=>item.href,preview=false
 }
 
 function HeaderDropdown({action,groups,preview}){
- const id=useId(),t=useRef(null),panel=useRef(null),wrap=useRef(null),timer=useRef(null),pinned=useRef(false);
+ const id=useId(),t=useRef(null),panel=useRef(null),wrap=useRef(null),timer=useRef(null),pinned=useRef(false),focusOnOpen=useRef(false);
  const [open,setOpen]=useState(false),[native,setNative]=useState(false);
  const menu=action.menu||{},colors=paletteTokens(menu.appearance);
  function position(){
@@ -63,6 +63,7 @@ function HeaderDropdown({action,groups,preview}){
  useLayoutEffect(()=>{
    if(!open)return;
    position();
+   if(focusOnOpen.current){focusOnOpen.current=false;panel.current?.querySelector("a[href]")?.focus();}
    const outside=e=>{if(!wrap.current?.contains(e.target))hide();};
    const escape=e=>{if(e.key==="Escape")hide(wrap.current?.contains(document.activeElement));};
    const scroll=e=>{if(!panel.current?.contains(e.target))position();};
@@ -82,7 +83,7 @@ function HeaderDropdown({action,groups,preview}){
    onPointerEnter={e=>hover(e,true)} onPointerLeave={e=>hover(e,false)}>
    <button ref={t} type="button" className="bzCanvasHeaderAction" data-style={action.style}
      aria-expanded={open} aria-controls={id} onClick={()=>{clearTimeout(timer.current);if(open&&(pinned.current||menu.trigger!=="hover"))hide();else{pinned.current=true;show();}}}
-     onKeyDown={e=>{if(e.key!=="ArrowDown")return;e.preventDefault();pinned.current=true;show();requestAnimationFrame(()=>panel.current?.querySelector("a[href]")?.focus());}}>
+     onKeyDown={e=>{if(e.key!=="ArrowDown")return;e.preventDefault();pinned.current=true;if(open)panel.current?.querySelector("a[href]")?.focus();else{focusOnOpen.current=true;show();}}}>
      <HeaderActionLabel action={action}/><ChevronDown size={14} aria-hidden="true"/>
    </button>
    <div id={id} ref={panel} className="bzCanvasDropdownPanel" popover="manual" hidden={!native&&!open}

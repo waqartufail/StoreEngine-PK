@@ -413,7 +413,7 @@ try{
     await dropdown.focus();
     await dropdown.press("ArrowDown");
     await menuPanel.getByRole("link",{name:"Tea",exact:true}).waitFor();
-    assert.equal(await shop.evaluate(()=>document.activeElement.querySelector("strong")?.textContent),"Tea");
+    await shop.waitForFunction(()=>document.activeElement.matches(".bzCanvasDropdownPanel a")&&document.activeElement.querySelector("strong")?.textContent==="Tea");
     await shop.keyboard.press("Escape");
     await menuPanel.waitFor({state:"hidden"});
     assert.equal(await dropdown.evaluate(el=>document.activeElement===el),true);
