@@ -1,3 +1,4 @@
+import {ManualGuideMenu} from "./ManualGuide";
 import AIProviderSettings from "./AIProviderSettings";
 import {ExecutiveAppMarketplace} from "./AppMarketplace";
 import {ExecutivePlatformSupport} from "./PlatformSupport";
@@ -259,6 +260,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
           </button>
         </div>
         <Message text={a.message} />
+        <ManualGuideMenu role="owner" screen={page} title={page}/>
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
