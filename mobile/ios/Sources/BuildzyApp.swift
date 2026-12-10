@@ -28,9 +28,9 @@ struct LaunchView: View {
     @Environment(\.openURL) private var openURL
     private var merchant: Bool { Bundle.main.object(forInfoDictionaryKey: "BUILDZY_ROLE") as? String == "merchant" }
     private func makeURL() -> URL? {
-        let origin = Bundle.main.object(forInfoDictionaryKey: "BUILDZY_ORIGIN") as? String ?? ""
-        let approved = ["https://storeengine-dev-web.pages.dev", "https://storeengine-qa-web.pages.dev", "https://storeenginepk.pages.dev"]
-        guard approved.contains(origin), var parts = URLComponents(string: origin) else { errorMessage = "Application environment unavailable."; return nil }
+        let environment = Bundle.main.object(forInfoDictionaryKey: "BUILDZY_ENVIRONMENT") as? String ?? ""
+        let approved = ["dev":"https://storeengine-dev-web.pages.dev", "qa":"https://storeengine-qa-web.pages.dev", "production":"https://storeenginepk.pages.dev"]
+        guard let origin = approved[environment], var parts = URLComponents(string: origin) else { errorMessage = "Application environment unavailable."; return nil }
         if merchant { parts.path = "/admin.html" }
         else {
             let name = slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

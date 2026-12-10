@@ -15,7 +15,7 @@ export const pushInfo=env=>({configured:!!keys(env),publicKey:keys(env)?.publicK
 export async function sendPush(env,endpoint,fetcher=fetch,now=Date.now()){
  const k=keys(env);if(!k)fail("Push provider not configured.",503);const url=pushEndpoint(endpoint),claims={aud:new URL(url).origin,exp:Math.floor(now/1000)+3600,sub:env.MOBILE_VAPID_CONTACT};
  const unsigned=b64(enc.encode(JSON.stringify({typ:"JWT",alg:"ES256"})))+"."+b64(enc.encode(JSON.stringify(claims)));
- const key=await crypto.subtle.importKey("jwk",{...k.j,ext:true},"ECDSA",false,["sign"]);
+ const key=await crypto.subtle.importKey("jwk",{...k.j,ext:true},{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
  const jwt=unsigned+"."+b64(new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,enc.encode(unsigned))));
  const r=await fetcher(url,{method:"POST",headers:{Authorization:"vapid t="+jwt+", k="+k.publicKey,TTL:"300",Urgency:"normal"},redirect:"error",signal:AbortSignal.timeout(7000),body:new Uint8Array()});
  return r.status;

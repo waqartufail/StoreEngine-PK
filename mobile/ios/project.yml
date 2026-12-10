@@ -8,7 +8,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     GENERATE_INFOPLIST_FILE: YES
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    BUILDZY_ORIGIN: "https:/$()/storeengine-dev-web.pages.dev"
+    BUILDZY_ENVIRONMENT: dev
 targets:
   BuildzyMerchant:
     type: application
@@ -19,7 +19,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.buildzy.mobile.dev.merchant
         INFOPLIST_KEY_CFBundleDisplayName: Buildzy Merchant
         INFOPLIST_KEY_BUILDZY_ROLE: merchant
-        INFOPLIST_KEY_BUILDZY_ORIGIN: "$(BUILDZY_ORIGIN)"
+        INFOPLIST_KEY_BUILDZY_ENVIRONMENT: "$(BUILDZY_ENVIRONMENT)"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
   BuildzyShopping:
     type: application
@@ -30,7 +30,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.buildzy.mobile.dev.customer
         INFOPLIST_KEY_CFBundleDisplayName: Buildzy Shopping
         INFOPLIST_KEY_BUILDZY_ROLE: customer
-        INFOPLIST_KEY_BUILDZY_ORIGIN: "$(BUILDZY_ORIGIN)"
+        INFOPLIST_KEY_BUILDZY_ENVIRONMENT: "$(BUILDZY_ENVIRONMENT)"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
 schemes:
   BuildzyMerchant:
