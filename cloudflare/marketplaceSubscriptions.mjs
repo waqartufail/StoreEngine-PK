@@ -40,8 +40,8 @@ export async function marketplaceSubscriptionMerchant(env,shop,method,b={},now=D
   return {status:"Cancel requested",notice:"Awaiting signed provider cancellation event."};
  }
  if(b.operation!=="start")fail("Unknown subscription operation.",400);
- const p=await db.prepare("SELECT p.*,l.revision,l.status FROM app_market_subscription_plans p JOIN app_market_listings l ON l.id=p.listing_id WHERE p.listing_id=? AND l.status='Published' AND l.price*100=p.amount").bind(b.listingId).first();
- if(!p||p.revision!==b.listingRevision)fail("Reviewed subscription plan unavailable.");
+ const p=await db.prepare("SELECT p.*,l.revision AS listing_revision,l.status FROM app_market_subscription_plans p JOIN app_market_listings l ON l.id=p.listing_id WHERE p.listing_id=? AND l.status='Published' AND l.price*100=p.amount").bind(b.listingId).first();
+ if(!p||p.listing_revision!==b.listingRevision)fail("Reviewed subscription plan unavailable.");
  if(!s){const id=crypto.randomUUID(),installId=crypto.randomUUID(),reference="sfp-test:"+id;const z=await db.batch([
  db.prepare("INSERT INTO app_market_installs(id,store_id,listing_id,status,price,reference,revision,created_at,updated_at) SELECT ?,?,id,'Provider pending',price,?,1,?,? FROM app_market_listings WHERE id=? AND revision=? AND status='Published' ON CONFLICT(store_id,listing_id) DO NOTHING").bind(installId,shop.id,reference,now,now,b.listingId,b.listingRevision),
  db.prepare("INSERT INTO app_market_provider_subscriptions(id,store_id,listing_id,install_id,reference,plan_id,amount,term_days,status,updated_at) SELECT ?,i.store_id,i.listing_id,i.id,i.reference,?,?,?,'Reserved',? FROM app_market_installs i WHERE i.id=? AND i.store_id=? AND i.status='Provider pending' ON CONFLICT(store_id,listing_id) DO NOTHING").bind(id,p.plan_id,p.amount,p.term_days,now,installId,shop.id)]);
@@ -67,7 +67,7 @@ export async function processMarketplaceSubscriptionEvent(env,raw,signature,now=
  const terminal=["Cancelled","Ended"].includes(s.status),success=type==="subscription.payment.succeeded",cancelled=["subscription.canceled","subscription.cancelled","subscription.ended"].includes(type);
  let cycle=s.cycle,expiry=s.expires_at,status=s.status,txn=null;
  if(success){txn=d.transaction_id;const start=seconds(d.current_period_start_date),end=seconds(d.current_period_end_date);if(!valid("txn",txn)||d.transaction_status!=="COMPLETE"||d.status!=="ACTIVE"||!Number.isSafeInteger(d.current_billing_cycle)||d.current_billing_cycle<1||!start||!end||end<=start||Math.abs(end-start-s.term_days*DAY)>3600000||start>now+300000)fail("Payment or billing period evidence mismatch.");
- const prior=await db.prepare("SELECT transaction_id FROM app_market_subscription_events WHERE transaction_id=?").bind(txn).first();if(prior)return {duplicate:true};
+ const prior=await db.prepare("SELECT subscription_id FROM app_market_subscription_events WHERE transaction_id=?").bind(txn).first();if(prior){if(prior.subscription_id!==s.id)fail("Transaction already assigned to a different subscription.",409);return {duplicate:true};}
  if(!terminal&&d.current_billing_cycle>s.cycle&&end>s.expires_at){cycle=d.current_billing_cycle;expiry=end;status=["Cancel requested","Cancellation review"].includes(s.status)?s.status:"Active";}
  }else if(cancelled){status=type==="subscription.ended"?"Ended":"Cancelled";expiry=Math.min(s.expires_at,now);}else if(!terminal&&at>=s.last_event&&!["Cancel requested","Cancellation review"].includes(s.status)){if(type==="subscription.created"&&s.cycle===0)status="Pending";if(type==="subscription.payment.failed")status="Payment failed";}
  const changed=await db.batch([
