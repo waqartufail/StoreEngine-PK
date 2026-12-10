@@ -56,7 +56,7 @@ export function canvasAnnouncementFor(canvas,page,legacy){
  if(!bar)return page==="home"||page==="product"||page==="collection"||page==="wishlist"||page==="blog"||page?.startsWith("page:")||page?.startsWith("policy:")?legacy:null;
  return bar.enabled&&bar.pages.includes(page)?bar:null;
 }
-export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",section:"Section",footer:"Footer"};
+export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",shelf:"Product shelf",tiles:"Shopping tiles",section:"Section",footer:"Footer"};
 export const canvasCompositions={classic:"Original layout",left:"Image left · Text right",right:"Text left · Image right",cover:"Full cover · Text overlay",above:"Image above text",photo:"Full image only",text:"Text only"};
 export const canvasRichLimit=6000;
 export const canvasIcons={
@@ -173,6 +173,27 @@ export function canvasCardForEditor(config,scope,index){
   if(!config?.rules||scope==="default")return config;
   return {...config,...(scope==="row"?config.rules[index%2?"odd":"even"]:null),...config.rules[canvasRuleKey(scope,index)]};
 }
+export const canvasRetailIcons={...canvasHeaderActionIcons};
+export const canvasShelfSources={new:"New arrivals",offers:"On sale",category:"Product category",manual:"Hand-picked products"};
+export const canvasRetailTileLimit=12;
+const retailColumns=(raw)=>({desktop:num(raw?.desktop,2,8,4),mobile:num(raw?.mobile,1,3,2)});
+export function cleanCanvasShelf(raw={}){
+ return {...retailColumns(raw),view:one(raw?.view,["grid","rail"],"rail"),
+   source:typeof raw?.source==="string"&&Object.hasOwn(canvasShelfSources,raw.source)?raw.source:"new",
+   category:s(raw?.category,120),products:Array.isArray(raw?.products)?[...new Set(raw.products.filter(id=>Number.isSafeInteger(id)&&id>0))].slice(0,24):[],
+   limit:num(raw?.limit,1,24,12),quickView:raw?.quickView===true};
+}
+export function cleanCanvasTiles(raw={}){
+ const seen=new Set(),items=Array.isArray(raw?.items)?raw.items.slice(0,canvasRetailTileLimit).flatMap(item=>{
+  if(typeof item?.id!=="string"||!/^tile-[a-z0-9-]{1,30}$/.test(item.id)||seen.has(item.id))return [];
+  seen.add(item.id);
+  return [{id:item.id,label:s(item.label,80),text:s(item.text,240),badge:s(item.badge,36),image:canvasUrl(item.image),alt:s(item.alt,120),
+    icon:typeof item.icon==="string"&&Object.hasOwn(canvasRetailIcons,item.icon)?item.icon:"",
+    category:s(item.category,120),action:s(item.action,48),href:canvasLink(item.href),secondary:s(item.secondary,48),secondaryHref:canvasLink(item.secondaryHref),
+    code:s(item.code,32).trim(),appearance:cleanAppearance(item.appearance)}];
+ }):[];
+ return {...retailColumns(raw),view:one(raw?.view,["grid","rail"],"grid"),style:one(raw?.style,["campaign","compact"],"campaign"),items};
+}
 export function cleanCanvasBlock(b={},kind=b?.type){
   if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
   const width=num(b?.width,20,100,100);
@@ -190,6 +211,8 @@ export function cleanCanvasBlock(b={},kind=b?.type){
   const backgroundImage=canvasUrl(b?.backgroundImage);if(backgroundImage)value.backgroundImage=backgroundImage;
   if(kind==="hero"){value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
   if(["gallery","hero"].includes(kind))value.images=Array.isArray(b?.images)?b.images.slice(0,10).flatMap(x=>{const url=canvasUrl(x?.url);return url?[{url,alt:s(x?.alt,120)}]:[];}):[];
+  if(kind==="shelf")value.shelf=cleanCanvasShelf(b.shelf);
+  if(kind==="tiles")value.tiles=cleanCanvasTiles(b.tiles);
   if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
   return value;
 }
@@ -202,13 +225,13 @@ export function cleanBuildzyCanvas(v){
     const blocks=Array.isArray(p.blocks)?p.blocks.slice(0,18).flatMap(x=>{
       if(capacity<1||typeof x?.id!=="string"||!/^control-[a-z0-9-]{1,35}$/.test(x.id)||seen.has(x.id))return [];
       const b=cleanCanvasBlock(x);
-      if(!b||b.type==="products"&&key!=="home")return [];
+      if(!b||["products","shelf","tiles"].includes(b.type)&&key!=="home")return [];
       seen.add(x.id);capacity--;return [b];
     }):[];
     pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

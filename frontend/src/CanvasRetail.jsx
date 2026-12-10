@@ -1,0 +1,65 @@
+import React,{useEffect,useId,useRef,useState} from "react";
+import {ChevronLeft,ChevronRight,Copy} from "lucide-react";
+import {matchesCategory,sortProducts} from "./categories";
+import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
+import "./canvasRetail.css";
+
+export function canvasShelfProducts(products,config){
+ if(config.source==="manual"){
+   const byId=new Map(products.map(p=>[p.id,p]));
+   return config.products.map(id=>byId.get(id)).filter(Boolean).slice(0,config.limit);
+ }
+ return sortProducts(products.filter(p=>config.source==="category"?!!config.category&&matchesCategory(p.category,config.category):
+   config.source==="offers"?Number(p.salePrice)<Number(p.price):true),"new").slice(0,config.limit);
+}
+
+export function CanvasRetailLayout({config,label,children,emptyText,kind="shelf"}){
+ const [edges,setEdges]=useState({start:true,end:true}),track=useRef(null),id=useId();
+ const rail=config.view==="rail";
+ useEffect(()=>{
+   const el=track.current;if(!rail||!el)return;
+   const update=()=>{const end=Math.max(0,el.scrollWidth-el.clientWidth);setEdges({start:Math.abs(el.scrollLeft)<2,end:Math.abs(el.scrollLeft)>=end-2});};
+   update();
+   const observer=new ResizeObserver(update);observer.observe(el);Array.from(el.children).forEach(child=>observer.observe(child));
+   el.addEventListener("scroll",update,{passive:true});
+   return ()=>{observer.disconnect();el.removeEventListener("scroll",update);};
+ },[rail,children?.length,config.desktop,config.mobile]);
+ const step=direction=>{
+   const el=track.current,rtl=getComputedStyle(el).direction==="rtl";
+   const w=el.firstElementChild?.getBoundingClientRect().width||el.clientWidth;
+   el.scrollBy({left:direction*(rtl?-1:1)*(w+12),behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+ };
+ return <div className="bzCanvasRetail" data-view={rail?"rail":"grid"} data-kind={kind}
+   style={{"--bz-retail-desktop":config.desktop,"--bz-retail-mobile":config.mobile}}>
+   {rail&&children?.length>1&&<div className="bzCanvasRetailArrows">
+     <button type="button" aria-label={"Previous in "+label} aria-controls={id} disabled={edges.start} onClick={()=>step(-1)}><ChevronLeft size={19}/></button>
+     <button type="button" aria-label={"Next in "+label} aria-controls={id} disabled={edges.end} onClick={()=>step(1)}><ChevronRight size={19}/></button>
+   </div>}
+   {children?.length>0?<div id={id} className="bzCanvasRetailTrack" ref={track} role={rail?"region":undefined} aria-label={rail?label:undefined} tabIndex={rail?0:undefined}>{children}</div>:emptyText&&<p>{emptyText}</p>}
+ </div>;
+}
+
+function Tile({tile,style,hrefFor,preview,icon}){
+ const [copied,setCopied]=useState(false),colors=paletteTokens(tile.appearance);
+ const href=tile.category?hrefFor?.(tile.category)||tile.href:tile.href;
+ const link=(text,url,primary)=>text&&url&&<a className={primary?"bzRetailTilePrimary":undefined} href={url} onClick={preview?e=>e.preventDefault():undefined}>{text}</a>;
+ async function copyCode(){
+   try{await navigator.clipboard.writeText(tile.code);setCopied(true);}catch{setCopied(false);}
+ }
+ const media=tile.image?<img src={tile.image} loading="lazy" alt={tile.alt}/>:tile.icon?icon(tile.icon):null;
+ return <article className="bzCanvasRetailTile" data-tile-style={style} style={{background:colors.fill,color:colors.ink}}>
+   {media&&<div className="bzRetailTileMedia">{media}</div>}
+   <div className="bzRetailTileBody">
+    {tile.badge&&<small className="bzRetailTileBadge">{tile.badge}</small>}
+    <h3>{tile.label||"Shopping tile"}</h3>{tile.text&&<p>{tile.text}</p>}
+    {tile.code&&<div className="bzRetailTileCode"><code>{tile.code}</code><button type="button" aria-label={"Copy "+tile.code} onClick={()=>{if(!preview)void copyCode();}}><Copy size={14}/>{copied?"Copied":"Copy"}</button></div>}
+    {(href||tile.secondaryHref)&&<div className="bzRetailTileLinks">{link(tile.action||"Shop now",href,true)}{link(tile.secondary,tile.secondaryHref,false)}</div>}
+   </div>
+ </article>;
+}
+export function CanvasShoppingTiles({config,label,hrefFor,preview,icon}){
+ const items=config.items.filter(item=>preview||item.label.trim());
+ return <CanvasRetailLayout kind="tiles" {...{config,label}} emptyText={preview?"Add a tile in Properties.":""}>
+   {items.map(tile=><Tile key={tile.id} {...{tile,hrefFor,preview,icon}} style={config.style}/>)}
+ </CanvasRetailLayout>;
+}

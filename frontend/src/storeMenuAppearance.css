@@ -23,3 +23,8 @@
 .shopMenu:not([data-color-mode=theme]) .shopMenuDropdown,
 .top .shopMenu[data-inline=true]:not([data-color-mode=theme]) .shopMenuLinks[data-open=true],
 .bzVisualHeaderGroup .shopMenu:not([data-color-mode=theme]) .shopMenuLinks[data-open=true]{background:var(--bz-menu-fill)}
+
+.shopMenuDropdown[data-mega=true]{
+ width:min(520px,85vw,var(--bz-mega-region,520px));max-width:min(520px,85vw,var(--bz-mega-region,520px));
+ box-sizing:border-box;translate:var(--bz-mega-offset,0px) 0;
+}

@@ -44,10 +44,22 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
       {...(item.kind === "external" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       onClick={e => navigate(item, e)}>{mega&&item.kind==="category"&&categoryArt.find(x=>x.category===item.value)?.image&&<img src={categoryArt.find(x=>x.category===item.value).image} alt="" loading="lazy"/>}{t(item.label, item.label)}</a> : null;
   }
+  function fitDropdown(event){
+    const group=event.currentTarget;if(!mega||!group.open)return;
+    const box=group.querySelector(".shopMenuDropdown");
+    if(!box)return;
+    const stage=group.closest(".bzVisualHeaderGroup")?.getBoundingClientRect();
+    const left=Math.max(6,stage?.left??0),right=Math.min(document.documentElement.clientWidth-6,stage?.right??Infinity);
+    box.style.setProperty("--bz-mega-region",Math.max(160,right-left-8)+"px");
+    box.style.removeProperty("--bz-mega-offset");
+    if(getComputedStyle(box).position!=="absolute")return;
+    const r=box.getBoundingClientRect();
+    box.style.setProperty("--bz-mega-offset",Math.max(left-r.left,Math.min(0,right-r.right))+"px");
+  }
   function renderItem(item, index) {
     if (item.kind !== "group") return renderLink(item, index);
     if (!item.children?.length) return null;
-    return <details className="shopMenuGroup" key={index}>
+    return <details className="shopMenuGroup" key={index} onToggle={fitDropdown}>
       <summary>{t(item.label, item.label)} <span aria-hidden="true">⌄</span></summary>
       <div className="shopMenuDropdown" data-mega={mega}>
         {item.children.map((child, childIndex) => renderLink(child, childIndex))}

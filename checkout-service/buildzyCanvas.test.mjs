@@ -289,3 +289,17 @@ test("exported variant JSON keeps explicit stocks and blank stock is not silentl
  const noSku=prepareCsvFixture({variants:"Red",sku:""}).rows[0].variants[0].sku;
  assert.match(noSku,/^CSV-[A-Z0-9-]+-V1$/);
 });
+
+test("retail blocks keep independent sources and safe, configurable shopping tiles",()=>{
+ const shelf=control("shelf","shelf",{shelf:{view:"rail",desktop:99,mobile:2,source:"manual",products:[9,3,9,-1,"2"],limit:30,quickView:true}});
+ const tile=control("tiles","tiles",{tiles:{style:"compact",items:[
+  {id:"tile-1",label:"Tea",category:"Tea",href:"javascript:alert(1)",image:"https://public.example/tea.png",secondaryHref:"#catalog",badge:"New",code:" TAKE10 ",appearance:{mode:"solid",start:"#553342"}},
+  {id:"tile-1",label:"Duplicate"},{id:"bad",label:"Invalid"}
+ ]}});
+ const c=cleanBuildzyCanvas({version:1,pages:{home:{blocks:[shelf,tile]},payment:{blocks:[shelf,tile]}}});
+ assert.deepEqual(c.pages.home.blocks[0].shelf,{desktop:8,mobile:2,view:"rail",source:"manual",category:"",products:[9,3],limit:24,quickView:true});
+ const tiles=c.pages.home.blocks[1].tiles;assert.equal(tiles.items.length,1);
+ assert.equal(tiles.style,"compact");assert.equal(tiles.items[0].href,"");assert.equal(tiles.items[0].secondaryHref,"#catalog");
+ assert.equal(tiles.items[0].code,"TAKE10");assert.equal(tiles.items[0].appearance.start,"#553342");
+ assert.equal(c.pages.payment.blocks.length,0);
+});

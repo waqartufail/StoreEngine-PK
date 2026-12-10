@@ -78,15 +78,23 @@
 
 
 .bzVisualMobileDock,.bzVisualDockSpace{display:none}
-@media(min-width:901px){
- .bzVisualStudio .bzVisualPanel{position:sticky;top:calc(var(--bz-canvas-toolbar-height,70px) + 10px);max-height:calc(100dvh - var(--bz-canvas-toolbar-height,70px) - 44px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding:12px}
+@media(min-width:901px) and (min-height:360px){
+ .bzVisualStudio{
+   --bz-visual-panel-top:calc(var(--bz-canvas-toolbar-height,70px) + 18px);
+   --bz-visual-panel-bottom:24px;
+ }
+ .bzVisualStudio .bzVisualPanel{
+   position:sticky;top:var(--bz-visual-panel-top);box-sizing:border-box;
+   height:calc(100dvh - var(--bz-visual-panel-top) - var(--bz-visual-panel-bottom));
+   overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding:12px
+ }
 }
 @media(max-width:900px){
  .bzVisualMobileDock{display:flex;position:fixed;z-index:25;inset:auto 0 0;gap:8px;justify-content:space-between;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:#241136;box-shadow:0 -2px 12px #23133724}
  .bzVisualMobileDock button{background:#f4ebfc;color:#351944;border-color:#b899cc;min-height:38px}
  .bzVisualStudio:has(.bzVisualMobileDock){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
  .bzVisualDockSpace{display:block}
- .bzVisualStudio .bzVisualPanel[data-docked=true]{position:fixed;z-index:24;bottom:calc(58px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 20px));max-height:min(65dvh,calc(100dvh - 74px));overflow:auto;overscroll-behavior:contain;scroll-padding:12px}
+ .bzVisualStudio .bzVisualPanel[data-docked=true]{position:fixed;z-index:24;bottom:calc(58px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 20px));box-sizing:border-box;max-height:calc(100dvh - 72px - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;scroll-padding:12px}
  .bzVisualToolbox[data-docked=true]{left:10px}
  .bzVisualProperties[data-docked=true]{right:10px}
 }

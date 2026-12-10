@@ -73,6 +73,14 @@ try{
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
+        if(publishes===2){
+          const [shelf,tiles]=layout.canvas.pages.home.blocks.filter(b=>["shelf","tiles"].includes(b.type));
+          assert.equal(shelf.shelf.source,"category");assert.equal(shelf.shelf.category,"Tea");assert.equal(shelf.shelf.limit,5);assert.equal(shelf.shelf.quickView,true);
+          assert.equal(tiles.tiles.items[0].category,"Tea");assert.equal(tiles.tiles.items[0].code,"TEA10");
+          assert.equal(layout.canvas.menu.mega,true);
+          brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
+          return route.fulfill({json:{}});
+        }
         if(publishes===1){
           assert.equal(req.version,2);
           assert.equal(layout.canvas.templateId,"pantry");
@@ -236,19 +244,27 @@ try{
       return getComputedStyle(fields).gridTemplateColumns.split(" ").length===1&&children.every((box,i)=>i===0||box.top>=children[i-1].bottom);
     }));
     if(width>900){
+      const innerViewportHeight=await page.evaluate(()=>window.innerHeight);
       await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
       const stageTop=(await stage.boundingBox()).y;
+      const initialPanels=await Promise.all([toolbox.boundingBox(),props.boundingBox()]);
+      assert.ok(initialPanels.every(p=>p.y+p.height>=innerViewportHeight-25),"Both desktop panels extend to the bottom even when the Toolbox is short");
+      assert.ok(Math.abs(initialPanels[0].height-initialPanels[1].height)<2,"Toolbox and Properties share the same height");
       await page.evaluate(()=>window.scrollTo({top:420,behavior:"instant"}));
       assert.ok((await stage.boundingBox()).y<stageTop-100);
       const bar=await canvas.locator(".bzCanvasToolbar").boundingBox(),left=await toolbox.boundingBox(),right=await props.boundingBox();
       assert.ok(Math.abs(left.y-right.y)<2&&left.y>=bar.y+bar.height&&right.y<bar.y+bar.height+24);
+      assert.ok(Math.abs(left.y+left.height-right.y-right.height)<2&&left.y+left.height>=innerViewportHeight-25,"Sticky panels remain aligned to the bottom when the canvas scrolls");
+      const workspaceScroll=await page.evaluate(()=>window.scrollY);
       assert.ok(await props.evaluate(el=>{el.scrollTop=100;return el.scrollTop>0&&el.scrollHeight>el.clientHeight;}));
+      assert.equal(await page.evaluate(()=>window.scrollY),workspaceScroll);
     }else{
       await page.evaluate(()=>window.scrollTo({top:550,behavior:"instant"}));
       const dock=canvas.getByRole("group",{name:"Editing panels"});
       const before=await page.evaluate(()=>scrollY);
       await dock.getByRole("button",{name:"Properties",exact:true}).click();
       assert.equal(await props.evaluate(el=>getComputedStyle(el).position),"fixed");
+      assert.ok(await props.evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.height>innerHeight*.65&&box.bottom<=innerHeight-38;}),"Long mobile inspector can fill most of the screen without covering the dock");
       assert.equal(await page.evaluate(()=>scrollY),before);
       await dock.getByRole("button",{name:"Close Properties",exact:true}).click();
       await dock.getByRole("button",{name:"Toolbox",exact:true}).click();
@@ -624,6 +640,63 @@ try{
     await productImport.getByText("1 product imported.",{exact:true}).waitFor();
     assert.equal(csvImports,2);
     await productPage.close();
+
+    await toolbox.getByRole("button",{name:"Product shelf",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("Featured teas");
+    await props.getByLabel("Products to show",{exact:true}).selectOption("category");
+    await props.getByLabel("Shelf category",{exact:true}).selectOption("Tea");
+    await props.getByLabel("Desktop columns",{exact:true}).fill("3");
+    await props.getByLabel("Maximum products",{exact:true}).fill("5");
+    await props.getByLabel("Quick look button on product cards",{exact:true}).check();
+    const shelf=stage.getByRole("region",{name:"Featured teas",exact:true});
+    await shelf.getByRole("article").first().waitFor();assert.equal(await shelf.getByRole("article").count(),5);
+    await toolbox.getByRole("button",{name:"Shopping tiles",exact:true}).click();
+    await props.getByLabel("Add starter tiles",{exact:true}).selectOption("category");
+    await props.locator("summary").getByText("Tea",{exact:true}).click();
+    await props.getByLabel("Coupon code to show",{exact:true}).fill("TEA10");
+    await props.getByLabel("Tile description",{exact:true}).fill("Explore our tea collection");
+    await stage.getByRole("heading",{name:"Shop by category",exact:true}).waitFor();
+    await toolbox.getByRole("button",{name:"Store menu",exact:true}).click();
+    await props.getByLabel("Category dropdown layout",{exact:true}).selectOption("wide");
+    await props.getByRole("button",{name:"+ Add dropdown",exact:true}).click();
+    const group=props.locator("fieldset.menuEditorRow").filter({has:page.locator(".menuEditorChildren")}).last();
+    await group.getByLabel("Display name").first().fill("Discover");
+    await group.getByRole("button",{name:"+ Add submenu link",exact:true}).click();
+    const sub=group.locator("fieldset.menuEditorRow");
+    await sub.getByLabel("Display name").fill("Browse tea category");
+    await sub.getByLabel("Opens",{exact:true}).selectOption("category");
+    await sub.locator("select").nth(1).selectOption("Tea");
+
+    await canvas.getByRole("button",{name:"Preview",exact:true}).click();
+    await shelf.getByRole("button",{name:"Quick look",exact:true}).first().click();
+    const pq=canvas.getByRole("dialog");
+    await pq.getByText("Preview only. No product is added to a real cart.").waitFor();
+    await pq.getByRole("button",{name:"Close",exact:true}).click();
+    await canvas.getByRole("button",{name:"Back to editing",exact:true}).click();
+    await canvas.getByRole("button",{name:"Publish design",exact:true}).click();
+    await page.waitForFunction(()=>document.body.textContent.includes("Store design published."));
+    assert.equal(publishes,3);
+    const retail=await ctx.newPage();retail.on("pageerror",e=>errors.push(e.message));
+    await load(retail,"/store/canvas-test");
+    const rail=retail.getByRole("region",{name:"Featured teas",exact:true});
+    await rail.getByRole("article").first().waitFor();assert.equal(await rail.getByRole("article").count(),5);
+    await retail.getByRole("button",{name:"Next in Featured teas",exact:true}).click();
+    await rail.evaluate(el=>new Promise((resolve,reject)=>{const wait=()=>{if(el.scrollLeft>1)resolve();else requestAnimationFrame(wait);};wait();setTimeout(()=>reject(Error("Rail did not scroll")),3500);}));
+    await rail.getByRole("button",{name:/Quick look at/}).nth(2).click();
+    const quick=retail.getByRole("dialog");
+    await quick.getByRole("button",{name:"Close",exact:true}).click();
+    const tile=retail.locator(".bzCanvasRetailTile").filter({has:retail.getByRole("heading",{name:"Tea",exact:true})});
+    assert.equal(await tile.getByText("TEA10",{exact:true}).count(),1);
+    assert.equal(new URL(await tile.getByRole("link",{name:"Explore",exact:true}).getAttribute("href")).searchParams.get("category"),"Tea");
+    const rnav=retail.getByRole("navigation",{name:"Store navigation"});
+    const toggle=rnav.getByRole("button",{name:"Menu"});
+    if(await toggle.isVisible())await toggle.click();
+    await rnav.locator("summary").filter({hasText:"Discover"}).click();
+    const mega=rnav.locator(".shopMenuDropdown[data-mega=true]");
+    await mega.getByRole("link",{name:"Browse tea category",exact:true}).waitFor();
+    const mb=await mega.boundingBox();assert.ok(mb.x>=-1&&mb.x+mb.width<=width+1);
+    await retail.close();
+
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");
