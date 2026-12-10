@@ -1,3 +1,4 @@
+import {supportPublic,customerSupport,supportAdminView,supportAdminAction,configureSupport} from "../checkout-service/supportDesk.mjs";
 import {fraudView,saveRiskPolicy,reviewRisk,rejectBlockedCheckout,fraudHeld} from "../checkout-service/fraudRisk.mjs";
 import {isStaffSession,staffIdFromVersion,staffPrincipal,staffView,staffCandidate,validStaffInvite,acceptStaffLogin,staffEmailReserved,changeStaffAccess,staffRouteAllowed} from "../checkout-service/staffAccess.mjs";
 import {staffWorkspace} from "./staffWorkspace.mjs";
@@ -623,6 +624,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
+    if(api==="/admin/support"&&["GET","POST","PUT"].includes(method)){const principal=isStaffSession(session)?staffPrincipal(accessShop,session):null;if(principal&&(!principal.permissions.includes("support.read")||method==="PUT"||method==="POST"&&!principal.permissions.includes("support.reply")))fail("Support permission denied.",403);if(method==="GET")return supportAdminView(accessShop,url.searchParams,principal);await throttle(db,"support-admin:"+accessShop.id,60);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Support changes require a live session.",409);return txn(true,d=>{const s=authorized(d,session),p=isStaffSession(session)?staffPrincipal(s,session):null;if(p&&(!p.permissions.includes("support.read")||method==="PUT"))fail("Support permission denied.",403);return method==="PUT"?configureSupport(s,b):supportAdminAction(s,b,p);});}
     if(isStaffSession(session)){
       if(!staffRouteAllowed(api,method))fail("Staff permission denied.",403);
       const principal=staffPrincipal(accessShop,session);
@@ -806,13 +808,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|support|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
   const hostMarket=regionalRequestCountry(state,bySlug(state,slug),url.hostname,selfService);
   if(hostMarket&&method==="POST"&&["orders","coupon"].includes(action)){if(b.country&&b.country!==hostMarket)fail("Checkout country must match this regional hostname.",409);b.country=hostMarket;}
   const assertHostMarket=(d,shop)=>{if(hostMarket&&regionalRequestCountry(d,shop,url.hostname,selfService)!==hostMarket)fail("Regional hostname changed.",409);};
+  if(action==="support"){if(method!=="POST")fail("Unavailable.",404);await throttle(db,"support:"+slug,120);let user=null;if(b.firebaseIdToken){user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!user.verified)fail("Verify your email.",403);}const write=["create","reply","close","reopen"].includes(b.operation);return txn(write,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);assertHostMarket(d,s);if(user&&(!googleCustomerAllowed(s.brand.homepage?.customerAuth,user.provider)||!s.customerAccounts?.some(a=>a.uid===user.uid)))fail("Sign in to this store first.",401);return customerSupport(s,b,user);});}
   const paymentShop=()=>bySlug(state,slug);
   const paymentPrepare=(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);};
   if((action==="payment-status"||action==="payment-webhook")&&method==="POST"){

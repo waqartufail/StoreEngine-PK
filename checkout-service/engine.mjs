@@ -1,3 +1,4 @@
+import {supportPublic} from "./supportDesk.mjs";
 import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
 import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
@@ -537,7 +538,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
-    marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
+    support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
     products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };

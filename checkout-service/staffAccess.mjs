@@ -7,10 +7,10 @@ export const permissions=[
  ["orders.read","Orders","View order and delivery information"],["orders.fulfill","Orders","Advance fulfillment status and record tracking"],["orders.cancel","Orders","Cancel eligible orders"],
  ["customers.read","Customers","View CRM customer contacts"],["customers.tags","Customers","Update customer tags"],
  ["reports.read","Reports","View operational order and stock counts"],["finance.read","Reports","View gross order totals and recorded refunds"],
- ["marketing.read","Marketing","View coupon and campaign summaries"]
+ ["marketing.read","Marketing","View coupon and campaign summaries"],["support.read","Support","View customer support tickets"],["support.reply","Support","Reply, add notes and update ticket status"]
 ].map(([id,group,label])=>({id,group,label}));
-const requires={"catalog.edit":"catalog.read","catalog.create":"catalog.read","inventory.adjust":"inventory.read","inventory.transfer":"inventory.read","orders.fulfill":"orders.read","orders.cancel":"orders.read","customers.tags":"customers.read"};
-export const staffPresets=[{name:"Catalog manager",permissions:["catalog.read","catalog.edit","catalog.create","inventory.read","inventory.adjust","inventory.transfer"]},{name:"Fulfillment",permissions:["orders.read","orders.fulfill","inventory.read","inventory.transfer"]},{name:"Customer support",permissions:["orders.read","customers.read","customers.tags"]},{name:"Analyst",permissions:["reports.read","finance.read","marketing.read"]}];
+const requires={"support.reply":"support.read","catalog.edit":"catalog.read","catalog.create":"catalog.read","inventory.adjust":"inventory.read","inventory.transfer":"inventory.read","orders.fulfill":"orders.read","orders.cancel":"orders.read","customers.tags":"customers.read"};
+export const staffPresets=[{name:"Catalog manager",permissions:["catalog.read","catalog.edit","catalog.create","inventory.read","inventory.adjust","inventory.transfer"]},{name:"Fulfillment",permissions:["orders.read","orders.fulfill","inventory.read","inventory.transfer"]},{name:"Customer support",permissions:["orders.read","customers.read","customers.tags","support.read","support.reply"]},{name:"Analyst",permissions:["reports.read","finance.read","marketing.read"]}];
 const validIds=new Set(permissions.map(p=>p.id)),uuid=()=>crypto.randomUUID(),emailOf=v=>typeof v==="string"?v.trim().toLowerCase():"",nameOf=v=>typeof v==="string"?v.trim():"";
 const model=s=>s.staffAccess||{revision:0,roles:[],staff:[]};
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
@@ -66,4 +66,4 @@ export async function changeStaffAccess(state,s,b,now=Date.now()){
  m.revision++;s.staffAccess=m;s.version=(s.version||0)+1;return {...staffView(s),invitation};
 }
 export function requireStaffPermission(s,session,id){const p=staffPrincipal(s,session);if(!p)fail("Staff session expired or access changed. Sign in again.",401);if(!p.permissions.includes(id))fail("Staff permission denied.",403);return p;}
-export function staffRouteAllowed(api,method){return (["/admin/settings","/admin/access","/admin/profile","/admin/audit"].includes(api)&&method==="GET")||api==="/admin/security"&&["GET","POST"].includes(method)||api==="/admin/staff-workspace"&&["GET","POST"].includes(method);}
+export function staffRouteAllowed(api,method){return (["/admin/settings","/admin/access","/admin/profile","/admin/audit"].includes(api)&&method==="GET")||api==="/admin/security"&&["GET","POST"].includes(method)||["/admin/staff-workspace","/admin/support"].includes(api)&&["GET","POST"].includes(method);}

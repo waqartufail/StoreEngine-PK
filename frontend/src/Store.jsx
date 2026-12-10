@@ -1,3 +1,4 @@
+import StoreSupport from "./StoreSupport";
 import {canvasCardForSlot} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
@@ -643,7 +644,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             ))}
           </select>
         </label>
-        {customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
+        <StoreSupport path={path} policy={data?.support} account={customerAccount}/>{customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
         <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={openBag}>
           {storeMenu.bagDisplay !== "text" && (canvasHeader?<CanvasIcon kind="bag" header={canvasHeader}/>:<ShoppingBag size={20} aria-hidden="true"/>)}
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
