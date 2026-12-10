@@ -1029,6 +1029,29 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  const detail=await api("/admin/orders/"+placed.data.orderId,"GET",undefined,token);assert.equal(detail.data.source,"B2B");assert.equal(detail.data.items[0].unitPrice,125);assert.equal((await stockOf(bulkB.id)).stock,before.stock-2);
  assert.equal((await api("/admin/orders/"+placed.data.orderId+"/status","PATCH",{status:"Cancelled"},token)).code,204);assert.equal((await stockOf(bulkB.id)).stock,before.stock);
 }
+// DEV-098 actual Worker public API keys, isolation, scopes, optimistic updates and retry-safe COD creation.
+{
+ const admin="/admin/public-api",token=newMerchant.data.token,base="/v1",policy=(await api(admin,"GET",undefined,token)).data.policy;
+ assert.equal((await api(base+"/products","GET")).code,401);
+ assert.equal((await api(admin,"POST",{operation:"policy",...policy,enabled:true,rate:120,confirm:true},token)).code,200);
+ const created=await api(admin,"POST",{operation:"create",name:"Integration test",scopes:["products.read","products.write","inventory.read","inventory.write","orders.read","orders.write"],rate:120,days:1,confirm:true},token);assert.equal(created.code,200,JSON.stringify(created.data));
+ const key=created.data.token,call=(path,method="GET",body)=>api(base+path,method,body,key);
+ assert.equal((await api("/admin/settings","GET",undefined,key)).code,401);
+ assert.equal((await call("/products/1")).code,404);
+ assert.equal((await call("/customers")).code,403);
+ const products=await call("/products?limit=1");assert.equal(products.code,200,JSON.stringify(products.data));assert.equal(products.data.data.length,1);assert.equal(products.data.data[0].costPrice,undefined);
+ const before=await stockOf(bulkB.id),updated=await call("/inventory/"+bulkB.id,"PATCH",{version:before.version,stock:before.stock+1});assert.equal(updated.code,200,JSON.stringify(updated.data));assert.equal((await stockOf(bulkB.id)).stock,before.stock+1);assert.equal((await call("/inventory/"+bulkB.id,"PATCH",{version:before.version,stock:before.stock})).code,409);
+ const product={requestId:crypto.randomUUID(),name:"API created test",category:"Tea",price:250,stock:10,weightKg:.1,shippingCharge:0,sku:"API-TEST-"+crypto.randomUUID().slice(0,8),published:true};
+ const added=await call("/products","POST",product);assert.equal(added.code,200,JSON.stringify(added.data));assert.equal((await call("/products","POST",product)).data.id,added.data.id);assert.equal((await call("/products","POST",{...product,price:251})).code,409);
+ const order={requestId:crypto.randomUUID(),customerName:"API Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",items:[{productId:added.data.id,quantity:1}]};
+ const quote=await call("/orders/quote","POST",order);assert.equal(quote.code,200,JSON.stringify(quote.data));assert.equal((await stockOf(added.data.id)).stock,10);
+ const body={...order,quoteKey:quote.data.quoteKey,expectedTotal:quote.data.total};const placed=await call("/orders","POST",body);assert.equal(placed.code,200,JSON.stringify(placed.data));assert.equal(placed.data.source,"API");assert.equal(placed.data.phone,undefined);assert.equal((await call("/orders","POST",body)).data.id,placed.data.id);assert.equal((await stockOf(added.data.id)).stock,9);
+ const read=(await api(admin,"GET",undefined,token)).data;assert.ok(read.logs.length>=8);assert.ok(!JSON.stringify(read).includes(key));
+ const rotate=await api(admin,"POST",{operation:"rotate",id:created.data.id,revision:1,confirm:true},token);assert.equal(rotate.code,200);assert.equal((await call("/products")).code,401);
+ assert.equal((await api(base+"/products","GET",undefined,rotate.data.token)).code,200);
+ assert.equal((await api(admin,"POST",{operation:"revoke",id:created.data.id,revision:2,confirm:true},token)).code,200);
+ assert.equal((await api(base+"/products","GET",undefined,rotate.data.token)).code,401);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);

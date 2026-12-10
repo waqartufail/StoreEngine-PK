@@ -287,7 +287,7 @@ function manualOrderInput(b){
   const items=b.items.map(i=>{if(!i||!Number.isSafeInteger(i.productId)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check order items.");return {productId:i.productId,variantId:typeof i.variantId==="string"?i.variantId:undefined,quantity:i.quantity};});
   return {requestId:b.requestId,customerName:b.customerName.trim(),phone:b.phone.trim(),city:b.city.trim(),address:b.address.trim(),paymentMethod:b.paymentMethod,paymentReference:typeof b.paymentReference==="string"?b.paymentReference.slice(0,120):"",expectedTotal:b.expectedTotal,items};
 }
-function checkout(s, state, b, wholesale=null) {
+function checkout(s, state, b, wholesale=null, internalPreview=false) {
   const receipt = s.orders.find((o2) => o2.requestId === b.requestId);
   if (receipt) return receipt;
   if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
@@ -383,7 +383,7 @@ function checkout(s, state, b, wholesale=null) {
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
-  if (!wholesale?.preview && cents(b.expectedTotal) !== gross-giftCardCents) stale();
+  if (!internalPreview && !wholesale?.preview && cents(b.expectedTotal) !== gross-giftCardCents) stale();
   const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, pos:ignoredPos, b2b:ignoredB2B, ...delivery } = b;
   const o = {
     ...delivery,
