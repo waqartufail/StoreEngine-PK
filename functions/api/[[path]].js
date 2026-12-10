@@ -13,7 +13,7 @@ export async function onRequest({request,env}){
  if(origin&&origin!==url.origin)return jsonError("Unknown Pages origin.",403);
  const mediaHead=request.method==="HEAD"&&/^\/api\/media\/[a-f0-9]{64}$/.test(url.pathname);
  if(!mediaHead&&!["GET","POST","PUT","PATCH","DELETE","OPTIONS"].includes(request.method))return jsonError("Method unavailable.",405);
- if(!mediaHead&&!["GET","OPTIONS"].includes(request.method)&&request.headers.get("X-NW-Request")!=="portal"&&!/^\/api\/(?:v1\/|developer\/(?:token|sandbox)$)/.test(url.pathname)&&!(environment==="dev"&&request.method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(url.pathname)))return jsonError("Missing request header.",403);
+ if(!mediaHead&&!["GET","OPTIONS"].includes(request.method)&&request.headers.get("X-NW-Request")!=="portal"&&!/^\/api\/(?:v1\/|developer\/(?:token|sandbox)$)/.test(url.pathname)&&!(environment==="dev"&&request.method==="POST"&&(/^(?:\/api\/stores\/[a-z0-9-]+\/payment-webhook|\/api\/developer\/marketplace-subscription-webhook)$/.test(url.pathname))))return jsonError("Missing request header.",403);
  if(!env.API)return jsonError("Buildzy "+environment.toUpperCase()+" API binding missing. Set API to storeengine-api-"+environment+" in Pages bindings.");
  const health=url.pathname==="/api/connection-health";
  if(health&&request.method!=="GET")return jsonError("Method unavailable.",405);
