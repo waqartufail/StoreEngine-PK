@@ -240,3 +240,23 @@
 .top.bzCanvasSearchHeader[data-search-slot=left]>.bzCanvasHeaderSearch{order:-1}
 .top.bzCanvasSearchHeader[data-search-slot=right]>.bzCanvasHeaderSearch{order:3}
 .top.bzCanvasSearchHeader .bzCatalogSearch{min-width:0;width:100%;margin:0}
+
+/* Search and optional action links form one flexible header group. */
+.top.bzCanvasSearchHeader>.bzCanvasHeaderSearch,.bzVisualHeader>.bzCanvasHeaderSearch{
+  display:flex;flex:1 1 auto;align-items:center;gap:clamp(6px,1vw,18px);flex-wrap:wrap;min-width:0;max-width:100%;
+}
+.bzCanvasHeaderSearch>.bzCanvasHeaderField{flex:1 1 clamp(140px,21vw,340px);min-width:0;max-width:100%}
+.bzCanvasHeaderSearch .bzCatalogSearch input{min-width:0}
+.bzCanvasHeaderSearch>.bzCanvasHeaderAction{
+ display:inline-flex;flex:0 1 auto;align-items:center;gap:8px;min-height:40px;min-width:0;max-width:100%;padding:5px 8px;
+ color:inherit;text-align:start;text-decoration:none;line-height:1.18;border:1px solid transparent;border-radius:8px;
+}
+.bzCanvasHeaderSearch>.bzCanvasHeaderAction[data-style=button]{border-color:currentColor}
+.bzCanvasHeaderSearch>a.bzCanvasHeaderAction:hover{text-decoration:underline}
+.bzCanvasHeaderAction svg{flex:none}
+.bzCanvasHeaderAction span{min-width:0;overflow-wrap:anywhere}
+.bzCanvasHeaderSearch .bzCanvasHeaderAction small{display:block;position:static;color:inherit;background:none;padding:0;border-radius:0;opacity:.8}
+@media(max-width:760px){
+ .top.bzCanvasSearchHeader>.bzCanvasHeaderSearch{width:100%;flex-basis:100%}
+ .top.bzCanvasSearchHeader .bzCanvasHeaderField{flex-basis:100%}
+}

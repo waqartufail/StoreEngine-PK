@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
-import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionIcons,canvasHeaderActionLimit,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -16,6 +16,7 @@ import StoreMenuEditor from "./StoreMenuEditor";
 import StoreMenu from "./StoreMenu";
 import {sortProducts} from "./categories";
 import VariantSelector from "./VariantSelector";
+import CanvasHeaderRow,{HeaderActionLabel} from "./CanvasHeaderRow";
 import CanvasProductImport from "./CanvasProductImport";
 import {AnnouncementBar} from "./AdvancedStore";
 import RichTextEditor from "./RichTextEditor";
@@ -40,31 +41,40 @@ function LayoutPicker({type,value,edit}){
   </button>)}
  </div></fieldset>;
 }
-function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",uploadLabel="Upload file",validator=canvasUrl}){
+function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",uploadLabel="Upload file",validator=canvasUrl,inputType="url",hint="Use a valid HTTPS URL."}){
  const [text,T]=useState(value||""),[error,E]=useState(false);
  useEffect(()=>{T(value||"");E(false);},[value]);
- return <div className="bzVisualSource"><label>{label}<input aria-label={label} type="url" value={text} placeholder="https://" onChange={e=>T(e.target.value)} onBlur={()=>{const url=validator(text.trim());E(!!text&&!url);if(!text||url)edit(url);}}/></label>{error&&<small role="alert">Use a valid HTTPS URL.</small>}{upload&&<label className="bzVisualUpload">{uploadLabel}<input aria-label={uploadLabel==="Upload file"?"Upload "+label:uploadLabel} type="file" accept={accept} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f,edit);e.target.value="";}}/></label>}</div>;
+ return <div className="bzVisualSource"><label>{label}<input aria-label={label} type={inputType} value={text} placeholder="https://" onChange={e=>T(e.target.value)} onBlur={()=>{const url=validator(text.trim());E(!!text&&!url);if(!text||url)edit(url);}}/></label>{error&&<small role="alert">{hint}</small>}{upload&&<label className="bzVisualUpload">{uploadLabel}<input aria-label={uploadLabel==="Upload file"?"Upload "+label:uploadLabel} type="file" accept={accept} onChange={e=>{const f=e.target.files?.[0];if(f)upload(f,edit);e.target.value="";}}/></label>}</div>;
 }
 function BrandLogo({h,brand,device}){
  const src=h.logo||brand.logo||engineFavicon;
  return <span className="bzVisualBrandLogo"><img src={src} style={{width:h.useCustom?(device==="mobile"?h.mobileWidth:h.desktopWidth):48,maxHeight:54,objectFit:"contain"}} alt={h.showName?"":brand.name}/>{h.showName&&<b>{brand.name}</b>}</span>;
 }
-function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false,searchSlot,placeSearch,searchRef}){
+function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false,searchSlot,placeSearch,searchRef,searchIcon=false,placeholder="Search products...",headerActions=[],onMoveAction}){
  const nav=menu?.enabled?<StoreMenu menu={menu} canvasHeader={h} slug={brand.slug} categoryUrl={()=>"#catalog"} pages={pages} t={s=>s} preview/>:null;
  const separate=menu?.row==="two-row"||menu?.placement==="left";
  const {fill,ink}=headerTokens(h),phone=device==="mobile";
  const start=useRef(null);
+ function dragHandlers(select,move){
+   return {onPointerDown:e=>{if(!move||e.button!==0)return;start.current=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);},
+     onPointerUp:e=>{const from=start.current;start.current=null;if(from&&Math.hypot(from[0]-e.clientX,from[1]-e.clientY)>7)move?.(e.clientX,e.clientY);else pick(select);},
+     onPointerCancel:()=>{start.current=null;},onClick:e=>{if(!move||e.detail===0)pick(select);}};
+ }
+ const showSearch=searchSlot!=="hidden"&&(!!searchSlot||!!placeSearch);
+ const search=showSearch&&(interactive?<div className="bzVisualSearchPreview"><CanvasIcon kind="search" header={h}/> <span>{placeholder}</span></div>:
+   <button type="button" className="bzVisualSearchDrag" aria-label="Move search bar" aria-pressed={selected==="search"} {...dragHandlers("search",placeSearch)}>
+     <GripVertical size={14}/><CanvasIcon kind="search" header={h}/> <span>{placeholder}</span>
+   </button>);
  return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" ref={searchRef} data-search-slot={searchSlot} data-has-search-editor={!!placeSearch} data-align={phone?h.mobile:h.desktop} data-canvas-hover={h.hover} style={{background:h.useCustom?fill:"var(--glass-fill,var(--surface))",color:h.useCustom?ink:"var(--ink)"}}>
    <button className="bzVisualLogoButton bzCanvasEffectTarget" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
+   {(search||headerActions.length>0)&&<div className="bzCanvasHeaderSearch"><CanvasHeaderRow search={search} actions={headerActions} renderAction={a=>{
+     if(interactive&&(!a.label.trim()||!a.href))return null;
+     return <button key={a.id} type="button" className="bzCanvasHeaderAction" data-header-action={a.id} data-style={a.style}
+       aria-pressed={selected===a.id} aria-label={interactive?a.label:"Move "+(a.label||"header button")}
+       {...(interactive?{}:dragHandlers(a.id,onMoveAction?(x,y)=>onMoveAction(a.id,x,y):null))}><HeaderActionLabel action={a}/></button>;
+   }}/></div>}
    {!separate&&nav}{!interactive&&<button type="button" aria-label="Edit store menu" aria-pressed={selected==="menu"} onClick={()=>pick("menu")}><CanvasIcon kind="menu" header={h}/></button>}
-   {(placeSearch||searchSlot)&&<div className="bzCanvasHeaderSearch">{interactive?<div className="bzVisualSearchPreview"><CanvasIcon kind="search" header={h}/> Search products</div>:
-     <button type="button" className="bzVisualSearchDrag" aria-label="Move search bar" aria-pressed={selected==="search"}
-       onPointerDown={e=>{if(e.button!==0)return;start.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId);}}
-       onPointerUp={e=>{const x=start.current;start.current=null;if(x!==null&&Math.abs(x-e.clientX)>7)placeSearch?.(e.clientX);else pick("search");}}
-       onPointerCancel={()=>{start.current=null;}} onClick={e=>{if(e.detail===0)pick("search");}}>
-       <GripVertical size={14}/><CanvasIcon kind="search" header={h}/> Search products
-     </button>}</div>}
-   <div className="bzVisualHeaderIcons">{(phone?["bag"]:["wishlist","search","bag"]).map(k=><button key={k} type="button" aria-label={"Edit "+k+" icon"} aria-pressed={selected==="icon-"+k} onClick={()=>pick("icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
+   <div className="bzVisualHeaderIcons">{[...(!phone?["wishlist"]:[]),...(searchIcon?["search"]:[]),"bag"].map(k=><button key={k} type="button" aria-label={k==="search"?"Edit right-side search":"Edit "+k+" icon"} aria-pressed={selected===(k==="search"?"search":"icon-"+k)} onClick={()=>pick(k==="search"?"search":"icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
  </div>{separate&&nav}</div>;
 }
 const cardScopes={default:"Default (all cards)",row:"Specific row",column:"Specific column",odd:"Odd rows (1, 3, 5…)",even:"Even rows (2, 4, 6…)"};
@@ -103,6 +113,37 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    ...Object.fromEntries(advanced.footer.links.filter(p=>p.kind==="policy"&&p.published).map(p=>["policy:"+p.id,p.label||p.title]))};
  const announcement=canvas.announcement||{...legacyAnnouncement,pages:Object.keys(announcementPages).filter(k=>!!canvasAnnouncementFor(null,k,legacyAnnouncement))};
  const patchAnnouncement=(key,value)=>updateCanvas(c=>({...c,announcement:{...(c.announcement||announcement),[key]:value}}));
+ const headerActions=canvas.headerActions||[];
+ const activeHeaderAction=headerActions.find(a=>a.id===select);
+ const placeholder=canvas.searchPlaceholder??"Search products...";
+ const legacyHeaderSearch=advanced.header.search==="existing"&&(original.searchPosition==="header"||(page==="product"&&original.searchPosition==="banner"));
+ const searchSlot=canvas.search||(legacyHeaderSearch?"center":undefined);
+ const searchIcon=canvasHeaderSearchIcon(canvas,advanced.header.search);
+ function addHeaderAction(){
+   if(locked||headerActions.length>=canvasHeaderActionLimit)return;
+   const id="action-"+crypto.randomUUID().slice(0,12);
+   updateCanvas(c=>({...c,search:c.search||"center",headerActions:[...(c.headerActions||[]),{id,label:"New button",subtitle:"",icon:"",href:"",side:"after",style:"plain"}]}));pick(id);
+ }
+ function patchHeaderAction(id,patch){updateCanvas(c=>({...c,headerActions:(c.headerActions||[]).map(a=>a.id===id?{...a,...patch}:a)}));}
+ function moveHeaderAction(id,targetId,before){
+   if(locked||id===targetId)return;
+   updateCanvas(c=>{
+     const actions=c.headerActions||[],action=actions.find(a=>a.id===id),target=actions.find(a=>a.id===targetId);
+     if(!action||(!target&&targetId!=="search"))return c;
+     const side=target?.side||(before?"before":"after");
+     const remaining=actions.filter(a=>a.id!==id),next=[...remaining.filter(a=>a.side==="before"),...remaining.filter(a=>a.side==="after")];
+     const at=target?next.indexOf(target)+(before?0:1):next.findIndex(a=>a.side==="after");
+     next.splice(at<0?next.length:at,0,{...action,side});return {...c,headerActions:next};
+   });
+ }
+ function dropHeaderAction(id,x,y){
+   const row=headerRow.current;
+   const items=[...(row?.querySelectorAll("[data-header-action],[data-header-search-field]")||[])].filter(el=>el.dataset.headerAction!==id).map(el=>({id:el.dataset.headerAction||"search",r:el.getBoundingClientRect()}));
+   const distance=r=>Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));
+   items.sort((a,b)=>distance(a.r)-distance(b.r));
+   if(items[0]){const {id:target,r}=items[0];moveHeaderAction(id,target,y<r.top||(y<=r.bottom&&x<r.left+r.width/2));}
+   pick(id);
+ }
  function placeSearch(clientX){
    const rect=headerRow.current?.getBoundingClientRect();if(!rect?.width||locked)return;
    const x=(clientX-rect.left)/rect.width;
@@ -406,6 +447,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        <button type="button" aria-pressed={activePage.layout==="free"} disabled={locked} onClick={()=>{patchPage("layout",activePage.layout==="free"?"flow":"free");D("desktop");}}>Free placement</button>
        <button type="button" aria-pressed={select==="announcement"} onClick={()=>pick("announcement")}>Announcement Bar</button>
        <button type="button" aria-pressed={select==="search"} onClick={()=>pick("search")}>Search bar</button>
+       <button type="button" aria-pressed={select==="header-actions"||!!activeHeaderAction} onClick={()=>pick("header-actions")}>Header buttons</button>
        <button type="button" aria-pressed={select==="page"} onClick={()=>pick("page")}>Page background</button>
        <button type="button" aria-pressed={select==="logo"} onClick={()=>pick("logo")}>Header & logo</button>
        <button type="button" aria-pressed={select==="menu"} onClick={()=>pick("menu")}>Store menu</button>
@@ -417,7 +459,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        <div className="bzVisualAnnouncement" onClick={e=>{if(!preview){e.preventDefault();pick("announcement");}}}>
           <AnnouncementBar config={canvasAnnouncementFor(canvas,page,legacyAnnouncement)}/>
        </div>
-       <HeaderPreview searchRef={headerRow} searchSlot={canvas.search} placeSearch={preview?undefined:placeSearch} h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
+       <HeaderPreview searchRef={headerRow} searchSlot={searchSlot} placeholder={placeholder} searchIcon={searchIcon} headerActions={headerActions} onMoveAction={dropHeaderAction} placeSearch={preview?undefined:placeSearch} h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
        <div ref={editor} className="bzVisualPage" data-layout={activePage.layout} style={{...canvasBackground(activePage.color,activePage.image,activePage.appearance),"--bz-canvas-page-height":canvasPageHeight(activePage)+"px"}} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video"))e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
          {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{K(0);Y(true);pick("page");}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
          {activePage.blocks.map((b,i)=><React.Fragment key={b.id}>
@@ -436,7 +478,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </section>
      {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
-       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="announcement"?"Announcement Bar":"Logo & placement"}</h2>
+       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":"Logo & placement"}</h2>
        {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
          {tab==="Content"&&<>
            <LayoutPicker type={block.type} value={block.composition||(block.type==="hero"?"cover":"classic")} edit={v=>patchBlock("composition",v==="classic"?undefined:v)}/>
@@ -483,8 +525,29 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        </>}
        {!block&&select==="search"&&<>
          <p>Drag the search bar along the header row, or choose a position here.</p>
-         <Select label="Search bar position" value={canvas.search||""} choices={{"":"Keep existing search settings",...canvasSearchSlots}} edit={v=>updateCanvas(c=>({...c,search:v||undefined}))}/>
+         <Select label="Search bar position" value={canvas.search||""} choices={{"":"Keep existing search settings",...canvasSearchSlots,hidden:"Hide search box"}} edit={v=>updateCanvas(c=>({...c,search:v||undefined}))}/>
+         <Input label="Search placeholder" value={placeholder} maxLength={80} edit={v=>updateCanvas(c=>({...c,searchPlaceholder:v}))}/>
+         <Check label="Show separate search icon on the right" value={searchIcon} edit={v=>updateCanvas(c=>({...c,searchIcon:v}))}/>
+         <button type="button" onClick={()=>pick("header-actions")}>Edit buttons beside search</button>
          <button type="button" onClick={()=>pick("icon-search")}>Change search icon</button>
+       </>}
+       {!block&&(select==="header-actions"||activeHeaderAction)&&<>
+         <p>Drag a button to either side of the search box or next to another button. Buttons stay in the header and wrap on smaller screens.</p>
+         <button type="button" disabled={locked||headerActions.length>=canvasHeaderActionLimit} onClick={addHeaderAction}>Add header button</button>
+         {headerActions.length>0&&<Select label="Edit header button" value={activeHeaderAction?.id||""} choices={{"":"Choose a button",...Object.fromEntries(headerActions.map(a=>[a.id,a.label||"Untitled button"]))}} edit={v=>pick(v||"header-actions")}/>}
+         {activeHeaderAction&&(()=>{
+           const a=activeHeaderAction,peers=headerActions.filter(x=>x.side===a.side),index=peers.findIndex(x=>x.id===a.id);
+           return <React.Fragment key={a.id}>
+             <Input label="Button label" value={a.label} maxLength={48} edit={v=>patchHeaderAction(a.id,{label:v})}/>
+             <Input label="Button subtitle" value={a.subtitle} maxLength={60} edit={v=>patchHeaderAction(a.id,{subtitle:v})}/>
+             <Source label="Button destination (HTTPS or #section)" value={a.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>patchHeaderAction(a.id,{href:v})}/>
+             {!a.href&&<small>Add a destination to show this button on your live store.</small>}
+             <Select label="Button icon" value={a.icon} choices={canvasHeaderActionIcons} edit={v=>patchHeaderAction(a.id,{icon:v})}/>
+             <Select label="Button style" value={a.style} choices={{plain:"Plain link",button:"Outlined button"}} edit={v=>patchHeaderAction(a.id,{style:v})}/>
+             <Select label="Position beside search" value={a.side} choices={{before:"Before search",after:"After search"}} edit={v=>moveHeaderAction(a.id,"search",v==="before")}/>
+             <div className="bzVisualTabs"><button type="button" disabled={index<1||locked} aria-label="Move header button earlier" onClick={()=>moveHeaderAction(a.id,peers[index-1].id,true)}><ArrowUp size={16}/></button><button type="button" disabled={index>=peers.length-1||locked} aria-label="Move header button later" onClick={()=>moveHeaderAction(a.id,peers[index+1].id,false)}><ArrowDown size={16}/></button><button type="button" disabled={locked} onClick={()=>{updateCanvas(c=>({...c,headerActions:(c.headerActions||[]).filter(x=>x.id!==a.id)}));pick("header-actions");}}>Remove button</button></div>
+           </React.Fragment>;
+         })()}
        </>}
        {!block&&select==="announcement"&&<>
          <Check label="Show Announcement Bar" value={announcement.enabled} edit={v=>patchAnnouncement("enabled",v)}/>

@@ -2,7 +2,7 @@ import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
-import {canvasAnnouncementFor,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+import {canvasAnnouncementFor,canvasHeaderSearchIcon,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
 
 const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
 
@@ -208,4 +208,26 @@ test("Canvas announcement visibility is page-specific and search slots are sanit
  assert.equal(canvasAnnouncementFor(null,"home","legacy"),"legacy");
  assert.equal(canvasAnnouncementFor(null,"receipt","legacy"),null);
  assert.equal(cleanBuildzyCanvas({version:1,search:"constructor"}).search,undefined);
+});
+
+test("header buttons and independent search controls preserve valid choices",()=>{
+ const layout=cleanBuildzyCanvas({version:1,search:"center",searchPlaceholder:"Discover your favorites",searchIcon:false,headerActions:[
+  {id:"action-advice",label:"Beauty advice",subtitle:"Chat with us",icon:"Sparkles",href:"https://example.com/advice",side:"before"},
+  {id:"action-advice",label:"Duplicate"},
+  {id:"action-abuse",label:"Unsafe",href:"javascript:alert(1)",icon:"Unrecognized",side:"invalid"},
+  {id:"invalid",label:"Invalid"},
+  {id:"action-shop",label:"Shop",href:"#catalog",style:"button"}
+ ]});
+ assert.deepEqual(layout.headerActions,[
+  {id:"action-advice",label:"Beauty advice",subtitle:"Chat with us",icon:"Sparkles",href:"https://example.com/advice",side:"before",style:"plain"},
+  {id:"action-abuse",label:"Unsafe",subtitle:"",icon:"",href:"",side:"after",style:"plain"},
+  {id:"action-shop",label:"Shop",subtitle:"",icon:"",href:"#catalog",side:"after",style:"button"}
+ ]);
+ assert.equal(layout.searchPlaceholder,"Discover your favorites");
+ assert.equal(canvasHeaderSearchIcon(layout,"popup"),false);
+ assert.equal(canvasHeaderSearchIcon({search:"center"},"popup"),false);
+ assert.equal(canvasHeaderSearchIcon(undefined,"popup"),true);
+ assert.equal(canvasHeaderSearchIcon({search:"center",searchIcon:true},"hidden"),true);
+ assert.equal(cleanBuildzyCanvas({version:1,search:"hidden",searchPlaceholder:"x".repeat(90)}).search,"hidden");
+ assert.equal(cleanBuildzyCanvas({version:1,searchPlaceholder:"x".repeat(90)}).searchPlaceholder.length,80);
 });

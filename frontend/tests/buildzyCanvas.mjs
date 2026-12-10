@@ -84,7 +84,10 @@ try{
           return route.fulfill({json:{}});
         }
         assert.equal(req.version,1);
-        assert.equal(layout.canvas.search,"right");
+        assert.equal(layout.canvas.search,"center");
+        assert.equal(layout.canvas.searchPlaceholder,"Search our tea");
+        assert.equal(layout.canvas.searchIcon,false);
+        assert.deepEqual(layout.canvas.headerActions.map(a=>[a.label,a.side]),[["Tea advice","before"],["Shop & Delivery","after"]]);
         assert.deepEqual(layout.canvas.announcement.pages,["home","shipping"]);
         assert.equal(layout.canvas.announcement.messages[0].text,"Free shipping on tea");
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
@@ -275,6 +278,29 @@ try{
     await page.mouse.move(sr.x+15,sr.y+sr.height/2);await page.mouse.down();
     await page.mouse.move(hr.x+hr.width*.95,sr.y+sr.height/2,{steps:8});await page.mouse.up();
     assert.equal(await props.getByLabel("Search bar position").inputValue(),"right");
+    await props.getByLabel("Search bar position").selectOption("center");
+    await props.getByLabel("Search placeholder").fill("Search our tea");
+    await props.getByLabel("Show separate search icon on the right").check();
+    await stage.getByRole("button",{name:"Edit right-side search"}).waitFor();
+    await props.getByLabel("Show separate search icon on the right").uncheck();
+    assert.equal(await stage.getByRole("button",{name:"Edit right-side search"}).count(),0);
+    await props.getByRole("button",{name:"Edit buttons beside search"}).click();
+    await props.getByRole("button",{name:"Add header button"}).click();
+    await props.getByLabel("Button label").fill("Shop & Delivery");
+    await props.getByLabel("Button subtitle").fill("Find your tea");
+    await props.getByLabel("Button icon").selectOption("Store");
+    await props.getByLabel("Button destination (HTTPS or #section)").fill("#catalog");
+    await props.getByLabel("Button destination (HTTPS or #section)").blur();
+    await props.getByRole("button",{name:"Add header button"}).click();
+    await props.getByLabel("Button label").fill("Tea advice");
+    await props.getByLabel("Button destination (HTTPS or #section)").fill("https://example.com/advice");
+    await props.getByLabel("Button destination (HTTPS or #section)").blur();
+    const actionHandle=stage.getByRole("button",{name:"Move Tea advice"});
+    await actionHandle.scrollIntoViewIfNeeded();
+    const ar=await actionHandle.boundingBox(),pr=await searchHandle.boundingBox();
+    await page.mouse.move(ar.x+ar.width/2,ar.y+ar.height/2);await page.mouse.down();
+    await page.mouse.move(pr.x+3,pr.y+pr.height/2,{steps:8});await page.mouse.up();
+    assert.equal(await props.getByLabel("Position beside search").inputValue(),"before");
 
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
     await props.getByLabel("Checkout mode",{exact:true}).selectOption("sequential");
@@ -343,8 +369,17 @@ try{
     await load(shop,"/store/canvas-test");
     await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
     await shop.getByRole("region",{name:"Announcement",exact:true}).waitFor();
-    const searchBar=shop.locator(".bzCanvasSearchHeader[data-search-slot=right]");
+    const searchBar=shop.locator(".bzCanvasSearchHeader[data-search-slot=center]");
     const query=searchBar.getByRole("searchbox",{name:"Search products",exact:true});
+    assert.equal(await query.getAttribute("placeholder"),"Search our tea");
+    assert.equal(await searchBar.getByRole("button",{name:"Open search",exact:true}).count(),0);
+    const headerGroup=searchBar.locator(".bzCanvasHeaderSearch");
+    assert.deepEqual(await headerGroup.locator(":scope > *").evaluateAll(nodes=>nodes.map(x=>x.tagName==="A"?x.querySelector("strong").textContent:"search")),["Tea advice","search","Shop & Delivery"]);
+    assert.equal(await headerGroup.getByRole("link",{name:/Shop & Delivery/}).getAttribute("href"),"#catalog");
+    if(width>600){
+      const row=await headerGroup.locator(":scope > *").evaluateAll(nodes=>nodes.map(x=>{const r=x.getBoundingClientRect();return r.y+r.height/2;}));
+      assert.ok(Math.max(...row)-Math.min(...row)<=2,"Header actions and search share a desktop row");
+    }
     await query.fill("Karak Chai Blend");
     await shop.waitForFunction(()=>document.querySelectorAll(".bzCanvasCardGrid article").length===1);
     await query.fill("");

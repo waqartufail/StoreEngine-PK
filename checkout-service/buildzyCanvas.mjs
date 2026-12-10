@@ -7,6 +7,20 @@ export const promoFileTypes={mp4:"video/mp4",webm:"video/webm",gif:"image/gif"};
 export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
 export const canvasAnnouncementPages={...canvasPages,collection:"Collections",wishlist:"Wishlist",blog:"Blog and articles"};
 export const canvasSearchSlots={left:"Start of header row",center:"Between logo and actions",right:"End of header row"};
+export const canvasHeaderActionIcons={"":"No icon",Sparkles:"Sparkles",Store:"Store",CalendarDays:"Calendar",UserRound:"Account",MapPin:"Location",Truck:"Delivery",MessageCircle:"Chat",Gift:"Gift",Heart:"Heart",ShoppingBag:"Bag",Link:"Link"};
+export const canvasHeaderActionLimit=8;
+export function cleanCanvasHeaderActions(raw){
+ if(!Array.isArray(raw))return [];
+ const seen=new Set();
+ return raw.slice(0,canvasHeaderActionLimit).flatMap(a=>{
+  if(typeof a?.id!=="string"||!/^action-[a-z0-9-]{1,30}$/.test(a.id)||seen.has(a.id))return [];
+  seen.add(a.id);
+  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:Object.hasOwn(canvasHeaderActionIcons,a.icon)?a.icon:"",side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain"}];
+ });
+}
+export function canvasHeaderSearchIcon(canvas,legacyMode){
+ return typeof canvas?.searchIcon==="boolean"?canvas.searchIcon:!canvas?.search&&legacyMode==="popup";
+}
 export function cleanCanvasAnnouncement(b={}){
  const pages=Array.isArray(b?.pages)?[...new Set(b.pages.filter(k=>typeof k==="string"&&(Object.hasOwn(canvasAnnouncementPages,k)||/^(page|policy):[a-z0-9_-]{1,80}$/i.test(k))))].slice(0,100):[];
  const messages=Array.isArray(b?.messages)?b.messages.slice(0,8).flatMap(m=>{
@@ -173,7 +187,7 @@ export function cleanBuildzyCanvas(v){
     pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&Object.hasOwn(canvasSearchSlots,v.search)?{search:v.search}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);
