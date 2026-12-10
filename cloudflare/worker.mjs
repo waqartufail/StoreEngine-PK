@@ -1,7 +1,7 @@
 import {marketplaceLivePayouts,runMarketplaceLivePayouts} from "./marketplaceLivePayouts.mjs";
 import {marketplaceSubscriptionOwner,marketplaceSubscriptionMerchant,processMarketplaceSubscriptionEvent} from "./marketplaceSubscriptions.mjs";
 import {marketplaceTestPayouts,runMarketplaceTestPayouts} from "./marketplaceTestPayouts.mjs";
-import {aiCenter,shopperEnabled,shopRecommendations,supportAIEnabled,supportAIReply} from "./aiCenter.mjs";
+import {aiCenter,shopperEnabled,shopRecommendations,supportAIEnabled,supportAIReply,aiProviderStatus} from "./aiCenter.mjs";
 import {marketplaceMerchant,marketplaceExecutive,marketplacePublisher} from "./appMarketplace.mjs";
 import {developerManagement,exchangeDeveloperCode,developerManifest,sandboxExample} from "./developerEcosystem.mjs";
 import {manageWebhooks,captureWebhookState,webhookOutboxStatements,runWebhookDeliveries} from "./webhookManagement.mjs";
@@ -512,6 +512,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/ai-provider"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI provider settings require a live connection.",409);await throttle(db,"ai-provider-owner",6);return aiProviderStatus(env,method,b);}
     if(api==="/owner/app-marketplace-subscriptions"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-subscription-owner",20);return marketplaceSubscriptionOwner(env,method,b);}
     if(api==="/owner/app-marketplace-live-payouts"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-live-payouts",12);return marketplaceLivePayouts(env,method,b,Date.now(),fetch,(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn));}
     if(api==="/owner/app-marketplace-payouts"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-test-payouts",12);return marketplaceTestPayouts(env,method,b);}

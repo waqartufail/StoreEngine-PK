@@ -1112,6 +1112,19 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  const list=(await api(route,"GET",undefined,token)).data;assert.ok(list.history.some(h=>h.status==="Suspended"));
  const installed=list.installs.find(x=>x.listingId===sub.data.id);assert.equal((await api(route,"POST",{operation:"uninstall",listingId:sub.data.id,revision:installed.revision,confirm:true},token)).code,200);
 }
+// DEV-101 actual Worker: primary portal authorization and disabled-provider behavior.
+{
+ const token=newMerchant.data.token,ownerToken=owner.data.token;
+ assert.equal((await api("/admin/ai-center","GET")).code,401);
+ const center=await api("/admin/ai-center","GET",undefined,token);assert.equal(center.code,200,JSON.stringify(center.data));assert.equal(center.data.configured,false);
+ const forecast=await api("/admin/ai-center","POST",{operation:"forecast",horizon:14},token);assert.equal(forecast.code,200,JSON.stringify(forecast.data));assert.equal(typeof forecast.data.available,"boolean");
+ assert.equal((await api("/admin/ai-center","POST",{operation:"forecast",horizon:90},token)).code,400);
+ assert.equal((await api("/admin/ai-center","POST",{operation:"supportPolicy",enabled:true,revision:center.data.supportRevision,confirm:true},token)).code,409);
+ assert.equal((await api("/stores/new-shop/ai-support","POST",{question:"Delivery?",confirm:true})).code,404);
+ assert.equal((await api("/owner/ai-provider","GET",undefined,token)).code,401);
+ const provider=await api("/owner/ai-provider","GET",undefined,ownerToken);assert.equal(provider.code,200,JSON.stringify(provider.data));assert.equal(provider.data.configured,false);
+ assert.equal((await api("/owner/ai-provider","POST",{operation:"probe",confirm:true},ownerToken)).code,503);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);

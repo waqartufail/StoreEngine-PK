@@ -72,6 +72,17 @@ export async function supportAIReply(env,shop,b,now=Date.now()){
  if(!Number.isSafeInteger(id)||id<1||id>faqs.length)return fallback;
  const selected=pub.faqs[id-1];return {kind:"faq",question:selected.question,answer:selected.answer,source:"Merchant-approved FAQ"};
 }
+export async function aiProviderStatus(env,method,b={},now=Date.now()){
+ const db=env.DB;await init(db);const day=dateKey(now),raw=Number(env.AI_CENTER_PLATFORM_DAILY_LIMIT||100),limit=Number.isSafeInteger(raw)&&raw>=1&&raw<=1000?raw:100;
+ const view=async()=>({configured:provider(env),binding:typeof env.AI?.run==="function",enabled:env.AI_CENTER_ENABLED==="true",model:typeof env.AI_CENTER_MODEL==="string"?env.AI_CENTER_MODEL.slice(0,160):"",tenantLimit:cap(env),platformLimit:limit,used:(await db.prepare("SELECT count FROM ai_center_usage WHERE store_id=0 AND day=?").bind(day).first())?.count||0});
+ if(method==="GET")return view();
+ if(b.operation!=="probe"||b.confirm!==true)fail("Confirm a synthetic provider connection test.",400);
+ if(!provider(env))fail("AI provider disabled or not configured.",503);
+ const z=await db.prepare("INSERT INTO ai_center_usage(store_id,day,count) VALUES(0,?,1) ON CONFLICT(store_id,day) DO UPDATE SET count=count+1 WHERE count<?").bind(day,limit).run();if(z.meta?.changes!==1)fail("Platform AI quota exhausted.",429);
+ let response;try{response=await env.AI.run(env.AI_CENTER_MODEL,{messages:[{role:"system",content:"Respond with exactly the single word OK."},{role:"user",content:"Synthetic Buildzy provider connection test. Return OK."}],max_tokens:32,temperature:0.1});}catch{fail("AI provider connection failed.",503);}
+ if(typeof response?.response!=="string"||response.response.trim().toUpperCase()!=="OK")fail("Provider answered with an unsupported response shape or unexpected text.",502);
+ return {...await view(),probe:"Passed"};
+}
 export async function aiCenter(env,shop,method,b={},now=Date.now()){
  const db=env.DB;await init(db);const id=shop.id,day=dateKey(now),policy=await db.prepare("SELECT enabled,revision FROM ai_center_policy WHERE store_id=?").bind(id).first()||{enabled:0,revision:0},limit=cap(env),shopping=await shopperPolicy(db,id),support=await supportAIpolicy(db,id);
  if(method==="GET"){const usage=await db.prepare("SELECT count FROM ai_center_usage WHERE store_id=? AND day=?").bind(id,day).first();return {configured:provider(env),enabled:policy.enabled===1,revision:policy.revision,shoppingEnabled:shopping.enabled===1,shoppingRevision:shopping.revision,supportEnabled:support.enabled===1,supportRevision:support.revision,supportReady:supportPublic(shop).enabled&&supportPublic(shop).faqs.length>0,limit,used:usage?.count||0,tasks:Object.keys(tasks),insights:commerceInsights(shop,now)};}

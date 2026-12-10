@@ -36,7 +36,10 @@ export async function verify(fetcher=fetch){
  await checkFrontend("/admin.html","Developer Center");
  await checkFrontend("/admin.html","Application Marketplace");
  await checkFrontend("/admin.html","AI Center");
+ await checkFrontend("/admin.html","ML forecasting");
+ await checkFrontend("/admin.html","AI provider configuration and diagnostics");
  const aiDenied=await fetcher(base+"/api/admin/ai-center",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(aiDenied.status,401);
+ const aiOwnerDenied=await fetcher(base+"/api/owner/ai-provider",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(aiOwnerDenied.status,401);
  for(const path of ["/api/admin/app-marketplace","/api/owner/app-marketplace"]){const denied=await fetcher(base+path,{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(denied.status,401);}
  const devManifest=await (await get("/api/developer/manifest")).json();assert.equal(devManifest.environment,"dev");assert.equal(devManifest.authorization.challengeMethod,"S256");assert.equal(devManifest.authorization.browserConsent,true);assert.equal(devManifest.authorization.authorizationEndpoint,base+"/admin.html");assert.equal(devManifest.authorization.refreshRotation,true);for(const [key,marker] of [["javascript","authorizationUrl"],["python","authorization_url"],["guide","Browser authorization"]]){const path=new URL(devManifest.sdk[key]);assert.equal(path.origin,base);assert.ok((await (await get(path.pathname)).text()).includes(marker));}
  const demo=await fetcher(base+"/api/developer/sandbox",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"products"}),signal:AbortSignal.timeout(15000)});assert.equal(demo.status,200);assert.equal((await demo.json()).synthetic,true);
