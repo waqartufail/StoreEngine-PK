@@ -20,7 +20,7 @@ import {sortProducts,storeCategories} from "./categories";
 import VariantSelector from "./VariantSelector";
 import CanvasHeaderMenuEditor from "./CanvasHeaderMenuEditor";
 import CanvasHeaderRow,{CanvasHeaderAction,HeaderActionLabel} from "./CanvasHeaderRow";
-import {CanvasRetailLayout,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
+import {CanvasRetailLayout,CanvasShelfCard,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
 import {CanvasShelfEditor,CanvasTileEditor} from "./CanvasRetailEditor";
 import CanvasProductImport from "./CanvasProductImport";
 import CanvasWelcomePopup from "./CanvasWelcomePopup";
@@ -116,7 +116,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const [accountMode,setAccountMode]=useState("signin");
  const [ratio,A]=useState(null),[dock,setDock]=useState(null),[templates,setTemplates]=useState(false);
  const templatesDialog=useRef(null),templatesButton=useRef(null);
- const studio=useRef(null),toolbar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
+ const studio=useRef(null),toolbar=useRef(null),controlsBar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
  const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null),movePointer=useRef(null),headerRow=useRef(null),announcementRow=useRef(null);
  const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
  const responsiveGrid=useCanvasMobileGrid();
@@ -201,13 +201,17 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const locked=busy||draftBusy||imageBusy;
  useEffect(()=>{exit.current?.focus();window.scrollTo(0,0);},[]);
  useEffect(()=>{
-   const top=toolbar.current,root=studio.current;
+   const top=toolbar.current,bar=controlsBar.current,root=studio.current;
    if(!top||!root)return;
-   const measure=()=>root.style.setProperty("--bz-canvas-toolbar-height",Math.ceil(top.getBoundingClientRect().height)+"px");
+   const measure=()=>{
+     root.style.setProperty("--bz-canvas-toolbar-height",Math.ceil(top.getBoundingClientRect().height)+"px");
+     root.style.setProperty("--bz-visual-controls-height",Math.ceil(bar?.getBoundingClientRect().height||0)+"px");
+   };
    measure();
    const observer=new ResizeObserver(measure);observer.observe(top);
+   if(bar)observer.observe(bar);
    return()=>observer.disconnect();
- },[]);
+ },[preview]);
  function toggleDock(which){
    if(dock?.which===which){setDock(null);return;}
    const panel=which==="toolbox"?toolPanel.current:propertiesPanel.current;
@@ -456,14 +460,24 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    const i=activePage.blocks.indexOf(sibling)+(step>0?1:0);
    move(block.id,i,block.parent||"");
  }
+ function selectFromControlsBar(id){
+   pick(id);
+   if(!window.matchMedia("(max-width:900px)").matches)return;
+   const panel=propertiesPanel.current;
+   setDock(current=>current?.which==="properties"?current:{which:"properties",height:panel?.offsetHeight||0});
+   requestAnimationFrame(()=>panel?.focus({preventScroll:true}));
+ }
  function controlTree(parent=""){
    const children=canvasChildren(activePage.blocks,parent);
-   return children.length?<ul className="bzVisualControlTree">{children.map(b=><li key={b.id}>
-     <button type="button" aria-pressed={select===b.id} draggable={!locked}
-       onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}} onClick={()=>{K(null);pick(b.id);}}>
-       {canvasBlocks[b.type]} · {b.label||b.action||"Untitled"}
-     </button>{b.type==="panel"&&controlTree(b.id)}
-   </li>)}</ul>:null;
+   return children.length?<ul className="bzVisualControlTree" role="list">{children.map(b=>{
+     const label=canvasBlocks[b.type]+" · "+(b.label||b.action||"Untitled");
+     return <li key={b.id} role="listitem">
+       <button type="button" aria-label={label} title={label} aria-pressed={select===b.id} draggable={!locked}
+         onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}}
+         onClick={()=>selectFromControlsBar(b.id)}><span>{label}</span></button>
+       {b.type==="panel"&&controlTree(b.id)}
+     </li>;
+   })}</ul>:null;
  }
  function renderControls(parent=""){
    return canvasChildren(activePage.blocks,parent).map(b=>{
@@ -484,10 +498,10 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
                  {!preview&&<button type="button" className="bzVisualPanelDrop" aria-label={"Add a control inside "+(b.label||"Panel")} onClick={e=>{e.stopPropagation();pick(b.id);K({index:activePage.blocks.length,parent:b.id});Y(true);}}>+ Add inside panel</button>}
                </CanvasPanelChildren>}{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(baseCard)}>{stagedProducts.map((p,index)=><div key={p.id} className="bzVisualGridCard" data-style-target={editingPattern&&matchesCardTarget(index)} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={canvasCardForSlot(baseCard,index,previewColumns)} product={p} test={preview}/></div>)}</div>}
                {b.type==="shelf"&&<CanvasRetailLayout label={b.label||"Product shelf"} config={b.shelf} emptyText="No published products match this shelf yet.">
-                 {canvasShelfProducts(catalog,b.shelf).map((p,index)=><div key={p.id} className="bzCanvasShelfItem">
-                   <PreviewProductCard config={canvasCardForSlot(baseCard,index,device==="mobile"||responsiveGrid?b.shelf.mobile:b.shelf.desktop)} product={p} test={preview}/>
-                   {b.shelf.quickView&&<button type="button" onClick={()=>{if(preview)setQuickPreview(p);}}>Quick look</button>}
-                 </div>)}
+                 {canvasShelfProducts(catalog,b.shelf).map((p,index)=><CanvasShelfCard key={p.id} product={p} config={b.shelf.promo} formatAmount={money}
+                  quick={b.shelf.quickView&&<button type="button" onClick={()=>{if(preview)setQuickPreview(p);}}>Quick look</button>}>
+                  <PreviewProductCard config={canvasCardForSlot(baseCard,index,device==="mobile"||responsiveGrid?b.shelf.mobile:b.shelf.desktop)} product={p} test={preview}/>
+                </CanvasShelfCard>)}
                </CanvasRetailLayout>}
                {b.type==="tiles"&&<CanvasShoppingTiles config={b.tiles} label={b.label||"Shopping tiles"} preview hrefFor={()=>"#catalog"} icon={name=><CanvasIcon name={name}/>}/>}
              </CanvasBlock></div>
@@ -540,6 +554,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      <button type="button" aria-controls="bz-visual-toolbox" aria-expanded={dock?.which==="toolbox"} onClick={()=>toggleDock("toolbox")}>{dock?.which==="toolbox"?"Close Toolbox":"Toolbox"}</button>
      <button type="button" aria-controls="bz-visual-properties" aria-expanded={dock?.which==="properties"} onClick={()=>toggleDock("properties")}>{dock?.which==="properties"?"Close Properties":"Properties"}</button>
    </div>}
+   {!preview&&<nav className="bzVisualControlsBar" ref={controlsBar} aria-label="Controls on this page">
+     <strong>Controls on this page</strong>
+     <div className="bzVisualControlsRail">
+       {activePage.blocks.length?controlTree():<small>No controls yet</small>}
+     </div>
+   </nav>}
    <div className={"bzVisualGrid"+(preview?" is-preview":"")}>
      {!preview&&dock?.which==="toolbox"&&<div className="bzVisualDockSpace bzVisualToolSpace" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-toolbox" ref={toolPanel} tabIndex={-1} className="bzVisualPanel bzVisualToolbox" data-docked={dock?.which==="toolbox"} aria-label={select.startsWith("icon-")?"Icon library":"Toolbox"}>
@@ -564,7 +584,6 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        <button type="button" aria-pressed={select==="logo"} onClick={()=>pick("logo")}>Header & logo</button>
        <button type="button" aria-pressed={select==="menu"} onClick={()=>pick("menu")}>Store menu</button>
        <button type="button" aria-pressed={select==="card"} onClick={()=>pick("card")}>Product card</button>
-       {activePage.blocks.length>0&&<><h3>Controls on this page</h3>{controlTree()}</>}
        </>}
      </aside>}
      <section className="bzVisualStage" data-device={device} aria-label="Page canvas">

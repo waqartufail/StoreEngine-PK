@@ -1,4 +1,5 @@
-export const columns=["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published"];
+import {parseProductTags} from "../../checkout-service/productTags.mjs";
+export const columns=["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published","tags"];
 const numeric=new Set(["price","stock","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity"]);
 export function parseCsv(input){
   const rows=[];let row=[],field="",quoted=false,closed=false;
@@ -64,6 +65,10 @@ export function prepareProductCsv(input){
         if(!Number.isFinite(Number(v)))throw Error("CSV row "+number+": invalid number in "+k+".");
         p[k]=Number(v);
       }else if(k==="variants"){variantCell=v;}
+      else if(k==="tags"){
+        try{p.tags=parseProductTags(v.replace(/^'(?=[=+@-])/,""));}
+        catch(error){throw Error("CSV row "+number+": "+error.message);}
+      }
       else if(k==="published"){
         const status=v.trim().toLowerCase();
         if(status&&!["true","false"].includes(status))throw Error("CSV row "+number+": published must be true or false.");
@@ -81,11 +86,11 @@ export function prepareProductCsv(input){
 export function importRows(input){return prepareProductCsv(input).rows;}
 export function exportCsv(products){
   const cell=v=>{let s=typeof v==="object"&&v!==null?JSON.stringify(v):String(v??"");if(typeof v==="string"&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  return [columns.join(","),...products.map(p=>columns.map(k=>cell(p[k]??(k==="variants"?[]:k==="published"?true:""))).join(","))].join("\r\n");
+  return [columns.join(","),...products.map(p=>columns.map(k=>cell(k==="tags"?(p.tags||[]).join(", "):p[k]??(k==="variants"?[]:k==="published"?true:""))).join(","))].join("\r\n");
 }
 
 export function productCsvTemplate(){
  const example={name:"Example lipstick",category:"Cosmetics",price:100,stock:7,sku:"EXAMPLE-LIP",weightKg:0.05,shippingCharge:0,
-   variants:"Ruby Red, Nude Pink, Coral",variantOptionName:"Shade",variantPlaceholder:"Choose a shade",published:false};
+   variants:"Ruby Red, Nude Pink, Coral",variantOptionName:"Shade",variantPlaceholder:"Choose a shade",published:false,tags:["Most Selling","New Arrivals"]};
  return exportCsv([example]);
 }

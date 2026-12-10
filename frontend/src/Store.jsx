@@ -4,8 +4,8 @@ import WholesaleStore from "./WholesaleStore";
 import {CanvasCartSummary} from "./CanvasCart";
 import StoreSupport from "./StoreSupport";
 import CanvasHeaderRow,{CanvasHeaderAction} from "./CanvasHeaderRow";
-import {CanvasRetailLayout,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
-import {canvasCardForSlot,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
+import {CanvasRetailLayout,CanvasShelfCard,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
+import {canvasCardForSlot,canvasShelfPromotion,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
@@ -115,7 +115,7 @@ export function Directory() {
   useTheme(null);
   return <StoreStatus mode="welcome"/>;
 }
-function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery,canvasSlot}){
+function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery,canvasSlot,sectionPromo}){
   const [selected,setSelected]=useState("");
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
@@ -130,7 +130,8 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
     Name:<h3 className="cardName" title={p.name}><a href={detailUrl}>{p.name}</a></h3>,
     Unit:<div className="cardUnit"><NetSize product={p}/></div>,
     Description:<div className="cardDescriptionWrap"><a className="cardDescription" href={detailUrl} aria-label={p.description||t("Product details")}>{p.description}</a></div>,
-    Promo:p.promoLabel?<div className="cardPromo"><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></div>:null,
+    Promo:sectionPromo?(p.price>p.salePrice&&!sectionPromo.was?<div className="cardPromo"><del>{fmt(p.price)}</del></div>:null):
+      p.promoLabel?<div className="cardPromo"><span className="statusPill">{p.promoLabel}</span>{" "}<del>{fmt(p.price)}</del></div>:null,
     Variant:requiresChoice&&!detailMode?<VariantSelector product={p} mode={design.cardVariantMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:reserveVariant?<div className="bzVariantPlaceholder" aria-hidden="true"/>:null,
     Buy:<div className="cardBuy" data-action-layout={design.cardActionWidth}><strong>{fmt(p.salePrice)}</strong><button type="button" className="add bzCardAction" data-action-style={design.cardActionStyle} aria-label={detailMode?"Choose options for "+p.name:"Add "+p.name+" to bag"} disabled={disabled} onClick={()=>detailMode?location.assign(detailUrl):change(itemId,(bag.items[itemId]||0)+1)}>{detailMode?t("Choose options"):design.cardActionLabel==="text"?t("Add to bag"):"+"}</button></div>,
     Share:home?.productShareEnabled==="on"&&design.sharePosition!=="hidden"?<ProductShare home={home} slug={slug} product={p} t={t}/>:null
@@ -771,10 +772,11 @@ export default function Store({ slug, productId: requestedProduct }) {
                 {progressive.count<filtered.length&&<button className="bzCanvasGridFull" type="button" onClick={progressive.load}>{t("Load more products")}</button>}
               </div>}
               {b.type==="shelf"&&<CanvasRetailLayout label={b.label||"Product shelf"} config={b.shelf}>
-                {shelfItems.map((p,index)=><div key={p.id} className="bzCanvasShelfItem">
-                  <CatalogCard canvasSlot={{index,columns:canvasMobileGrid?b.shelf.mobile:b.shelf.desktop}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={{...productDiscovery,config:{...productDiscovery.config,quick:false}}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>
-                  {b.shelf.quickView&&<button type="button" aria-label={"Quick look at "+p.name} onClick={()=>productDiscovery.openQuick(p)}>Quick look</button>}
-                </div>)}
+                {shelfItems.map((p,index)=><CanvasShelfCard key={p.id} product={p} config={b.shelf.promo} formatAmount={fmt}
+                  quick={b.shelf.quickView&&<button type="button" aria-label={"Quick look at "+p.name} onClick={()=>productDiscovery.openQuick(p)}>Quick look</button>}>
+                  <CatalogCard canvasSlot={{index,columns:canvasMobileGrid?b.shelf.mobile:b.shelf.desktop}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}}
+                    sectionPromo={canvasShelfPromotion(p,b.shelf.promo,fmt)} discovery={{...productDiscovery,config:{...productDiscovery.config,quick:false}}} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>
+                </CanvasShelfCard>)}
               </CanvasRetailLayout>}
               {b.type==="tiles"&&<CanvasShoppingTiles config={b.tiles} label={b.label||"Shopping tiles"} preview={Boolean(window.NW_LOCAL?.preview)}
                 hrefFor={c=>choices.includes(c)?categoryUrl(c):""} icon={name=><CanvasIcon name={name}/>}/>}

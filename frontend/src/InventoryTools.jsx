@@ -1,3 +1,4 @@
+import {parseProductTags,productTagChoices} from "../../checkout-service/productTags.mjs";
 import React,{useState} from "react";
 import {api,Field,Message,useAction} from "./ui";
 import CanvasProductImport from "./CanvasProductImport";
@@ -12,14 +13,19 @@ export function Barcode({value}){
 export default function InventoryTools({products,reload,onEdit}){
   const a=useAction(),[selected,setSelected]=useState([]),[field,setField]=useState("price"),[value,setValue]=useState(""),[scan,setScan]=useState("");
   const chosen=products.filter(p=>selected.includes(p.id));
+  const editingTags=["addTags","removeTags"].includes(field);
+  function bulkChanges(){
+    if(editingTags){const tags=parseProductTags(value);if(!tags.length)throw Error("Enter at least one product tag.");return {[field]:tags};}
+    return {[field]:field==="category"?value:field==="published"?value==="true":Number(value)};
+  }
   async function bulk(mode,rows){await api("/admin/products/bulk","POST",{mode,rows});await reload();setSelected([]);a.setMessage(rows.length+" products saved.");}
   return <section className="panel form inventoryToolsLayout"><h3>Inventory tools</h3><Message text={a.message}/>
   <CanvasProductImport exportProducts={products} disabled={a.busy} onImported={async()=>{setSelected([]);await reload();}}/>
   <h4>Bulk edit</h4><button className="secondary" type="button" onClick={()=>setSelected(chosen.length===products.length?[]:products.map(p=>p.id))}>Select / clear all</button>
-  <div style={{maxHeight:200,overflow:"auto",display:"grid",gap:8}}>{products.map(p=><label key={p.id} style={{display:"flex",alignItems:"center",gap:10}}><input style={{width:18,height:18,flex:"none",margin:0}} type="checkbox" checked={selected.includes(p.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/>{p.name} ({p.sku||p.id})</label>)}</div>
-  <div className="productTwoColumns"><label>Field<select value={field} onChange={e=>{setField(e.target.value);setValue("");}}>{[["price","Selling price"],["costPrice","Cost price"],["stock","Stock (non-variant only)"],["category","Category"],["lowStockThreshold","Low stock threshold"],["published","Publication status"]].map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
-  {field==="published"?<label>Status<select value={value} onChange={e=>setValue(e.target.value)}><option value="">Choose</option><option value="true">Published</option><option value="false">Hidden</option></select></label>:<Field label="New value" value={value} onChange={e=>setValue(e.target.value)} type={field==="category"?"text":"number"}/>}</div>
-  <button className="cta" type="button" disabled={a.busy||!chosen.length||!value.trim()||chosen.length>100} onClick={()=>{if(confirm("Update "+chosen.length+" products?"))a.run(()=>bulk("update",chosen.map(p=>({id:p.id,version:p.version,changes:{[field]:field==="category"?value:field==="published"?value==="true":Number(value)}}))));}}>Apply to {chosen.length} selected products</button>
+  <div style={{maxHeight:200,overflow:"auto",display:"grid",gap:8}}>{products.map(p=><label key={p.id} style={{display:"flex",alignItems:"center",gap:10}}><input style={{width:18,height:18,flex:"none",margin:0}} type="checkbox" checked={selected.includes(p.id)} onChange={e=>setSelected(old=>e.target.checked?[...old,p.id]:old.filter(id=>id!==p.id))}/>{p.name} ({p.sku||p.id}){p.tags?.length?" · "+p.tags.join(", "):""}</label>)}</div>
+  <div className="productTwoColumns"><label>Field<select value={field} onChange={e=>{setField(e.target.value);setValue("");}}>{[["price","Selling price"],["costPrice","Cost price"],["stock","Stock (non-variant only)"],["category","Category"],["lowStockThreshold","Low stock threshold"],["published","Publication status"],["addTags","Add product tags"],["removeTags","Remove product tags"]].map(([k,l])=><option key={k} value={k}>{l}</option>)}</select></label>
+  {field==="published"?<label>Status<select value={value} onChange={e=>setValue(e.target.value)}><option value="">Choose</option><option value="true">Published</option><option value="false">Hidden</option></select></label>:editingTags?<><Field label="Product tags to apply" placeholder="Most Selling, Summer Picks" maxLength={1000} value={value} onChange={e=>setValue(e.target.value)}/>{productTagChoices(products).length>0&&<label>Reuse a bulk tag<select value="" onChange={e=>{if(e.target.value)setValue(e.target.value);}}><option value="">Choose an existing tag</option>{productTagChoices(products).map(tag=><option key={tag} value={tag}>{tag}</option>)}</select></label>}</>:<Field label="New value" value={value} onChange={e=>setValue(e.target.value)} type={field==="category"?"text":"number"}/>}</div>
+  <button className="cta" type="button" disabled={a.busy||!chosen.length||!value.trim()||chosen.length>100} onClick={()=>{if(confirm("Update "+chosen.length+" products?"))a.run(()=>bulk("update",chosen.map(p=>({id:p.id,version:p.version,changes:bulkChanges()}))));}}>Apply to {chosen.length} selected products</button>
   <h4>Barcode lookup</h4><Field label="Scan barcode or type code" value={scan} onChange={e=>setScan(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();const p=products.find(p=>p.barcode===scan.trim().toUpperCase());if(p)onEdit(p);else a.setMessage("Barcode not found.");}}}/>
   <button className="secondary" type="button" onClick={()=>{const p=products.find(p=>p.barcode===scan.trim().toUpperCase());if(p)onEdit(p);else a.setMessage("Barcode not found.");}}>Find product</button><small>Supports keyboard-wedge USB/Bluetooth barcode scanners. Product-level labels only.</small>
   </section>;

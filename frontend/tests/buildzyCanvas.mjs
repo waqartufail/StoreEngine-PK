@@ -56,7 +56,7 @@ try{
         csvImports++;
         return route.fulfill({json:rows});
       }
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9+csvImports},(_,i)=>({id:i+1,name:i===9?"Imported Assam":i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9+csvImports},(_,i)=>({id:i+1,name:i===9?"Imported Assam":i?"Tea "+i:"Karak Chai Blend",category:"Tea",tags:i===0||i===5?["Most Selling"]:i===1?[" most   selling "]:i===2?["In Demand"]:i===3?["Most Selling Plus"]:[],salePrice:i===2?600:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
       if(pathname==="/api/admin/templates"){
         if(method==="PUT"){
           assert.deepEqual(route.request().postDataJSON(),{id:"jewel",action:"Request",fee:1200});templateRequested=true;
@@ -82,6 +82,11 @@ try{
           assert.equal(button.parent,outer.id);
           assert.equal(button.button.style,"dropdown");
           assert.equal(button.button.menu.items[0].href,"#catalog");
+          const tagged=controls.find(b=>b.type==="shelf"&&b.label==="Most Selling"),demand=controls.find(b=>b.type==="shelf"&&b.label==="In Demand");
+          assert.equal(tagged.parent,outer.id);assert.equal(tagged.shelf.source,"tag");assert.equal(tagged.shelf.tag,"Most Selling");assert.equal(tagged.shelf.limit,2);
+          assert.equal(tagged.shelf.promo.style,"ribbon");assert.equal(tagged.shelf.promo.text,"Customer favourite");
+          assert.equal(demand.shelf.tag,"In Demand");assert.equal(demand.shelf.promo.style,"pill");assert.equal(demand.shelf.promo.label,"percent");
+
           brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
           return route.fulfill({json:{}});
         }
@@ -160,6 +165,7 @@ try{
     const shell=page.locator(".merchantShell"),launcher=page.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true});
     const canvas=page.getByRole("main",{name:"Buildzy Canvas"}),toolbox=canvas.getByRole("complementary",{name:"Toolbox",exact:true});
     const props=canvas.getByRole("complementary",{name:"Properties"}),stage=canvas.getByRole("region",{name:"Page canvas"});
+    const controlsBar=canvas.getByRole("navigation",{name:"Controls on this page",exact:true});
     const exit=canvas.getByRole("button",{name:"Exit Studio",exact:true});
     await launcher.click();
     await canvas.getByText("Start with a blank page").waitFor();
@@ -268,19 +274,22 @@ try{
       assert.ok(Math.abs(initialPanels[0].height-initialPanels[1].height)<2,"Toolbox and Properties share the same height");
       await page.evaluate(()=>window.scrollTo({top:420,behavior:"instant"}));
       assert.ok((await stage.boundingBox()).y<stageTop-100);
-      const bar=await canvas.locator(".bzCanvasToolbar").boundingBox(),left=await toolbox.boundingBox(),right=await props.boundingBox();
-      assert.ok(Math.abs(left.y-right.y)<2&&left.y>=bar.y+bar.height&&right.y<bar.y+bar.height+24);
+      const bar=await canvas.locator(".bzCanvasToolbar").boundingBox(),row=await controlsBar.boundingBox(),left=await toolbox.boundingBox(),right=await props.boundingBox();
+      assert.ok(row.y>=bar.y+bar.height&&row.y<bar.y+bar.height+16,"Controls bar sticks below the Studio toolbar");
+      assert.ok(Math.abs(left.y-right.y)<2&&left.y>=row.y+row.height&&right.y<row.y+row.height+16);
       assert.ok(Math.abs(left.y+left.height-right.y-right.height)<2&&left.y+left.height>=innerViewportHeight-25,"Sticky panels remain aligned to the bottom when the canvas scrolls");
       const workspaceScroll=await page.evaluate(()=>window.scrollY);
       assert.ok(await props.evaluate(el=>{el.scrollTop=100;return el.scrollTop>0&&el.scrollHeight>el.clientHeight;}));
       assert.equal(await page.evaluate(()=>window.scrollY),workspaceScroll);
     }else{
       await page.evaluate(()=>window.scrollTo({top:550,behavior:"instant"}));
+      const row=await controlsBar.boundingBox();
+      assert.ok(row.y>=-1&&row.y<2,"Controls bar stays at the top on mobile");
       const dock=canvas.getByRole("group",{name:"Editing panels"});
       const before=await page.evaluate(()=>scrollY);
       await dock.getByRole("button",{name:"Properties",exact:true}).click();
       assert.equal(await props.evaluate(el=>getComputedStyle(el).position),"fixed");
-      assert.ok(await props.evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.height>innerHeight*.65&&box.bottom<=innerHeight-38;}),"Long mobile inspector can fill most of the screen without covering the dock");
+      assert.ok(await props.evaluate(el=>{const box=el.getBoundingClientRect();const controls=document.querySelector(".bzVisualControlsBar").getBoundingClientRect();return box.top>=controls.bottom&&box.height>innerHeight*.65&&box.bottom<=innerHeight-38;}),"Long mobile inspector fills most of the screen, leaving the control bar and dock visible");
       assert.equal(await page.evaluate(()=>scrollY),before);
       await dock.getByRole("button",{name:"Close Properties",exact:true}).click();
       await dock.getByRole("button",{name:"Toolbox",exact:true}).click();
@@ -783,7 +792,8 @@ try{
     await props.getByLabel("Menu item 1 label",{exact:true}).fill("Shop all teas");
     await props.getByLabel("Menu item 1 URL",{exact:true}).fill("#catalog");
     await props.getByLabel("Menu item 1 URL",{exact:true}).blur();
-    await toolbox.getByRole("button",{name:"Panel · Feature panel",exact:true}).click();
+    await controlsBar.getByRole("button",{name:"Panel · Feature panel",exact:true}).click();
+    if(width<900) await canvas.getByRole("button",{name:"Close Properties",exact:true}).click();
     await toolbox.getByRole("button",{name:"Panel",exact:true}).click();
     await props.getByLabel("Title",{exact:true}).fill("Inner panel");
     await toolbox.getByRole("button",{name:"Text",exact:true}).click();
@@ -793,6 +803,43 @@ try{
     assert.equal(await panel.getByRole("heading",{name:"Nested text",exact:true}).count(),0);
     await placement.selectOption({label:"Inner panel"});
     await panel.getByRole("region",{name:"Inner panel",exact:true}).getByRole("heading",{name:"Nested text",exact:true}).waitFor();
+    const controlGroup=controlsBar.locator("li").filter({has:page.getByRole("button",{name:"Panel · Feature panel",exact:true})}).first();
+    const innerGroup=controlGroup.locator("ul li").filter({has:page.getByRole("button",{name:"Panel · Inner panel",exact:true})}).first();
+    const nestedControl=innerGroup.locator("ul").getByRole("button",{name:"Text · Nested text",exact:true});
+    await controlsBar.getByRole("button",{name:"Panel · Feature panel",exact:true}).click();
+    await nestedControl.click();
+    assert.equal(await nestedControl.getAttribute("aria-pressed"),"true");
+    assert.equal(await props.getByLabel("Title",{exact:true}).inputValue(),"Nested text");
+    if(width<900){
+      assert.equal(await props.getAttribute("data-docked"),"true","Choosing a control on mobile opens Properties");
+      await canvas.getByRole("button",{name:"Close Properties",exact:true}).click();
+    }
+    const chooseFeaturePanel=async()=>{
+      await controlsBar.getByRole("button",{name:"Panel · Feature panel",exact:true}).click();
+      if(width<900)await canvas.getByRole("button",{name:"Close Properties",exact:true}).click();
+    };
+    await chooseFeaturePanel();
+    await toolbox.getByRole("button",{name:"Product shelf",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("Most Selling");
+    await props.getByLabel("Products to show",{exact:true}).selectOption("tag");
+    await props.getByLabel("Product tag",{exact:true}).selectOption({label:"Most Selling"});
+    await props.getByLabel("Maximum products",{exact:true}).fill("2");
+    await props.getByRole("button",{name:"Ribbon",exact:true}).click();
+    await props.getByLabel("Badge text for this section",{exact:true}).fill("Customer favourite");
+    await props.getByLabel("Promotion position",{exact:true}).selectOption("top-start");
+    await props.getByText("3 matching products · showing 2",{exact:true}).waitFor();
+    const taggedDraft=panel.getByRole("region",{name:"Most Selling",exact:true});
+    assert.equal(await taggedDraft.locator(".bzCanvasShelfBadge[data-badge-style=ribbon]").count(),2);
+    await chooseFeaturePanel();
+    await toolbox.getByRole("button",{name:"Product shelf",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("In Demand");
+    await props.getByLabel("Products to show",{exact:true}).selectOption("tag");
+    await props.getByLabel("Product tag",{exact:true}).selectOption({label:"In Demand"});
+    await props.getByRole("button",{name:"Pill",exact:true}).click();
+    await props.getByLabel("Promotion content",{exact:true}).selectOption("percent");
+    await props.getByLabel("Promotion position",{exact:true}).selectOption("below");
+    await panel.getByRole("region",{name:"In Demand",exact:true}).getByText("29% OFF",{exact:true}).waitFor();
+
     await canvas.getByRole("button",{name:"Publish design",exact:true}).click();
     await page.waitForFunction(()=>document.body.textContent.includes("Store design published."));
     assert.equal(publishes,4);
@@ -800,6 +847,13 @@ try{
     await load(controls,"/store/canvas-test");
     const livePanel=controls.getByRole("region",{name:"Feature panel",exact:true});
     await livePanel.getByRole("region",{name:"Inner panel",exact:true}).getByRole("heading",{name:"Nested text",exact:true}).waitFor();
+    const taggedLive=livePanel.getByRole("region",{name:"Most Selling",exact:true});
+    const demandLive=livePanel.getByRole("region",{name:"In Demand",exact:true});
+    assert.deepEqual(await taggedLive.getByRole("article").evaluateAll(els=>els.map(el=>el.getAttribute("aria-label"))),["Tea 5","Tea 1"]);
+    assert.deepEqual(await taggedLive.locator(".bzCanvasShelfBadge").evaluateAll(els=>els.map(el=>[el.dataset.badgeStyle,el.dataset.badgePosition,el.textContent.trim()])),[["ribbon","top-start","Customer favourite"],["ribbon","top-start","Customer favourite"]]);
+    assert.equal(await demandLive.getByRole("article",{name:"Tea 2",exact:true}).count(),1);
+    await demandLive.locator('.bzCanvasShelfBadge[data-badge-style="pill"][data-badge-position="below"]').getByText("29% OFF",{exact:true}).waitFor();
+
     const children=livePanel.locator(".bzCanvasPanelChildren").first();
     assert.equal(await children.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>650?2:1);
     const button=livePanel.getByRole("button",{name:"Browse picks",exact:true});

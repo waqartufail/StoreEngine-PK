@@ -44,7 +44,7 @@ export default function CanvasProductImport({onImported,disabled=false,exportPro
      <button type="button" className="secondary" disabled={locked} onClick={()=>downloadCsv("buildzy-template.csv",productCsvTemplate())}>Download CSV template</button>
      <Field label="Choose product CSV" type="file" accept=".csv,text/csv" disabled={locked} onChange={chooseFile}/>
    </div>
-   <small>Use comma-separated names in one <code>variants</code> cell, or keep the variant JSON from a Buildzy export. CSV does not include images or promotions.{exportProducts?" Exports include private cost prices.":""}</small>
+   <small>Use comma-separated names in one <code>variants</code> cell, or keep the variant JSON from a Buildzy export. You can add comma-separated product tags in the optional <code>tags</code> cell. CSV does not include images or promotions.{exportProducts?" Exports include private cost prices.":""}</small>
    {fileName&&<p>Selected: <strong>{fileName}</strong></p>}
    {action.message&&<p role={action.message.includes(" imported.")?"status":"alert"}>{action.message}</p>}
    {rows.length>0&&<p role="status">{rows.length} {rows.length===1?"product":"products"} ready: {rows.slice(0,5).map(row=>row.name).join(", ")}{rows.length>5?"…":""}</p>}

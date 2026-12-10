@@ -178,14 +178,52 @@ export function canvasCardForEditor(config,scope,index){
   return {...config,...(scope==="row"?config.rules[index%2?"odd":"even"]:null),...config.rules[canvasRuleKey(scope,index)]};
 }
 export const canvasRetailIcons={...canvasHeaderActionIcons};
-export const canvasShelfSources={new:"New arrivals",offers:"On sale",category:"Product category",manual:"Hand-picked products"};
+export const canvasShelfSources={all:"All products",new:"New arrivals",offers:"On sale",category:"Product category",tag:"Product tag",manual:"Hand-picked products"};
+export const canvasShelfSorts={new:"Newest first",old:"Oldest first","price-low":"Lowest price first","price-high":"Highest price first"};
+export const canvasShelfPromoStyles={none:"No section badge",ribbon:"Ribbon",pill:"Pill",badge:"Badge",corner:"Corner flag",strip:"Full-width strip",outline:"Outlined label",ticket:"Ticket"};
+export const canvasShelfPromoPositions={"top-start":"Top left","top-end":"Top right","top-center":"Top center","bottom-start":"Bottom left","bottom-end":"Bottom right",below:"Below each card"};
+export const canvasShelfPromoLabels={product:"Product promotion label",custom:"Same text on every matching card",percent:"Actual percentage saved",amount:"Actual amount saved"};
+export const canvasProductTagKey=v=>typeof v==="string"?v.trim().replace(/\s+/g," ").toLowerCase():"";
+export const canvasProductHasTag=(product,tag)=>!!canvasProductTagKey(tag)&&Array.isArray(product?.tags)&&product.tags.some(v=>canvasProductTagKey(v)===canvasProductTagKey(tag));
+export function canvasCatalogTags(products){
+ const byKey=new Map();
+ for(const p of products||[])for(const tag of Array.isArray(p?.tags)?p.tags:[]){
+  const key=canvasProductTagKey(tag);if(key&&!byKey.has(key))byKey.set(key,tag.trim().replace(/\s+/g," "));
+ }
+ return [...byKey.values()].sort((a,b)=>a.localeCompare(b));
+}
+export function cleanCanvasShelfPromo(raw={}){
+ return {style:typeof raw?.style==="string"&&Object.hasOwn(canvasShelfPromoStyles,raw.style)?raw.style:"none",
+   position:typeof raw?.position==="string"&&Object.hasOwn(canvasShelfPromoPositions,raw.position)?raw.position:"top-end",
+   label:typeof raw?.label==="string"&&Object.hasOwn(canvasShelfPromoLabels,raw.label)?raw.label:"custom",
+   text:s(raw?.text,45),show:raw?.show==="sale"?"sale":"all",compare:raw?.compare===true,
+   icon:typeof raw?.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,raw.icon)?raw.icon:"",
+   appearance:cleanAppearance(raw?.appearance)};
+}
+// Display values only: never rewrite price fields or invent a saving.
+export function canvasShelfPromotion(product,config,formatAmount){
+ if(!config?.style||config.style==="none")return null;
+ const original=Number(product?.price),price=Number(product?.salePrice);
+ const discounted=product?.price!=null&&product?.salePrice!=null&&product.price!==""&&product.salePrice!==""&&Number.isFinite(original)&&Number.isFinite(price)&&price>=0&&original>price;
+ if(config.show==="sale"&&!discounted)return null;
+ let text="";
+ if(config.label==="custom")text=config.text?.trim();
+ if(config.label==="product")text=(typeof product?.promoLabel==="string"?product.promoLabel.trim():"")||(discounted?"Sale":"");
+ if(config.label==="percent"&&discounted){const percent=Math.floor((original-price)/original*100+1e-9);text=percent>0?percent+"% OFF":"";}
+ if(config.label==="amount"&&discounted&&formatAmount)text="Save "+formatAmount(Math.round((original-price)*100)/100);
+ if(!text)return null;
+ return {text,was:config.compare&&discounted&&formatAmount?formatAmount(original):""};
+}
 export const canvasRetailTileLimit=12;
 const retailColumns=(raw)=>({desktop:num(raw?.desktop,2,8,4),mobile:num(raw?.mobile,1,3,2)});
 export function cleanCanvasShelf(raw={}){
  return {...retailColumns(raw),view:one(raw?.view,["grid","rail"],"rail"),
    source:typeof raw?.source==="string"&&Object.hasOwn(canvasShelfSources,raw.source)?raw.source:"new",
    category:s(raw?.category,120),products:Array.isArray(raw?.products)?[...new Set(raw.products.filter(id=>Number.isSafeInteger(id)&&id>0))].slice(0,24):[],
-   limit:num(raw?.limit,1,24,12),quickView:raw?.quickView===true};
+   limit:num(raw?.limit,1,24,12),quickView:raw?.quickView===true,
+   ...(typeof raw?.tag==="string"&&raw.tag.trim()?{tag:s(raw.tag.trim().replace(/\s+/g," "),60)}:{}),
+   ...(typeof raw?.sort==="string"&&Object.hasOwn(canvasShelfSorts,raw.sort)?{sort:raw.sort}:{}),
+   ...(raw?.promo&&typeof raw.promo==="object"&&!Array.isArray(raw.promo)?{promo:cleanCanvasShelfPromo(raw.promo)}:{})};
 }
 export function cleanCanvasTiles(raw={}){
  const seen=new Set(),items=Array.isArray(raw?.items)?raw.items.slice(0,canvasRetailTileLimit).flatMap(item=>{

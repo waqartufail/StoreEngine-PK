@@ -1,3 +1,4 @@
+import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
 import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
@@ -542,7 +543,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     shipping: s.config.shipping,
     mobileApp:publicMobile(s),wholesaleAvailable:s.wholesaleSettings?.enabled===true&&businessCountry(s)==="PK",support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -2199,7 +2200,7 @@ function cleanSeo(value){
  return {title:title.trim(),description:description.trim(),noindex,canonical,urlSlug,imageAlt,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
 }
 function product(s, state, id, b, method, query) {
-  if (!id && method === "GET") return s.products;
+  if (!id && method === "GET") return s.products.map(p=>({...p,tags:p.tags || []}));
   const index = s.products.findIndex((p2) => p2.id === id);
   if (id && index < 0) fail("Product unavailable.", 404);
   if (id && s.products[index].version !== Number(method === "DELETE" ? query.get("version") : b.version))
@@ -2221,6 +2222,7 @@ function product(s, state, id, b, method, query) {
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");
   const previous = s.products[index];
+  const tags = normalizeProductTags(Object.hasOwn(b,"tags") ? b.tags : previous?.tags || []);
   const productType=b.productType??previous?.productType??"physical";
   const publishAt=b.publishAt??previous?.publishAt??"";
   const customFields=b.customFields??previous?.customFields??[];
@@ -2280,6 +2282,7 @@ function product(s, state, id, b, method, query) {
     seo:{...cleanSeo(b.seo??previous?.seo),urlSlug:previous?.seo?.urlSlug||"",slugHistory:previous?.seo?.slugHistory||[]},
     name: b.name.trim(),
     category: categories(b.category).join(", "),
+    tags,
     salePrice: sale / 100,
     sku: normalizedSku,
     barcode, published, productType, publishAt, customFields:customFields.map(f=>({label:f.label.trim(),value:f.value.trim()})), bundleItems:bundleItems.map(i=>({productId:i.productId,quantity:i.quantity})),
@@ -2580,7 +2583,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       try {
         if (!row || typeof row !== "object") fail("Invalid product.");
         if (b.mode === "create") {
-          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published"];
+          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published","tags"];
           const data = Object.fromEntries(allowed.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
           return product(s,state,0,{...data,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:""},"POST",query);
         }
@@ -2589,10 +2592,18 @@ function route(state, parts, query, method, b, authorizedShop) {
         const current=s.products.find(p=>p.id===row.id);
         if (!current) fail("Product unavailable.",404);
         if (!row.changes || typeof row.changes !== "object") fail("Missing changes.");
-        const allowed=["price","costPrice","stock","category","lowStockThreshold","published","barcode"];
+        const allowed=["price","costPrice","stock","category","lowStockThreshold","published","barcode","tags","addTags","removeTags"];
         if (!Object.keys(row.changes).length || Object.keys(row.changes).some(k=>!allowed.includes(k))) fail("Unsupported bulk field.");
         if (current.variants?.length && Object.hasOwn(row.changes,"stock")) fail("Edit variant stock individually.");
-        return product(s,state,row.id,{...current,...row.changes,version:row.version},"PUT",query);
+        const {addTags,removeTags,...changes}=row.changes;
+        if (Object.hasOwn(row.changes,"addTags") || Object.hasOwn(row.changes,"removeTags")) {
+          if (Object.hasOwn(changes,"tags")) fail("Choose a tag operation or replace tags, not both.");
+          const added = Object.hasOwn(row.changes,"addTags") ? normalizeProductTags(addTags) : [];
+          const removed = new Set((Object.hasOwn(row.changes,"removeTags") ? normalizeProductTags(removeTags) : []).map(productTagKey));
+          if (!added.length && !removed.size) fail("Enter at least one product tag.");
+          changes.tags = normalizeProductTags([...(current.tags || []),...added].filter(tag=>!removed.has(productTagKey(tag))));
+        }
+        return product(s,state,row.id,{...current,...changes,version:row.version},"PUT",query);
       } catch(e) { fail("Row "+(i+1)+": "+e.message,e.status||400); }
     });
   }

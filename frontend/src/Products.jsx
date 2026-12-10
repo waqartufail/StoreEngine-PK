@@ -1,3 +1,4 @@
+import {parseProductTags,productTagChoices,productTagKey} from "../../checkout-service/productTags.mjs";
 import InventoryTools, {Barcode,printBarcode} from "./InventoryTools";
 import NetSize from "./NetSize";
 import { CoverPhoto } from "./ProductMedia";
@@ -7,6 +8,7 @@ const blank = {
   name: "",
   description: "",
   category: "General",
+  tagText: "",
   price: "",
   stock: 0,
   sku: "",
@@ -33,11 +35,13 @@ export default function Products({ products, reload }) {
     [name, find] = useState(""),
     [stock, filter] = useState("All");
   const a = useAction();
+  const availableTags=productTagChoices(products);
   const [mediaBusy, setMediaBusy] = useState(false);
   function edit(row) {
     setMediaBusy(false);
     set({
       ...row,
+      tagText:(row.tags || []).join(", "),
       sku: row.sku ?? "",
       barcode: row.barcode ?? "",
       published: row.published !== false,
@@ -68,8 +72,10 @@ export default function Products({ products, reload }) {
     e.preventDefault();
     if (mediaBusy) return;
     await a.run(async () => {
+      const {tagText,...fields}=p;
       const payload = {
-        ...p,
+        ...fields,
+        tags:parseProductTags(tagText),
         netQuantity: p.netQuantity === "" ? null : Number(p.netQuantity),
         netUnit: p.netQuantity === "" ? "" : p.netUnit,
       };
@@ -133,6 +139,13 @@ export default function Products({ products, reload }) {
             <div className="productCompactPair">{field("price","Price (PKR)",{type:"number",step:".01",min:".01",required:true})}{field("costPrice","Cost price (PKR)",{type:"number",min:0,step:".01",required:true})}</div>
             <div className="productCompactPair">{field("lowStockThreshold","Low stock threshold",{type:"number",min:0,step:1,required:true})}{field("shippingCharge","Shipping charge (PKR)",{type:"number",step:".01",min:0,required:true})}</div>
             <div className="productPublication"><span className="productBarcodeArrow" aria-hidden="true">↑</span><label className="check"><input type="checkbox" checked={p.published!==false} onChange={e=>set(old=>({...old,published:e.target.checked}))}/> Published on storefront</label></div>
+<fieldset className="productAdditionWide"><legend>Product tags</legend>
+  <div className="productTwoColumns">
+    {field("tagText","Product tags",{maxLength:1000,placeholder:"Most Selling, Summer Picks"})}
+    {availableTags.length>0&&<label>Reuse a tag<select value="" onChange={e=>{const tag=e.target.value;if(tag)set(old=>{const parts=old.tagText.split(",").map(x=>x.trim()).filter(Boolean);return parts.some(x=>productTagKey(x)===productTagKey(tag))?old:{...old,tagText:[...parts,tag].join(", ")};});}}><option value="">Choose an existing tag</option>{availableTags.map(tag=><option key={tag} value={tag}>{tag}</option>)}</select></label>}
+  </div>
+  <small>Separate tags with commas. Use the same tag on several products to group them in Canvas.</small>
+</fieldset>
 <fieldset className="productAdditionWide productAdvancedSettings"><legend>Advanced product settings</legend>
   <div className="productTwoColumns"><label>Product type<select value={p.productType} onChange={e=>set(old=>({...old,productType:e.target.value,bundleItems:[],variants:e.target.value==="bundle"?[]:old.variants}))}><option value="physical">Physical product</option><option value="bundle">Product bundle</option><option value="digital">Digital product</option></select></label>
   <Field label="Publish at (local time; optional)" type="datetime-local" value={p.publishAt?new Date(Date.parse(p.publishAt)-new Date(p.publishAt).getTimezoneOffset()*60000).toISOString().slice(0,16):""} onChange={e=>set(old=>({...old,publishAt:e.target.value?new Date(e.target.value).toISOString():""}))}/></div>
@@ -219,6 +232,7 @@ export default function Products({ products, reload }) {
                 <b>{x.name}</b>
                 <NetSize product={x} />
                 {x.sku && <small>SKU: {x.sku}</small>}
+                {!!x.tags?.length&&<small>Tags: {x.tags.join(", ")}</small>}
                 {x.published===false && <small>Hidden from storefront</small>}
                 {x.publishAt && Date.parse(x.publishAt)>Date.now() && <small>Scheduled: {new Date(x.publishAt).toLocaleString()}</small>}
                 {x.productType && x.productType!=="physical" && <small>Type: {x.productType}</small>}

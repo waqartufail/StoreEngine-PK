@@ -891,11 +891,28 @@ const digital=await api("/admin/products","POST",{...advancedBase,name:"Digital 
 assert.equal(digital.code,200);
 assert.equal((await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0e222"),city:"Lahore",items:[{productId:digital.data.id,quantity:1}],expectedTotal:500})).code,400);
 
-const bulkCreate=await api("/admin/products/bulk","POST",{mode:"create",rows:[{name:"Bulk A",category:"General",price:100,stock:2,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-A"},{name:"Bulk B",category:"General",price:200,stock:3,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-B"}]},newMerchant.data.token);
+const bulkCreate=await api("/admin/products/bulk","POST",{mode:"create",rows:[{name:"Bulk A",category:"General",price:100,stock:2,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-A",tags:["CSV Featured"]},{name:"Bulk B",category:"General",price:200,stock:3,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-B"}]},newMerchant.data.token);
 assert.equal(bulkCreate.code,200);
 const bulkA=bulkCreate.data[0],bulkB=bulkCreate.data[1];
+assert.deepEqual(bulkA.tags,["CSV Featured"]);
 assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkA.id,version:bulkA.version,changes:{price:300,published:false}},{id:bulkB.id,version:bulkB.version,changes:{price:400}}]},newMerchant.data.token)).code,200);
 assert.equal((await stockOf(bulkA.id)).price,300);
+const editTagged=await stockOf(bulkB.id);
+const tagged=await api("/admin/products/"+bulkB.id,"PUT",{...editTagged,tags:[" Most  Selling ","most selling","Gifts"]},newMerchant.data.token);
+assert.equal(tagged.code,200,JSON.stringify(tagged.data));
+assert.deepEqual(tagged.data.tags,["Most Selling","Gifts"]);
+assert.deepEqual((await stockOf(bulkB.id)).tags,["Most Selling","Gifts"]);
+assert.deepEqual((await api("/stores/new-shop")).data.products.find(p=>p.id===bulkB.id).tags,["Most Selling","Gifts"]);
+const beforeTagA=await stockOf(bulkA.id),beforeTagB=await stockOf(bulkB.id);
+const addTags=await api("/admin/products/bulk","POST",{mode:"update",rows:[beforeTagA,beforeTagB].map(p=>({id:p.id,version:p.version,changes:{addTags:["MOST SELLING","Summer"]}}))},newMerchant.data.token);
+assert.equal(addTags.code,200,JSON.stringify(addTags.data));
+assert.deepEqual((await stockOf(bulkA.id)).tags,["CSV Featured","MOST SELLING","Summer"]);
+assert.deepEqual((await stockOf(bulkB.id)).tags,["Most Selling","Gifts","Summer"]);
+const removeTag=await stockOf(bulkB.id);
+assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:removeTag.id,version:removeTag.version,changes:{removeTags:[" gifts "]}}]},newMerchant.data.token)).code,200);
+assert.deepEqual((await stockOf(bulkB.id)).tags,["Most Selling","Summer"]);
+assert.equal((await api("/admin/products/"+bulkB.id,"PUT",{...(await stockOf(bulkB.id)),tags:["x".repeat(49)]},newMerchant.data.token)).code,400);
+
 assert.equal((await api("/stores/new-shop")).data.products.some(p=>p.id===bulkA.id),false);
 const priorBulk=await stockOf(bulkB.id);
 assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:priorBulk.version,changes:{price:700}},{id:bulkA.id,version:-1,changes:{price:800}}]},newMerchant.data.token)).code,409);

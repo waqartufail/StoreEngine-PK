@@ -77,10 +77,23 @@
 .bzVisualGridCard[data-style-target=true]{outline:2px dashed #8053bc;outline-offset:-2px;border-radius:10px}
 
 
+.bzVisualControlsBar{
+ position:sticky;top:calc(var(--bz-canvas-toolbar-height,70px) + 10px);z-index:19;display:flex;align-items:center;
+ gap:10px;padding:4px 8px;margin:0 0 12px;min-width:0;border:1px solid #dacee9;border-radius:12px;background:#fffafd;box-shadow:0 5px 17px #2d174614
+}
+.bzVisualControlsBar>strong{font-size:.83rem;flex:none}
+.bzVisualControlsRail{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;padding:2px}
+.bzVisualControlsRail>small{display:block;padding:7px 4px;color:#513c61;white-space:nowrap}
+.bzVisualControlsBar .bzVisualControlTree{display:flex;align-items:center;flex:none;width:max-content;list-style:none;margin:0;padding:0;gap:4px}
+.bzVisualControlsBar .bzVisualControlTree>li{display:flex;align-items:center;gap:4px}
+.bzVisualControlsBar .bzVisualControlTree .bzVisualControlTree{border-inline-start:2px solid #b895e1;padding-inline-start:5px;background:#f5edfd;border-radius:4px}
+.bzVisualControlsBar .bzVisualControlTree button{flex:none;width:auto;max-width:230px;min-height:34px;padding:4px 8px;font-size:.8rem}
+.bzVisualControlsBar .bzVisualControlTree button>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bzVisualControlsBar .bzVisualControlTree button[aria-pressed=true]{background:#eee1ff;color:#390b66}
 .bzVisualMobileDock,.bzVisualDockSpace{display:none}
 @media(min-width:901px) and (min-height:360px){
  .bzVisualStudio{
-   --bz-visual-panel-top:calc(var(--bz-canvas-toolbar-height,70px) + 18px);
+   --bz-visual-panel-top:calc(var(--bz-canvas-toolbar-height,70px) + var(--bz-visual-controls-height,0px) + 22px);
    --bz-visual-panel-bottom:24px;
  }
  .bzVisualStudio .bzVisualPanel{
@@ -90,11 +103,14 @@
  }
 }
 @media(max-width:900px){
+ .bzVisualControlsBar{top:0;padding-inline:5px;gap:6px}
+ .bzVisualControlsBar>strong{white-space:normal;max-width:75px;font-size:.72rem;line-height:1.2}
+ .bzVisualControlsBar .bzVisualControlTree button{min-height:38px;max-width:180px}
  .bzVisualMobileDock{display:flex;position:fixed;z-index:25;inset:auto 0 0;gap:8px;justify-content:space-between;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:#241136;box-shadow:0 -2px 12px #23133724}
  .bzVisualMobileDock button{background:#f4ebfc;color:#351944;border-color:#b899cc;min-height:38px}
  .bzVisualStudio:has(.bzVisualMobileDock){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
  .bzVisualDockSpace{display:block}
- .bzVisualStudio .bzVisualPanel[data-docked=true]{position:fixed;z-index:24;bottom:calc(58px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 20px));box-sizing:border-box;max-height:calc(100dvh - 72px - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;scroll-padding:12px}
+ .bzVisualStudio .bzVisualPanel[data-docked=true]{position:fixed;z-index:24;bottom:calc(58px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 20px));box-sizing:border-box;max-height:calc(100dvh - 72px - env(safe-area-inset-bottom) - var(--bz-visual-controls-height,0px));overflow:auto;overscroll-behavior:contain;scroll-padding:12px}
  .bzVisualToolbox[data-docked=true]{left:10px}
  .bzVisualProperties[data-docked=true]{right:10px}
 }

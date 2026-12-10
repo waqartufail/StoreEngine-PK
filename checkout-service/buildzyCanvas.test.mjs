@@ -4,7 +4,7 @@ import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
-import {canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasAnnouncementFor,canvasHeaderSearchIcon,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+import {canvasProductHasTag,canvasCatalogTags,cleanCanvasShelf,canvasShelfPromotion,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasAnnouncementFor,canvasHeaderSearchIcon,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
 
 const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
 
@@ -378,4 +378,18 @@ test("invalid and overly deep panel relationships are repaired without dropping 
  assert.equal(page.blocks.length,9);
  assert.deepEqual(canvasChildren(page.blocks).map(x=>x.id),["control-p0","control-p5","control-p6","control-cycle-a","control-cycle-b"]);
  assert.equal(canvasCanPlace(page.blocks,"","control-p4"),false);
+});
+
+test("tagged shelves use exact case-insensitive tag keys and independent promo styles",()=>{
+ const products=[{tags:[" Most Selling"],price:100,salePrice:75,promoLabel:"Spring Sale"},{tags:["most   selling","In Demand"],price:100,salePrice:100},{tags:["Most Selling Plus"]},{tags:"Most Selling"}];
+ assert.deepEqual(canvasCatalogTags(products),["In Demand","Most Selling","Most Selling Plus"]);
+ assert.deepEqual(products.map(p=>canvasProductHasTag(p,"MOST  SELLING")),[true,true,false,false]);
+ assert.equal(canvasProductHasTag(products[0],""),false);
+ const shelf=cleanCanvasShelf({source:"tag",tag:"  Most  Selling ",limit:10,promo:{style:"ribbon",position:"top-start",label:"percent",compare:true,appearance:{mode:"gradient",start:"#123456"}}});
+ assert.equal(shelf.tag,"Most Selling");assert.equal(shelf.limit,10);assert.equal(shelf.promo.style,"ribbon");
+ assert.deepEqual(canvasShelfPromotion(products[0],shelf.promo,n=>"PKR "+n),{text:"25% OFF",was:"PKR 100"});
+ assert.equal(canvasShelfPromotion(products[1],shelf.promo,n=>"PKR "+n),null);
+ assert.deepEqual(canvasShelfPromotion(products[1],{...shelf.promo,label:"custom",text:"Featured"},n=>"PKR "+n),{text:"Featured",was:""});
+ assert.equal(canvasShelfPromotion(products[1],{...shelf.promo,label:"custom",text:"Featured",show:"sale"},n=>"PKR "+n),null);
+ assert.equal(cleanCanvasShelf({source:"constructor",promo:{style:"__proto__",position:[],label:"unknown"}}).promo.style,"none");
 });

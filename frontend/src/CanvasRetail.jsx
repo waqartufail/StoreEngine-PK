@@ -1,6 +1,8 @@
 import React,{useEffect,useId,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,Copy} from "lucide-react";
 import {matchesCategory,sortProducts} from "./categories";
+import {canvasProductHasTag,canvasShelfPromotion} from "../../checkout-service/buildzyCanvas.mjs";
+import {CanvasIcon} from "./CanvasIcon";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 import "./canvasRetail.css";
 
@@ -10,7 +12,29 @@ export function canvasShelfProducts(products,config){
    return config.products.map(id=>byId.get(id)).filter(Boolean).slice(0,config.limit);
  }
  return sortProducts(products.filter(p=>config.source==="category"?!!config.category&&matchesCategory(p.category,config.category):
-   config.source==="offers"?Number(p.salePrice)<Number(p.price):true),"new").slice(0,config.limit);
+   config.source==="offers"?Number(p.salePrice)<Number(p.price):config.source==="tag"?canvasProductHasTag(p,config.tag):true),config.source==="new"?"new":config.sort||"new").slice(0,config.limit);
+}
+
+export function CanvasShelfBadge({product,config,formatAmount,preview=false}){
+ const promo=canvasShelfPromotion(product,config,formatAmount);
+ if(!promo)return null;
+ const colors=paletteTokens(config.appearance,{fill:"var(--accent,#6d2bb7)",ink:"#fff"});
+ return <span className="bzCanvasShelfBadge" data-badge-style={config.style} data-badge-position={preview?"below":config.position}
+   style={{"--bz-promo-fill":colors.fill,"--bz-promo-ink":colors.ink}}>
+   {config.icon&&<CanvasIcon name={config.icon}/>}<span>{promo.text}</span>{promo.was&&<del aria-label={"Original price "+promo.was}>{promo.was}</del>}
+ </span>;
+}
+
+export function CanvasShelfCard({product,config,formatAmount,children,quick}){
+ const below=config?.position==="below";
+ return <div className="bzCanvasShelfItem">
+   <div className="bzCanvasShelfCardSurface">
+     {!below&&<CanvasShelfBadge product={product} {...{config,formatAmount}}/>}
+     {children}
+   </div>
+   {below&&<CanvasShelfBadge product={product} {...{config,formatAmount}}/>}
+   {quick}
+ </div>;
 }
 
 export function CanvasRetailLayout({config,label,children,emptyText,kind="shelf"}){
