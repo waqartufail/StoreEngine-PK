@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { storeCategories } from "./categories";
 import {
   bagDisplayOptions, blankMenuItem, menuAlignments, menuDensities, menuDestinations,
-  menuPlacements, menuStyles, menuValidationError, readStoreMenu,
+  menuPlacements, menuStyles, menuValidationError, readStoreMenu, menuColorModes, menuGradientDirections, readMenuAppearance,
 } from "./menuConfig";
 
 export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline", pages={}, draftMenu, onDraftChange }) {
@@ -15,6 +15,11 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
   const setMenu=edit=>embedded?onDraftChange(edit):setLocalMenu(edit);
   const setRowLayout=row=>embedded?onDraftChange(old=>({...old,row})):setLocalRow(row);
   const categories = storeCategories(products);
+  const appearance=readMenuAppearance(menu.appearance);
+  const updateAppearance=(key,value)=>setMenu(old=>({...old,appearance:{...readMenuAppearance(old.appearance),[key]:value}}));
+  const color=(name,key)=> <label className="menuEditorSwatch">{name}
+    <span><input type="color" aria-label={name} value={appearance[key]||"#ffffff"} onChange={e=>updateAppearance(key,e.target.value)}/><code>{appearance[key]||"Auto"}</code></span>
+  </label>;
 
   function update(key, value) { setMenu(old => ({ ...old, [key]: value })); }
   function setList(parent, edit) {
@@ -39,7 +44,7 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
     });
   }
   const select = (name, choices, value, onChange) =>
-    <label>{name}<select value={value} onChange={e => onChange(e.target.value)}>
+    <label>{name}<select aria-label={name} value={value} onChange={e => onChange(e.target.value)}>
       {Object.entries(choices).map(([key, text]) => <option value={key} key={key}>{text}</option>)}
     </select></label>;
 
@@ -94,6 +99,17 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
         {select("Spacing", menuDensities, menu.density, value => update("density", value))}
         {select("Bag / Cart button", bagDisplayOptions, menu.bagDisplay, value => update("bagDisplay", value))}
       </div>
+      {embedded&&<fieldset className="menuEditorAppearance">
+        <legend>Menu colors</legend>
+        {select("Menu background",menuColorModes,appearance.mode,v=>updateAppearance("mode",v))}
+        {appearance.mode==="solid"&&color("Menu background color","start")}
+        {appearance.mode==="gradient"&&<>
+          {color("Gradient start color","start")}{color("Gradient end color","end")}
+          {select("Gradient direction",menuGradientDirections,appearance.direction,v=>updateAppearance("direction",v))}
+        </>}
+        {color("Menu text color","text")}
+        {appearance.text&&<button type="button" className="secondary" onClick={()=>updateAppearance("text","")}>Reset text to auto</button>}
+      </fieldset>}
       {!embedded&&<div className="menuEditorSample" data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
         <small>Design preview</small>
         <div>{menu.items.map((item, index) => <span key={index}>{item.label || "New link"}{item.kind === "group" ? " ▾" : ""}</span>)}</div>

@@ -1,3 +1,4 @@
+import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
@@ -119,4 +120,13 @@ test("row, column and alternating styles inherit independently and follow respon
  assert.equal(canvasCardForSlot(c,4,2).hover,"zoom");
  assert.equal(canvasCardForEditor(c,"row",2).frontPriceColor,"#833344");
  assert.equal(canvasCardForEditor(c,"row",2).sharePlacement,"inside");
+});
+
+test("Canvas persists validated menu colors and gradient direction",()=>{
+ const menu={enabled:true,appearance:{mode:"gradient",start:"#172045",end:"url(https://invalid.example/a)",direction:"diagonal",text:"#f8f1ff"}};
+ const clean=cleanBuildzyCanvas({version:1,menu}).menu;
+ assert.deepEqual(clean.appearance,{mode:"gradient",start:"#172045",end:"#ac3977",direction:"diagonal",text:"#f8f1ff"});
+ assert.match(menuAppearanceStyle(clean.appearance)["--bz-menu-fill"],/^linear-gradient\(135deg, #172045, #ac3977\)$/);
+ assert.deepEqual(menuAppearanceStyle({mode:"header"},{background:"#993044",color:"#fefefe"}),{"--bz-menu-fill":"#993044","--bz-menu-ink":"#fefefe"});
+ assert.equal(menuAppearanceStyle({mode:"theme"}),undefined);
 });

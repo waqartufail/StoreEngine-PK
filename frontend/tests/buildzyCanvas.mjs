@@ -68,6 +68,7 @@ try{
         assert.equal(layout.canvas.card.addFormat,width>600?"plus":"text");
         assert.ok(layout.canvas.card.share.includes("instagram"));
         assert.equal(layout.canvas.menu.items[0].label,"Browse teas");
+        assert.deepEqual(layout.canvas.menu.appearance,{mode:"gradient",start:"#212455",end:"#61274a",direction:"diagonal",text:"#f0e8ff"});
         assert.equal(layout.canvas.header.icons.bag,"ShoppingCart");
         assert.equal(layout.canvas.card.shape,"circle");
         assert.equal(layout.canvas.card.rules["row:2"].shape,"square");
@@ -163,6 +164,46 @@ try{
     await props.getByLabel("Display name").nth(1).fill("Browse teas");
     await props.getByRole("button",{name:"Move menu item up"}).nth(1).click();
     await props.getByLabel("Menu design").selectOption("pills");
+    const menuSelect=props.getByLabel("Menu background",{exact:true});
+    const previewNav=stage.getByRole("navigation",{name:"Store navigation"});
+    await menuSelect.selectOption("header");
+    assert.equal(await previewNav.getAttribute("data-color-mode"),"header");
+    assert.equal(await previewNav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+    await menuSelect.selectOption("solid");
+    await props.getByLabel("Menu background color",{exact:true}).fill("#212455");
+    assert.equal(await previewNav.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(33, 36, 85)");
+    await menuSelect.selectOption("theme");
+    assert.equal(await previewNav.getAttribute("data-color-mode"),"theme");
+    await menuSelect.selectOption("gradient");
+    await props.getByLabel("Gradient end color").fill("#61274a");
+    await props.getByLabel("Gradient direction").selectOption("diagonal");
+    await props.getByLabel("Menu text color").fill("#f0e8ff");
+    assert.match(await previewNav.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient\(135deg, rgb\(33, 36, 85\), rgb\(97, 39, 74\)\)/);
+    assert.ok(await props.locator(".menuEditorRow").first().evaluate(row=>{
+      const fields=row.querySelector(".menuEditorFields"),children=[...fields.children].map(el=>el.getBoundingClientRect());
+      return getComputedStyle(fields).gridTemplateColumns.split(" ").length===1&&children.every((box,i)=>i===0||box.top>=children[i-1].bottom);
+    }));
+    if(width>900){
+      await page.evaluate(()=>window.scrollTo({top:0,behavior:"instant"}));
+      const stageTop=(await stage.boundingBox()).y;
+      await page.evaluate(()=>window.scrollTo({top:420,behavior:"instant"}));
+      assert.ok((await stage.boundingBox()).y<stageTop-100);
+      const bar=await canvas.locator(".bzCanvasToolbar").boundingBox(),left=await toolbox.boundingBox(),right=await props.boundingBox();
+      assert.ok(Math.abs(left.y-right.y)<2&&left.y>=bar.y+bar.height&&right.y<bar.y+bar.height+24);
+      assert.ok(await props.evaluate(el=>{el.scrollTop=100;return el.scrollTop>0&&el.scrollHeight>el.clientHeight;}));
+    }else{
+      await page.evaluate(()=>window.scrollTo({top:550,behavior:"instant"}));
+      const dock=canvas.getByRole("group",{name:"Editing panels"});
+      const before=await page.evaluate(()=>scrollY);
+      await dock.getByRole("button",{name:"Properties",exact:true}).click();
+      assert.equal(await props.evaluate(el=>getComputedStyle(el).position),"fixed");
+      assert.equal(await page.evaluate(()=>scrollY),before);
+      await dock.getByRole("button",{name:"Close Properties",exact:true}).click();
+      await dock.getByRole("button",{name:"Toolbox",exact:true}).click();
+      assert.equal(await toolbox.evaluate(el=>getComputedStyle(el).position),"fixed");
+      await dock.getByRole("button",{name:"Close Toolbox",exact:true}).click();
+    }
+
     if(width<600){
       await canvas.getByRole("button",{name:"Mobile",exact:true}).click();
       await stage.getByRole("navigation",{name:"Store navigation"}).getByRole("button",{name:"Menu"}).click();
@@ -202,6 +243,9 @@ try{
     const nav=shop.getByRole("navigation",{name:"Store navigation"});
     if(width<850)await nav.getByRole("button",{name:"Menu"}).click();
     await nav.getByRole("link",{name:"Browse teas"}).waitFor();
+    const menuBg=width<850?nav.locator(".shopMenuLinks"):nav;
+    assert.match(await menuBg.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient\(135deg, rgb\(33, 36, 85\), rgb\(97, 39, 74\)\)/);
+    assert.equal(await nav.getByRole("link",{name:"Browse teas"}).evaluate(el=>getComputedStyle(el).color),"rgb(240, 232, 255)");
     await nav.getByRole("link",{name:"Browse teas"}).click();
     const grid=shop.locator(".bzCanvasCardGrid");
     assert.equal(await grid.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?3:2);

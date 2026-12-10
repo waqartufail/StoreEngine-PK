@@ -1,6 +1,8 @@
 import {CanvasIcon} from "./CanvasSurface";
 import React, { useState } from "react";
 import { link } from "./navigation";
+import {readMenuAppearance,menuAppearanceStyle} from "./menuConfig";
+import "./storeMenuAppearance.css";
 
 export default function StoreMenu({ menu, slug, productId, categoryUrl, onCategory, t, inline = false, mega=false, categoryArt=[],pages={},customPage=false,canvasHeader,preview=false }) {
   const [expanded, setExpanded] = useState(false);
@@ -53,7 +55,8 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
     </details>;
   }
 
-  return <div className="shopMenu" role="navigation" aria-label={t("Store navigation", "Store navigation")}
+  const appearance=readMenuAppearance(menu.appearance);
+  return <div className="shopMenu" data-color-mode={appearance.mode} data-custom-ink={!!appearance.text} style={menuAppearanceStyle(appearance,canvasHeader?.useCustom?canvasHeader:undefined)} role="navigation" aria-label={t("Store navigation", "Store navigation")}
     data-placement={menu.placement} data-style={menu.style} data-align={menu.alignment} data-density={menu.density}
     data-inline={inline} data-crowded={menu.items.length > 5}>
     <button className="shopMenuToggle" type="button" aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>

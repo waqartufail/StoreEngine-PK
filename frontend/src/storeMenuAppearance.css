@@ -1,0 +1,25 @@
+/* Theme mode retains the existing menu skin. Other modes replace its palette
+   without replacing spacing, menu layout or navigation behavior. */
+.shopMenu:is([data-color-mode=header],[data-color-mode=solid],[data-color-mode=gradient]),
+.top .shopMenu[data-inline=true]:is([data-color-mode=solid],[data-color-mode=gradient]){
+ background:var(--bz-menu-fill);color:var(--bz-menu-ink);border-radius:9px;
+}
+.shopMenu:not([data-color-mode=theme]){--bz-menu-tint:var(--bz-menu-chip,color-mix(in srgb,var(--bz-menu-ink) 10%,transparent))}
+.top .shopMenu[data-inline=true][data-color-mode=header],
+.top>.bzSecondNav .shopMenu[data-color-mode=header],
+.bzVisualHeader .shopMenu[data-color-mode=header]{background:transparent;box-shadow:none}
+.shopMenu:is([data-color-mode=header],[data-color-mode=solid],[data-color-mode=gradient]) :is(.shopMenuToggle,.shopMenuLink,.shopMenuGroup>summary),
+.top .nav .shopMenu:not([data-color-mode=theme]) :is(.shopMenuToggle,.shopMenuLink,.shopMenuGroup>summary),
+.bzVisualHeader .shopMenu:not([data-color-mode=theme]) :is(.shopMenuToggle,.shopMenuLink,.shopMenuGroup>summary){
+ color:var(--bz-menu-ink);background:var(--bz-menu-tint);text-shadow:none;
+}
+.shopMenu:not([data-color-mode=theme]) :is(.shopMenuToggle,.shopMenuLink,.shopMenuGroup>summary):is(:hover,:focus-visible){
+ background:var(--bz-menu-chip,color-mix(in srgb,var(--bz-menu-ink) 18%,transparent));outline-color:var(--bz-menu-ink);
+}
+.shopMenu[data-custom-ink=true][data-color-mode=theme] :is(.shopMenuToggle,.shopMenuLink,.shopMenuGroup>summary),
+.top .nav .shopMenu[data-custom-ink=true][data-color-mode=theme] :is(.shopMenuToggle,.shopMenuLink,.shopMenuGroup>summary){
+ color:var(--bz-menu-ink);
+}
+.shopMenu:not([data-color-mode=theme]) .shopMenuDropdown,
+.top .shopMenu[data-inline=true]:not([data-color-mode=theme]) .shopMenuLinks[data-open=true],
+.bzVisualHeaderGroup .shopMenu:not([data-color-mode=theme]) .shopMenuLinks[data-open=true]{background:var(--bz-menu-fill)}

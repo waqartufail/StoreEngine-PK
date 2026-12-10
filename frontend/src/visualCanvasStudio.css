@@ -53,16 +53,43 @@
  .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock>div{height:100%;overflow:auto}
  .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
 }
-.bzCanvasMenuEditor :is(.menuEditorOptions,.menuEditorFields){display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.bzVisualStudio .bzCanvasMenuEditor :is(.menuEditorOptions,.menuEditorFields){display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}
+.bzVisualStudio .bzCanvasMenuEditor :is(.menuEditorOptions,.menuEditorFields)>*{min-width:0;max-width:100%}
+.bzVisualStudio .bzCanvasMenuEditor :is(label,.menuEditorHint){overflow-wrap:anywhere}
+.bzVisualStudio .bzCanvasMenuEditor .menuEditorRowActions{justify-content:flex-start;gap:4px;margin-top:4px}
+.bzVisualStudio .bzCanvasMenuEditor .menuEditorAppearance{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:7px;margin:12px 0;padding:8px;border:1px solid #d8c5e9;border-radius:9px}
+.bzVisualStudio .bzCanvasMenuEditor .menuEditorAppearance legend{padding:0 4px;font-weight:700}
+.bzVisualStudio .bzCanvasMenuEditor .menuEditorSwatch>span{display:flex;align-items:center;gap:7px}
+.bzVisualStudio .bzCanvasMenuEditor .menuEditorSwatch input{width:44px;flex:none}
 .bzCanvasMenuEditor .menuEditorRow{min-width:0;padding:8px;margin:10px 0}
 .bzCanvasMenuEditor .menuEditorChildren{padding-inline:4px;margin-inline:0}
 .bzCanvasMenuEditor .menuEditorRowActions{display:flex;flex-wrap:wrap}
 .bzVisualHeaderGroup .shopMenu{min-width:0;position:relative;z-index:3;padding:4px;margin:0}
 .bzVisualHeaderGroup .shopMenuLinks{flex-wrap:wrap}
-.bzVisualHeaderGroup[data-device=mobile] .shopMenuToggle{display:flex}
+.bzVisualHeaderGroup .shopMenu .shopMenuToggle{display:none}
+.bzVisualHeaderGroup[data-device=mobile] .shopMenu .shopMenuToggle,.bzVisualHeaderGroup .shopMenu[data-style=compact] .shopMenuToggle{display:flex}
+.bzVisualHeaderGroup[data-device=desktop] .shopMenu:not([data-style=compact]) .shopMenuLinks{display:flex}
 .bzVisualHeaderGroup[data-device=mobile] .shopMenuLinks[data-open=false]{display:none}
-.bzVisualHeaderGroup[data-device=mobile] .shopMenuLinks[data-open=true]{display:flex;position:absolute;flex-direction:column;align-items:stretch;background:white;box-shadow:0 4px 12px #0002}
+.bzVisualHeaderGroup[data-device=mobile] .shopMenuLinks[data-open=true]{display:flex;position:absolute;flex-direction:column;align-items:stretch;background:var(--bz-menu-fill,var(--surface,#fff));box-shadow:0 4px 12px #0002}
 .bzVisualCardTargets{display:grid;gap:6px;padding:9px;margin-bottom:10px;background:#f6f0ff;border:1px solid #ddcaef;border-radius:10px}
 .bzVisualCardTargets :is(p,small){margin:0;line-height:1.35}
 .bzVisualGridCard{min-width:0}
 .bzVisualGridCard[data-style-target=true]{outline:2px dashed #8053bc;outline-offset:-2px;border-radius:10px}
+
+
+.bzVisualMobileDock,.bzVisualDockSpace{display:none}
+@media(min-width:901px){
+ .bzVisualStudio .bzVisualPanel{position:sticky;top:calc(var(--bz-canvas-toolbar-height,70px) + 10px);max-height:calc(100dvh - var(--bz-canvas-toolbar-height,70px) - 44px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding:12px}
+}
+@media(max-width:900px){
+ .bzVisualMobileDock{display:flex;position:fixed;z-index:25;inset:auto 0 0;gap:8px;justify-content:space-between;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:#241136;box-shadow:0 -2px 12px #23133724}
+ .bzVisualMobileDock button{background:#f4ebfc;color:#351944;border-color:#b899cc;min-height:38px}
+ .bzVisualStudio:has(.bzVisualMobileDock){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+ .bzVisualDockSpace{display:block}
+ .bzVisualStudio .bzVisualPanel[data-docked=true]{position:fixed;z-index:24;bottom:calc(58px + env(safe-area-inset-bottom));width:min(370px,calc(100vw - 20px));max-height:min(65dvh,calc(100dvh - 74px));overflow:auto;overscroll-behavior:contain;scroll-padding:12px}
+ .bzVisualToolbox[data-docked=true]{left:10px}
+ .bzVisualProperties[data-docked=true]{right:10px}
+}
+@media(max-width:520px){
+ .bzVisualToolSpace,.bzVisualToolbox{order:0}
+}

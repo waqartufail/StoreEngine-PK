@@ -37,7 +37,7 @@ function BrandLogo({h,brand,device}){
 function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false}){
  const nav=menu?.enabled?<StoreMenu menu={menu} canvasHeader={h} slug={brand.slug} categoryUrl={()=>"#catalog"} pages={pages} t={s=>s} preview/>:null;
  const separate=menu?.row==="two-row"||menu?.placement==="left";
- const phone=device==="mobile";return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" data-align={phone?h.mobile:h.desktop} style={{background:h.background,color:h.color}}>
+ const phone=device==="mobile";return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" data-align={phone?h.mobile:h.desktop} style={{background:h.useCustom?h.background:"var(--glass-fill,var(--surface))",color:h.useCustom?h.color:"var(--ink)"}}>
    <button className="bzVisualLogoButton" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
    {!separate&&nav}{!interactive&&<button type="button" aria-label="Edit store menu" aria-pressed={selected==="menu"} onClick={()=>pick("menu")}><CanvasIcon kind="menu" header={h}/></button>}
    <div className="bzVisualHeaderIcons">{(phone?["bag"]:["wishlist","search","bag"]).map(k=><button key={k} type="button" aria-label={"Edit "+k+" icon"} aria-pressed={selected==="icon-"+k} onClick={()=>pick("icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
@@ -61,7 +61,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const {canvas,journey}=state.now;
  const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
  const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
- const [ratio,A]=useState(null);
+ const [ratio,A]=useState(null),[dock,setDock]=useState(null);
+ const studio=useRef(null),toolbar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
  const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null);
  const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
  const responsiveGrid=useCanvasMobileGrid();
@@ -75,6 +76,20 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const changed=savedKey(state.now)!==savedKey(baseline),pending=changed&&savedKey(state.now)!==savedKey(loaded);
  const locked=busy||draftBusy||imageBusy;
  useEffect(()=>{exit.current?.focus();window.scrollTo(0,0);},[]);
+ useEffect(()=>{
+   const top=toolbar.current,root=studio.current;
+   if(!top||!root)return;
+   const measure=()=>root.style.setProperty("--bz-canvas-toolbar-height",Math.ceil(top.getBoundingClientRect().height)+"px");
+   measure();
+   const observer=new ResizeObserver(measure);observer.observe(top);
+   return()=>observer.disconnect();
+ },[]);
+ function toggleDock(which){
+   if(dock?.which===which){setDock(null);return;}
+   const panel=which==="toolbox"?toolPanel.current:propertiesPanel.current;
+   setDock({which,height:panel?.offsetHeight||0});
+   requestAnimationFrame(()=>panel?.focus({preventScroll:true}));
+ }
  useEffect(()=>{
    const src=header.logo||brand.logo;
    if(!src){A(null);return;}
@@ -98,10 +113,11 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  useEffect(()=>{
    const key=e=>{
      if(e.key==="Escape"&&preview){V(false);return;}
+     if(e.key==="Escape"&&dock){studio.current?.querySelector('[aria-controls="bz-visual-'+dock.which+'"]')?.focus({preventScroll:true});setDock(null);return;}
      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.target?.matches("textarea,input,select,[contenteditable]")){e.preventDefault();undo(e.shiftKey);}
    };
    window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);
- },[preview]);
+ },[preview,dock]);
  function apply(fn){S(old=>{const now=fn(old.now);return savedKey(now)===savedKey(old.now)?old:{now,past:[...old.past.slice(-29),old.now],next:[]};});}
  function undo(redo=false){S(old=>redo?(old.next.length?{now:old.next[0],next:old.next.slice(1),past:[...old.past,old.now]}:old):(old.past.length?{now:old.past.at(-1),next:[old.now,...old.next],past:old.past.slice(0,-1)}:old));}
  function updateCanvas(fn){apply(old=>({...old,canvas:fn(old.canvas)}));}
@@ -266,8 +282,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    <small>BUILT-IN · ALWAYS AVAILABLE</small><h2>{canvasPages[page]}</h2>
    {page==="product"?<><p>{canvasProducts[0].name} · {money(canvasProducts[0].salePrice)}</p><button type="button" disabled>Add to bag</button></>:page==="receipt"?<p>Order confirmation · order number · total</p>:<><p>{page==="shipping"||page==="customer"?"Recipient and delivery details":page==="payment"?"Available payment methods":page==="discounts"?"Eligible coupons and gift cards":"Items, quantity and order summary"}</p><strong>Order total · PKR 850</strong></>}
  </section>;
- return <main className="bzCanvasWorkspace bzVisualStudio" aria-label="Buildzy Canvas">
-   <header className="bzCanvasToolbar">
+ return <main ref={studio} className="bzCanvasWorkspace bzVisualStudio" aria-label="Buildzy Canvas">
+   <header className="bzCanvasToolbar" ref={toolbar}>
      <button type="button" className="secondary" ref={exit} disabled={locked} onClick={()=>pending?dialog.current.showModal():canvasExit()}><ArrowLeft size={18}/> Exit Studio</button>
      <h1>Buildzy Canvas</h1>
      <Select label="Page" value={page} choices={canvasPages} edit={pagePick}/>
@@ -278,7 +294,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      <button type="button" title="Undo" aria-label="Undo" disabled={!state.past.length||locked} onClick={()=>undo()}><Undo2 size={18}/></button>
      <button type="button" title="Redo" aria-label="Redo" disabled={!state.next.length||locked} onClick={()=>undo(true)}><Redo2 size={18}/></button>
      <span className="bzCanvasStatus" role="status">{pending?"Unsaved edits":changed?"Draft saved":"Published layout"}</span>
-     <button type="button" className="secondary" aria-pressed={preview} onClick={()=>V(!preview)}>{preview?"Back to editing":"Preview"}</button>
+     <button type="button" className="secondary" aria-pressed={preview} onClick={()=>{setDock(null);V(!preview);}}>{preview?"Back to editing":"Preview"}</button>
      <button type="button" className="secondary" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
      <button type="button" className="cta" disabled={!changed||locked} onClick={publish}>Publish design</button>
    </header>
@@ -288,8 +304,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      <h2 id="bz-visual-exit">Exit with unsaved edits?</h2><p>Your live store will not change.</p>{status&&draftBusy===false&&<Message text={status}/>}
      <div className="actions"><button type="button" className="secondary" disabled={locked} onClick={()=>dialog.current.close()}>Stay in Studio</button><button type="button" className="secondary" disabled={locked} onClick={()=>{dialog.current.close();canvasExit();}}>Discard edits</button><button type="button" className="cta" disabled={!recovery||locked} onClick={()=>draft(true)}>Save draft and exit</button></div>
    </dialog>
+   {!preview&&<div className="bzVisualMobileDock" role="group" aria-label="Editing panels">
+     <button type="button" aria-controls="bz-visual-toolbox" aria-expanded={dock?.which==="toolbox"} onClick={()=>toggleDock("toolbox")}>{dock?.which==="toolbox"?"Close Toolbox":"Toolbox"}</button>
+     <button type="button" aria-controls="bz-visual-properties" aria-expanded={dock?.which==="properties"} onClick={()=>toggleDock("properties")}>{dock?.which==="properties"?"Close Properties":"Properties"}</button>
+   </div>}
    <div className={"bzVisualGrid"+(preview?" is-preview":"")}>
-     {!preview&&<aside className="bzVisualPanel" aria-label={select.startsWith("icon-")?"Icon library":"Toolbox"}>
+     {!preview&&dock?.which==="toolbox"&&<div className="bzVisualDockSpace bzVisualToolSpace" aria-hidden="true" style={{height:dock.height}}/>}
+     {!preview&&<aside id="bz-visual-toolbox" ref={toolPanel} tabIndex={-1} className="bzVisualPanel bzVisualToolbox" data-docked={dock?.which==="toolbox"} aria-label={select.startsWith("icon-")?"Icon library":"Toolbox"}>
        {select.startsWith("icon-")?<><h2>Icon library</h2><p>Editing: {selectedIcon}</p><Input label="Search icons" type="search" value={search} edit={X}/>
        <div className="bzVisualTabs">{["Store","Social","Share"].map(x=><button type="button" key={x} aria-pressed={category===x} onClick={()=>G(x)}>{x}</button>)}</div>
        {category==="Store"?<><div className="bzVisualTabs">{["All","Outline","Filled"].map(x=><button type="button" key={x} aria-pressed={iconFilter===x} onClick={()=>IF(x)}>{x}</button>)}</div>
@@ -325,7 +346,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        {nativePreview}
        {!preview&&(select==="logo"||select.startsWith("icon-"))&&<section className="bzVisualLogoPreviews"><h2>Logo previews</h2><p>Desktop</p><HeaderPreview h={header} brand={brand} device="desktop" pick={pick}/><p>Mobile</p><HeaderPreview h={header} brand={brand} device="mobile" pick={pick}/></section>}
      </section>
-     {!preview&&<aside className="bzVisualPanel bzVisualProperties" aria-label="Properties">
+     {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
+     {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
        <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":"Logo & placement"}</h2>
        {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
          {tab==="Content"&&<>

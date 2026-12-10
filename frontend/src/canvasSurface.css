@@ -37,7 +37,7 @@
 .bzCanvasShareMenu{flex-wrap:wrap;justify-content:center}.bzCanvasShareMenu :is(a,button){display:grid;place-items:center;min-width:34px;min-height:34px;padding:4px}
 .bzCanvasShareMenu svg{width:19px;height:19px;fill:currentColor}.bzCanvasShareMenu button svg{fill:none}
 .bzCanvasIconImage{width:21px;height:21px;object-fit:contain}
-.bzCanvasLogoApplied.top{background:var(--bz-logo-bg);color:var(--bz-logo-color)}
+:root .bzCanvasLogoApplied.top[data-desktop]{background:var(--bz-logo-bg);color:var(--bz-logo-color)}
 .bzCanvasLogoApplied .brand .logo{width:var(--bz-logo-width);height:auto;max-height:64px;object-fit:contain}
 .bzCanvasLogoApplied .brand .logo[data-shape=circle]{aspect-ratio:1;object-fit:cover}
 .bzCanvasLogoApplied[data-desktop=center] .brand{margin-inline:auto}.bzCanvasLogoApplied[data-desktop=right] .brand{order:2}
