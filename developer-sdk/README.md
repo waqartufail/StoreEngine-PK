@@ -13,7 +13,7 @@ Each environment has independent credentials, database and API base /api/v1. Use
 1. Primary Admin enables Public API and registers a private app in Developer Tools → Developer Center. Obtain its Client ID.
 2. On your own server, call createPkce() / create_pkce(). Save the private verifier securely; give only the challenge to the merchant.
 3. Admin selects Authorize, checks scopes and explicitly approves. Transfer the one-time code securely within five minutes.
-4. Exchange using JSON POST /api/developer/token with grant_type=authorization_code, client_id, code and code_verifier. The bearer token expires in one hour; reauthorize when expired. This manual PKCE flow is not a standard browser redirect OAuth provider. No refresh tokens.
+4. Exchange using JSON POST /api/developer/token with grant_type=authorization_code, client_id, code and code_verifier. The bearer token expires in one hour. Store the rotating refresh token securely; call refreshToken / refresh_token with client ID before its 30-day expiration. Persist both replacement tokens atomically and never use the previous refresh token again. This manual PKCE flow is not a standard browser redirect OAuth provider.
 5. Use the access token only in the selected environment. One active app token; a new exchange replaces the old one. Editing/disabling/revoking the app removes existing access.
 
 ## JavaScript example

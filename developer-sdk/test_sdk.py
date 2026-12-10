@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 import io
-from buildzy import BuildzyClient, create_pkce, exchange_code, sandbox, verify_webhook
+from buildzy import BuildzyClient, create_pkce, exchange_code, sandbox, verify_webhook, refresh_token
 
 class MockOpener:
     def __init__(self): self.calls=[]
@@ -29,6 +29,11 @@ class SDKTests(unittest.TestCase):
         with self.assertRaises(ValueError): c.product("https://evil.test")
         sandbox("products",opener=op)
         self.assertIsNone(op.calls[3].get_header("Authorization"))
+    def test_refresh(self):
+        op=MockOpener()
+        refresh_token("id","secret",opener=op)
+        self.assertEqual(json.loads(op.calls[0].data)["grant_type"],"refresh_token")
+        self.assertIsNone(op.calls[0].get_header("Authorization"))
     def test_webhook(self):
         sig="v1="+hmac.new(b"secret",b"1000."+b'{"id":1}',hashlib.sha256).hexdigest()
         self.assertTrue(verify_webhook("secret","1000",sig,b'{"id":1}',now=1000))

@@ -46,6 +46,9 @@ def _request(url, method="GET", token=None, body=None, opener=None):
 def exchange_code(client_id,code,verifier,environment="dev",opener=None):
     return _request(ORIGINS[environment]+"/api/developer/token","POST",body={"grant_type":"authorization_code","client_id":client_id,"code":code,"code_verifier":verifier},opener=opener)
 
+def refresh_token(client_id,token,environment="dev",opener=None):
+    return _request(ORIGINS[environment]+"/api/developer/token","POST",body={"grant_type":"refresh_token","client_id":client_id,"refresh_token":token},opener=opener)
+
 def sandbox(operation,body=None,environment="dev",opener=None):
     return _request(ORIGINS[environment]+"/api/developer/sandbox","POST",body={**(body or {}),"operation":operation},opener=opener)
 
