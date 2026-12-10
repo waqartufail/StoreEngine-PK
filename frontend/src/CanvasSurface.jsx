@@ -52,7 +52,7 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
      onKeyDown={e=>{if(!enabled)return;if(e.key==="Escape"&&active){e.stopPropagation();reveal(false);e.currentTarget.focus();}else if(e.target===e.currentTarget&&revealKeys.includes(e.key)){e.preventDefault();reveal(!active);}}}>
      {enabled&&<span className="bzCanvasScreenReader" id={heroHint}>Press Enter to switch between the cover and promo.</span>}
      <div className="bzCanvasHeroFaces">
-       <div className="bzCanvasHeroFront" style={b.appearance||b.background?canvasBackground(b.background,"",b.appearance,b.color):undefined} inert={active?"":undefined}>
+       <div className="bzCanvasHeroFront" data-composition={b.composition||"cover"} style={b.appearance||b.background?canvasBackground(b.background,"",b.appearance,b.color):undefined} inert={active?"":undefined}>
          {cover&&<img className="bzCanvasHeroMedia" style={{objectFit:b.fit}} src={cover} alt={b.alt}/>}
          <div className="bzCanvasHeroCopy bzCanvasEffectTarget">{title}<p>{b.text}</p>{action}</div>
          {b.layout==="slider"&&navigate}

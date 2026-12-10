@@ -132,7 +132,7 @@ export function cleanCanvasBlock(b={},kind=b?.type){
     layout:one(b?.layout,["single","slider","grid","mosaic"],kind==="gallery"?"grid":"single"),
     action:s(b?.action,60),href:canvasLink(b?.href)
   };
-  if(kind==="hero"){value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
+  if(kind==="hero"){if(["left","right"].includes(b?.composition))value.composition=b.composition;value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
   if(["gallery","hero"].includes(kind))value.images=Array.isArray(b?.images)?b.images.slice(0,10).flatMap(x=>{const url=canvasUrl(x?.url);return url?[{url,alt:s(x?.alt,120)}]:[];}):[];
   if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
   return value;
@@ -152,7 +152,7 @@ export function cleanBuildzyCanvas(v){
     pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

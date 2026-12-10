@@ -187,3 +187,21 @@
 .bzCanvasCartTotals dd{margin:0;font-variant-numeric:tabular-nums;text-align:end;white-space:nowrap;font-weight:600}
 .bzCanvasCartTotals [data-summary-row=total]{border-top:1px solid currentColor;font-weight:700}
 .bzUniversalStore .drawer[data-cart-amount=false] :is(.bzCheckoutItemHeader,.bzCheckoutItem){grid-template-columns:minmax(0,1fr) auto}
+
+/* A template's photo and copy can be separate columns or the usual cover. */
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;
+}
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia)::after{content:none}
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{
+  position:relative;inset:auto;min-height:0;height:100%;max-height:var(--bz-hero-image-cap,420px);z-index:auto;
+}
+.bzCanvasHeroFront[data-composition=right] .bzCanvasHeroMedia{order:2}
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroCopy{align-self:center;padding:clamp(15px,4vw,36px)}
+.bzCanvasHeroFront[data-composition=right] .bzCanvasSlideButtons{right:12px;left:auto}
+@media(max-width:650px){
+  .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){grid-template-columns:1fr}
+  .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{order:0;max-height:260px;aspect-ratio:16/9}
+}
+.bzVisualStage[data-device=mobile] .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){grid-template-columns:1fr}
+.bzVisualStage[data-device=mobile] .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{order:0;max-height:260px;aspect-ratio:16/9}

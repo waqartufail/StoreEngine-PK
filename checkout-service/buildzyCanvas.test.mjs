@@ -153,3 +153,25 @@ test("the common effect and color formats persist across blocks, header, menu, c
  assert.equal(cleanBuildzyCanvas({version:1,cart:{rows:[]}}).cart.rows.length,0);
  assert.match(menuAppearanceStyle({mode:"header"},{appearance:gradient})["--bz-menu-fill"],/linear-gradient/);
 });
+
+test("Canvas template publishing respects prices, licenses, retirement and tenant isolation",()=>{
+ const p=new URLSearchParams(),state=seed(),brand={name:"Test",browserTitle:"Test",theme:"royal",homepage:{}};
+ const shop={slug:"first",brand:{...brand},version:1},other={slug:"other",brand:{...brand},version:1};
+ state.stores.push(shop,other);
+ state.templateLaunchPrices={jewel:1200};
+ const put=(tenant,templateId)=>route(state,["admin","brand"],p,"PUT",{...tenant.brand,version:tenant.version,homepage:{layout:JSON.stringify({canvas:{version:1,pages:{home:{blocks:[control("hero","hero",{composition:"left"})]}},templateId}})}},tenant);
+ assert.throws(()=>put(shop,"missing-id"),/Unknown template/);
+ assert.throws(()=>put(shop,"jewel"),e=>e.status===409&&/Executive approval/.test(e.message));
+ assert.equal(shop.brand.homepage.layout,undefined);
+ put(shop,"pantry");
+ assert.equal(shop.templateLicenses.pantry.grantedFree,true);
+ assert.equal(JSON.parse(shop.brand.homepage.layout).canvas.pages.home.blocks[0].composition,"left");
+ shop.templateLicenses.jewel={status:"Approved",fee:1200};
+ put(shop,"jewel");
+ assert.equal(JSON.parse(shop.brand.homepage.layout).canvas.templateId,"jewel");
+ assert.throws(()=>put(other,"jewel"),e=>e.status===409);
+ assert.equal(other.brand.homepage.layout,undefined);
+ state.templateOverrides={corner:{published:false}};
+ assert.throws(()=>put(other,"corner"),e=>e.status===409);
+ assert.equal(cleanBuildzyCanvas({version:1,templateId:"javascript:foo"}).templateId,undefined);
+});

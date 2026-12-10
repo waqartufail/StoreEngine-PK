@@ -16,6 +16,8 @@ import StoreMenuEditor from "./StoreMenuEditor";
 import StoreMenu from "./StoreMenu";
 import {sortProducts} from "./categories";
 import VariantSelector from "./VariantSelector";
+import {MerchantBusinessTemplates} from "./BusinessTemplates";
+import {canvasFromTemplate} from "./canvasBusinessTemplate";
 
 const blank=()=>({version:1,pages:{}});
 const emptyPage={blocks:[],color:"",image:"",layout:"flow"};
@@ -63,7 +65,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const {canvas,journey}=state.now;
  const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
  const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
- const [ratio,A]=useState(null),[dock,setDock]=useState(null);
+ const [ratio,A]=useState(null),[dock,setDock]=useState(null),[templates,setTemplates]=useState(false);
+ const templatesDialog=useRef(null),templatesButton=useRef(null);
  const studio=useRef(null),toolbar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
  const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null);
  const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
@@ -114,6 +117,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  },[pending]);
  useEffect(()=>{
    const key=e=>{
+     if(templatesDialog.current?.open)return;
      if(e.key==="Escape"&&preview){V(false);return;}
      if(e.key==="Escape"&&dock){studio.current?.querySelector('[aria-controls="bz-visual-'+dock.which+'"]')?.focus({preventScroll:true});setDock(null);return;}
      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.target?.matches("textarea,input,select,[contenteditable]")){e.preventDefault();undo(e.shiftKey);}
@@ -154,6 +158,18 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    const y=top??Math.max(0,...activePage.blocks.map(x=>x.top+x.height+16));
    const b=cleanCanvasBlock({id,type,top:y,label:({hero:"Welcome to "+brand.name,products:"Shop our products",text:"Your story",footer:brand.name})[type]||"",action:type==="hero"?"Shop now":type==="button"?"Learn more":"",href:type==="hero"?"#catalog":"",left,width});
    pageAt(page,p=>({...p,blocks:[...p.blocks.slice(0,index),b,...p.blocks.slice(index)]}));K(null);pick(id);B("");
+ }
+ function openTemplates(){
+   setDock(null);setTemplates(true);templatesDialog.current?.showModal();
+ }
+ function selectTemplate(item){
+   if(locked)return;
+   if(canvas.pages.home?.blocks.length&&!window.confirm("Replace the Home layout in this draft? Other pages and checkout stay unchanged. You can undo this."))return;
+   try{
+     const next=canvasFromTemplate(canvas,brand,item,()=>"control-"+crypto.randomUUID().replaceAll("-",""));
+     updateCanvas(()=>next);pagePick("home");V(false);templatesDialog.current?.close();
+     B(item.name+" added to your Home draft. Edit the blocks, then publish when ready.");
+   }catch(e){templatesDialog.current?.close();B(e.message);}
  }
  function startFromStore(){
    const home=brand.homepage||{},id=()=>"control-"+crypto.randomUUID().replaceAll("-","");
@@ -298,6 +314,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </div>
      <button type="button" title="Undo" aria-label="Undo" disabled={!state.past.length||locked} onClick={()=>undo()}><Undo2 size={18}/></button>
      <button type="button" title="Redo" aria-label="Redo" disabled={!state.next.length||locked} onClick={()=>undo(true)}><Redo2 size={18}/></button>
+     <button ref={templatesButton} type="button" className="secondary" disabled={locked} onClick={openTemplates}><Layers size={17}/> Business Templates</button>
      <span className="bzCanvasStatus" role="status">{pending?"Unsaved edits":changed?"Draft saved":"Published layout"}</span>
      <button type="button" className="secondary" aria-pressed={preview} onClick={()=>{setDock(null);V(!preview);}}>{preview?"Back to editing":"Preview"}</button>
      <button type="button" className="secondary" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
@@ -305,6 +322,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    </header>
    {(status||canvasMessage||imageBusy)&&<div className="bzVisualStatus"><Message text={imageBusy?"Uploading file…":status||canvasMessage}/></div>}
    {!changed&&recovery?.draft?.layout?.canvas&&<button className="secondary bzCanvasResume" type="button" onClick={resume}>Resume saved draft</button>}
+   <dialog ref={templatesDialog} aria-labelledby="bz-visual-template-title" className="bzVisualTemplateDialog"
+      onClose={()=>{setTemplates(false);templatesButton.current?.focus({preventScroll:true});}}>
+     <div className="bzVisualTemplateHeading"><h2 id="bz-visual-template-title">Business Templates</h2>
+       <button type="button" className="secondary" autoFocus onClick={()=>templatesDialog.current?.close()}>Close templates</button></div>
+     {templates&&<MerchantBusinessTemplates settings={{brand}} selectedTemplate={canvas.templateId} onUseInCanvas={selectTemplate}/>}
+   </dialog>
    <dialog className="bzCanvasExitDialog" ref={dialog} aria-labelledby="bz-visual-exit" onCancel={e=>{if(locked)e.preventDefault();}}>
      <h2 id="bz-visual-exit">Exit with unsaved edits?</h2><p>Your live store will not change.</p>{status&&draftBusy===false&&<Message text={status}/>}
      <div className="actions"><button type="button" className="secondary" disabled={locked} onClick={()=>dialog.current.close()}>Stay in Studio</button><button type="button" className="secondary" disabled={locked} onClick={()=>{dialog.current.close();canvasExit();}}>Discard edits</button><button type="button" className="cta" disabled={!recovery||locked} onClick={()=>draft(true)}>Save draft and exit</button></div>
@@ -375,6 +398,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            <Input label="Left position (%)" type="number" min={0} max={100-block.width} value={block.left} edit={v=>patchBlock("left",Math.min(100-block.width,Math.max(0,v)))}/>
            <Input label="Top position (px)" type="number" min={0} max={10000} value={block.top} edit={v=>patchBlock("top",Math.min(10000,Math.max(0,v)))}/>
            <Input label="Height (px)" type="number" min={24} max={760} value={block.height} edit={v=>patchBlock("height",Math.min(760,Math.max(24,v)))}/>
+           {block.type==="hero"&&<Select label="Hero composition" value={block.composition||"cover"} choices={{cover:"Full cover",left:"Image on left",right:"Image on right"}} edit={v=>patchBlock("composition",v)}/>}
            {["hero","image"].includes(block.type)&&<Select label="Image fit" value={block.fit} choices={["cover","contain"]} edit={v=>patchBlock("fit",v)}/>}
          </>}
          {tab==="Interaction"&&<>
@@ -389,7 +413,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <CanvasAppearanceControls label="Page colors" value={activePage.appearance} legacy={{background:activePage.color}} edit={v=>patchPage("appearance",v)} backgroundLabel="Page background color"/>
          <Source key={page} label="Page background image" value={activePage.image} edit={v=>patchPage("image",v)} upload={upload}/>
          {page==="home"&&!canvas.pages.home&&<><button type="button" className="secondary" onClick={()=>pageAt("home",()=>({...emptyPage}))}>Use a blank home page</button><button type="button" className="secondary" onClick={startFromStore}>Start from store branding</button></>}
-         {page==="home"&&canvas.pages.home&&<button type="button" className="secondary" onClick={()=>{if(window.confirm("Restore the existing storefront layout in this draft?"))updateCanvas(c=>{const pages={...c.pages};delete pages.home;return {...c,pages};});}}>Use existing home layout</button>}
+         {page==="home"&&canvas.pages.home&&<button type="button" className="secondary" onClick={()=>{if(window.confirm("Restore the existing storefront layout in this draft?"))updateCanvas(c=>{const {templateId,...rest}=c,pages={...c.pages};delete pages.home;return {...rest,pages};});}}>Use existing home layout</button>}
          {page==="bag"&&<button type="button" onClick={()=>pick("cart")}>Cart layout & summary</button>}
          {!["home","bag","product","receipt"].includes(page)&&<><Select label="Checkout mode" value={flow.mode} choices={{one:"One page",sequential:"Sequential",custom:"Custom steps"}} edit={v=>setFlow("mode",v)}/><Check label="Separate review step" value={flow.review} edit={v=>setFlow("review",v)}/><Select label="Order summary" value={flow.summaryPosition} choices={["left","right","bottom"]} edit={v=>setFlow("summaryPosition",v)}/><Input label="Place order label" value={flow.placeLabel} edit={v=>setFlow("placeLabel",v)}/></>}
          {page==="receipt"&&<Input label="Thank-you heading" value={journey.confirmation.heading} edit={v=>apply(d=>({...d,journey:{...d.journey,confirmation:{...d.journey.confirmation,heading:v}}}))}/>}

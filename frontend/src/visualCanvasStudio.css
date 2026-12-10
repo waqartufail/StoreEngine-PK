@@ -115,3 +115,12 @@
  .bzVisualStage:not([data-device=mobile]) .bzCanvasCartGrid[data-cart-summary=left]>.bzCanvasCartSummary{grid-column:1;grid-row:1}
  .bzVisualStage:not([data-device=mobile]) .bzCanvasCartGrid[data-cart-summary=left]>.bzCanvasCartPreviewItem{grid-column:2;grid-row:1}
 }
+.bzVisualTemplateDialog{
+  width:min(1040px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);
+  box-sizing:border-box;padding:0 16px 16px;overflow:auto;overscroll-behavior:contain;
+  border:1px solid var(--line,#ded2ed);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#231830);
+}
+.bzVisualTemplateDialog::backdrop{background:#170e27ac}
+.bzVisualTemplateHeading{position:sticky;top:0;z-index:2;background:inherit;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px 0}
+.bzVisualTemplateHeading h2{margin:0;font-size:clamp(1.05rem,3vw,1.45rem)}
+.bzVisualTemplateDialog .businessTemplateGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}

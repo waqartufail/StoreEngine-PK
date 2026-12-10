@@ -31,7 +31,11 @@ try{
     page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
     const brand={slug:"canvas-test",name:"Canvas Test",browserTitle:"Canvas Test",theme:"royal",homepage:{},socialLinks:[]};
     let recovery={revision:0,draft:null,library:[],versions:[]};
-    let throwSave=true,publishes=0,uploads=0;
+    let throwSave=true,publishes=0,uploads=0,templateRequested=false;
+    const galleryRows=[
+      {id:"pantry",name:"Pantry Market",industry:"Grocery",collection:"essential",theme:"meadow",free:true,fee:0,layout:{heroStyle:"left",heroAlign:"left"},experience:{style:"slider"}},
+      {id:"jewel",name:"Velvet Vault",industry:"Jewellery",collection:"premium",theme:"copper",free:false,fee:1200,layout:{heroStyle:"cover"},experience:{style:"classic"}},
+    ];
     const storedPath="/api/media/"+"b".repeat(64);
     await ctx.route("https://canvas.example/**",async route=>{
       const {pathname}=new URL(route.request().url()),method=route.request().method();
@@ -46,6 +50,12 @@ try{
       if(pathname===storedPath||pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
       if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
+      if(pathname==="/api/admin/templates"){
+        if(method==="PUT"){
+          assert.deepEqual(route.request().postDataJSON(),{id:"jewel",action:"Request",fee:1200});templateRequested=true;
+        }
+        return route.fulfill({json:{last:"",rows:galleryRows.map(x=>({...x,...(templateRequested&&x.id==="jewel"?{status:"Pending"}:{})}))}});
+      }
       if(pathname==="/api/admin/design-recovery"){
         if(method==="PUT"){
           if(throwSave){throwSave=false;return route.fulfill({status:503,json:{message:"Simulated save failure"}});}
@@ -56,6 +66,19 @@ try{
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
+        if(publishes===1){
+          assert.equal(req.version,2);
+          assert.equal(layout.canvas.templateId,"pantry");
+          assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products","section","footer"]);
+          assert.equal(layout.canvas.pages.home.blocks[0].label,"Handpicked for your pantry");
+          assert.equal(layout.canvas.pages.home.blocks[0].composition,"left");
+          assert.equal(layout.canvas.pages.home.blocks[0].images.length,3);
+          assert.equal(layout.canvas.pages.bag.blocks[0].hover,"wipe");
+          assert.equal(layout.canvas.card.shape,"circle");
+          assert.equal(layout.journey.guest.mode,"sequential");
+          brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
+          return route.fulfill({json:{}});
+        }
         assert.equal(req.version,1);
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
         assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"video");
@@ -386,6 +409,40 @@ try{
     await exit.click();await launcher.waitFor();
     await launcher.click();await toolbox.getByRole("button",{name:"Text",exact:true}).click();await exit.click();
     await prompt.getByRole("button",{name:"Discard edits"}).click();await launcher.waitFor();
+    await launcher.click();
+    const templates=canvas.getByRole("button",{name:"Business Templates",exact:true});
+    const gallery=canvas.getByRole("dialog",{name:"Business Templates",exact:true});
+    await templates.click();
+    await gallery.getByRole("combobox",{name:"Category"}).selectOption("Grocery");
+    await gallery.getByRole("tab",{name:/^Gold/}).click();
+    const paid=gallery.locator("article").filter({hasText:"Velvet Vault"});
+    assert.equal(await paid.getByRole("button",{name:"Use in Canvas"}).count(),0);
+    await paid.getByRole("button",{name:/Request/}).click();
+    await paid.getByRole("button",{name:"Request pending"}).waitFor();
+    await gallery.getByRole("tab",{name:/^Basic/}).click();
+    const free=gallery.locator("article").filter({hasText:"Pantry Market"}).getByRole("button",{name:"Use in Canvas"});
+    await free.click();
+    await gallery.waitFor({state:"hidden"});
+    assert.equal(publishes,1,"choosing a template must not write the live store");
+    const draftHero=stage.locator(".bzCanvasHeroBlock");
+    await draftHero.waitFor();
+    assert.equal(await draftHero.locator(".bzCanvasHeroFront").getAttribute("data-composition"),"left");
+    await canvas.getByRole("button",{name:"Undo",exact:true}).click();
+    await stage.getByRole("heading",{name:"Canvas test hero"}).waitFor();
+    await templates.click();await free.click();
+    await draftHero.click();
+    await props.getByLabel("Title",{exact:true}).fill("Handpicked for your pantry");
+    await canvas.getByRole("button",{name:"Publish design",exact:true}).click();
+    await canvas.getByText("Store design published.",{exact:true}).waitFor();
+    assert.equal(publishes,2);
+    const themed=await ctx.newPage();themed.on("pageerror",e=>errors.push(e.message));
+    await load(themed,"/store/canvas-test");
+    await themed.getByRole("heading",{name:"Handpicked for your pantry"}).waitFor();
+    assert.equal(await themed.locator(".bzCanvasHeroFront").getAttribute("data-composition"),"left");
+    assert.equal(await themed.locator(".bzCanvasCardGrid article").count(),9,"template uses the real catalog only");
+    assert.equal(await themed.locator(".bzCanvasHeroFront").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?2:1);
+    await themed.close();
+
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");
     await ctx.close();
