@@ -1,3 +1,4 @@
+import {ManualGuideMenu} from "./ManualGuide";
 import AICenter from "./AICenter";
 import {AppMarketplace} from "./AppMarketplace";
 import DeveloperCenter from "./DeveloperCenter";
@@ -309,6 +310,7 @@ export function Admin({ settings, refresh, logout }) {
       <main className="merchantMain bzAdminArtworkMain"><MobileQuickNavigation active={id?"orders":tab} go={go}/><PanelArtwork Icon={panelIcons[id?"orders":tab]}/>
         <div className="portalHeaderRow"><MobileAppControl role="admin"/><WorkspaceRibbon role="admin" section={id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
         {!["announcement","headerDesigner"].includes(tab)&&<h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tab==="commerceChannels"?channelTitle:tabs[tab]}</h1>}
+        <ManualGuideMenu screen={id?"orders":tab} title={id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]} provider={tab==="payments"?String(selectedPayment||""):tab==="commerceChannels"?String(selectedChannel||""):""}/>
         {id ? <Detail id={id} settings={settings}/> : (<>
             <Message text={a.message || (["products","orders"].includes(tab) && syncError)} />
             {publisher.target && <Message text={publisher.status} />}
