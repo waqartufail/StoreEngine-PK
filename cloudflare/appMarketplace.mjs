@@ -33,7 +33,8 @@ const schema=[
 "CREATE TRIGGER IF NOT EXISTS app_market_install_created AFTER INSERT ON app_market_installs BEGIN INSERT INTO app_market_history(listing_id,store_id,kind,status,at) VALUES(new.listing_id,new.store_id,'Installation',new.status,new.updated_at); END",
 "CREATE TRIGGER IF NOT EXISTS app_market_install_changed AFTER UPDATE OF status ON app_market_installs WHEN old.status<>new.status BEGIN INSERT INTO app_market_history(listing_id,store_id,kind,status,at) VALUES(new.listing_id,new.store_id,'Installation',new.status,new.updated_at); END"];
 const initialized=new WeakSet();
-async function init(db){if(initialized.has(db))return;await initDeveloperEcosystem(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+export async function initMarketplace(db){if(initialized.has(db))return;await initDeveloperEcosystem(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+const init=initMarketplace;
 const view=x=>({id:x.id,termDays:x.term_days||0,previousListing:x.previous_listing||null,publisherStoreId:x.publisher_store_id,name:x.name,description:x.description,category:x.category,version:x.version,redirectUri:x.redirect_uri,scopes:JSON.parse(x.scopes),price:x.price,currency:"PKR",status:x.status,revision:x.revision,reason:x.reason,createdAt:x.created_at,updatedAt:x.updated_at,rating:x.rating??null,reviewCount:x.review_count??0});
 const installView=x=>({id:x.id,termDays:x.term_days||0,expiresAt:x.expires_at||null,storeId:x.store_id,listingId:x.listing_id,appId:x.app_id,status:x.status,price:x.price,reference:x.reference,paymentMethod:x.payment_method||null,paymentLabel:x.payment_label||null,revision:x.revision,name:x.name,listingStatus:x.listing_status,updatedAt:x.updated_at});
 const categories=["Inventory","Orders","Marketing","Analytics","Shipping","Accounting","Other"];
