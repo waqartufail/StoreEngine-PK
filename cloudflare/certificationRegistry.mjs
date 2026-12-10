@@ -1,0 +1,44 @@
+import {certificationCatalog,evaluateCertification,approvedCertificationCoverage} from "../checkout-service/manualCertification.mjs";
+export function certificateEnvironment(env){
+ const id=env.FIREBASE_PROJECT_ID,origin=env.PAGES_ORIGIN;
+ if(id==="buildzy-dev"&&origin==="https://storeengine-dev-web.pages.dev")return "DEV";
+ if(id==="buildzy-qa"&&origin==="https://storeengine-qa-web.pages.dev")return "QA";
+ // Production must be configured explicitly; never infer it from unknown deployment.
+ if(env.CERTIFICATION_ENVIRONMENT==="PROD"&&id&&!["buildzy-dev","buildzy-qa"].includes(id)&&origin)return "PROD";
+ return "UNVERIFIED";
+}
+export async function initCertificates(db){
+ await db.batch([
+ db.prepare("CREATE TABLE IF NOT EXISTS manual_guide_progress (store_id INTEGER NOT NULL, step_key TEXT NOT NULL, PRIMARY KEY(store_id,step_key))"),
+ db.prepare("CREATE TABLE IF NOT EXISTS certification_registry (id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, policy_key TEXT NOT NULL, environment TEXT NOT NULL, title TEXT NOT NULL, provider TEXT NOT NULL, recipient TEXT NOT NULL, store_name TEXT NOT NULL, issued_at TEXT NOT NULL, revoked_at TEXT, UNIQUE(store_id,policy_key,environment))"),
+ db.prepare("CREATE TABLE IF NOT EXISTS certification_email_outbox (certificate_id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, email TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0)")
+ ]);
+}
+export async function certificationStatus(db,env,shop,steps=null){
+ await initCertificates(db);
+ if(!steps){const rows=await db.prepare("SELECT step_key FROM manual_guide_progress WHERE store_id=?").bind(shop.id).all();steps=Object.fromEntries((rows.results||[]).map(r=>[r.step_key,true]));}
+ const environment=certificateEnvironment(env);
+ const rows=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at,revoked_at FROM certification_registry WHERE store_id=? AND environment=? ORDER BY issued_at DESC").bind(shop.id,environment).all();
+ const issued=rows.results||[];
+ return {environment,issued,policies:certificationCatalog.map(policy=>({...policy,...evaluateCertification({policy,coverage:approvedCertificationCoverage[policy.key],steps,verification:null,environment}),issued:issued.find(r=>r.policy_key===policy.key&&!r.revoked_at)||null}))};
+}
+// Only trusted server code may supply verified evidence, never request bodies.
+// Coverage remains closed until approved canonical guide requirements are registered.
+export async function issueEligibleCertificates(db,env,shop,steps,verificationByKey={}){
+ const environment=certificateEnvironment(env);
+ const email=String(shop.adminEmail||shop.email||"").trim();
+ const recipient=String(shop.adminName||"").trim(),name=String(shop.brand?.name||shop.name||"").trim();
+ if(!recipient||!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return [];
+ const issued=[];
+ for(const policy of certificationCatalog){
+ const result=evaluateCertification({policy,coverage:approvedCertificationCoverage[policy.key],steps,verification:verificationByKey[policy.key],environment});
+ if(!result.eligible)continue;
+ const id="BZ-"+environment+"-"+crypto.randomUUID(),now=new Date().toISOString();
+ await db.batch([
+ db.prepare("INSERT OR IGNORE INTO certification_registry(id,store_id,policy_key,environment,title,provider,recipient,store_name,issued_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,shop.id,policy.key,environment,policy.title,policy.provider,recipient,name,now),
+ db.prepare("INSERT OR IGNORE INTO certification_email_outbox(certificate_id,store_id,email) SELECT id,store_id,? FROM certification_registry WHERE id=?").bind(email,id)
+ ]);
+ const row=await db.prepare("SELECT id FROM certification_registry WHERE id=?").bind(id).first();if(row)issued.push(id);
+ }
+ return issued;
+}
