@@ -1,4 +1,5 @@
 import React from "react";
+import ManualGuidePage from "../src/ManualGuide";
 import { createRoot } from "react-dom/client";
 import { Admin, AccountPortal } from "../src/Management";
 import { Owner } from "../src/Accounts";
@@ -11,6 +12,7 @@ const subscribe = (fn) => {
 };
 function App() {
   React.useSyncExternalStore(subscribe, currentPath);
+  if(new URLSearchParams(location.search).has("manual"))return <ManualGuidePage/>;
   return (
     <AccountPortal
       role={__NW_ROLE__}
