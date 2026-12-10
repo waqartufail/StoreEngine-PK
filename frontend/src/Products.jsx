@@ -123,7 +123,7 @@ export default function Products({ products, reload }) {
           <form className="form productAdditionForm" onSubmit={save}>
             {field("name","Product name",{required:true,maxLength:160})}
             <div className="productAdditionColumn">{p.productType==="bundle"?<p>Stock calculated from bundle components</p>:!p.variants?.length?field("stock","Stock quantity",{type:"number",min:0,required:true}):<p>Total variant stock: {p.variants.reduce((sum,v)=>sum+Number(v.stock),0)}</p>}</div>
-            <div className="productCompactPair">{field("netQuantity","Net quantity",{type:"number",min:".001",max:"10000000",step:".001",placeholder:"e.g. 250"})}<Select label="Product unit" values={["g","ml"]} value={p.netUnit} onChange={e=>set(old=>({...old,netUnit:e.target.value}))}/></div>
+            <div className="productCompactPair">{field("netQuantity","Net quantity",{type:"number",min:p.netUnit==="pcs"?"1":".001",max:"10000000",step:p.netUnit==="pcs"?"1":".001",placeholder:p.netUnit==="pcs"?"e.g. 12":"e.g. 250"})}<Select label="Product unit" values={["g","ml","pcs"]} value={p.netUnit} onChange={e=>set(old=>({...old,netUnit:e.target.value}))}/></div>
             {field("description","Description")}
             {field("sku","SKU",{maxLength:80})}
             {field("weightKg","Packed shipping weight (kg)",{type:"number",step:".001",min:".001",required:true})}

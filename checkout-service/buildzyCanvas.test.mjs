@@ -1,3 +1,4 @@
+import {exportCsv,prepareProductCsv,productCsvTemplate} from "../frontend/src/inventoryCsv.js";
 import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -254,4 +255,37 @@ test("header dropdowns preserve menu settings and reject unsafe entries",()=>{
  assert.equal(menu.items[2].icon,"");
  const overflow=structuredClone(base);overflow.menu.items=Array.from({length:20},(_,i)=>({id:"item-"+i,target:"catalog",label:"Item "+i}));
  assert.equal(cleanBuildzyCanvas({version:1,headerActions:[overflow]}).headerActions[0].menu.items.length,12);
+});
+
+const csvBase={name:"Lipstick",category:"Cosmetics",price:140,stock:8,sku:"LIP-001",weightKg:0.1,shippingCharge:0,published:false};
+const prepareCsvFixture=(v)=>prepareProductCsv(exportCsv([{...csvBase,...v}]));
+const csvFixtureStore=()=>({slug:"csv-fixture",products:[],orders:[],brand:{slug:"csv-fixture"},config:{}});
+
+test("simple variant names allocate stock exactly, normalize SKUs, and create products with piece quantities",()=>{
+ const parsed=prepareCsvFixture({variants:"Ruby Red, Nude Pink, Coral",variantOptionName:"Shade",netQuantity:12,netUnit:"pcs"});
+ assert.deepEqual(parsed.rows[0].variants.map(v=>[v.label,v.sku,v.stock]),[
+  ["Ruby Red","LIP-001-V1",3],["Nude Pink","LIP-001-V2",3],["Coral","LIP-001-V3",2],
+ ]);
+ const state=seed(),shop=csvFixtureStore(),other=csvFixtureStore();
+ state.stores.push(shop,other);
+ const [p]=route(state,["admin","products","bulk"],new URLSearchParams(),"POST",{mode:"create",rows:parsed.rows},shop);
+ assert.equal(p.stock,8);assert.equal(p.netQuantity,12);assert.equal(p.netUnit,"pcs");assert.equal(p.published,false);
+ assert.equal(other.products.length,0);
+ assert.equal(parsed.allocations.length,1);
+ assert.equal(prepareProductCsv(productCsvTemplate()).rows[0].published,false);
+ const fractional=prepareCsvFixture({sku:"PIECES",netQuantity:1.5,netUnit:"pcs"});
+ assert.throws(()=>route(state,["admin","products","bulk"],new URLSearchParams(),"POST",{mode:"create",rows:fractional.rows},shop),/whole pieces/);
+});
+
+test("exported variant JSON keeps explicit stocks and blank stock is not silently assigned",()=>{
+ const variants=[{id:"blue",label:"Blue",sku:"MY-BLUE",stock:0},{id:"green",label:"Green",sku:"MY-GREEN",stock:8}];
+ assert.deepEqual(prepareCsvFixture({variants}).rows[0].variants,variants);
+ assert.deepEqual(prepareCsvFixture({variants}).allocations,[]);
+ assert.deepEqual(prepareCsvFixture({variants:"Red, Blue",stock:0}).rows[0].variants.map(v=>v.stock),[0,0]);
+ assert.throws(()=>prepareCsvFixture({variants:"Red, Blue",stock:""}),/CSV row 2, variants: stock/);
+ assert.throws(()=>prepareCsvFixture({variants:"Red, red"}),/CSV row 2, variants: enter up to 100 unique/);
+ assert.throws(()=>prepareCsvFixture({variants:"[{broken]"}),/CSV row 2, variants: invalid JSON/);
+ assert.throws(()=>prepareCsvFixture({variants:[{label:"Bad",sku:false}]}),/CSV row 2, variants: each variant needs/);
+ const noSku=prepareCsvFixture({variants:"Red",sku:""}).rows[0].variants[0].sku;
+ assert.match(noSku,/^CSV-[A-Z0-9-]+-V1$/);
 });

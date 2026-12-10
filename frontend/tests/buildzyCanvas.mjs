@@ -50,7 +50,10 @@ try{
       if(pathname===storedPath||pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
       if(pathname==="/api/admin/products/bulk"&&method==="POST"){
-        const {mode,rows}=route.request().postDataJSON();assert.equal(mode,"create");assert.equal(rows[0].name,"Imported Assam");csvImports++;
+        const {mode,rows}=route.request().postDataJSON();assert.equal(mode,"create");assert.equal(rows[0].name,csvImports===0?"Imported Assam":"Imported lipstick");
+        assert.deepEqual(rows[0].variants.map(v=>[v.label,v.stock]),[["Ruby Red",3],["Nude Pink",3],["Coral",2]]);
+        if(csvImports===1){assert.equal(rows[0].netQuantity,12);assert.equal(rows[0].netUnit,"pcs");}
+        csvImports++;
         return route.fulfill({json:rows});
       }
       if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9+csvImports},(_,i)=>({id:i+1,name:i===9?"Imported Assam":i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
@@ -591,14 +594,36 @@ try{
     assert.equal(await themed.locator(".bzCanvasHeroFront").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?2:1);
     await themed.close();
     await stage.getByRole("heading",{name:"Shop the collection",exact:true}).click();
-    const csv=props.getByLabel("Upload product CSV",{exact:true});
-    await csv.setInputFiles({name:"products.csv",mimeType:"text/csv",buffer:Buffer.from("name,category,price,stock,weightKg,shippingCharge\nImported Assam,Tea,900,8,0.2,0\n")});
-    const confirmImport=props.getByRole("button",{name:"Confirm import",exact:true});
-    await confirmImport.waitFor();assert.equal(csvImports,0);
-    await confirmImport.click();await props.getByText("1 product imported.",{exact:true}).waitFor();
+    const csv=props.getByLabel("Choose product CSV",{exact:true});
+    const uploadCsv=props.getByRole("button",{name:"Upload CSV",exact:true});
+    assert.equal(await uploadCsv.isDisabled(),true);
+    const csvHeader="name,category,price,stock,weightKg,shippingCharge,sku,variants,netQuantity,netUnit,published";
+    const file=(name,data)=>({name,mimeType:"text/csv",buffer:Buffer.from(csvHeader+"\n"+data+"\n")});
+    await csv.setInputFiles(file("products.csv",'Imported Assam,Tea,900,8,0.2,0,ASSAM,"Ruby Red, Nude Pink, Coral",,,true'));
+    await props.getByText("1 product ready: Imported Assam",{exact:true}).waitFor();
+    await props.getByText("Review stock split for 1 product",{exact:true}).click();
+    await props.getByText(/Ruby Red \(3\).*Nude Pink \(3\).*Coral \(2\)/).waitFor();
+    assert.equal(csvImports,0);
+    await uploadCsv.click();await props.getByText("1 product imported.",{exact:true}).waitFor();
     await stage.getByRole("article",{name:"Imported Assam",exact:true}).waitFor();
     assert.equal(csvImports,1);
 
+    const productPage=await ctx.newPage();productPage.on("pageerror",e=>errors.push(e.message));
+    await load(productPage,"/admin#products");
+    await productPage.getByRole("heading",{name:"Add a product",exact:true}).waitFor();
+    const productImport=productPage.getByRole("group",{name:"Bulk product import",exact:true});
+    const productCsv=productImport.getByLabel("Choose product CSV",{exact:true});
+    const productUpload=productImport.getByRole("button",{name:"Upload CSV",exact:true});
+    await productCsv.setInputFiles(file("bad.csv",'Imported lipstick,Cosmetics,300,8,0.05,0,LIP,[broken,12,pcs,false'));
+    await productImport.getByRole("alert").getByText(/CSV row 2, variants: invalid JSON/).waitFor();
+    assert.equal(await productUpload.isDisabled(),true);
+    assert.equal(csvImports,1);
+    await productCsv.setInputFiles(file("good.csv",'Imported lipstick,Cosmetics,300,8,0.05,0,LIP,"Ruby Red, Nude Pink, Coral",12,pcs,false'));
+    await productImport.getByText("1 product ready: Imported lipstick",{exact:true}).waitFor();
+    await productUpload.click();
+    await productImport.getByText("1 product imported.",{exact:true}).waitFor();
+    assert.equal(csvImports,2);
+    await productPage.close();
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");
