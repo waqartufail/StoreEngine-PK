@@ -3,7 +3,7 @@ import {MobileAppControl,MobilePushControl,NativePairControl} from "./MobileApp"
 import WholesaleStore from "./WholesaleStore";
 import {CanvasCartSummary} from "./CanvasCart";
 import StoreSupport from "./StoreSupport";
-import {canvasCardForSlot} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasCardForSlot,canvasAnnouncementFor} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
@@ -447,6 +447,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   if (journeyPreview==="receipt"||(receipt&&journey.confirmation.mode==="page"))
     return (
       <StudioRoot design={readDesign(data?.brand?.homepage?.layout)} page="receipt">
+        <AnnouncementBar config={canvasAnnouncementFor(receiptDesign?.canvas,"receipt")}/>
         {journey.confirmation.header&&<Header brand={data?.brand} design={readDesign(data?.brand?.homepage?.layout)}/>}
         <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt"/>
         <main className="wrap bzReceiptPage" data-layout={journey.confirmation.layout} style={canvasBackground(canvasReceipt?.color,canvasReceipt?.image,canvasReceipt?.appearance)}>
@@ -471,7 +472,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const design = designConfig;
   const canvas=design.canvas,canvasHeader=canvas?.header?.useCustom?canvas.header:null;
   const canvasColumns=canvasMobileGrid?canvas?.card?.mobileColumns:canvas?.card?.desktopColumns;
-  const canvasJourney=canvas?.pages[!checkout?"bag":journeyPreview?.startsWith("journey-")?journeyPreview.slice(8):flow.mode==="one"?"checkout":step];
+  const journeyPage=!checkout?"bag":journeyPreview?.startsWith("journey-")?journeyPreview.slice(8):flow.mode==="one"?"checkout":step;
+  const canvasJourney=canvas?.pages[journeyPage];
   const blogParam=new URLSearchParams(location.search).get("blog");const articles=brand.seo?.blog||[];const article=articles.find(x=>x.slug===blogParam&&x.published);function blogUrl(id){const u=new URL(link("/store/"+slug),location.href);u.searchParams.set("blog",id);return u.href;}
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
   const collectionParam=new URLSearchParams(location.search).get("collection");
@@ -482,6 +484,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const policyId=new URLSearchParams(location.search).get("policy");
   const wishPage=!productId&&advanced.wishlist.enabled&&new URLSearchParams(location.search).get("wishlist")==="1";
   const policy=!productId&&policyId&&advanced.footer.enabled?advanced.footer.links.find(x=>x.kind==="policy"&&x.published&&x.id===policyId):null;
+  const storefrontPage=productId?"product":customPage?"page:"+customPage:policy?"policy:"+policyId:wishPage?"wishlist":selectedCollection?"collection":blogParam?"blog":"home";
   const storeMenu = canvas?.menu||readStoreMenu(home.menu);
   const menuRow=canvas?.menu?.row||advanced.header.layout;
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
@@ -555,8 +558,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   function renderSearch(){
-    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();setSearchOpen(false);if(productId){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
-      <Search size={19} aria-hidden="true"/><input type="search" aria-label={t("Search products")} placeholder={t("Search products")+"..."} value={search} maxLength={120} onChange={e=>find(e.target.value)}/>
+    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();setSearchOpen(false);if(storefrontPage!=="home"){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
+      {canvas?.search&&canvasHeader?<CanvasIcon kind="search" header={canvasHeader}/>:<Search size={19} aria-hidden="true"/>}<input type="search" aria-label={t("Search products")} placeholder={t("Search products")+"..."} value={search} maxLength={120} onChange={e=>find(e.target.value)}/>
       <button type="submit" aria-label={t("Search products")}><ArrowRight size={18}/></button>
     </form>;
   }
@@ -647,12 +650,12 @@ export default function Store({ slug, productId: requestedProduct }) {
       {(gatewayMessage||resumePayment)&&!embeddedPayment&&<div role="status" className="panel">{gatewayMessage}{resumePayment&&<button type="button" className="cta" disabled={resumeBusy} onClick={()=>resumeEmbedded()}>{resumeBusy?"Checking existing session…":"Resume secure card payment"}</button>}</div>}
       <div className="bzShoppingSurface" hidden={drawer&&fullJourney} inert={drawer&&fullJourney?true:undefined}>
       <StudioBanner design={design} target="header"/>
-      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={advanced.announcement}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={canvasAnnouncementFor(canvas,storefrontPage,advanced.announcement)}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} canvasSearch={canvas?.search?renderSearch():undefined} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
         {(menuRow!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
         {articles.length>0&&<a href={blogUrl("all")}>Blog</a>}{Object.entries(design.pages).filter(([,p])=>p.published&&p.nav).map(([id,p])=><a className="bzCustomNav" key={id} href={pageUrl(id)}>{p.title}</a>)}
-        {advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}>{canvasHeader?<CanvasIcon kind="search" header={canvasHeader}/>:<Search size={20}/>}</button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>advanced.wishlist.page?location.assign(wishlistUrl(slug)):setWishOpen(true)}>{canvasHeader?<CanvasIcon kind="wishlist" header={canvasHeader}/>:<Heart size={20}/>}</button>}
+        {!canvas?.search&&advanced.header.search==="existing"&&(design.searchPosition==="header"||(productId&&design.searchPosition==="banner"))&&renderSearch()}{!canvas?.search&&advanced.header.search==="popup"&&<button className="bzHeaderIcon" type="button" aria-label="Search products" onClick={()=>setSearchOpen(true)}>{canvasHeader?<CanvasIcon kind="search" header={canvasHeader}/>:<Search size={20}/>}</button>}{advanced.wishlist.enabled&&<button className="bzHeaderIcon" type="button" aria-label="Wishlist" onClick={()=>advanced.wishlist.page?location.assign(wishlistUrl(slug)):setWishOpen(true)}>{canvasHeader?<CanvasIcon kind="wishlist" header={canvasHeader}/>:<Heart size={20}/>}</button>}
         {fixedMarket&&<span className="storeLang">{activeMarket?.name||fixedMarket}</span>}{!fixedMarket&&marketCommerce(activeMarket).showSelector&&marketRules.some(r=>r.enabled)&&<label className="storeLang"><select aria-label="Delivery market" value={country} onChange={e=>chooseMarket(e.target.value)}>{!marketRules.some(r=>r.enabled&&r.country===country)&&<option value={country} disabled>Choose market</option>}{marketRules.filter(r=>r.enabled).map(r=><option key={r.country} value={r.country}>{r.name} · {r.displayCurrency||"PKR"}</option>)}</select></label>}
         <label className="storeLang">
           <select
@@ -758,7 +761,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                     <StoreBanner brand={brand} t={t} />
                   </div>
                   <div className="heroText">
-                    {advanced.header.search==="existing"&&design.searchPosition==="banner"&&renderSearch()}
+                    {!canvas?.search&&advanced.header.search==="existing"&&design.searchPosition==="banner"&&renderSearch()}
                     <div className="eyebrow">
                       {copy("heroKicker", brand.name)}
                     </div>
@@ -827,7 +830,7 @@ export default function Store({ slug, productId: requestedProduct }) {
                       </div>
                       <h2>{copy("catalogTitle", "Shop essentials")}</h2>
                     </div>
-                    {advanced.header.search==="existing"&&design.searchPosition==="catalog"&&renderSearch()}
+                    {!canvas?.search&&advanced.header.search==="existing"&&design.searchPosition==="catalog"&&renderSearch()}
 
                   </div>
                   {suggestions.length>0&&<div className="filters" aria-label="Search suggestions">{suggestions.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div>}
@@ -918,6 +921,13 @@ export default function Store({ slug, productId: requestedProduct }) {
           return <StudioSection key={id} design={design} target={id}>{node}</StudioSection>;
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       ))}
+      {storefrontPage==="home"&&canvas?.search&&search.trim()&&canvas.pages.home&&!canvas.pages.home.blocks.some(b=>b.type==="products")&&
+        <section className="wrap" id="catalog" aria-label={t("Search results")}><h2>{t("Search results")}</h2>
+          {filtered.length?<div className={canvas.card?"bzCanvasCardGrid":"grid"} style={canvasGridStyle(canvas.card)}>
+            {filtered.slice(0,progressive.count).map((p,index)=><CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null}/>)}
+            {progressive.more&&<button ref={progressive.sentinel} type="button" onClick={progressive.load}>{t("Load more products")}</button>}
+          </div>:<p>{t("No products found")}</p>}
+        </section>}
       {!blogParam&&!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&!canvas?.pages.home&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
       {!blogParam&&!policyId&&!wishPage&&!wantedPage&&<><TogetherShelf d={productDiscovery} {...{products,productId,fmt,t}} bag={bag.items}/><RecentShelf d={productDiscovery} {...{products,productId}} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></>}
       <DiscoveryOverlays d={productDiscovery} {...{products,slug,fmt,t}} bag={bag.items}/>
@@ -986,6 +996,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             aria-label={checkout?"Checkout":"Shopping bag"} aria-modal="true"
             onClick={(e) => e.stopPropagation()}
           >
+            <AnnouncementBar config={canvasAnnouncementFor(canvas,journeyPage)}/>
             {fullJourney&&flow.header&&<Header brand={brand} design={design}/>}
             <StudioBanner design={design} target={checkout?"checkout":"bag"}/>
             {canvasJourney&&<CanvasPage page={canvasJourney}/>}

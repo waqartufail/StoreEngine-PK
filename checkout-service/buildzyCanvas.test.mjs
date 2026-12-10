@@ -2,7 +2,7 @@ import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
-import {cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+import {canvasAnnouncementFor,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
 
 const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
 
@@ -192,4 +192,20 @@ test("every Canvas section keeps a responsive composition and sanitizes rich tex
  assert.deepEqual(cleanBuildzyCanvas(config),config);
  const legacy=cleanBuildzyCanvas({version:1,pages:{home:{blocks:[control("legacy","section",{text:"Plain text",image:"https://public.example/old.jpg",composition:"unknown",backgroundImage:"javascript:bad"})]}}}).pages.home.blocks[0];
  assert.equal(legacy.composition,undefined);assert.equal(legacy.backgroundImage,undefined);assert.equal(legacy.text,"Plain text");
+});
+
+test("Canvas announcement visibility is page-specific and search slots are sanitized",()=>{
+ const layout=cleanBuildzyCanvas({version:1,search:"right",announcement:{enabled:true,motion:"scroll",
+  pages:["home","payment","page:about","policy:returns","home","constructor","broken/path"],
+  messages:[{text:"Hello",url:"javascript:alert(1)"},{text:"Shop",url:"https://example.com/shop"},{}]}});
+ assert.equal(layout.search,"right");
+ assert.deepEqual(layout.announcement.pages,["home","payment","page:about","policy:returns"]);
+ assert.equal(layout.announcement.messages.length,2);
+ assert.equal(layout.announcement.messages[0].url,"");
+ assert.equal(canvasAnnouncementFor(layout,"home"),layout.announcement);
+ assert.equal(canvasAnnouncementFor(layout,"page:about"),layout.announcement);
+ assert.equal(canvasAnnouncementFor(layout,"bag"),null);
+ assert.equal(canvasAnnouncementFor(null,"home","legacy"),"legacy");
+ assert.equal(canvasAnnouncementFor(null,"receipt","legacy"),null);
+ assert.equal(cleanBuildzyCanvas({version:1,search:"constructor"}).search,undefined);
 });

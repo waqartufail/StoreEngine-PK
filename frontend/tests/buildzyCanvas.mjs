@@ -31,7 +31,7 @@ try{
     page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.accept());
     const brand={slug:"canvas-test",name:"Canvas Test",browserTitle:"Canvas Test",theme:"royal",homepage:{},socialLinks:[]};
     let recovery={revision:0,draft:null,library:[],versions:[]};
-    let throwSave=true,publishes=0,uploads=0,templateRequested=false;
+    let throwSave=true,publishes=0,uploads=0,templateRequested=false,csvImports=0;
     const galleryRows=[
       {id:"pantry",name:"Pantry Market",industry:"Grocery",collection:"essential",theme:"meadow",free:true,fee:0,layout:{heroStyle:"left",heroAlign:"left"},experience:{style:"slider"}},
       {id:"jewel",name:"Velvet Vault",industry:"Jewellery",collection:"premium",theme:"copper",free:false,fee:1200,layout:{heroStyle:"cover"},experience:{style:"classic"}},
@@ -49,7 +49,11 @@ try{
       }
       if(pathname===storedPath||pathname==="/assets/promo.webm")return route.fulfill({contentType:"video/webm",body:promoVideo});
       if(pathname==="/assets/cover.svg"||pathname==="/assets/promo.gif")return route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="brown"/></svg>'});
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9},(_,i)=>({id:i+1,name:i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
+      if(pathname==="/api/admin/products/bulk"&&method==="POST"){
+        const {mode,rows}=route.request().postDataJSON();assert.equal(mode,"create");assert.equal(rows[0].name,"Imported Assam");csvImports++;
+        return route.fulfill({json:rows});
+      }
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9+csvImports},(_,i)=>({id:i+1,name:i===9?"Imported Assam":i?"Tea "+i:"Karak Chai Blend",category:"Tea",salePrice:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
       if(pathname==="/api/admin/templates"){
         if(method==="PUT"){
           assert.deepEqual(route.request().postDataJSON(),{id:"jewel",action:"Request",fee:1200});templateRequested=true;
@@ -80,6 +84,9 @@ try{
           return route.fulfill({json:{}});
         }
         assert.equal(req.version,1);
+        assert.equal(layout.canvas.search,"right");
+        assert.deepEqual(layout.canvas.announcement.pages,["home","shipping"]);
+        assert.equal(layout.canvas.announcement.messages[0].text,"Free shipping on tea");
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
         assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"video");
         assert.equal(layout.canvas.pages.home.blocks[0].composition,"left");
@@ -253,11 +260,41 @@ try{
     if(width>600)await previewHero.hover();else await previewHero.tap({position:{x:10,y:12}});
     await stage.locator("video").evaluate(video=>new Promise((resolve,reject)=>{if(video.readyState>=2)return resolve();video.addEventListener("loadeddata",resolve,{once:true});setTimeout(()=>reject(Error("Studio promo did not load")),5000);}));
     await canvas.getByRole("button",{name:"Back to editing",exact:true}).click();
+    await canvas.getByRole("button",{name:"Back to toolbox",exact:true}).click();
+    await toolbox.getByRole("button",{name:"Announcement Bar",exact:true}).click();
+    await props.getByLabel("Show Announcement Bar",{exact:true}).check();
+    await props.getByRole("button",{name:"Clear all",exact:true}).click();
+    await props.getByLabel("Home",{exact:true}).check();
+    await props.getByLabel("Shipping",{exact:true}).check();
+    await props.getByRole("button",{name:"Add announcement",exact:true}).click();
+    await props.getByLabel("Announcement message 1",{exact:true}).fill("Free shipping on tea");
+    await stage.getByRole("region",{name:"Announcement",exact:true}).getByText("Free shipping on tea").waitFor();
+    const searchHandle=stage.getByRole("button",{name:"Move search bar"});
+    await searchHandle.scrollIntoViewIfNeeded();
+    const sr=await searchHandle.boundingBox(),hr=await stage.locator(".bzVisualHeader").boundingBox();
+    await page.mouse.move(sr.x+15,sr.y+sr.height/2);await page.mouse.down();
+    await page.mouse.move(hr.x+hr.width*.95,sr.y+sr.height/2,{steps:8});await page.mouse.up();
+    assert.equal(await props.getByLabel("Search bar position").inputValue(),"right");
+
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
     await props.getByLabel("Checkout mode",{exact:true}).selectOption("sequential");
     await canvas.getByLabel("Page",{exact:true}).selectOption("bag");
     await toolbox.getByRole("button",{name:"Text",exact:true}).click();
     await props.getByLabel("Title",{exact:true}).fill("Your tea order");
+    await toolbox.getByRole("button",{name:"Free placement",exact:true}).click();
+    await props.getByRole("button",{name:"Style",exact:true}).click();
+    await props.getByLabel("Width (%)",{exact:true}).fill("75");
+    const move=stage.getByRole("button",{name:"Move Your tea order",exact:true});
+    await move.scrollIntoViewIfNeeded();
+    const mr=await move.boundingBox();await page.mouse.move(mr.x+8,mr.y+mr.height/2);await page.mouse.down();
+    await page.mouse.move(mr.x+44,mr.y+mr.height/2+48,{steps:8});await page.mouse.up();
+    assert.ok(Number(await props.getByLabel("Left position (%)",{exact:true}).inputValue())>0);
+    assert.ok(Number(await props.getByLabel("Top position (px)",{exact:true}).inputValue())>0);
+    await canvas.getByRole("button",{name:"Undo",exact:true}).click();
+    await props.getByLabel("Width (%)",{exact:true}).fill("100");
+    await toolbox.getByRole("button",{name:"Free placement",exact:true}).click();
+    await props.getByRole("button",{name:"Content",exact:true}).click();
+
     await props.getByRole("button",{name:"Text left · Image right",exact:true}).click();
     const sectionPhoto=props.getByLabel("Section image",{exact:true});
     await sectionPhoto.fill("https://canvas.example/assets/cover.svg");await sectionPhoto.press("Tab");
@@ -305,6 +342,14 @@ try{
     const shop=await ctx.newPage();shop.setDefaultTimeout(8500);shop.on("pageerror",e=>errors.push(e.message));
     await load(shop,"/store/canvas-test");
     await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
+    await shop.getByRole("region",{name:"Announcement",exact:true}).waitFor();
+    const searchBar=shop.locator(".bzCanvasSearchHeader[data-search-slot=right]");
+    const query=searchBar.getByRole("searchbox",{name:"Search products",exact:true});
+    await query.fill("Karak Chai Blend");
+    await shop.waitForFunction(()=>document.querySelectorAll(".bzCanvasCardGrid article").length===1);
+    await query.fill("");
+    await shop.waitForFunction(()=>document.querySelectorAll(".bzCanvasCardGrid article").length===9);
+
     const hero=shop.locator(".bzCanvasHeroBlock");
     if(width>600)await hero.hover();else await hero.tap({position:{x:10,y:12}});
     await shop.waitForFunction(()=>{const video=document.querySelector(".bzCanvasHeroBack video");return video?.videoWidth===32&&video.currentTime>0;});
@@ -391,6 +436,7 @@ try{
     const cart=shop.getByRole("dialog",{name:"Shopping bag"});
     await cart.getByRole("heading",{name:"Tea basket (1)"}).waitFor();
     assert.equal(await cart.getAttribute("data-mode"),"bag");
+    assert.equal(await cart.getByRole("region",{name:"Announcement",exact:true}).count(),0);
     assert.equal(await cart.evaluate(el=>el.parentElement.dataset.cartDisplay),width>600?"right-drawer":"left-drawer");
     if(width>600){const rect=await cart.boundingBox();assert.ok(Math.abs(rect.x+rect.width-width)<2&&rect.x>0);}
     assert.match(await cart.locator(".bzCanvasStyledBlock").evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(33, 51, 85\)/);
@@ -411,7 +457,7 @@ try{
     assert.equal(await qty.textContent(),"2");
     assert.notEqual(await cartSummary.locator("[data-summary-row=total] dd").textContent(),amount);
     await cart.getByRole("button",{name:/^(checkout|continue to shipping)$/i}).click();
-    await shop.getByRole("dialog",{name:"Checkout",exact:true}).waitFor();
+    await shop.getByRole("dialog",{name:"Checkout",exact:true}).getByRole("region",{name:"Announcement",exact:true}).waitFor();
     assert.equal(await shop.locator(".bzCanvasCartSummary").count(),0);
 
     const fullPageLayout=JSON.parse(brand.homepage.layout);
@@ -464,6 +510,15 @@ try{
     assert.equal(await themed.locator(".bzCanvasCardGrid article").count(),9,"template uses the real catalog only");
     assert.equal(await themed.locator(".bzCanvasHeroFront").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>600?2:1);
     await themed.close();
+    await stage.getByRole("heading",{name:"Shop the collection",exact:true}).click();
+    const csv=props.getByLabel("Upload product CSV",{exact:true});
+    await csv.setInputFiles({name:"products.csv",mimeType:"text/csv",buffer:Buffer.from("name,category,price,stock,weightKg,shippingCharge\nImported Assam,Tea,900,8,0.2,0\n")});
+    const confirmImport=props.getByRole("button",{name:"Confirm import",exact:true});
+    await confirmImport.waitFor();assert.equal(csvImports,0);
+    await confirmImport.click();await props.getByText("1 product imported.",{exact:true}).waitFor();
+    await stage.getByRole("article",{name:"Imported Assam",exact:true}).waitFor();
+    assert.equal(csvImports,1);
+
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");

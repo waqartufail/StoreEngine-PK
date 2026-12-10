@@ -232,3 +232,11 @@
 .bzVisualStage[data-device=mobile] .bzCanvasSectionPhoto{max-height:310px}
 .bzCanvasHeroFront[data-composition=photo]::after{display:none}
 .bzCanvasSectionComposition[data-composition=photo]>.bzCanvasSectionPhoto{border-radius:0}
+:root .top.bzCanvasSearchHeader{display:flex;flex-wrap:wrap;min-height:70px;height:auto;gap:8px}
+.top.bzCanvasSearchHeader>.brand{order:0}
+.top.bzCanvasSearchHeader>.bzCanvasHeaderSearch{order:1;flex:0 1 clamp(155px,24vw,320px);max-width:100%;min-width:0}
+.top.bzCanvasSearchHeader>.nav{order:2}
+.top.bzCanvasSearchHeader>.bzSecondNav{order:4;flex:1 0 100%}
+.top.bzCanvasSearchHeader[data-search-slot=left]>.bzCanvasHeaderSearch{order:-1}
+.top.bzCanvasSearchHeader[data-search-slot=right]>.bzCanvasHeaderSearch{order:3}
+.top.bzCanvasSearchHeader .bzCatalogSearch{min-width:0;width:100%;margin:0}

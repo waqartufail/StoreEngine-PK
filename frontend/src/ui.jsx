@@ -103,18 +103,19 @@ export function useTheme(brand,role) {
     if (!favicon.parentNode) document.head.appendChild(favicon);
   }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug,role]);
 }
-export function Header({ brand, children, design, menuRow }) {
+export function Header({ brand, children, design, menuRow, canvasSearch }) {
   const h=design?.canvas?.header,use=!!h?.useCustom;
   const colors=headerTokens(h);
   const hideName=use?!h.showName:design?.logoText==="hidden";
   return (
-    <header className={"top"+(use?" bzCanvasLogoApplied":"")} data-section={design && "header"}
+    <header className={"top"+(use?" bzCanvasLogoApplied":"")+(canvasSearch?" bzCanvasSearchHeader":"")} data-search-slot={canvasSearch?design.canvas.search:undefined} data-section={design && "header"}
       data-canvas-hover={use?h.hover:undefined} data-logo-align={use?undefined:design?.logoAlign} data-desktop={use?h.desktop:undefined} data-mobile={use?h.mobile:undefined}
       style={use?{"--bz-logo-width":h.desktopWidth+"px","--bz-logo-mobile":h.mobileWidth+"px","--bz-logo-bg":colors.fill,"--bz-logo-color":colors.ink}:undefined}>
       <div className="brand bzCanvasEffectTarget" data-logo-text={use?(hideName?"hidden":"beside"):design?.logoText}>
         <img className="logo" src={(use&&h.logo)||brand?.logo||engineFavicon} data-shape={use?h.fit:design?.logoShape} data-size={use?undefined:design?.logoSize} alt={hideName?brand?.name:""}/>
         {!hideName&&<span>{brand?.name || "E-Com Store Engine"}</span>}
       </div>
+      {canvasSearch&&<div className="bzCanvasHeaderSearch">{canvasSearch}</div>}
       <nav className="nav">{children}</nav>{menuRow}
     </header>
   );

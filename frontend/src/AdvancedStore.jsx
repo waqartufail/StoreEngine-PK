@@ -1,3 +1,4 @@
+import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 import {Description} from "./Description";
 import React,{useEffect,useRef,useState} from "react";
 import {Heart,X,Search} from "lucide-react";
@@ -6,7 +7,13 @@ import {ProductPhoto} from "./ProductPage";
 import {matchesCategory} from "./categories";
 import {link} from "./navigation";
 import "./advancedStore.css";
-export function AnnouncementBar({config}){if(!config.enabled||!config.messages.length)return null;return <div className="bzAnnouncement" data-motion={config.motion} style={{background:config.background,color:config.color}}><div>{config.messages.map((m,i)=>m.url?<a key={i} href={m.url}>{m.text}</a>:<span key={i}>{m.text}</span>)}</div></div>;}
+export function AnnouncementBar({config}){
+ if(!config?.enabled||!config.messages.length)return null;
+ const {fill,ink}=paletteTokens(config.appearance,{fill:config.background,ink:config.color});
+ return <div className="bzAnnouncement" role="region" aria-label="Announcement" data-motion={config.motion} style={{background:fill,color:ink}}>
+   <div>{config.messages.map((m,i)=>m.url?<a key={i} href={m.url}>{m.text}</a>:<span key={i}>{m.text}</span>)}</div>
+ </div>;
+}
 export function StoreModal({title,children,onClose}){const ref=useRef(null);useEffect(()=>{ref.current.showModal();},[]);return <dialog ref={ref} className="bzAdvancedModal" aria-label={title} onClose={onClose} onClick={e=>{if(e.target===ref.current)ref.current.close();}}><button className="bzAdvancedClose" type="button" aria-label="Close" onClick={()=>ref.current.close()}><X size={20}/></button><h2>{title}</h2>{children}</dialog>;}
 export function SearchModal({onClose,children}){return <StoreModal title="Search products" onClose={onClose}>{children}</StoreModal>;}
 export function useWishlist(slug,account){const key="buildzy.wishlist."+location.origin+"."+slug;const [ids,setIds]=useState([]),[error,setError]=useState(""),[busy,setBusy]=useState(false);const current=useRef(null);const token=account?.token;

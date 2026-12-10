@@ -145,3 +145,19 @@
 .bzVisualLayoutGlyph[data-preset=photo] b{display:none}
 /* Keep the editor's toolbar in normal flow inside the scrollable Properties panel. */
 .bzVisualProperties>.bzRichEditor{flex:none}
+.bzVisualAnnouncement:has(.bzAnnouncement){cursor:pointer}
+.bzVisualAnnouncementActions{display:flex;flex-wrap:wrap;gap:6px}
+.bzVisualHeader[data-has-search-editor=true],.bzVisualHeader[data-search-slot]{flex-wrap:wrap}
+.bzVisualSearchDrag{cursor:ew-resize;touch-action:none}
+.bzVisualSearchPreview{display:flex;gap:5px;align-items:center;padding:6px;border:1px solid currentColor;border-radius:8px}
+.bzVisualHeader .bzCanvasHeaderSearch{order:0;min-width:0}
+.bzVisualHeader[data-search-slot=left]>.bzCanvasHeaderSearch{order:-2}
+.bzVisualHeader[data-search-slot=right]>.bzCanvasHeaderSearch{order:5}
+.bzVisualHeader[data-search-slot=center]>.bzVisualHeaderIcons{order:1}
+.bzVisualPage[data-layout=free] .bzVisualHandle{touch-action:none}
+@media(max-width:650px){
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]{position:relative;min-height:max(460px,var(--bz-canvas-page-height));isolation:isolate}
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock{position:absolute;left:var(--bz-canvas-left,0%);top:var(--bz-canvas-top,0px);width:var(--bz-canvas-width,100%);height:var(--bz-canvas-height);margin:0}
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock>div{height:100%;overflow:auto}
+ .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
+}

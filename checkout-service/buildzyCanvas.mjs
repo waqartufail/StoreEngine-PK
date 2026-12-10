@@ -5,6 +5,22 @@ import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
 export const promoMaxBytes=1024*1024;
 export const promoFileTypes={mp4:"video/mp4",webm:"video/webm",gif:"image/gif"};
 export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
+export const canvasAnnouncementPages={...canvasPages,collection:"Collections",wishlist:"Wishlist",blog:"Blog and articles"};
+export const canvasSearchSlots={left:"Start of header row",center:"Between logo and actions",right:"End of header row"};
+export function cleanCanvasAnnouncement(b={}){
+ const pages=Array.isArray(b?.pages)?[...new Set(b.pages.filter(k=>typeof k==="string"&&(Object.hasOwn(canvasAnnouncementPages,k)||/^(page|policy):[a-z0-9_-]{1,80}$/i.test(k))))].slice(0,100):[];
+ const messages=Array.isArray(b?.messages)?b.messages.slice(0,8).flatMap(m=>{
+  const text=typeof m?.text==="string"?m.text.trim().slice(0,240):"";
+  return text?[{text,url:canvasUrl(m.url)}]:[];
+ }):[];
+ return {enabled:b?.enabled===true,motion:b?.motion==="scroll"?"scroll":"static",pages,messages,
+  appearance:cleanAppearance(b?.appearance,{background:b?.background,color:b?.color})};
+}
+export function canvasAnnouncementFor(canvas,page,legacy){
+ const bar=canvas?.announcement;
+ if(!bar)return page==="home"||page==="product"||page==="collection"||page==="wishlist"||page==="blog"||page?.startsWith("page:")||page?.startsWith("policy:")?legacy:null;
+ return bar.enabled&&bar.pages.includes(page)?bar:null;
+}
 export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",section:"Section",footer:"Footer"};
 export const canvasCompositions={classic:"Original layout",left:"Image left · Text right",right:"Text left · Image right",cover:"Full cover · Text overlay",above:"Image above text",photo:"Full image only",text:"Text only"};
 export const canvasRichLimit=6000;
@@ -157,7 +173,7 @@ export function cleanBuildzyCanvas(v){
     pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&Object.hasOwn(canvasSearchSlots,v.search)?{search:v.search}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);
