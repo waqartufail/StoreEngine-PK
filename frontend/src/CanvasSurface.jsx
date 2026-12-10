@@ -1,16 +1,14 @@
 import React,{useEffect,useId,useRef,useState,useSyncExternalStore} from "react";
-import {Sparkles,CalendarDays,UserRound,MapPin,MessageCircle,ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis} from "lucide-react";
+import {Link2} from "lucide-react";
 import icons from "./socialIcons.json";
-import {canvasSocial,canvasIcons,canvasPromo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasSocial,canvasPromo,canvasChildren} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasSurface.css";
+import "./canvasControls.css";
+import {CanvasIcon} from "./CanvasIcon";
+import {CanvasHeaderAction} from "./CanvasHeaderRow";
+export {CanvasIcon} from "./CanvasIcon";
 import {RichContent,isRichText} from "./RichTextEditor";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
-const glyphs={Sparkles,CalendarDays,UserRound,MapPin,MessageCircle,ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis};
-export function CanvasIcon({kind="bag",header={},name,image}){
- const choice=name||header.icons?.[kind]||canvasIcons[kind]?.[0]||"Share2",custom=image||(!name&&header.custom?.[kind]);
- const filled=choice.endsWith("Filled"),Glyph=glyphs[choice.replace(/Filled$/,"")]||ShoppingBag;
- return custom?<img className="bzCanvasIconImage" src={custom} alt="" aria-hidden="true"/>:<Glyph size={21} aria-hidden="true" fill={filled?"currentColor":"none"}/>;
-}
 export function CanvasSocialIcon({name}){
  return icons[name]?<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]}/></svg>:name==="linkedin"?<span aria-hidden="true">in</span>:<Link2 size={18} aria-hidden="true"/>;
 }
@@ -20,12 +18,23 @@ export function canvasBackground(color,image,appearance,ink){
  const gradient=colors.fill?.startsWith("linear-gradient(");
  return {backgroundColor:gradient?undefined:colors.fill,backgroundImage:[photo,gradient?colors.fill:undefined].filter(Boolean).join(", ")||undefined,color:colors.ink};
 }
-export const canvasPageHeight=page=>Math.max(160,...(page?.blocks||[]).map(b=>b.top+b.height+16));
+export const canvasChildrenHeight=(blocks)=>Math.max(54,...blocks.map(b=>b.top+b.height+16));
+export const canvasPageHeight=page=>Math.max(160,canvasChildrenHeight(canvasChildren(page?.blocks)));
 export const canvasBlockBox=b=>({"--bz-canvas-width":b.width+"%","--bz-canvas-left":b.left+"%","--bz-canvas-top":b.top+"px","--bz-canvas-height":b.height+"px"});
+export function CanvasPanelChildren({block,blocks=[],studio=false,children,...events}){
+ const {mode,columns,gap,padding}=block.panel;
+ return <div className="bzCanvasPanelChildren" data-studio={studio} data-mode={mode} data-canvas-container={block.id} style={{
+   "--bz-panel-columns":columns,"--bz-panel-gap":gap+"px","--bz-panel-padding":padding+"px",
+   "--bz-panel-height":canvasChildrenHeight(blocks)+"px",minHeight:54,
+ }} {...events}>{children}</div>;
+}
 export function CanvasPage({page,children,renderBlock}){
+ const render=(parent="")=>canvasChildren(page?.blocks,parent).map(b=>{
+   const nested=b.type==="panel"?<CanvasPanelChildren block={b} blocks={canvasChildren(page?.blocks,b.id)}>{render(b.id)}</CanvasPanelChildren>:null;
+   return <div className="bzCanvasPublishedSlot" key={b.id} style={canvasBlockBox(b)}>{renderBlock?renderBlock(b,nested):<CanvasBlock block={b}>{nested}</CanvasBlock>}</div>;
+ });
  return <div className="bzCanvasPublishedPage" data-layout={page?.layout} style={{...canvasBackground(page?.color,page?.image,page?.appearance),"--bz-canvas-page-height":canvasPageHeight(page)+"px"}}>
-   {page?.blocks.map(b=><div className="bzCanvasPublishedSlot" key={b.id} style={canvasBlockBox(b)}>{renderBlock?renderBlock(b):<CanvasBlock block={b}/>}</div>)}
-   {children}
+   {render()}{children}
  </div>;
 }
 const isInteractive=target=>target.closest?.("button,a,input,select,textarea,label,video[controls],iframe,[role=button]");
@@ -88,6 +97,19 @@ export function CanvasBlock({block:b,preview=false,test=false,children,anchor}){
  }
  if(b.type==="image"&&!b.composition)return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{(b.label||copy)&&<figcaption>{b.label}{copy}</figcaption>}</figure>;
  if(["products","shelf","tiles"].includes(b.type))return <section className="bzCanvasStyledBlock" id={preview?undefined:anchor??(b.type==="products"?"catalog":undefined)} style={style} data-canvas-hover={b.hover}>{presented()}{children}</section>;
+ if(b.type==="panel")return <section className="bzCanvasStyledBlock bzCanvasContainerPanel" aria-label={b.label||"Panel"} style={style} data-canvas-hover={b.hover}>
+   {title}{copy}{children}
+ </section>;
+ if(b.type==="button"&&b.button){
+   const label=b.action||b.label||"Button",opts=b.button,href=b.href;
+   return <div className="bzCanvasStyledBlock bzCanvasButtonControl" style={style} data-canvas-hover={b.hover}>
+    {opts.style==="dropdown"?
+     <CanvasHeaderAction action={{label,subtitle:"",icon:opts.icon,behavior:"dropdown",style:"button",menu:opts.menu}} preview={preview}
+       hrefFor={item=>item.target==="catalog"?"#catalog":item.href}/>:
+     href?<a className="bzCanvasControlButton" data-variant={opts.style} href={href} onClick={preview?e=>e.preventDefault():undefined}>{opts.icon&&<CanvasIcon name={opts.icon}/>}<span>{label}</span></a>:
+     preview?<span className="bzCanvasControlButton" data-variant={opts.style}>{opts.icon&&<CanvasIcon name={opts.icon}/>}<span>{label}</span></span>:null}
+   </div>;
+ }
  if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented(action||<span className="bzCanvasFakeButton">{b.action||b.label||"Button"}</span>,b.composition?title:null)}</div>;
  const Tag=b.type==="footer"?"footer":"section";
  return <Tag className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented()}</Tag>;

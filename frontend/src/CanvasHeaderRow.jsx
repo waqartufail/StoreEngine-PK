@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useLayoutEffect,useRef,useState} from "react";
 import {ChevronDown} from "lucide-react";
-import {CanvasIcon} from "./CanvasSurface";
+import {CanvasIcon} from "./CanvasIcon";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 import "./canvasHeaderDropdown.css";
 
@@ -35,7 +35,7 @@ function HeaderDropdown({action,groups,preview}){
  const menu=action.menu||{},colors=paletteTokens(menu.appearance);
  function position(){
    if(!panel.current||!t.current)return;
-   const a=t.current.getBoundingClientRect(),p=panel.current,group=preview?wrap.current?.closest(".bzVisualHeaderGroup")?.getBoundingClientRect():null,screen=document.documentElement;
+   const a=t.current.getBoundingClientRect(),p=panel.current,group=preview?wrap.current?.closest(".bzVisualHeaderGroup,.bzVisualStage")?.getBoundingClientRect():null,screen=document.documentElement;
    const left=Math.max(8,group?.left!=null?group.left+5:8),right=Math.min(screen.clientWidth-8,group?.right!=null?group.right-5:screen.clientWidth-8);
    p.style.setProperty("--bz-header-menu-available",Math.max(1,right-left)+"px");
    const w=p.offsetWidth,below=window.innerHeight-a.bottom-8,above=a.top-8,up=below<Math.min(220,p.scrollHeight)&&above>below;

@@ -4,7 +4,7 @@ import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {route,seed} from "./engine.mjs";
-import {canvasAnnouncementFor,canvasHeaderSearchIcon,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
+import {canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasAnnouncementFor,canvasHeaderSearchIcon,cleanBuildzyCanvas,canvasCardForSlot,canvasCardForEditor,canvasPromo,canvasUrl,canvasLink,moveCanvasBlock,recommendCanvasLogo} from "./buildzyCanvas.mjs";
 
 const control=(id,type="text",values={})=>({id:"control-"+id,type,label:"Hello",...values});
 
@@ -345,4 +345,37 @@ test("welcome popup is opt-in, sanitizes artwork/links, and scopes campaign deli
  assert.equal(result.welcome.delay,30);assert.equal(result.welcome.image,"https://cdn.example/art.png");
  assert.equal(result.welcome.appearance.start,"#aabbcc");assert.equal(result.welcome.frequency,"campaign");
  assert.deepEqual(cleanBuildzyCanvas(result),result);
+});
+
+test("panel nesting combines sibling order with safe container moves, deletion promotion and round-trip",()=>{
+ const blocks=[
+   control("outer","panel",{panel:{mode:"row",columns:3,gap:24}}),
+   control("a","button",{parent:"control-outer",button:{style:"dropdown",menu:{items:[{id:"item-a",label:"Shop",target:"catalog"},{id:"item-b",label:"Unsafe",href:"javascript:alert(1)"}]}}}),
+   control("inner","panel",{parent:"control-outer",panel:{mode:"free",padding:16}}),
+   control("t","text",{parent:"control-inner"}),
+   control("fake","text",{parent:"control-a"}),
+ ];
+ const config=cleanBuildzyCanvas({version:1,pages:{home:{blocks}}});
+ const list=config.pages.home.blocks;
+ assert.deepEqual(canvasChildren(list).map(x=>x.id),["control-outer","control-fake"]);
+ assert.deepEqual(canvasChildren(list,"control-outer").map(x=>x.id),["control-a","control-inner"]);
+ assert.equal(list[1].button.style,"dropdown");assert.equal(list[1].button.menu.items[1].href,"");
+ assert.equal(canvasCanPlace(list,"control-outer","control-inner"),false);
+ assert.equal(reparentCanvasControl(list,"control-outer","control-inner"),list);
+ assert.equal(reparentCanvasControl(list,"control-t","control-fake"),list);
+ const updated=reparentCanvasControl(list,"control-t","control-outer",1,{top:30,left:40});
+ assert.deepEqual(canvasChildren(updated,"control-outer").map(x=>x.id),["control-t","control-a","control-inner"]);
+ assert.equal(updated.find(x=>x.id==="control-t").top,30);
+ const afterDelete=removeCanvasControl(list,"control-outer");
+ assert.deepEqual(canvasChildren(afterDelete).map(x=>x.id),["control-a","control-inner","control-fake"]);
+ assert.equal(canvasChildren(afterDelete,"control-inner")[0].id,"control-t");
+ assert.deepEqual(cleanBuildzyCanvas(config),config);
+});
+test("invalid and overly deep panel relationships are repaired without dropping controls",()=>{
+ const blocks=Array.from({length:7},(_,i)=>control("p"+i,"panel",{parent:i?"control-p"+(i-1):undefined}));
+ blocks.push(control("cycle-a","panel",{parent:"control-cycle-b"}),control("cycle-b","panel",{parent:"control-cycle-a"}));
+ const page=cleanBuildzyCanvas({version:1,pages:{home:{blocks}}}).pages.home;
+ assert.equal(page.blocks.length,9);
+ assert.deepEqual(canvasChildren(page.blocks).map(x=>x.id),["control-p0","control-p5","control-p6","control-cycle-a","control-cycle-b"]);
+ assert.equal(canvasCanPlace(page.blocks,"","control-p4"),false);
 });

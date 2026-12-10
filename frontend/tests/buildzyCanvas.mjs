@@ -73,6 +73,18 @@ try{
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
+        if(publishes===3){
+          const controls=layout.canvas.pages.home.blocks,outer=controls.find(b=>b.type==="panel"&&b.label==="Feature panel"),inner=controls.find(b=>b.type==="panel"&&b.label==="Inner panel");
+          assert.ok(outer&&inner);
+          assert.equal(inner.parent,outer.id);
+          assert.equal(controls.find(b=>b.label==="Nested text").parent,inner.id);
+          const button=controls.find(b=>b.label==="Browse picks control");
+          assert.equal(button.parent,outer.id);
+          assert.equal(button.button.style,"dropdown");
+          assert.equal(button.button.menu.items[0].href,"#catalog");
+          brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
+          return route.fulfill({json:{}});
+        }
         if(publishes===2){
           const [shelf,tiles]=layout.canvas.pages.home.blocks.filter(b=>["shelf","tiles"].includes(b.type));
           assert.equal(shelf.shelf.source,"category");assert.equal(shelf.shelf.category,"Tea");assert.equal(shelf.shelf.limit,5);assert.equal(shelf.shelf.quickView,true);
@@ -744,8 +756,58 @@ try{
     await rnav.locator("summary").filter({hasText:"Discover"}).click();
     const mega=rnav.locator(".shopMenuDropdown[data-mega=true]");
     await mega.getByRole("link",{name:"Browse tea category",exact:true}).waitFor();
-    const mb=await mega.boundingBox();assert.ok(mb.x>=-1&&mb.x+mb.width<=width+1);
+    await retail.waitForFunction(()=>{
+      const el=document.querySelector(".shopMenuGroup[open] .shopMenuDropdown[data-mega=true]");
+      if(!el)return false;
+      const b=el.getBoundingClientRect();return b.x>=-1&&b.right<=innerWidth+1;
+    });
     await retail.close();
+    await toolbox.getByRole("button",{name:"Panel",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("Feature panel");
+    await props.getByLabel("Panel layout",{exact:true}).selectOption("row");
+    const panel=stage.getByRole("region",{name:"Feature panel",exact:true});
+    if(width>600){
+      const source=toolbox.getByRole("button",{name:"Button",exact:true});
+      const target=panel.getByRole("button",{name:"Add a control inside Feature panel",exact:true});
+      await target.scrollIntoViewIfNeeded();await source.dragTo(target);
+    }else{
+      await panel.getByRole("button",{name:"Add a control inside Feature panel",exact:true}).click();
+      await toolbox.getByRole("button",{name:"Button",exact:true}).click();
+    }
+    await props.getByLabel("Title",{exact:true}).fill("Browse picks control");
+    await props.getByRole("button",{name:"Plain",exact:true}).click();
+    await props.getByLabel("Button text",{exact:true}).fill("Browse picks");
+    await panel.locator('[data-variant="plain"]').getByText("Browse picks",{exact:true}).waitFor();
+    await props.getByRole("button",{name:"Dropdown",exact:true}).click();
+    await props.getByRole("button",{name:"Add menu link",exact:true}).click();
+    await props.getByLabel("Menu item 1 label",{exact:true}).fill("Shop all teas");
+    await props.getByLabel("Menu item 1 URL",{exact:true}).fill("#catalog");
+    await props.getByLabel("Menu item 1 URL",{exact:true}).blur();
+    await toolbox.getByRole("button",{name:"Panel · Feature panel",exact:true}).click();
+    await toolbox.getByRole("button",{name:"Panel",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("Inner panel");
+    await toolbox.getByRole("button",{name:"Text",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("Nested text");
+    const placement=props.getByLabel("Place control inside",{exact:true});
+    await placement.selectOption("");
+    assert.equal(await panel.getByRole("heading",{name:"Nested text",exact:true}).count(),0);
+    await placement.selectOption({label:"Inner panel"});
+    await panel.getByRole("region",{name:"Inner panel",exact:true}).getByRole("heading",{name:"Nested text",exact:true}).waitFor();
+    await canvas.getByRole("button",{name:"Publish design",exact:true}).click();
+    await page.waitForFunction(()=>document.body.textContent.includes("Store design published."));
+    assert.equal(publishes,4);
+    const controls=await ctx.newPage();controls.on("pageerror",e=>errors.push(e.message));
+    await load(controls,"/store/canvas-test");
+    const livePanel=controls.getByRole("region",{name:"Feature panel",exact:true});
+    await livePanel.getByRole("region",{name:"Inner panel",exact:true}).getByRole("heading",{name:"Nested text",exact:true}).waitFor();
+    const children=livePanel.locator(".bzCanvasPanelChildren").first();
+    assert.equal(await children.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>650?2:1);
+    const button=livePanel.getByRole("button",{name:"Browse picks",exact:true});
+    await button.click();
+    assert.equal(await livePanel.getByRole("link",{name:"Shop all teas",exact:true}).getAttribute("href"),"#catalog");
+    await controls.keyboard.press("Escape");
+    await controls.close();
+
     const authStore=await ctx.newPage();authStore.on("pageerror",e=>errors.push(e.message));
     await authStore.addInitScript(()=>{window.NATUR_WALA_FIREBASE_API_KEY="synthetic-ui-key";});
     await load(authStore,"/store/canvas-test");

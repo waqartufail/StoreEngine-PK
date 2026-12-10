@@ -6,7 +6,7 @@ import CanvasAppearanceControls from "./CanvasAppearanceControls";
 const empty={items:[],layout:"list",trigger:"click",align:"start"};
 const choices={category:"Choose product category",page:"Choose store page",policy:"Choose policy"};
 
-export default function CanvasHeaderMenuEditor({menu=empty,onChange,Input,Select,Source,categories=[],pages=[],policies=[],locked}){
+export default function CanvasHeaderMenuEditor({menu=empty,onChange,Input,Select,Source,categories=[],pages=[],policies=[],locked,customOnly=false}){
  const items=menu.items||[],sources={category:categories.map(c=>[c,c]),page:pages,policy:policies};
  const available=canvasHeaderMenuLimit-items.length;
  const patch=(data)=>onChange({...menu,...data});
@@ -32,7 +32,7 @@ export default function CanvasHeaderMenuEditor({menu=empty,onChange,Input,Select
    <Select label="Dropdown opens on" value={menu.trigger} choices={{click:"Click or tap",hover:"Desktop hover or click; mobile tap"}} edit={v=>patch({trigger:v})}/>
    <Select label="Dropdown alignment" value={menu.align} choices={{start:"Start of button",end:"End of button"}} edit={v=>patch({align:v})}/>
    <details><summary>Dropdown colors</summary><CanvasAppearanceControls label="Menu palette" value={menu.appearance} modeLabel="Dropdown background style" edit={v=>patch({appearance:v})}/></details>
-   {!!available&&<Select label="Add starter items" value="" choices={{"":"Choose a starter or add items below",...Object.fromEntries(Object.entries(canvasHeaderPresets).map(([id,p])=>[id,p.label]))}} edit={preset}/>}
+   {!!available&&!customOnly&&<Select label="Add starter items" value="" choices={{"":"Choose a starter or add items below",...Object.fromEntries(Object.entries(canvasHeaderPresets).map(([id,p])=>[id,p.label]))}} edit={preset}/>}
    <div className="bzVisualTabs"><button type="button" disabled={locked||!available} onClick={()=>append([{}])}>Add menu link</button>
      <button type="button" disabled={locked||!available} onClick={()=>append([{kind:"heading",label:"New group"}])}>Add group heading</button></div>
    {!items.length&&<small>Add a link to show this dropdown on your live store.</small>}
@@ -44,7 +44,7 @@ export default function CanvasHeaderMenuEditor({menu=empty,onChange,Input,Select
       {!heading&&<>
         <Input label={label+" subtitle"} value={item.subtitle} maxLength={60} edit={v=>update(item.id,{subtitle:v})}/>
         <Select label={label+" icon"} choices={canvasHeaderActionIcons} value={item.icon} edit={v=>update(item.id,{icon:v})}/>
-        <Select label={label+" destination type"} choices={canvasHeaderDestinations} value={item.target} edit={v=>update(item.id,{target:v,value:""})}/>
+        <Select label={label+" destination type"} choices={customOnly?{link:canvasHeaderDestinations.link,catalog:canvasHeaderDestinations.catalog}:canvasHeaderDestinations} value={item.target} edit={v=>update(item.id,{target:v,value:""})}/>
         {(!item.target||item.target==="link")?<Source label={label+" URL"} value={item.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>update(item.id,{href:v})}/>:
         item.target==="catalog"?null:<Select label={label+" destination"} choices={{"":choices[item.target],...Object.fromEntries([...src,...saved])}} value={item.value} edit={v=>update(item.id,{value:v})}/>}
       </>}

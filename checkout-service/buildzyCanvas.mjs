@@ -60,7 +60,7 @@ export function canvasAnnouncementFor(canvas,page,legacy){
  if(!bar)return page==="home"||page==="product"||page==="collection"||page==="wishlist"||page==="blog"||page?.startsWith("page:")||page?.startsWith("policy:")?legacy:null;
  return bar.enabled&&bar.pages.includes(page)?bar:null;
 }
-export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",shelf:"Product shelf",tiles:"Shopping tiles",section:"Section",footer:"Footer"};
+export const canvasBlocks={panel:"Panel",hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",shelf:"Product shelf",tiles:"Shopping tiles",section:"Section",footer:"Footer"};
 export const canvasCompositions={classic:"Original layout",left:"Image left · Text right",right:"Text left · Image right",cover:"Full cover · Text overlay",above:"Image above text",photo:"Full image only",text:"Text only"};
 export const canvasRichLimit=6000;
 export const canvasIcons={
@@ -198,6 +198,58 @@ export function cleanCanvasTiles(raw={}){
  }):[];
  return {...retailColumns(raw),view:one(raw?.view,["grid","rail"],"grid"),style:one(raw?.style,["campaign","compact"],"campaign"),items};
 }
+export const canvasPanelModes={stack:"Stack vertically",row:"Side by side",free:"Free placement"};
+export const canvasButtonStyles={filled:"Filled",plain:"Plain",outline:"Outlined",dropdown:"Dropdown"};
+export const CANVAS_PANEL_DEPTH=4;
+export const canvasChildren=(blocks,parent="")=>(blocks||[]).filter(b=>(b.parent||"")===parent);
+const blockId=v=>typeof v==="string"&&/^control-[a-z0-9-]{1,35}$/.test(v)?v:"";
+export function cleanCanvasPanel(v){
+ return {mode:one(v?.mode,Object.keys(canvasPanelModes),"stack"),columns:num(v?.columns,1,4,2),
+  gap:num(v?.gap,0,64,12),padding:num(v?.padding,0,64,14)};
+}
+export function cleanCanvasButton(v){
+ return {style:one(v?.style,Object.keys(canvasButtonStyles),"filled"),
+  icon:typeof v?.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,v.icon)?v.icon:"",
+  ...(v?.menu?{menu:cleanCanvasHeaderMenu(v.menu)}:{})};
+}
+function parentDepth(blocks,parent,forbidden){
+ let depth=0;const seen=new Set();
+ const byId=new Map(blocks.map(b=>[b.id,b]));
+ for(let id=parent;id;){
+  const b=byId.get(id);
+  if(!b||b.type!=="panel"||seen.has(id)||id===forbidden)return Infinity;
+  seen.add(id);depth++;id=b.parent||"";
+ }
+ return depth;
+}
+export function canvasCanPlace(blocks,id,parent=""){
+ const depth=parentDepth(blocks,parent,id);
+ if(!Number.isFinite(depth)||depth>CANVAS_PANEL_DEPTH)return false;
+ // Moving a Panel also moves its whole subtree.
+ let subtree=0;
+ if(id){
+  const height=(b,seen)=>seen.has(b.id)?Infinity:Math.max(0,...canvasChildren(blocks,b.id).map(child=>1+height(child,new Set([...seen,b.id]))));
+  const b=blocks.find(b=>b.id===id);
+  if(!b)return false;subtree=height(b,new Set());
+ }
+ return depth+subtree<=CANVAS_PANEL_DEPTH;
+}
+export function reparentCanvasControl(blocks,id,parent="",index=blocks.length,position){
+ const child=blocks.find(b=>b.id===id);
+ if(!child||!canvasCanPlace(blocks,id,parent))return blocks;
+ const next=moveCanvasBlock(blocks,id,index);
+ return next.map(b=>b.id===id?{...b,...(position?{left:num(position.left,0,100-b.width,0),top:num(position.top,0,10000,0)}:{}),parent:parent||undefined}:b);
+}
+export function removeCanvasControl(blocks,id){
+ const removed=blocks.find(b=>b.id===id);if(!removed)return blocks;
+ return blocks.filter(b=>b.id!==id).map(b=>b.parent===id?{...b,parent:removed.parent||undefined}:b);
+}
+function cleanCanvasParents(blocks){
+ return blocks.map(b=>{
+  if(!b.parent||parentDepth(blocks,b.parent,b.id)<=CANVAS_PANEL_DEPTH)return b;
+  const {parent,...rest}=b;return rest;
+ });
+}
 export function cleanCanvasBlock(b={},kind=b?.type){
   if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
   const width=num(b?.width,20,100,100);
@@ -215,6 +267,10 @@ export function cleanCanvasBlock(b={},kind=b?.type){
   const backgroundImage=canvasUrl(b?.backgroundImage);if(backgroundImage)value.backgroundImage=backgroundImage;
   if(kind==="hero"){value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
   if(["gallery","hero"].includes(kind))value.images=Array.isArray(b?.images)?b.images.slice(0,10).flatMap(x=>{const url=canvasUrl(x?.url);return url?[{url,alt:s(x?.alt,120)}]:[];}):[];
+  const parent=blockId(b.parent);
+  if(parent&&parent!==value.id)value.parent=parent;
+  if(kind==="panel")value.panel=cleanCanvasPanel(b.panel);
+  if(kind==="button"&&b.button)value.button=cleanCanvasButton(b.button);
   if(kind==="shelf")value.shelf=cleanCanvasShelf(b.shelf);
   if(kind==="tiles")value.tiles=cleanCanvasTiles(b.tiles);
   if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
@@ -232,7 +288,7 @@ export function cleanBuildzyCanvas(v){
       if(!b||["products","shelf","tiles"].includes(b.type)&&key!=="home")return [];
       seen.add(x.id);capacity--;return [b];
     }):[];
-    pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
+    pages[key]={blocks:cleanCanvasParents(blocks),layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
   return {version:1,pages,...(v.welcome?{welcome:cleanWelcomePopup(v.welcome,{imageUrl:canvasUrl,link:canvasLink})}:{}),...(v.accountAppearance?{accountAppearance:cleanCanvasAccountAppearance(v.accountAppearance)}:{}),...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
