@@ -1,4 +1,4 @@
-import {certificatePolicies} from "../checkout-service/manualCertification.mjs";
+import {certificationStatus,issueEligibleCertificates} from "./certificationRegistry.mjs";
 import {marketplaceLivePayouts,runMarketplaceLivePayouts} from "./marketplaceLivePayouts.mjs";
 import {marketplaceSubscriptionOwner,marketplaceSubscriptionMerchant,processMarketplaceSubscriptionEvent} from "./marketplaceSubscriptions.mjs";
 import {marketplaceTestPayouts,runMarketplaceTestPayouts} from "./marketplaceTestPayouts.mjs";
@@ -652,7 +652,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const accessShop=authorized(state, session, renewal);
     if(api==="/admin/certification-status"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
-      return {policies:certificatePolicies.map(p=>({id:p.id,title:p.title,modules:p.modules,gate:p.gate,perProvider:!!p.perProvider,eligible:false,blockers:["Full manual coverage audit pending",...(p.gate==="manual"?[]:["Actual connectivity verification pending"])]})),issued:[]};
+      return certificationStatus(db,env,accessShop);
     }
     if(api==="/admin/manual-progress"&&["GET","PUT"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
@@ -665,7 +665,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         else await db.prepare("DELETE FROM manual_guide_progress WHERE store_id=? AND step_key=?").bind(accessShop.id,b.key).run();
       }
       const rows=await db.prepare("SELECT step_key FROM manual_guide_progress WHERE store_id=?").bind(accessShop.id).all();
-      return {country:accessShop.businessCountry||"PK",steps:Object.fromEntries((rows.results||[]).map(r=>[r.step_key,true]))};
+      const steps=Object.fromEntries((rows.results||[]).map(r=>[r.step_key,true]));
+      if(method==="PUT"&&b.completed)await issueEligibleCertificates(db,env,accessShop,steps);
+      return {country:accessShop.businessCountry||"PK",steps};
     }
     if(api==="/admin/ai-center"&&["GET","POST"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI Center requires a live connection.",409);await throttle(db,"ai-center:"+accessShop.id,15);return aiCenter(env,accessShop,method,b);}
 
