@@ -88,13 +88,15 @@ export async function customDomainResponse(request,env,shop,dispatch,market=null
 
  // A manual Pages deletion is not sufficient until the authenticated project API
  // confirms the exact hostname is absent. Wait out concurrent provisioning calls.
- export async function verifyRetiredRegionalDomain(env,row,fetcher=fetch,now=Date.now()){
+ export async function verifyRetiredRegionalDomain(env,row,fetcher=fetch,now=Date.now(),remove=false){
  if(!domainRoutingReady(env)||row?.status!=="Retired"||row.cleanedAt||!Number.isFinite(Date.parse(row.retiredAt))||now-Date.parse(row.retiredAt)<120000)fail("Wait at least two minutes after retirement, then verify Pages cleanup.");
  const project=domainTarget(env).slice(0,-10),base="https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(env.CUSTOM_DOMAIN_ACCOUNT_ID)+"/pages/projects/"+encodeURIComponent(project),headers={Authorization:"Bearer "+env.CUSTOM_DOMAIN_TOKEN};
  const get=url=>fetcher(url,{headers,redirect:"error",signal:AbortSignal.timeout(12000)});
  const p=await get(base),body=await p.json().catch(()=>null);
  if(!p.ok||!body?.success||body.result?.name!==project)fail("Could not verify the correct Pages project.",502);
- const r=await get(base+"/domains/"+encodeURIComponent(row.hostname));
+ const endpoint=base+"/domains/"+encodeURIComponent(row.hostname);
+ let r=await get(endpoint);
+ if(r.status!==404&&remove){const info=await r.json().catch(()=>null);if(!r.ok||!info?.success||!row.cloudflareId||info.result?.id!==row.cloudflareId||info.result?.name!==row.hostname)fail("Pages hostname identity is not verified. Review it manually before cleanup.");const deletion=await fetcher(endpoint,{method:"DELETE",headers,redirect:"error",signal:AbortSignal.timeout(12000)}),result=await deletion.json().catch(()=>null);if(!deletion.ok||!result?.success)fail("Pages hostname deletion failed. Retry after reviewing the provider.",502);r=await get(endpoint);}
  if(r.status!==404)fail("Retired hostname is still registered or Pages cleanup cannot be verified.");
  return {removed:true,hostname:row.hostname,requestId:row.requestId};
  }
