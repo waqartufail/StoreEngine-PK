@@ -56,7 +56,7 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
   }
 
   const appearance=readMenuAppearance(menu.appearance);
-  return <div className="shopMenu" data-color-mode={appearance.mode} data-custom-ink={!!appearance.text} style={menuAppearanceStyle(appearance,canvasHeader?.useCustom?canvasHeader:undefined)} role="navigation" aria-label={t("Store navigation", "Store navigation")}
+  return <div className="shopMenu" data-color-mode={appearance.mode} data-canvas-hover={menu.effect} data-custom-ink={!!appearance.text} style={menuAppearanceStyle(appearance,canvasHeader?.useCustom?canvasHeader:undefined)} role="navigation" aria-label={t("Store navigation", "Store navigation")}
     data-placement={menu.placement} data-style={menu.style} data-align={menu.alignment} data-density={menu.density}
     data-inline={inline} data-crowded={menu.items.length > 5}>
     <button className="shopMenuToggle" type="button" aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>

@@ -1,12 +1,15 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
-import {canvasPromo,canvasCardEffects,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
 import {optimizeDesignImage} from "./designImage";
 import {CanvasBlock,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasPageHeight,canvasBlockBox,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import "./visualCanvasStudio.css";
+import CanvasAppearanceControls,{CanvasColor as Color,EffectControl} from "./CanvasAppearanceControls";
+import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
+import {CanvasCartPreview} from "./CanvasCart";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
 import {readStoreMenu,menuValidationError} from "./menuConfig";
 import StoreMenuEditor from "./StoreMenuEditor";
@@ -24,7 +27,6 @@ function Select({label,value,choices,edit}){
 }
 function Input({label,value,edit,type="text",...props}){return <label>{label}<input aria-label={label} type={type} value={value??""} onChange={e=>edit(type==="number"?Number(e.target.value):e.target.value)} {...props}/></label>;}
 function Check({label,value,edit}){return <label className="check"><input type="checkbox" checked={!!value} onChange={e=>edit(e.target.checked)}/>{label}</label>;}
-function Color({label,value,edit}){return <label>{label}<div className="bzVisualColor"><input type="color" aria-label={label} value={value||"#ffffff"} onChange={e=>edit(e.target.value)}/><span>{value||"Theme default"}</span><button type="button" onClick={()=>edit("")} disabled={!value}>Reset</button></div></label>;}
 function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",uploadLabel="Upload file",validator=canvasUrl}){
  const [text,T]=useState(value||""),[error,E]=useState(false);
  useEffect(()=>{T(value||"");E(false);},[value]);
@@ -37,8 +39,8 @@ function BrandLogo({h,brand,device}){
 function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false}){
  const nav=menu?.enabled?<StoreMenu menu={menu} canvasHeader={h} slug={brand.slug} categoryUrl={()=>"#catalog"} pages={pages} t={s=>s} preview/>:null;
  const separate=menu?.row==="two-row"||menu?.placement==="left";
- const phone=device==="mobile";return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" data-align={phone?h.mobile:h.desktop} style={{background:h.useCustom?h.background:"var(--glass-fill,var(--surface))",color:h.useCustom?h.color:"var(--ink)"}}>
-   <button className="bzVisualLogoButton" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
+ const {fill,ink}=headerTokens(h),phone=device==="mobile";return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" data-align={phone?h.mobile:h.desktop} data-canvas-hover={h.hover} style={{background:h.useCustom?fill:"var(--glass-fill,var(--surface))",color:h.useCustom?ink:"var(--ink)"}}>
+   <button className="bzVisualLogoButton bzCanvasEffectTarget" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
    {!separate&&nav}{!interactive&&<button type="button" aria-label="Edit store menu" aria-pressed={selected==="menu"} onClick={()=>pick("menu")}><CanvasIcon kind="menu" header={h}/></button>}
    <div className="bzVisualHeaderIcons">{(phone?["bag"]:["wishlist","search","bag"]).map(k=><button key={k} type="button" aria-label={"Edit "+k+" icon"} aria-pressed={selected==="icon-"+k} onClick={()=>pick("icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
  </div>{separate&&nav}</div>;
@@ -278,7 +280,10 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const flow=readJourney(journey).guest;
  function setFlow(key,value){apply(d=>{const j=readJourney(d.journey);return {...d,journey:{...j,guest:{...j.guest,[key]:value},signed:{...j.signed,[key]:value}}};});}
  const designPage=page==="home"?null:page;
- const nativePreview=designPage&&<section className="bzVisualNative" aria-label="Required store content">
+ const cart=cleanCanvasCart(canvas.cart);
+ const patchCart=(key,value)=>updateCanvas(c=>({...c,cart:{...cleanCanvasCart(c.cart),[key]:value}}));
+ function moveCartRow(index,delta){const rows=cart.rows.slice(),next=index+delta;if(next<0||next>=rows.length)return;[rows[index],rows[next]]=[rows[next],rows[index]];patchCart("rows",rows);}
+ const nativePreview=page==="bag"?<CanvasCartPreview key={device} config={cart} flow={flow} money={money} product={canvasProducts[0]} onEdit={preview?undefined:()=>pick("cart")}/>:designPage&&<section className="bzVisualNative" aria-label="Required store content">
    <small>BUILT-IN · ALWAYS AVAILABLE</small><h2>{canvasPages[page]}</h2>
    {page==="product"?<><p>{canvasProducts[0].name} · {money(canvasProducts[0].salePrice)}</p><button type="button" disabled>Add to bag</button></>:page==="receipt"?<p>Order confirmation · order number · total</p>:<><p>{page==="shipping"||page==="customer"?"Recipient and delivery details":page==="payment"?"Available payment methods":page==="discounts"?"Eligible coupons and gift cards":"Items, quantity and order summary"}</p><strong>Order total · PKR 850</strong></>}
  </section>;
@@ -330,7 +335,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </aside>}
      <section className="bzVisualStage" data-device={device} aria-label="Page canvas">
        <HeaderPreview h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
-       <div ref={editor} className="bzVisualPage" data-layout={activePage.layout} style={{...canvasBackground(activePage.color,activePage.image),"--bz-canvas-page-height":canvasPageHeight(activePage)+"px"}} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video"))e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
+       <div ref={editor} className="bzVisualPage" data-layout={activePage.layout} style={{...canvasBackground(activePage.color,activePage.image,activePage.appearance),"--bz-canvas-page-height":canvasPageHeight(activePage)+"px"}} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video"))e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
          {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{K(0);Y(true);pick("page");}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
          {activePage.blocks.map((b,i)=><React.Fragment key={b.id}>
            {!preview&&<button type="button" className="bzVisualInsert" aria-label={"Add block before "+(b.label||canvasBlocks[b.type])} onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,i)} onClick={()=>{K(i);Y(true);if(select.startsWith("icon-"))pick("page");}}>+{slot===i?" Choose a block":""}</button>}
@@ -348,7 +353,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </section>
      {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
-       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":"Logo & placement"}</h2>
+       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":"Logo & placement"}</h2>
        {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
          {tab==="Content"&&<>
            {block.type==="products"&&<button type="button" onClick={()=>pick("card")}>Edit card size, flip & share</button>}
@@ -363,8 +368,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
              {block.images.length<10&&<Source key={block.images.length} label="Add image or slide" value="" edit={url=>{if(url)patchBlock("images",[...block.images,{url,alt:""}]);}} upload={upload}/>}</>}
            </>}
          </>}
-         {tab==="Style"&&<><Color label="Background color" value={block.background} edit={v=>patchBlock("background",v)}/><Color label="Text color" value={block.color} edit={v=>patchBlock("color",v)}/>
-           {["section","footer"].includes(block.type)&&<Source label="Background image" value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>}
+         {tab==="Style"&&<><CanvasAppearanceControls value={block.appearance} legacy={{background:block.background,color:block.color}} edit={v=>patchBlock("appearance",v)}/>
+           {!["hero","image"].includes(block.type)&&<Source label="Background image" value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>}
            <Select label="Text alignment" value={block.align} choices={["left","center","right"]} edit={v=>patchBlock("align",v)}/>
            <Input label="Width (%)" type="number" min={20} max={100} value={block.width} edit={v=>patchBlock("width",Math.min(100,Math.max(20,v)))}/>
            <Input label="Left position (%)" type="number" min={0} max={100-block.width} value={block.left} edit={v=>patchBlock("left",Math.min(100-block.width,Math.max(0,v)))}/>
@@ -373,20 +378,38 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            {["hero","image"].includes(block.type)&&<Select label="Image fit" value={block.fit} choices={["cover","contain"]} edit={v=>patchBlock("fit",v)}/>}
          </>}
          {tab==="Interaction"&&<>
-           {["hero","gallery","image"].includes(block.type)?<Select label="Effect" value={block.hover} choices={["none","fade","slide","flip","zoom"]} edit={v=>patchBlock("hover",v)}/>:<p>Use the button link in Content to set this block's action.</p>}
-           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source key={block.mediaKind} label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)} validator={v=>canvasPromo(v,block.mediaKind)?canvasUrl(v):""} upload={(file,done)=>uploadPromo(file,done,block.mediaKind)} uploadLabel={block.mediaKind==="gif"?"Upload GIF":"Upload video"} accept={block.mediaKind==="gif"?"image/gif,.gif":"video/mp4,video/webm,.mp4,.webm"}/><p>Upload a public promo file up to 1 MiB, or paste a direct MP4, WebM or GIF link. YouTube and Vimeo links must allow embedding. On mobile, tap the banner to flip it.</p></>}
+           <EffectControl value={block.hover} edit={v=>patchBlock("hover",v)}/>
+           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source key={block.mediaKind} label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)} validator={v=>canvasPromo(v,block.mediaKind)?canvasUrl(v):""} upload={(file,done)=>uploadPromo(file,done,block.mediaKind)} uploadLabel={block.mediaKind==="gif"?"Upload GIF":"Upload video"} accept={block.mediaKind==="gif"?"image/gif,.gif":"video/mp4,video/webm,.mp4,.webm"}/><p>Upload a public promo file up to 1 MiB, or paste a direct MP4, WebM or GIF link. YouTube and Vimeo links must allow embedding. On mobile, tap the banner to reveal the promo.</p></>}
            {block.type==="gallery"&&<Select label="On click" value={block.click} choices={{lightbox:"Open full screen",none:"Do nothing"}} edit={v=>patchBlock("click",v)}/>}
          </>}
          <div className="bzVisualTabs"><button type="button" aria-label="Move up" disabled={locked||activePage.blocks[0]?.id===block.id} onClick={()=>move(block.id,activePage.blocks.findIndex(b=>b.id===block.id)-1)}><ArrowUp size={16}/></button><button type="button" aria-label="Move down" disabled={locked||activePage.blocks.at(-1)?.id===block.id} onClick={()=>move(block.id,activePage.blocks.findIndex(b=>b.id===block.id)+2)}><ArrowDown size={16}/></button><button type="button" aria-label="Delete control" disabled={locked} onClick={()=>{pageAt(page,p=>({...p,blocks:p.blocks.filter(b=>b.id!==block.id)}));pick("page");}}><Trash2 size={16}/></button></div>
        </>}
        {!block&&select==="page"&&<>
          <Select label="Canvas layout" value={activePage.layout} choices={{flow:"Responsive rows",free:"Free placement"}} edit={v=>patchPage("layout",v)}/>
-         <Color label="Page background color" value={activePage.color} edit={v=>patchPage("color",v)}/>
+         <CanvasAppearanceControls label="Page colors" value={activePage.appearance} legacy={{background:activePage.color}} edit={v=>patchPage("appearance",v)} backgroundLabel="Page background color"/>
          <Source key={page} label="Page background image" value={activePage.image} edit={v=>patchPage("image",v)} upload={upload}/>
          {page==="home"&&!canvas.pages.home&&<><button type="button" className="secondary" onClick={()=>pageAt("home",()=>({...emptyPage}))}>Use a blank home page</button><button type="button" className="secondary" onClick={startFromStore}>Start from store branding</button></>}
          {page==="home"&&canvas.pages.home&&<button type="button" className="secondary" onClick={()=>{if(window.confirm("Restore the existing storefront layout in this draft?"))updateCanvas(c=>{const pages={...c.pages};delete pages.home;return {...c,pages};});}}>Use existing home layout</button>}
-         {!["home","product","receipt"].includes(page)&&<><Select label="Checkout mode" value={flow.mode} choices={{one:"One page",sequential:"Sequential",custom:"Custom steps"}} edit={v=>setFlow("mode",v)}/><Check label="Separate review step" value={flow.review} edit={v=>setFlow("review",v)}/><Select label="Order summary" value={flow.summaryPosition} choices={["left","right","bottom"]} edit={v=>setFlow("summaryPosition",v)}/><Input label="Place order label" value={flow.placeLabel} edit={v=>setFlow("placeLabel",v)}/></>}
+         {page==="bag"&&<button type="button" onClick={()=>pick("cart")}>Cart layout & summary</button>}
+         {!["home","bag","product","receipt"].includes(page)&&<><Select label="Checkout mode" value={flow.mode} choices={{one:"One page",sequential:"Sequential",custom:"Custom steps"}} edit={v=>setFlow("mode",v)}/><Check label="Separate review step" value={flow.review} edit={v=>setFlow("review",v)}/><Select label="Order summary" value={flow.summaryPosition} choices={["left","right","bottom"]} edit={v=>setFlow("summaryPosition",v)}/><Input label="Place order label" value={flow.placeLabel} edit={v=>setFlow("placeLabel",v)}/></>}
          {page==="receipt"&&<Input label="Thank-you heading" value={journey.confirmation.heading} edit={v=>apply(d=>({...d,journey:{...d.journey,confirmation:{...d.journey.confirmation,heading:v}}}))}/>}
+       </>}
+       {!block&&select==="cart"&&<>
+         <button type="button" className="secondary" onClick={()=>pick("page")}>Back to page settings</button>
+         <Select label="Cart display" value={cart.layout} choices={{default:"Follow checkout settings","right-drawer":"Right-side drawer","left-drawer":"Left-side drawer",page:"Full page"}} edit={v=>patchCart("layout",v)}/>
+         {["page","default"].includes(cart.layout)&&<><Select label="Summary position on full page" value={cart.summary} choices={{right:"Right of items",left:"Left of items",bottom:"Below items"}} edit={v=>patchCart("summary",v)}/><Check label="Keep summary visible on scroll" value={cart.sticky} edit={v=>patchCart("sticky",v)}/></>}
+         <Input label="Cart heading" value={cart.title} maxLength={60} placeholder="Your bag" edit={v=>patchCart("title",v)}/>
+         <Input label="Summary heading" value={cart.summaryTitle} maxLength={60} placeholder="Order summary" edit={v=>patchCart("summaryTitle",v)}/>
+         <Check label="Show item amount" value={cart.showAmount} edit={v=>patchCart("showAmount",v)}/>
+         <Check label="Show unit price" value={cart.showUnitPrice} edit={v=>patchCart("showUnitPrice",v)}/>
+         <fieldset className="bzCanvasAppearanceControls"><legend>Summary rows</legend>
+          {Object.entries(canvasCartRows).map(([k,label])=><Check key={k} label={"Show "+label.toLowerCase()+" in summary"} value={cart.rows.includes(k)} edit={v=>patchCart("rows",v?[...cart.rows,k]:cart.rows.filter(x=>x!==k))}/>)}
+          <ol className="bzVisualCartOrder">{cart.rows.map((k,i)=><li key={k}><span>{canvasCartRows[k]}</span><button type="button" aria-label={"Move "+canvasCartRows[k]+" up"} disabled={i===0} onClick={()=>moveCartRow(i,-1)}>↑</button><button type="button" aria-label={"Move "+canvasCartRows[k]+" down"} disabled={i===cart.rows.length-1} onClick={()=>moveCartRow(i,1)}>↓</button></li>)}<li>Total (always shown)</li></ol>
+          <small>Quantity controls stay on the items. These settings only change the display, not the order calculation.</small>
+         </fieldset>
+         <CanvasAppearanceControls label="Summary colors" value={cart.appearance} edit={v=>patchCart("appearance",v)}/>
+         <EffectControl value={cart.hover} edit={v=>patchCart("hover",v)}/>
+         {canvas.cart&&<button type="button" className="secondary" onClick={()=>updateCanvas(c=>{const {cart,...rest}=c;return rest;})}>Restore original cart</button>}
        </>}
        {!block&&select==="menu"&&<>
          <StoreMenuEditor draftMenu={menu} onDraftChange={fn=>updateCanvas(c=>({...c,menu:fn(c.menu||startingMenu)}))} products={catalog} pages={original.pages}/>
@@ -409,10 +432,10 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <Select label="Cards per row · Mobile" value={baseCard.mobileColumns} choices={["1","2","3"]} edit={v=>patchCard("mobileColumns",Number(v))}/>
 
          <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
-         <Select label="Hover effect" value={card.hover} choices={canvasCardEffects} edit={v=>patchCard("hover",v)}/>
+         <EffectControl label="Hover effect" value={card.hover} edit={v=>patchCard("hover",v)}/>
          <h3>Front of card</h3>
          <Select label="Image crop focus" value={card.imagePosition} choices={{top:"Top",center:"Center",bottom:"Bottom"}} edit={v=>patchCard("imagePosition",v)}/>
-         <Color label="Front background color" value={card.background} edit={v=>patchCard("background",v)}/>
+         <CanvasAppearanceControls label="Front colors" value={card.appearance} legacy={{background:card.background,color:card.color}} backgroundLabel="Front background color" textLabel="Front text color" edit={v=>patchCard("appearance",v)}/>
          <Select label="Text backdrop" value={card.frontContrast} choices={{soft:"Light tinted panel",dark:"Dark panel",none:"No panel"}} edit={v=>patchCard("frontContrast",v)}/>
          <Check label="Show product name on front" value={card.frontTitle} edit={v=>patchCard("frontTitle",v)}/>
          {card.frontTitle&&<Color label="Front name color" value={card.frontNameColor} edit={v=>patchCard("frontNameColor",v)}/>}
@@ -425,8 +448,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <h3>Back of card</h3>
          {card.hover==="none"&&<p>Choose a hover effect to enable the back.</p>}
          <Select label="Back layout" value={card.backLayout} choices={{cover:"Full image with overlay",stack:"Image above details",split:"Image beside details"}} edit={v=>patchCard("backLayout",v)}/>
-         <Color label="Back background color" value={card.backBackground} edit={v=>patchCard("backBackground",v)}/>
-         <Color label="Back text color" value={card.backColor} edit={v=>patchCard("backColor",v)}/>
+         <CanvasAppearanceControls label="Back colors" modeLabel="Back background style" value={card.backAppearance} legacy={{background:card.backBackground,color:card.backColor}} backgroundLabel="Back background color" textLabel="Back text color" edit={v=>patchCard("backAppearance",v)}/>
          <p>Variants appear on the back when the product has options.</p>
          <Select label="Back image" value={card.backImageMode} choices={{none:"No image",alternate:"Next product gallery image",custom:"Custom image"}} edit={v=>patchCard("backImageMode",v)}/>
          {card.backImageMode==="custom"&&<Source label="Card back image" value={card.backImage} edit={v=>patchCard("backImage",v)} upload={upload}/>}
@@ -443,7 +465,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <button type="button" className="cta" onClick={()=>updateCanvas(c=>({...c,header:{...recommendCanvasLogo(...(ratio||[1,1]),c.header),useCustom:true}}))}>Apply recommendation</button></div>
          <details><summary>Adjust manually</summary><Select label="Desktop placement" value={header.desktop} choices={["left","center","right"]} edit={v=>patchHeader("desktop",v)}/><Select label="Mobile placement" value={header.mobile} choices={["left","center","right"]} edit={v=>patchHeader("mobile",v)}/>
            <Input label="Desktop logo width" type="number" min={24} max={240} value={header.desktopWidth} edit={v=>patchHeader("desktopWidth",v)}/><Input label="Mobile logo width" type="number" min={24} max={160} value={header.mobileWidth} edit={v=>patchHeader("mobileWidth",v)}/>
-           <Check label="Show store name beside logo" value={header.showName} edit={v=>patchHeader("showName",v)}/><Check label="Sticky header" value={header.sticky} edit={v=>patchHeader("sticky",v)}/><Color label="Header background" value={header.background} edit={v=>patchHeader("background",v)}/><Color label="Icon and text color" value={header.color} edit={v=>patchHeader("color",v)}/></details>
+           <Check label="Show store name beside logo" value={header.showName} edit={v=>patchHeader("showName",v)}/><Check label="Sticky header" value={header.sticky} edit={v=>patchHeader("sticky",v)}/><CanvasAppearanceControls label="Header colors" value={header.appearance} legacy={header.useCustom?{background:header.background,color:header.color}:undefined} backgroundLabel="Header background" textLabel="Icon and text color" edit={v=>patchHeader("appearance",v)}/><EffectControl value={header.hover} edit={v=>patchHeader("hover",v)}/></details>
        </>}
      </aside>}
    </div>

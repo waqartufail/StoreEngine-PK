@@ -1,3 +1,4 @@
+import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import { link, engineFavicon, local } from "./navigation";
 import React, { useEffect, useState } from "react";
 import { themes } from "./themes";
@@ -104,12 +105,13 @@ export function useTheme(brand,role) {
 }
 export function Header({ brand, children, design, menuRow }) {
   const h=design?.canvas?.header,use=!!h?.useCustom;
+  const colors=headerTokens(h);
   const hideName=use?!h.showName:design?.logoText==="hidden";
   return (
     <header className={"top"+(use?" bzCanvasLogoApplied":"")} data-section={design && "header"}
-      data-logo-align={use?undefined:design?.logoAlign} data-desktop={use?h.desktop:undefined} data-mobile={use?h.mobile:undefined}
-      style={use?{"--bz-logo-width":h.desktopWidth+"px","--bz-logo-mobile":h.mobileWidth+"px","--bz-logo-bg":h.background,"--bz-logo-color":h.color}:undefined}>
-      <div className="brand" data-logo-text={use?(hideName?"hidden":"beside"):design?.logoText}>
+      data-canvas-hover={use?h.hover:undefined} data-logo-align={use?undefined:design?.logoAlign} data-desktop={use?h.desktop:undefined} data-mobile={use?h.mobile:undefined}
+      style={use?{"--bz-logo-width":h.desktopWidth+"px","--bz-logo-mobile":h.mobileWidth+"px","--bz-logo-bg":colors.fill,"--bz-logo-color":colors.ink}:undefined}>
+      <div className="brand bzCanvasEffectTarget" data-logo-text={use?(hideName?"hidden":"beside"):design?.logoText}>
         <img className="logo" src={(use&&h.logo)||brand?.logo||engineFavicon} data-shape={use?h.fit:design?.logoShape} data-size={use?undefined:design?.logoSize} alt={hideName?brand?.name:""}/>
         {!hideName&&<span>{brand?.name || "E-Com Store Engine"}</span>}
       </div>

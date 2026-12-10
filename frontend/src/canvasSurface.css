@@ -12,26 +12,17 @@
 .bzCanvasSlideButtons{position:absolute;right:12px;bottom:12px}
 .bzCanvasHeroBlock .bzCanvasSlideButtons{left:12px;right:auto}
 .bzCanvasSlideButtons{display:flex;gap:6px}.bzCanvasStyledBlock:has(.bzCanvasSlideButtons){position:relative;padding-bottom:56px}
-.bzCanvasReveal{animation:bzCanvasFade .3s ease-out}.bzCanvasHeroBlock[data-motion=slide] .bzCanvasReveal{animation:bzCanvasSlide .35s ease-out}.bzCanvasHeroBlock[data-motion=flip] .bzCanvasReveal{animation:bzCanvasFlip .4s ease-out}.bzCanvasHeroBlock[data-motion=zoom] .bzCanvasReveal{animation:bzCanvasZoom .3s ease-out}
 .bzCanvasGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.bzCanvasGallery[data-layout=slider]{grid-template-columns:minmax(0,1fr)}
 .bzCanvasGallery[data-layout=mosaic]>:first-child{grid-column:span 2}
 .bzCanvasGallery button,.bzCanvasGallery>div{padding:0;min-height:0;min-width:0;overflow:hidden;border-radius:10px}
 .bzCanvasGallery img,.bzCanvasImageBlock img{display:block;width:100%;object-fit:cover}
 .bzCanvasGallery img{aspect-ratio:4/3}.bzCanvasGallery[data-layout=slider] img{aspect-ratio:16/7}
 .bzCanvasGallery img,.bzCanvasImageBlock img{transition:transform .23s,opacity .23s}
-.bzCanvasGallery[data-hover=zoom] :is(button,div):hover img,.bzCanvasImageBlock[data-hover=zoom]:hover img{transform:scale(1.08)}
-.bzCanvasGallery[data-hover=fade] :is(button,div):hover img,.bzCanvasImageBlock[data-hover=fade]:hover img{opacity:.72}
-.bzCanvasGallery[data-hover=slide] :is(button,div):hover img,.bzCanvasImageBlock[data-hover=slide]:hover img{transform:translateY(-5px) scale(1.03)}
-.bzCanvasGallery[data-hover=flip] :is(button,div):hover img,.bzCanvasImageBlock[data-hover=flip]:hover img{transform:perspective(550px) rotateY(-13deg) scale(.96)}
 .bzCanvasProduct{min-width:0;text-align:center;padding:5px;overflow-wrap:anywhere}
 .bzCanvasCardFace{position:relative;overflow:hidden;min-height:210px;aspect-ratio:1 / 1;display:grid;grid-template:1fr/1fr;place-items:center;background:var(--bz-canvas-card-bg);border-radius:16px}
 .bzCanvasProduct[data-shape=square] .bzCanvasCardFace{border-radius:0}.bzCanvasProduct[data-shape=circle] .bzCanvasCardFace{border-radius:50%;min-height:0}
 .bzCanvasCardActions,.bzCanvasCardExtras{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px}
 .bzCanvasCardActions :is(button,a){font-size:.82rem;padding:.38rem .58rem}
-.bzCanvasCardFace[data-back=true] .bzCanvasCardBack{animation:bzCanvasFade .25s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=flip] .bzCanvasCardBack{animation:bzCanvasFlip .28s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=slide] .bzCanvasCardBack{animation:bzCanvasSlide .25s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=zoom] .bzCanvasCardBack{animation:bzCanvasZoom .25s ease-out}
 .bzCanvasShare{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:6px}
 .bzCanvasShare>button,.bzCanvasShareMenu{display:flex;align-items:center;gap:4px}
 .bzCanvasShareMenu{flex-wrap:wrap;justify-content:center}.bzCanvasShareMenu :is(a,button){display:grid;place-items:center;min-width:34px;min-height:34px;padding:4px}
@@ -75,7 +66,6 @@
 .bzCanvasHeroBlock[data-motion=flip] .bzCanvasHeroBack{transform:rotateY(-180deg);opacity:1}
 .bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroBack{transform:rotateY(0deg)}
 .bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroFront{transform:rotateY(180deg);opacity:1}
-.bzCanvasHeroBlock[data-motion=flip] .bzCanvasReveal{animation:none}
 .bzCanvasProduct .bzCanvasCardFace{min-height:0;aspect-ratio:auto;min-block-size:clamp(155px,22vw,245px)}
 .bzCanvasProduct:is([data-shape=circle],[data-shape=square]) .bzCanvasCardFace{aspect-ratio:1;min-block-size:0}
 .bzCanvasCardBack{background-position:center;background-size:cover}
@@ -96,11 +86,10 @@
 :is(.bzCanvasHeroBlock,.bzCanvasProduct):focus-visible{outline:2px solid var(--accent,#7335d4);outline-offset:2px}
 /* Leave a strip of the banner itself tappable without covering the provider controls. */
 .bzCanvasHeroBlock[data-media=embed] .bzCanvasHeroBack iframe{height:calc(100% - 32px)}
-.bzCanvasCardFace[data-back=true]{background:var(--bz-canvas-back-bg)}
 .bzCanvasCardFront[inert],.bzCanvasCardBack[inert]{visibility:hidden;pointer-events:none}
 /* Keep the complete back panel within the same physical face as the front. */
 .bzCanvasCardBack{color:var(--bz-canvas-back-ink)}
-.bzCanvasCardBack[data-layout=cover][data-photo=true] .bzCanvasCardBackContent{border-radius:10px;background:color-mix(in srgb,var(--bz-canvas-back-bg) 88%,transparent)}
+.bzCanvasCardBack[data-layout=cover][data-photo=true] .bzCanvasCardBackContent{border-radius:10px;background:color-mix(in srgb,var(--bz-canvas-back-tint) 88%,transparent)}
 .bzCanvasCardBackHeader{display:grid;gap:3px;align-items:center}
 .bzCanvasCardBack[data-layout=split][data-photo=true] .bzCanvasCardBackHeader:has(img + div){grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 .bzCanvasCardBack[data-layout=split][data-photo=true] .bzCanvasCardBackInfo{text-align:start;justify-items:start}
@@ -132,7 +121,7 @@
 .bzCanvasCardBackContent{margin-block:auto;min-width:0}
 .bzCanvasCardFrontContent{margin-block-start:auto;min-width:0}
 .bzCanvasCardFrontText{padding:4px 6px;border-radius:8px;line-height:1.15;display:grid;gap:2px;justify-items:center}
-.bzCanvasCardFront[data-photo=true][data-contrast=soft] .bzCanvasCardFrontContent{background:color-mix(in srgb,var(--bz-canvas-card-bg) 85%,transparent);border-radius:8px}
+.bzCanvasCardFront[data-photo=true][data-contrast=soft] .bzCanvasCardFrontContent{background:color-mix(in srgb,var(--bz-canvas-card-tint) 85%,transparent);border-radius:8px}
 .bzCanvasCardFront[data-photo=true][data-contrast=dark] .bzCanvasCardFrontContent{background:#120c1bcc;border-radius:8px}
 .bzCanvasCardFrontText h3{margin:0;max-width:100%;font-size:clamp(.78rem,2vw,1.12rem)}
 .bzCanvasCardFrontText h3 a{color:var(--bz-canvas-name);font:inherit;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -145,15 +134,56 @@
 .bzCanvasCardFrame .bzCanvasShareMenu svg{width:14px;height:14px}
 .bzCanvasCardFrame .bzCanvasShareMenu :is(a,button){min-width:23px;min-height:24px;padding:2px}
 .bzCanvasCardFrame .bzCanvasShareError{position:absolute;inset-inline:0;bottom:calc(100% + 30px);background:var(--surface,#fff);color:var(--ink,#22152f);padding:2px;font-size:.67rem;line-height:1.15}
-.bzCanvasCardFace[data-back=true][data-motion=flip-vertical] .bzCanvasCardBack{animation:bzCanvasCardFlipVertical .34s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=slide-up] .bzCanvasCardBack{animation:bzCanvasCardSlideUp .3s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=tilt] .bzCanvasCardBack{animation:bzCanvasCardTilt .33s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=blur] .bzCanvasCardBack{animation:bzCanvasCardUnblur .3s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=bounce] .bzCanvasCardBack{animation:bzCanvasCardBounce .37s ease-out}
-.bzCanvasCardFace[data-back=true][data-motion=wipe] .bzCanvasCardBack{animation:bzCanvasCardWipe .32s ease-out}
-@keyframes bzCanvasCardFlipVertical{from{opacity:.55;transform:perspective(560px) rotateX(78deg)}to{opacity:1;transform:perspective(560px) rotateX(0)}}
-@keyframes bzCanvasCardSlideUp{from{opacity:.3;transform:translateY(24%)}to{opacity:1;transform:translateY(0)}}
-@keyframes bzCanvasCardTilt{from{opacity:.35;transform:rotate(-9deg) scale(.88)}to{opacity:1;transform:rotate(0) scale(1)}}
-@keyframes bzCanvasCardUnblur{from{opacity:.4;filter:blur(7px)}to{opacity:1;filter:blur(0)}}
-@keyframes bzCanvasCardBounce{0%{opacity:.35;transform:scale(.8)}65%{opacity:1;transform:scale(1.055)}100%{opacity:1;transform:scale(1)}}
-@keyframes bzCanvasCardWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes bzCanvasFlipVertical{from{opacity:.55;transform:perspective(560px) rotateX(78deg)}to{opacity:1;transform:perspective(560px) rotateX(0)}}
+@keyframes bzCanvasSlideUp{from{opacity:.3;transform:translateY(24%)}to{opacity:1;transform:translateY(0)}}
+@keyframes bzCanvasTilt{from{opacity:.35;transform:rotate(-9deg) scale(.88)}to{opacity:1;transform:rotate(0) scale(1)}}
+@keyframes bzCanvasUnblur{from{opacity:.4;filter:blur(7px)}to{opacity:1;filter:blur(0)}}
+@keyframes bzCanvasBounce{0%{opacity:.35;transform:scale(.8)}65%{opacity:1;transform:scale(1.055)}100%{opacity:1;transform:scale(1)}}
+@keyframes bzCanvasWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+
+.bzCanvasHeroBlock[data-motion=none] :is(.bzCanvasHeroFront,.bzCanvasHeroBack){transition:none}
+.bzCanvasStyledBlock[data-canvas-hover=none] .bzCanvasEffectTarget{animation:none}
+/* One registry of motion presets. Reveals animate the new face; single-face
+   elements use a shorter emphasis on their content, without moving controls. */
+:is([data-motion=flip],[data-canvas-hover=flip]){--bz-motion:bzCanvasFlip;--bz-emphasis:bzEmphasisFlip}
+:is([data-motion=flip-vertical],[data-canvas-hover=flip-vertical]){--bz-motion:bzCanvasFlipVertical;--bz-emphasis:bzEmphasisFlipVertical}
+:is([data-motion=fade],[data-canvas-hover=fade]){--bz-motion:bzCanvasFade;--bz-emphasis:bzEmphasisFade}
+:is([data-motion=slide],[data-canvas-hover=slide]){--bz-motion:bzCanvasSlide;--bz-emphasis:bzEmphasisSlide}
+:is([data-motion=slide-up],[data-canvas-hover=slide-up]){--bz-motion:bzCanvasSlideUp;--bz-emphasis:bzEmphasisSlideUp}
+:is([data-motion=zoom],[data-canvas-hover=zoom]){--bz-motion:bzCanvasZoom;--bz-emphasis:bzEmphasisZoom}
+:is([data-motion=tilt],[data-canvas-hover=tilt]){--bz-motion:bzCanvasTilt;--bz-emphasis:bzEmphasisTilt}
+:is([data-motion=blur],[data-canvas-hover=blur]){--bz-motion:bzCanvasUnblur;--bz-emphasis:bzEmphasisBlur}
+:is([data-motion=bounce],[data-canvas-hover=bounce]){--bz-motion:bzCanvasBounce;--bz-emphasis:bzEmphasisBounce}
+:is([data-motion=wipe],[data-canvas-hover=wipe]){--bz-motion:bzCanvasWipe;--bz-emphasis:bzEmphasisWipe}
+:is([data-motion=none],[data-canvas-hover=none]){--bz-motion:none;--bz-emphasis:none}
+.bzCanvasHeroBlock[data-reveal=true]:not([data-motion=flip],[data-motion=flip-vertical]) .bzCanvasReveal,
+.bzCanvasCardFace[data-back=true] .bzCanvasCardBack{animation:var(--bz-motion,none) .34s ease-out}
+.bzCanvasHeroBlock[data-motion=flip-vertical] .bzCanvasHeroBack{transform:rotateX(-180deg);opacity:1}
+.bzCanvasHeroBlock[data-motion=flip-vertical][data-reveal=true] .bzCanvasHeroBack{transform:rotateX(0)}
+.bzCanvasHeroBlock[data-motion=flip-vertical][data-reveal=true] .bzCanvasHeroFront{transform:rotateX(180deg);opacity:1}
+.bzCanvasHeroBlock .bzCanvasHeroCopy{color:inherit}
+.bzCanvasHeroBlock[style*="background"] .bzCanvasHeroFront:not(:has(.bzCanvasHeroMedia))::after{content:none}
+:where(.bzCanvasStyledBlock,.bzCanvasHeroBlock,.bzCanvasLogoApplied,.bzVisualHeader,.bzCanvasCartSummary)[data-canvas-hover]:is(:hover,:focus-within) .bzCanvasEffectTarget,
+.bzCanvasGallery[data-canvas-hover]>:is(:hover,:focus-visible)>img,
+.bzCanvasImageBlock[data-canvas-hover]:is(:hover,:focus-within)>img,
+.shopMenu[data-canvas-hover] :is(.shopMenuLinks a,.shopMenuGroup>summary,.shopMenuToggle):is(:hover,:focus-visible){animation:var(--bz-emphasis,none) .45s ease-out}
+@keyframes bzEmphasisFlip{50%{transform:perspective(500px) rotateY(-26deg)}}
+@keyframes bzEmphasisFlipVertical{50%{transform:perspective(500px) rotateX(28deg)}}
+@keyframes bzEmphasisFade{45%{opacity:.62}}
+@keyframes bzEmphasisSlide{45%{transform:translateX(6px)}}
+@keyframes bzEmphasisSlideUp{45%{transform:translateY(-6px)}}
+@keyframes bzEmphasisZoom{45%{transform:scale(1.045)}}
+@keyframes bzEmphasisTilt{45%{transform:rotate(-4deg)}}
+@keyframes bzEmphasisBlur{40%{filter:blur(2px)}}
+@keyframes bzEmphasisBounce{30%{transform:translateY(-6px)}65%{transform:translateY(2px)}}
+@keyframes bzEmphasisWipe{from{clip-path:inset(0 45% 0 0)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){[data-canvas-hover],[data-motion]{--bz-motion:none!important;--bz-emphasis:none!important}}
+.overlay[data-cart-display=left-drawer]{justify-content:flex-start}
+.overlay[data-cart-display=right-drawer]{justify-content:flex-end}
+.overlay:is([data-cart-display=left-drawer],[data-cart-display=right-drawer])>.drawer{width:min(530px,100%);max-width:100%;box-sizing:border-box}
+.bzCanvasSummaryContents{min-width:0;display:grid;gap:10px}
+.bzCanvasSummaryContents h3,.bzCanvasCartTotals{margin:0}
+.bzCanvasCartTotals>div{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding-block:.4rem}
+.bzCanvasCartTotals dd{margin:0;font-variant-numeric:tabular-nums;text-align:end;white-space:nowrap;font-weight:600}
+.bzCanvasCartTotals [data-summary-row=total]{border-top:1px solid currentColor;font-weight:700}
+.bzUniversalStore .drawer[data-cart-amount=false] :is(.bzCheckoutItemHeader,.bzCheckoutItem){grid-template-columns:minmax(0,1fr) auto}

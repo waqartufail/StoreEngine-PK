@@ -3,6 +3,7 @@ import {ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,T
 import icons from "./socialIcons.json";
 import {canvasSocial,canvasIcons,canvasPromo} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasSurface.css";
+import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 const glyphs={ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis};
 export function CanvasIcon({kind="bag",header={},name,image}){
  const choice=name||header.icons?.[kind]||canvasIcons[kind]?.[0]||"Share2",custom=image||(!name&&header.custom?.[kind]);
@@ -12,11 +13,16 @@ export function CanvasIcon({kind="bag",header={},name,image}){
 export function CanvasSocialIcon({name}){
  return icons[name]?<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]}/></svg>:name==="linkedin"?<span aria-hidden="true">in</span>:<Link2 size={18} aria-hidden="true"/>;
 }
-export const canvasBackground=(color,image)=>({backgroundColor:color||undefined,backgroundImage:image?'url("'+image+'")':undefined});
+export function canvasBackground(color,image,appearance,ink){
+ const colors=paletteTokens(appearance,{fill:appearance?"var(--surface)":color||undefined,ink:appearance?"var(--ink)":ink||undefined});
+ const photo=image?'url("'+image+'")':undefined;
+ const gradient=colors.fill?.startsWith("linear-gradient(");
+ return {backgroundColor:gradient?undefined:colors.fill,backgroundImage:[photo,gradient?colors.fill:undefined].filter(Boolean).join(", ")||undefined,color:colors.ink};
+}
 export const canvasPageHeight=page=>Math.max(160,...(page?.blocks||[]).map(b=>b.top+b.height+16));
 export const canvasBlockBox=b=>({"--bz-canvas-width":b.width+"%","--bz-canvas-left":b.left+"%","--bz-canvas-top":b.top+"px","--bz-canvas-height":b.height+"px"});
 export function CanvasPage({page,children,renderBlock}){
- return <div className="bzCanvasPublishedPage" data-layout={page?.layout} style={{...canvasBackground(page?.color,page?.image),"--bz-canvas-page-height":canvasPageHeight(page)+"px"}}>
+ return <div className="bzCanvasPublishedPage" data-layout={page?.layout} style={{...canvasBackground(page?.color,page?.image,page?.appearance),"--bz-canvas-page-height":canvasPageHeight(page)+"px"}}>
    {page?.blocks.map(b=><div className="bzCanvasPublishedSlot" key={b.id} style={canvasBlockBox(b)}>{renderBlock?renderBlock(b):<CanvasBlock block={b}/>}</div>)}
    {children}
  </div>;
@@ -29,7 +35,7 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
  useEffect(()=>{A(false);M(false);},[b.media,b.mediaKind,b.hover,b.trigger]);
  useEffect(()=>{if(open&&lightbox.current&&!lightbox.current.open)lightbox.current.showModal();},[open]);
  const photos=b.images||[],current=photos[choice%Math.max(photos.length,1)];
- const style={...canvasBackground(b.background,["section","footer"].includes(b.type)?b.image:""),color:b.color||undefined,minHeight:b.height,textAlign:b.align};
+ const style={...canvasBackground(b.background,["section","footer","text","button","products","gallery"].includes(b.type)?b.image:"",b.appearance,b.color),minHeight:b.height,textAlign:b.align};
  const title=b.label&&<h2>{b.label}</h2>;
  const action=b.action&&b.href&&<a href={preview?undefined:b.href} className="cta">{b.action}</a>;
  const navigate=photos.length>1&&<div className="bzCanvasSlideButtons"><button type="button" aria-label="Previous image" onClick={()=>C(n=>(n-1+photos.length)%photos.length)}>‹</button><button type="button" aria-label="Next image" onClick={()=>C(n=>(n+1)%photos.length)}>›</button></div>;
@@ -38,7 +44,7 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
    const promo=canvasPromo(b.media,b.mediaKind),live=!preview||test;
    const enabled=live&&!!promo;
    const reveal=next=>A(next);
-   return <section className="bzCanvasHeroBlock" style={{...style,...(promo?.type==="embed"?{minHeight:Math.max(b.height,250)}:{})}} data-motion={b.hover} data-reveal={active} data-media={promo?.type} data-interactive={enabled}
+   return <section className="bzCanvasHeroBlock" style={{...style,...(promo?.type==="embed"?{minHeight:Math.max(b.height,250)}:{})}} data-motion={b.hover} data-reveal={active} data-media={promo?.type} data-interactive={enabled} data-canvas-hover={!promo?b.hover:undefined}
      tabIndex={enabled?0:undefined} aria-label={enabled?"Promotional banner":undefined} aria-describedby={enabled?heroHint:undefined}
      onPointerEnter={e=>{if(enabled&&b.trigger==="hover"&&e.pointerType==="mouse"){hovered.current=true;reveal(true);}}}
      onPointerLeave={e=>{if(hovered.current&&e.pointerType==="mouse"){hovered.current=false;reveal(false);}}}
@@ -46,9 +52,9 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
      onKeyDown={e=>{if(!enabled)return;if(e.key==="Escape"&&active){e.stopPropagation();reveal(false);e.currentTarget.focus();}else if(e.target===e.currentTarget&&revealKeys.includes(e.key)){e.preventDefault();reveal(!active);}}}>
      {enabled&&<span className="bzCanvasScreenReader" id={heroHint}>Press Enter to switch between the cover and promo.</span>}
      <div className="bzCanvasHeroFaces">
-       <div className="bzCanvasHeroFront" inert={active?"":undefined}>
+       <div className="bzCanvasHeroFront" style={b.appearance||b.background?canvasBackground(b.background,"",b.appearance,b.color):undefined} inert={active?"":undefined}>
          {cover&&<img className="bzCanvasHeroMedia" style={{objectFit:b.fit}} src={cover} alt={b.alt}/>}
-         <div className="bzCanvasHeroCopy">{title}<p>{b.text}</p>{action}</div>
+         <div className="bzCanvasHeroCopy bzCanvasEffectTarget">{title}<p>{b.text}</p>{action}</div>
          {b.layout==="slider"&&navigate}
        </div>
        <div className="bzCanvasHeroBack" inert={!active?"":undefined}>
@@ -63,17 +69,17 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
  }
  if(b.type==="gallery"){
    const visible=b.layout==="slider"?(current?[current]:[]):photos;
-   return <section style={style} className="bzCanvasStyledBlock">{title}<div className="bzCanvasGallery" data-layout={b.layout} data-hover={b.hover}>
+   return <section style={style} className="bzCanvasStyledBlock">{title}<div className="bzCanvasGallery" data-layout={b.layout} data-canvas-hover={b.hover}>
       {visible.map((im,i)=>{const img=<img src={im.url} loading="lazy" alt={im.alt||"Gallery image "+(i+1)}/>;return b.click==="lightbox"?<button type="button" key={i} onClick={()=>{if(!preview)O(im);}} aria-label={im.alt||"Open image "+(i+1)}>{img}</button>:<div key={i}>{img}</div>;})}
       {!visible.length&&preview&&<p>No gallery images yet</p>}</div>{b.layout==="slider"&&navigate}
       {open&&<dialog ref={lightbox} onClose={()=>O(null)} aria-label="Gallery image"><img src={open.url} alt={open.alt}/><button type="button" onClick={()=>lightbox.current.close()}>Close</button></dialog>}
    </section>;
  }
- if(b.type==="image")return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{b.label&&<figcaption>{b.label}</figcaption>}</figure>;
- if(b.type==="products")return <section className="bzCanvasStyledBlock" id={preview?undefined:"catalog"} style={style}>{title}{children}</section>;
- if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style}>{action||<span className="bzCanvasFakeButton">{b.action||b.label||"Button"}</span>}</div>;
+ if(b.type==="image")return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{b.label&&<figcaption>{b.label}</figcaption>}</figure>;
+ if(b.type==="products")return <section className="bzCanvasStyledBlock" id={preview?undefined:"catalog"} style={style} data-canvas-hover={b.hover}><div className="bzCanvasEffectTarget">{title}{children}</div></section>;
+ if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}><div className="bzCanvasEffectTarget">{action||<span className="bzCanvasFakeButton">{b.action||b.label||"Button"}</span>}</div></div>;
  const Tag=b.type==="footer"?"footer":"section";
- return <Tag className="bzCanvasStyledBlock" style={style}>{title}{b.text&&<p>{b.text}</p>}{action}</Tag>;
+ return <Tag className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}><div className="bzCanvasEffectTarget">{title}{b.text&&<p>{b.text}</p>}{action}</div></Tag>;
 }
 function CanvasShare({config,url,name,image,preview}){
  const [open,O]=useState(false),[clicked,C]=useState(false),[status,S]=useState(""),[copied,Q]=useState(false);
@@ -117,6 +123,8 @@ export function canvasAddText(config,t=s=>s){
 export function CanvasProductCard({config,product,url,price,add,variantControl,wishlist,preview=false,test=false,showBack=false}){
  const [pointer,P]=useState(false),[manual,M]=useState(null);
  const hint=useId(),hasBack=config.hover!=="none",back=hasBack&&(showBack||(manual??pointer));
+ const frontColors=paletteTokens(config.appearance,{fill:config.appearance?"var(--surface)":config.background,ink:config.appearance?"var(--ink)":config.color});
+ const backColors=paletteTokens(config.backAppearance,{fill:config.backAppearance?"var(--surface)":config.backBackground,ink:config.backAppearance?"var(--ink)":config.backColor});
  const picture=product.imageUrl||product.gallery?.[0];
  const rear=config.backImageMode==="custom"?config.backImage:config.backImageMode==="alternate"?(product.gallery||[]).find(x=>x&&x!==picture):"";
  const shareOnFront=config.sharePlacement==="inside"||config.sharePlacement==="front"||config.sharePlacement==="back"&&!hasBack;
@@ -129,7 +137,7 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
  const backActions=config.actionSide==="back"||config.actionSide==="both";
  const backInfo=config.backTitle||config.backDescription&&product.description||config.price==="back";
  return <article className="bzCanvasProduct" data-shape={config.shape} data-back={back} data-interactive={canInteract}
-   style={{color:config.color,"--bz-canvas-card-bg":config.background,"--bz-canvas-back-bg":config.backBackground,"--bz-canvas-back-ink":config.backColor,"--bz-canvas-name":config.frontNameColor,"--bz-canvas-price":config.frontPriceColor,"--bz-canvas-image-position":config.imagePosition}}
+   style={{color:frontColors.ink,"--bz-canvas-card-bg":frontColors.fill,"--bz-canvas-card-tint":config.appearance?.mode==="gradient"?config.appearance.start:frontColors.fill,"--bz-canvas-back-bg":backColors.fill,"--bz-canvas-back-tint":config.backAppearance?.mode==="gradient"?config.backAppearance.start:backColors.fill,"--bz-canvas-back-ink":backColors.ink,"--bz-canvas-name":config.frontNameColor||frontColors.ink,"--bz-canvas-price":config.frontPriceColor||frontColors.ink,"--bz-canvas-image-position":config.imagePosition}}
    tabIndex={canInteract?0:undefined} aria-label={product.name} aria-describedby={canInteract?hint:undefined}
    onPointerEnter={e=>{if(canInteract&&e.pointerType==="mouse"){P(true);M(null);}}}
    onPointerLeave={e=>{if(back&&e.currentTarget.contains(document.activeElement)&&document.activeElement!==e.currentTarget)M(true);P(false);}}

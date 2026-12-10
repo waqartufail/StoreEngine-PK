@@ -130,3 +130,26 @@ test("Canvas persists validated menu colors and gradient direction",()=>{
  assert.deepEqual(menuAppearanceStyle({mode:"header"},{background:"#993044",color:"#fefefe"}),{"--bz-menu-fill":"#993044","--bz-menu-ink":"#fefefe"});
  assert.equal(menuAppearanceStyle({mode:"theme"}),undefined);
 });
+
+test("the common effect and color formats persist across blocks, header, menu, cards and cart",()=>{
+ const gradient={mode:"gradient",start:"#000011",end:"#1e1630",direction:"down",text:"#ffffff"};
+ const controls=["hero","gallery","image","text","button","products","section","footer"];
+ const layout=cleanBuildzyCanvas({version:1, pages:{home:{appearance:gradient,blocks:controls.map((type,i)=>({id:"control-"+i,type,hover:"bounce",appearance:gradient}))}},
+   header:{appearance:gradient,hover:"bounce"},menu:{appearance:gradient,effect:"bounce"},
+   card:{appearance:gradient,hover:"bounce",rules:{"row:2":{backAppearance:gradient}}},
+   cart:{appearance:gradient,hover:"bounce",layout:"right-drawer",summary:"left",rows:["tax","quantity","__proto__","tax","total","shipping"],showAmount:false}});
+ assert.deepEqual(layout.pages.home.appearance,gradient);
+ assert.deepEqual(layout.pages.home.blocks.map(b=>[b.type,b.hover,b.appearance]),controls.map(k=>[k,"bounce",gradient]));
+ assert.deepEqual(layout.header.appearance,gradient);
+ assert.equal(layout.menu.effect,"bounce");
+ assert.deepEqual(layout.card.rules["row:2"].backAppearance,gradient);
+ assert.deepEqual(layout.cart.rows,["tax","quantity","shipping"]);
+ assert.equal(layout.cart.showAmount,false);
+ assert.deepEqual(cleanBuildzyCanvas(layout),layout);
+ const invalid=cleanBuildzyCanvas({version:1,cart:{layout:"javascript:",hover:"<svg>",appearance:{mode:"gradient",start:"red",text:"url()"}}});
+ assert.equal(invalid.cart.layout,"default");assert.equal(invalid.cart.hover,"none");assert.equal(invalid.cart.appearance.text,"");
+ assert.equal(invalid.cart.appearance.start,"#6528bd");
+ assert.equal(cleanBuildzyCanvas({version:1}).cart,undefined);
+ assert.equal(cleanBuildzyCanvas({version:1,cart:{rows:[]}}).cart.rows.length,0);
+ assert.match(menuAppearanceStyle({mode:"header"},{appearance:gradient})["--bz-menu-fill"],/linear-gradient/);
+});

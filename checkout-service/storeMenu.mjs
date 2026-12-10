@@ -1,3 +1,4 @@
+import {colorModes,gradientDirections,cleanAppearance,paletteTokens,headerTokens,luma,cleanEffect} from "./canvasAppearance.mjs";
 // One menu format is shared by the Admin editor and the live / exported store.
 // The platform already persists this JSON in brand.homepage.menu.
 export const menuStyles = {
@@ -24,25 +25,17 @@ export const menuDestinations = {
   group: "Dropdown group",
 };
 
-export const menuColorModes={theme:"Follow store theme",header:"Match header",solid:"Solid color",gradient:"Gradient"};
-export const menuGradientDirections={right:"Left to right",down:"Top to bottom",diagonal:"Diagonal"};
-const menuAngles={right:90,down:180,diagonal:135};
-const hex=(value,fallback="")=>typeof value==="string"&&/^#[0-9a-f]{6}$/i.test(value)?value:fallback;
-const chooseKey=(dict,value,fallback)=>typeof value==="string"&&Object.hasOwn(dict,value)?value:fallback;
-export function readMenuAppearance(raw){
-  return {mode:chooseKey(menuColorModes,raw?.mode,"theme"),start:hex(raw?.start,"#6528bd"),
-    end:hex(raw?.end,"#ac3977"),direction:chooseKey(menuAngles,raw?.direction,"right"),text:hex(raw?.text)};
-}
-const luma=color=>(parseInt(color.slice(1,3),16)*.2126+parseInt(color.slice(3,5),16)*.7152+parseInt(color.slice(5,7),16)*.0722);
-export function menuAppearanceStyle(raw,header={}){
+export const menuColorModes={theme:colorModes.theme,header:"Match header",solid:colorModes.solid,gradient:colorModes.gradient};
+export const menuGradientDirections=gradientDirections;
+export const readMenuAppearance=raw=>cleanAppearance(raw,{},menuColorModes);
+export function menuAppearanceStyle(raw,header){
   const a=readMenuAppearance(raw);
+  const {fill,ink}=a.mode==="header"?headerTokens(header):paletteTokens(a);
+  const mixed=a.mode==="gradient"&&(luma(a.start)>=146)!==(luma(a.end)>=146);
   if(a.mode==="theme")return a.text?{"--bz-menu-ink":a.text}:undefined;
-  if(a.mode==="header")return {"--bz-menu-fill":header.background||"var(--glass-fill,var(--surface))","--bz-menu-ink":a.text||header.color||"var(--ink)"};
-  const gradient=a.mode==="gradient",light=(luma(a.start)+(gradient?luma(a.end):luma(a.start)))/2>=146;
-  return {"--bz-menu-fill":gradient?"linear-gradient("+menuAngles[a.direction]+"deg, "+a.start+", "+a.end+")":a.start,
-    "--bz-menu-ink":a.text||(light?"#190f24":"#ffffff"),
-    ...(gradient&&(luma(a.start)>=146)!==(luma(a.end)>=146)?{"--bz-menu-chip":a.text?(luma(a.text)>=146?"#211832":"#fff"):(light?"#f7f0ff":"#261935")}:{}),
-  };
+  return {"--bz-menu-fill":a.mode==="header"?fill||"var(--glass-fill,var(--surface))":fill,
+    "--bz-menu-ink":a.text||ink||"var(--ink)",
+    ...(mixed?{"--bz-menu-chip":luma(a.text||ink)>=146?"#211832":"#fff"}:{})};
 }
 export const blankMenuItem = (kind = "catalog") => ({
   label: kind === "group" ? "More" : "New link",
@@ -73,6 +66,7 @@ export function readStoreMenu(raw) {
     density: choose(menuDensities, saved.density, "regular"),
     bagDisplay: choose(bagDisplayOptions, saved.bagDisplay, "text"),
     ...(saved.appearance&&typeof saved.appearance==="object"?{appearance:readMenuAppearance(saved.appearance)}:{}),
+    ...(saved.effect?{effect:cleanEffect(saved.effect)}:{}),
     items: itemList(saved.items ?? [
       { label: "Home", kind: "home", value: "" },
       { label: "Shop", kind: "catalog", value: "" },

@@ -1,8 +1,9 @@
 import React, { useState } from "react";
+import CanvasAppearanceControls,{EffectControl} from "./CanvasAppearanceControls";
 import { storeCategories } from "./categories";
 import {
   bagDisplayOptions, blankMenuItem, menuAlignments, menuDensities, menuDestinations,
-  menuPlacements, menuStyles, menuValidationError, readStoreMenu, menuColorModes, menuGradientDirections, readMenuAppearance,
+  menuPlacements, menuStyles, menuValidationError, readStoreMenu, menuColorModes,
 } from "./menuConfig";
 
 export default function StoreMenuEditor({ savedMenu, products = [], busy, save, headerLayout="inline", pages={}, draftMenu, onDraftChange }) {
@@ -15,12 +16,6 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
   const setMenu=edit=>embedded?onDraftChange(edit):setLocalMenu(edit);
   const setRowLayout=row=>embedded?onDraftChange(old=>({...old,row})):setLocalRow(row);
   const categories = storeCategories(products);
-  const appearance=readMenuAppearance(menu.appearance);
-  const updateAppearance=(key,value)=>setMenu(old=>({...old,appearance:{...readMenuAppearance(old.appearance),[key]:value}}));
-  const color=(name,key)=> <label className="menuEditorSwatch">{name}
-    <span><input type="color" aria-label={name} value={appearance[key]||"#ffffff"} onChange={e=>updateAppearance(key,e.target.value)}/><code>{appearance[key]||"Auto"}</code></span>
-  </label>;
-
   function update(key, value) { setMenu(old => ({ ...old, [key]: value })); }
   function setList(parent, edit) {
     setMenu(old => ({ ...old, items: parent === null ? edit(old.items) : old.items.map((item, i) =>
@@ -99,17 +94,8 @@ export default function StoreMenuEditor({ savedMenu, products = [], busy, save, 
         {select("Spacing", menuDensities, menu.density, value => update("density", value))}
         {select("Bag / Cart button", bagDisplayOptions, menu.bagDisplay, value => update("bagDisplay", value))}
       </div>
-      {embedded&&<fieldset className="menuEditorAppearance">
-        <legend>Menu colors</legend>
-        {select("Menu background",menuColorModes,appearance.mode,v=>updateAppearance("mode",v))}
-        {appearance.mode==="solid"&&color("Menu background color","start")}
-        {appearance.mode==="gradient"&&<>
-          {color("Gradient start color","start")}{color("Gradient end color","end")}
-          {select("Gradient direction",menuGradientDirections,appearance.direction,v=>updateAppearance("direction",v))}
-        </>}
-        {color("Menu text color","text")}
-        {appearance.text&&<button type="button" className="secondary" onClick={()=>updateAppearance("text","")}>Reset text to auto</button>}
-      </fieldset>}
+      {embedded&&<><CanvasAppearanceControls label="Menu colors" modes={menuColorModes} modeLabel="Menu background" backgroundLabel="Menu background color" textLabel="Menu text color" value={menu.appearance} edit={v=>update("appearance",v)}/>
+        <EffectControl value={menu.effect} edit={v=>update("effect",v)}/></>}
       {!embedded&&<div className="menuEditorSample" data-style={menu.style} data-align={menu.alignment} data-density={menu.density}>
         <small>Design preview</small>
         <div>{menu.items.map((item, index) => <span key={index}>{item.label || "New link"}{item.kind === "group" ? " ▾" : ""}</span>)}</div>

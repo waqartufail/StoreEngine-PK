@@ -1,3 +1,4 @@
+import {canvasEffects,cleanAppearance,cleanEffect,safeHex} from "./canvasAppearance.mjs";
 import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
 // Shared between checkout Worker, the live storefront and Canvas Studio.
 export const promoMaxBytes=1024*1024;
@@ -14,7 +15,7 @@ export const canvasIcons={
 export const canvasSocial={whatsapp:"WhatsApp",facebook:"Facebook",x:"X",linkedin:"LinkedIn",pinterest:"Pinterest",instagram:"Instagram",copy:"Copy link"};
 const one=(v,values,fallback)=>values.includes(v)?v:fallback;
 const s=(v,max)=>typeof v==="string"?v.slice(0,max):"";
-export const canvasColor=(v,otherwise="")=>typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v)?v:otherwise;
+export const canvasColor=safeHex;
 export function canvasUrl(v) {
   if(typeof v!=="string"||!v||v.length>800||/[\s"'\\<>]/.test(v))return "";
   try {const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}catch{return "";}
@@ -39,9 +40,20 @@ export function canvasPromo(v,kind="video"){
 }
 export const canvasLink=v=>typeof v==="string"&&/^#[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(v)?v:canvasUrl(v);
 const num=(v,min,max,f)=>typeof v==="number"&&Number.isFinite(v)?Math.round(Math.min(max,Math.max(min,v))):f;
-const motion=["none","fade","slide","flip","zoom"];
-export const canvasCardEffects={none:"None",flip:"Horizontal flip","flip-vertical":"Vertical flip",fade:"Fade",slide:"Slide sideways","slide-up":"Slide up",zoom:"Zoom",tilt:"Tilt in",blur:"Unblur",bounce:"Bounce",wipe:"Wipe reveal"};
+export const canvasCardEffects=canvasEffects;
 const brandFit=["natural","circle","rounded","square"];
+const palette=(raw,key="appearance")=>raw?.[key]&&typeof raw[key]==="object"?{[key]:cleanAppearance(raw[key])}:{};
+export const canvasCartRows={quantity:"Item quantity",subtotal:"Subtotal",discounts:"Discounts",shipping:"Shipping",tax:"Tax"};
+export function cleanCanvasCart(raw={}){
+ const order=Array.isArray(raw?.rows)?[...new Set(raw.rows.filter(k=>typeof k==="string"&&Object.hasOwn(canvasCartRows,k)))]:["subtotal","discounts","shipping","tax"];
+ return {
+   layout:one(raw?.layout,["default","right-drawer","left-drawer","page"],"default"),
+   summary:one(raw?.summary,["right","left","bottom"],"right"),
+   title:s(raw?.title,60),summaryTitle:s(raw?.summaryTitle,60),
+   rows:order,showAmount:raw?.showAmount!==false,showUnitPrice:raw?.showUnitPrice!==false,
+   sticky:raw?.sticky===true,hover:cleanEffect(raw?.hover),...palette(raw),
+ };
+}
 const placement=["left","center","right"];
 export function cleanCanvasHeader(h={}){
   const icons=Object.fromEntries(Object.entries(canvasIcons).map(([key,list])=>[key,one(h?.icons?.[key],list,list[0])]));
@@ -51,15 +63,15 @@ export function cleanCanvasHeader(h={}){
     desktopWidth:num(h?.desktopWidth,24,240,124),mobileWidth:num(h?.mobileWidth,24,160,88),
     showName:h?.showName!==false, fit:one(h?.fit,brandFit,"natural"),
     color:canvasColor(h?.color,"#191126"),background:canvasColor(h?.background,"#ffffff"),
-    useCustom:!!h?.useCustom,sticky:!!h?.sticky,icons,custom,
+    useCustom:!!h?.useCustom,sticky:!!h?.sticky,icons,custom,hover:cleanEffect(h?.hover),...palette(h),
   };
 }
 function cleanCanvasCardStyle(raw={}){
   return {shape:one(raw?.shape,["circle","rounded","square"],"rounded"),
     hover:one(raw?.hover,Object.keys(canvasCardEffects),"none"),price:one(raw?.price,["above","below","overlay","back","hidden"],"below"),
     frontTitle:raw?.frontTitle!==false,
-    frontNameColor:canvasColor(raw?.frontNameColor,canvasColor(raw?.color,"#261935")),
-    frontPriceColor:canvasColor(raw?.frontPriceColor,canvasColor(raw?.color,"#261935")),
+    frontNameColor:canvasColor(raw?.frontNameColor,raw?.frontNameColor===""||raw?.appearance?"":canvasColor(raw?.color,"#261935")),
+    frontPriceColor:canvasColor(raw?.frontPriceColor,raw?.frontPriceColor===""||raw?.appearance?"":canvasColor(raw?.color,"#261935")),
     frontContrast:one(raw?.frontContrast,["soft","dark","none"],"soft"),
     imagePosition:one(raw?.imagePosition,["top","center","bottom"],"center"),
     action:one(raw?.action,["add","plus","details","both"],"both"),
@@ -76,6 +88,7 @@ function cleanCanvasCardStyle(raw={}){
     sharePlacement:one(raw?.sharePlacement,["inside","front","back","hidden"],"inside"),
     shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
     color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
+    ...palette(raw),...palette(raw,"backAppearance"),
   };
 }
 export const canvasRuleLimit=32;
@@ -88,7 +101,7 @@ export function cleanCanvasCard(raw={}){
   for(const [key,patch] of Object.entries(source).filter(([key])=>validRuleKey(key)).slice(0,canvasRuleLimit)){
     if(!patch||typeof patch!=="object"||Array.isArray(patch))continue;
     const normalized=cleanCanvasCardStyle({...base,...patch});
-    const fields=Object.keys(base).filter(k=>k!=="desktopColumns"&&k!=="mobileColumns"&&Object.hasOwn(patch,k));
+    const fields=Object.keys(normalized).filter(k=>k!=="desktopColumns"&&k!=="mobileColumns"&&Object.hasOwn(patch,k));
     if(fields.length)rules[key]=Object.fromEntries(fields.map(k=>[k,normalized[k]]));
   }
   return Object.keys(rules).length?{...base,rules}:base;
@@ -115,7 +128,7 @@ export function cleanCanvasBlock(b={},kind=b?.type){
     height:num(b?.height,24,760,kind==="hero"?360:kind==="image"?220:72),
     align:one(b?.align,placement,"left"),
     fit:one(b?.fit,["cover","contain"],"cover"),
-    hover:one(b?.hover,motion,"none"),trigger:one(b?.trigger,["hover","click"],"hover"),
+    hover:cleanEffect(b?.hover),...palette(b),trigger:one(b?.trigger,["hover","click"],"hover"),
     layout:one(b?.layout,["single","slider","grid","mosaic"],kind==="gallery"?"grid":"single"),
     action:s(b?.action,60),href:canvasLink(b?.href)
   };
@@ -136,10 +149,10 @@ export function cleanBuildzyCanvas(v){
       if(!b||b.type==="products"&&key!=="home")return [];
       seen.add(x.id);capacity--;return [b];
     }):[];
-    pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image)};
+    pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline"}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

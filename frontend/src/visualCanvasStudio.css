@@ -93,3 +93,25 @@
 @media(max-width:520px){
  .bzVisualToolSpace,.bzVisualToolbox{order:0}
 }
+.bzCanvasAppearanceControls{display:grid;gap:8px;border:1px solid var(--line,#dcd2eb);border-radius:10px;padding:10px;margin:0;min-inline-size:0}
+.bzVisualColorField{display:grid;gap:4px;min-width:0}
+.bzVisualColorField .bzVisualColor{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px}
+.bzVisualColorField .bzVisualColor input{min-width:0}
+.bzVisualColorField .bzVisualColor input[type=text]{width:100%;padding-inline:4px;font-family:monospace}
+.bzVisualCartOrder{padding:0;margin:0;list-style:none;display:grid;gap:4px}
+.bzVisualCartOrder li{display:flex;align-items:center;gap:4px}
+.bzVisualCartOrder li span{flex:1}
+.bzVisualCartPreview{width:100%;box-sizing:border-box}
+.bzVisualCartPreview[data-cart-preview$=drawer]{width:min(100%,530px);border:1px solid var(--line,#dcd2eb)}
+.bzVisualCartPreview[data-cart-preview=right-drawer]{margin-inline-start:auto}
+.bzVisualCartPreview[data-cart-preview=left-drawer]{margin-inline-end:auto}
+.bzCanvasCartGrid{display:grid;gap:10px;margin-top:12px}
+.bzCanvasCartGrid>*{min-width:0}
+.bzCanvasCartPreviewItem{display:grid;gap:5px;align-content:start}
+.bzCanvasCartPreviewItem img{width:58px;height:58px;object-fit:cover;border-radius:7px}
+@media(min-width:1000px){
+ .bzVisualStage:not([data-device=mobile]) .bzCanvasCartGrid[data-cart-summary=right]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .bzVisualStage:not([data-device=mobile]) .bzCanvasCartGrid[data-cart-summary=left]{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .bzVisualStage:not([data-device=mobile]) .bzCanvasCartGrid[data-cart-summary=left]>.bzCanvasCartSummary{grid-column:1;grid-row:1}
+ .bzVisualStage:not([data-device=mobile]) .bzCanvasCartGrid[data-cart-summary=left]>.bzCanvasCartPreviewItem{grid-column:2;grid-row:1}
+}

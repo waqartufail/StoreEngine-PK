@@ -76,6 +76,10 @@ try{
         assert.equal(layout.canvas.card.rules["column:2"].hover,"wipe");
         assert.equal(layout.canvas.card.rules.even.shape,"rounded");
         assert.equal(layout.journey.guest.mode,"sequential");
+        assert.equal(layout.canvas.cart.layout,width>600?"right-drawer":"left-drawer");
+        assert.deepEqual(layout.canvas.cart.rows,["tax","subtotal","shipping","quantity"]);
+        assert.equal(layout.canvas.cart.showAmount,false);
+        assert.equal(layout.canvas.pages.bag.blocks[0].hover,"wipe");
         brand.homepage={...req.homepage,layout:JSON.stringify(layout)};
         publishes++;
         return route.fulfill({json:{}});
@@ -119,7 +123,10 @@ try{
       assert.ok(Number(await props.getByLabel("Width (%)",{exact:true}).inputValue())<100);
     }
     await props.getByRole("button",{name:"Interaction",exact:true}).click();
-    await props.getByLabel("Effect",{exact:true}).selectOption("flip");
+    const heroEffect=props.getByLabel("Effect",{exact:true});
+    const effectOptions=await heroEffect.locator("option").evaluateAll(options=>options.map(x=>x.value));
+    assert.equal(effectOptions.length,11);
+    await heroEffect.selectOption("flip-vertical");
 
     const media=props.getByLabel("Promo media HTTPS URL",{exact:true});await media.fill("https://canvas.example/assets/promo.webm");await media.press("Tab");
     await props.getByLabel("Upload video",{exact:true}).setInputFiles({name:"promo.webm",mimeType:"video/webm",buffer:promoVideo});
@@ -128,6 +135,7 @@ try{
     assert.equal(await media.inputValue(),"https://canvas.example"+storedPath);
     await toolbox.getByRole("button",{name:"Products",exact:true}).click();
     await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
+    assert.deepEqual(await props.getByLabel("Hover effect",{exact:true}).locator("option").evaluateAll(options=>options.map(x=>x.value)),effectOptions);
     await props.getByLabel("Hover effect",{exact:true}).selectOption("flip-vertical");await props.getByRole("button",{name:"WhatsApp",exact:true}).click();
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
@@ -175,9 +183,9 @@ try{
     await menuSelect.selectOption("theme");
     assert.equal(await previewNav.getAttribute("data-color-mode"),"theme");
     await menuSelect.selectOption("gradient");
-    await props.getByLabel("Gradient end color").fill("#61274a");
+    await props.getByLabel("Gradient end color",{exact:true}).fill("#61274a");
     await props.getByLabel("Gradient direction").selectOption("diagonal");
-    await props.getByLabel("Menu text color").fill("#f0e8ff");
+    await props.getByLabel("Menu text color",{exact:true}).fill("#f0e8ff");
     assert.match(await previewNav.evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient\(135deg, rgb\(33, 36, 85\), rgb\(97, 39, 74\)\)/);
     assert.ok(await props.locator(".menuEditorRow").first().evaluate(row=>{
       const fields=row.querySelector(".menuEditorFields"),children=[...fields.children].map(el=>el.getBoundingClientRect());
@@ -220,6 +228,30 @@ try{
     await canvas.getByRole("button",{name:"Back to editing",exact:true}).click();
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
     await props.getByLabel("Checkout mode",{exact:true}).selectOption("sequential");
+    await canvas.getByLabel("Page",{exact:true}).selectOption("bag");
+    await toolbox.getByRole("button",{name:"Text",exact:true}).click();
+    await props.getByLabel("Title",{exact:true}).fill("Your tea order");
+    await props.getByRole("button",{name:"Interaction",exact:true}).click();
+    assert.deepEqual(await props.getByLabel("Effect",{exact:true}).locator("option").evaluateAll(options=>options.map(x=>x.value)),effectOptions);
+    await props.getByLabel("Effect",{exact:true}).selectOption("wipe");
+    await props.getByRole("button",{name:"Style",exact:true}).click();
+    await props.getByLabel("Background style",{exact:true}).selectOption("gradient");
+    await props.getByLabel("Gradient start color hex",{exact:true}).fill("#213355");
+    await props.getByLabel("Gradient start color hex",{exact:true}).press("Enter");
+    await stage.getByRole("button",{name:"Edit cart layout & summary"}).click();
+    await props.getByLabel("Cart display",{exact:true}).selectOption(width>600?"right-drawer":"left-drawer");
+    await props.getByLabel("Cart heading",{exact:true}).fill("Tea basket");
+    await props.getByLabel("Summary heading",{exact:true}).fill("What you’ll pay");
+    await props.getByLabel("Show item amount",{exact:true}).uncheck();
+    await props.getByLabel("Show discounts in summary",{exact:true}).uncheck();
+    await props.getByLabel("Show item quantity in summary",{exact:true}).check();
+    await props.getByRole("button",{name:"Move Tax up",exact:true}).click();
+    await props.getByRole("button",{name:"Move Tax up",exact:true}).click();
+    await props.getByLabel("Background style",{exact:true}).selectOption("gradient");
+    await props.getByLabel("Gradient end color",{exact:true}).fill("#30243b");
+    await props.getByLabel("Effect",{exact:true}).selectOption("bounce");
+    assert.deepEqual(await stage.locator("[data-summary-row]").evaluateAll(els=>els.map(el=>el.dataset.summaryRow)),["tax","subtotal","shipping","quantity","total"]);
+
     await canvas.getByLabel("Page",{exact:true}).selectOption("home");
     await exit.click();
     const prompt=page.getByRole("dialog",{name:"Exit with unsaved edits?"});await prompt.getByRole("button",{name:"Stay in Studio"}).click();
@@ -283,7 +315,7 @@ try{
     assert.equal(await first.getByRole("combobox").count(),0);
     if(width>600)await first.hover();else await first.tap({position:{x:16,y:16}});
     assert.equal(await first.getAttribute("data-back"),"true");
-    assert.equal(await first.locator(".bzCanvasCardBack").evaluate(el=>getComputedStyle(el).animationName),width>600?"bzCanvasCardFlipVertical":"none");
+    assert.equal(await first.locator(".bzCanvasCardBack").evaluate(el=>getComputedStyle(el).animationName),width>600?"bzCanvasFlipVertical":"none");
     assert.equal(await first.getByRole("button",{name:/show options|show product/i}).count(),0);
     const variant=first.getByRole("combobox",{name:"Size — Karak Chai Blend"});
     const add=first.getByRole("button",{name:"Add Karak Chai Blend to bag"});
@@ -316,6 +348,41 @@ try{
     assert.match(await shop.evaluate(()=>navigator.clipboard.readText()),/products\/1/);
     await add.click();
     await shop.getByRole("button",{name:"Bag (1)",exact:true}).waitFor();
+    await shop.getByRole("button",{name:"Bag (1)",exact:true}).click();
+    const cart=shop.getByRole("dialog",{name:"Shopping bag"});
+    await cart.getByRole("heading",{name:"Tea basket (1)"}).waitFor();
+    assert.equal(await cart.getAttribute("data-mode"),"bag");
+    assert.equal(await cart.evaluate(el=>el.parentElement.dataset.cartDisplay),width>600?"right-drawer":"left-drawer");
+    if(width>600){const rect=await cart.boundingBox();assert.ok(Math.abs(rect.x+rect.width-width)<2&&rect.x>0);}
+    assert.match(await cart.locator(".bzCanvasStyledBlock").evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(33, 51, 85\)/);
+    assert.equal(await cart.locator(".bzCanvasStyledBlock").getAttribute("data-canvas-hover"),"wipe");
+    assert.equal(await cart.getByText("Amount",{exact:true}).count(),0);
+    const cartSummary=cart.locator(".bzCanvasCartSummary"),qty=cartSummary.locator("[data-summary-row=quantity] dd");
+    assert.match(await cartSummary.evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(48, 36, 59\)/);
+    assert.deepEqual(await cartSummary.locator("[data-summary-row]").evaluateAll(els=>els.map(el=>el.dataset.summaryRow)),["tax","subtotal","shipping","quantity","total"]);
+    assert.equal(await qty.textContent(),"1");
+    const amount=await cartSummary.locator("[data-summary-row=total] dd").textContent();
+    await cart.getByRole("button",{name:"Increase quantity",exact:true}).click();
+    assert.equal(await qty.textContent(),"2");
+    assert.notEqual(await cartSummary.locator("[data-summary-row=total] dd").textContent(),amount);
+    await cart.getByRole("button",{name:/^(checkout|continue to shipping)$/i}).click();
+    await shop.getByRole("dialog",{name:"Checkout",exact:true}).waitFor();
+    assert.equal(await shop.locator(".bzCanvasCartSummary").count(),0);
+
+    const fullPageLayout=JSON.parse(brand.homepage.layout);
+    fullPageLayout.canvas.cart.layout="page";fullPageLayout.canvas.cart.summary="right";fullPageLayout.canvas.cart.sticky=true;
+    brand.homepage.layout=JSON.stringify(fullPageLayout);
+    const full=await ctx.newPage();full.on("pageerror",e=>errors.push(e.message));
+    await load(full,"/store/canvas-test");
+    await full.getByRole("button",{name:/^Bag \(/}).click();
+    const fullCart=full.getByRole("dialog",{name:"Shopping bag"});
+    await fullCart.waitFor();
+    assert.equal(await fullCart.getAttribute("data-summary"),"right");
+    const fullItem=await fullCart.locator(".bzCheckoutMain").boundingBox(),fullSummary=await fullCart.locator(".bzCanvasCartSummary").boundingBox();
+    if(width>600)assert.ok(fullSummary.x>fullItem.x+fullItem.width);
+    else assert.ok(fullSummary.y>=fullItem.y+fullItem.height);
+    await full.close();
+
     await exit.click();await launcher.waitFor();
     await launcher.click();await toolbox.getByRole("button",{name:"Text",exact:true}).click();await exit.click();
     await prompt.getByRole("button",{name:"Discard edits"}).click();await launcher.waitFor();
