@@ -576,7 +576,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
     await throttle(db, "email:" + user.email, 20);
     const shop = state.stores.find((s) => s.email === user.email);
-    if(!shop){const f=staffCandidate(state,user.email);if(!f)fail("Check your email and password.",401);if(!user.verified)fail("Verify your Firebase email address before signing in.",403);if(!active(f.shop))fail("Staff access unavailable.",403);await assertTenantAvailable(db,f.shop.id);const result=await txn(true,d=>acceptStaffLogin(d,user,b.inviteCode));return login("admin",result.shopId,result.version);}
+    if(!shop){const f=staffCandidate(state,user.email);if(!f)fail("Check your email and password.",401);if(!user.verified)fail("Verify your Firebase email address before signing in.",403);if(!active(f.shop))fail("Staff access unavailable.",403);await assertTenantAvailable(db,f.shop.id);const result=f.row.status==="Invited"?await txn(true,d=>acceptStaffLogin(d,user,b.inviteCode)):await acceptStaffLogin(state,user,b.inviteCode);return login("admin",result.shopId,result.version);}
 
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
     await assertTenantAvailable(db,shop.id);
@@ -629,7 +629,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(api==="/admin/profile")return {name:principal.name,email:principal.email};
       if(api==="/admin/staff-workspace"){if(method==="POST"){await throttle(db,"staff-workspace:"+principal.id,60);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Staff edits require a live session.",409);return txn(true,d=>staffWorkspace(d,authorized(d,session),session,method,b,url.searchParams,route));}return staffWorkspace(state,accessShop,session,method,b,url.searchParams,route);}
     }
-    if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return staffView(accessShop);await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);return result;}
+    if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return staffView(accessShop);await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));try{await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);}catch{console.error("Staff audit outcome unavailable");}return result;}
     if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){
       const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)});
       if(method==="GET")return view(state,shop);

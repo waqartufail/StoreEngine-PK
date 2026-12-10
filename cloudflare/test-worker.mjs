@@ -903,6 +903,39 @@ assert.equal((await stockOf(bulkB.id)).price,400);
 assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:vid,version:(await stockOf(vid)).version,changes:{stock:5}}]},newMerchant.data.token)).code,400);
 
 
+// DEV-088/089 end-to-end: actual Worker Firebase mock, staff session, authorized
+// stock write, permission denial across direct and cached routes, epoch revocation.
+{
+ const ownerToken=newMerchant.data.token,staffUid="staff-dev-088",staffEmail="staff@example.com";
+ users.set(staffUid,{email:staffEmail,emailVerified:true});
+ const getTeam=()=>api("/admin/staff-access","GET",undefined,ownerToken);
+ const change=async body=>api("/admin/staff-access","PUT",{...body,revision:(await getTeam()).data.revision,confirm:true},ownerToken);
+ const initial=await getTeam();assert.equal(initial.code,200);
+ const role=await change({action:"SaveRole",name:"Inventory test",permissions:["inventory.read","inventory.adjust"]});assert.equal(role.code,200,JSON.stringify(role.data));
+ const roleId=role.data.roles.find(r=>r.name==="Inventory test").id;
+ const invited=await change({action:"Invite",name:"Staff test",email:staffEmail,roleId});assert.equal(invited.code,200,JSON.stringify(invited.data));
+ const code=invited.data.invitation.code,staffId=invited.data.staff.find(r=>r.email===staffEmail).id;
+ assert.equal((await api("/auth/staff/invite","POST",{email:staffEmail,inviteCode:code})).code,200);
+ const login=inviteCode=>withUser(staffUid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(staffUid),inviteCode}));
+ assert.equal((await login("bad")).code,401);
+ const logged=await login(code);assert.equal(logged.code,200,JSON.stringify(logged.data));const token=logged.data.token;
+ const staff=await api("/admin/settings","GET",undefined,token);assert.equal(staff.code,200);assert.equal(staff.data.staff,true);assert.equal(staff.data.config,undefined);assert.equal(staff.data.principal.roleName,"Inventory test");
+ assert.equal((await api("/auth/staff/invite","POST",{email:staffEmail,inviteCode:code})).code,401);
+ for(const path of ["/admin/staff-access","/admin/payment-providers","/admin/products?page=1&pageSize=10","/admin/orders","/admin/custom-domains","/owner/stores"])assert.ok([401,403].includes((await api(path,"GET",undefined,token)).code),path);
+ assert.equal((await api("/admin/media","POST",{image:"invalid"},token)).code,403);
+ assert.equal((await api("/admin/staff-workspace?view=orders","GET",undefined,token)).code,403);
+ const stock=await stockOf(bulkB.id),changed=await api("/admin/staff-workspace","POST",{action:"stock",id:bulkB.id,variantId:null,version:stock.version,stock:stock.stock+1},token);
+ assert.equal(changed.code,200,JSON.stringify(changed.data));assert.equal((await stockOf(bulkB.id)).stock,stock.stock+1);
+ assert.equal((await api("/admin/staff-workspace","POST",{action:"editProduct",id:bulkB.id,version:stock.version,changes:{price:1}},token)).code,403);
+ assert.equal((await change({action:"SaveRole",roleId,name:"Inventory test",permissions:["inventory.read"]})).code,200);
+ assert.equal((await api("/admin/settings","GET",undefined,token)).code,401);
+ const again=await login("");assert.equal(again.code,200,JSON.stringify(again.data));const readOnly=again.data.token;
+ assert.equal((await api("/admin/staff-workspace","POST",{action:"stock",id:bulkB.id,version:(await stockOf(bulkB.id)).version,stock:1},readOnly)).code,403);
+ assert.equal((await change({action:"Revoke",staffId})).code,200);
+ assert.equal((await api("/admin/settings","GET",undefined,readOnly)).code,401);
+ assert.equal((await login("")).code,401);
+ assert.equal((await api("/admin/settings","GET",undefined,ownerToken)).code,200);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
