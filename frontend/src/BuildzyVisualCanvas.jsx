@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
-import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
+import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown} from "lucide-react";
 import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionIcons,canvasHeaderActionLimit,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
@@ -14,9 +14,10 @@ import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
 import {readStoreMenu,menuValidationError} from "./menuConfig";
 import StoreMenuEditor from "./StoreMenuEditor";
 import StoreMenu from "./StoreMenu";
-import {sortProducts} from "./categories";
+import {sortProducts,storeCategories} from "./categories";
 import VariantSelector from "./VariantSelector";
-import CanvasHeaderRow,{HeaderActionLabel} from "./CanvasHeaderRow";
+import CanvasHeaderMenuEditor from "./CanvasHeaderMenuEditor";
+import CanvasHeaderRow,{CanvasHeaderAction,HeaderActionLabel} from "./CanvasHeaderRow";
 import CanvasProductImport from "./CanvasProductImport";
 import {AnnouncementBar} from "./AdvancedStore";
 import RichTextEditor from "./RichTextEditor";
@@ -68,10 +69,10 @@ function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},int
  return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" ref={searchRef} data-search-slot={searchSlot} data-has-search-editor={!!placeSearch} data-align={phone?h.mobile:h.desktop} data-canvas-hover={h.hover} style={{background:h.useCustom?fill:"var(--glass-fill,var(--surface))",color:h.useCustom?ink:"var(--ink)"}}>
    <button className="bzVisualLogoButton bzCanvasEffectTarget" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
    {(search||headerActions.length>0)&&<div className="bzCanvasHeaderSearch"><CanvasHeaderRow search={search} actions={headerActions} renderAction={a=>{
-     if(interactive&&(!a.label.trim()||!a.href))return null;
+     if(interactive)return <CanvasHeaderAction key={a.id} action={a} preview hrefFor={item=>item.target==="catalog"||item.target!=="link"&&item.value?"#catalog":item.href}/>;
      return <button key={a.id} type="button" className="bzCanvasHeaderAction" data-header-action={a.id} data-style={a.style}
-       aria-pressed={selected===a.id} aria-label={interactive?a.label:"Move "+(a.label||"header button")}
-       {...(interactive?{}:dragHandlers(a.id,onMoveAction?(x,y)=>onMoveAction(a.id,x,y):null))}><HeaderActionLabel action={a}/></button>;
+       aria-pressed={selected===a.id} aria-label={"Move "+(a.label||"header button")}
+       {...dragHandlers(a.id,onMoveAction?(x,y)=>onMoveAction(a.id,x,y):null)}><HeaderActionLabel action={a}/>{a.behavior==="dropdown"&&<ChevronDown size={14} aria-hidden="true"/>}</button>;
    }}/></div>}
    {!separate&&nav}{!interactive&&<button type="button" aria-label="Edit store menu" aria-pressed={selected==="menu"} onClick={()=>pick("menu")}><CanvasIcon kind="menu" header={h}/></button>}
    <div className="bzVisualHeaderIcons">{[...(!phone?["wishlist"]:[]),...(searchIcon?["search"]:[]),"bag"].map(k=><button key={k} type="button" aria-label={k==="search"?"Edit right-side search":"Edit "+k+" icon"} aria-pressed={selected===(k==="search"?"search":"icon-"+k)} onClick={()=>pick(k==="search"?"search":"icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
@@ -540,8 +541,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            return <React.Fragment key={a.id}>
              <Input label="Button label" value={a.label} maxLength={48} edit={v=>patchHeaderAction(a.id,{label:v})}/>
              <Input label="Button subtitle" value={a.subtitle} maxLength={60} edit={v=>patchHeaderAction(a.id,{subtitle:v})}/>
-             <Source label="Button destination (HTTPS or #section)" value={a.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>patchHeaderAction(a.id,{href:v})}/>
-             {!a.href&&<small>Add a destination to show this button on your live store.</small>}
+             <Select label="Button behavior" value={a.behavior||"link"} choices={{link:"Open a link",dropdown:"Open a dropdown menu"}} edit={v=>patchHeaderAction(a.id,{behavior:v})}/>
+             {a.behavior==="dropdown"?<CanvasHeaderMenuEditor menu={a.menu} onChange={menu=>patchHeaderAction(a.id,{menu})}
+               {...{Input,Select,Source,locked}} categories={storeCategories(catalog).filter(Boolean)}
+               pages={Object.entries(original.pages).filter(([,p])=>p.published).map(([id,p])=>[id,p.title||id])}
+               policies={advanced.footer.enabled?advanced.footer.links.filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,p.label||p.title]):[]}/>:
+               <><Source label="Button destination (HTTPS or #section)" value={a.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>patchHeaderAction(a.id,{href:v})}/>
+               {!a.href&&<small>Add a destination to show this button on your live store.</small>}</>}
              <Select label="Button icon" value={a.icon} choices={canvasHeaderActionIcons} edit={v=>patchHeaderAction(a.id,{icon:v})}/>
              <Select label="Button style" value={a.style} choices={{plain:"Plain link",button:"Outlined button"}} edit={v=>patchHeaderAction(a.id,{style:v})}/>
              <Select label="Position beside search" value={a.side} choices={{before:"Before search",after:"After search"}} edit={v=>moveHeaderAction(a.id,"search",v==="before")}/>

@@ -559,7 +559,20 @@ export default function Store({ slug, productId: requestedProduct }) {
   const recent=historyVersion>=0?recentProducts(products,key+".views"):[];
   const priceCeiling=Math.max(1,...products.map(p=>Math.ceil(Number(p.salePrice)||0)));
   const headerSearch=!!canvas?.search&&canvas.search!=="hidden";
-  const headerActions=canvas?.headerActions?.filter(a=>a.label.trim()&&a.href)||[];
+  function headerMenuHref(item){
+    if(item.target==="catalog"||item.target==="link"&&item.href==="#catalog"){
+      const url=new URL(link("/store/"+slug),location.href);url.hash+=(url.hash?"#":"")+"catalog";
+      return storefrontPage==="home"&&!category?"#catalog":url.href;
+    }
+    if(item.target==="category")return item.value&&choices.includes(item.value)?categoryUrl(item.value):"";
+    if(item.target==="page")return Object.hasOwn(design.pages,item.value)&&design.pages[item.value].published?pageUrl(item.value):"";
+    if(item.target==="policy"){
+      if(!advanced.footer.enabled||!advanced.footer.links.some(p=>p.kind==="policy"&&p.published&&p.id===item.value))return "";
+      const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("policy",item.value);return url.href;
+    }
+    return item.href;
+  }
+  const headerActions=canvas?.headerActions?.filter(a=>a.label.trim()&&(a.behavior==="dropdown"?a.menu?.items.some(i=>i.kind==="link"&&i.label.trim()&&headerMenuHref(i)):a.href))||[];
   const headerSearchIcon=canvasHeaderSearchIcon(canvas,advanced.header.search);
   function renderSearch(){
     return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();setSearchOpen(false);if(storefrontPage!=="home"){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
@@ -654,7 +667,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       {(gatewayMessage||resumePayment)&&!embeddedPayment&&<div role="status" className="panel">{gatewayMessage}{resumePayment&&<button type="button" className="cta" disabled={resumeBusy} onClick={()=>resumeEmbedded()}>{resumeBusy?"Checking existing session…":"Resume secure card payment"}</button>}</div>}
       <div className="bzShoppingSurface" hidden={drawer&&fullJourney} inert={drawer&&fullJourney?true:undefined}>
       <StudioBanner design={design} target="header"/>
-      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={canvasAnnouncementFor(canvas,storefrontPage,advanced.announcement)}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} canvasSearch={headerSearch} canvasTools={headerSearch||headerActions.length?<CanvasHeaderRow actions={headerActions} search={headerSearch?renderSearch():null}/>:null} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={canvasAnnouncementFor(canvas,storefrontPage,advanced.announcement)}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} canvasSearch={headerSearch} canvasTools={headerSearch||headerActions.length?<CanvasHeaderRow actions={headerActions} hrefFor={headerMenuHref} search={headerSearch?renderSearch():null}/>:null} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
         {(menuRow!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} inline mega={advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}

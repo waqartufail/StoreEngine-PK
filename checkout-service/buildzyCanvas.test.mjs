@@ -231,3 +231,27 @@ test("header buttons and independent search controls preserve valid choices",()=
  assert.equal(cleanBuildzyCanvas({version:1,search:"hidden",searchPlaceholder:"x".repeat(90)}).search,"hidden");
  assert.equal(cleanBuildzyCanvas({version:1,searchPlaceholder:"x".repeat(90)}).searchPlaceholder.length,80);
 });
+
+test("header dropdowns preserve menu settings and reject unsafe entries",()=>{
+ const base={id:"action-shop",label:"Shop & Delivery",behavior:"dropdown",menu:{
+  layout:"grid",align:"end",trigger:"hover",appearance:{mode:"solid",start:"#234567"},items:[
+   {id:"item-heading",kind:"heading",label:"Shop by category"},
+   {id:"item-category",label:"Tea",target:"category",value:"Tea",icon:"Store"},
+   {id:"item-category",label:"Duplicate"},
+   {id:"item-unsafe",label:"Unsafe",target:["page"],icon:["Store"],href:"javascript:alert(1)"},
+   {id:"<bad>",label:"Bad id"}
+  ]}};
+ const menu=cleanBuildzyCanvas({version:1,headerActions:[base]}).headerActions[0].menu;
+ assert.deepEqual(menu.items.map(x=>x.label),["Shop by category","Tea","Unsafe"]);
+ assert.equal(menu.layout,"grid");
+ assert.equal(menu.align,"end");
+ assert.equal(menu.trigger,"hover");
+ assert.equal(menu.appearance.start,"#234567");
+ assert.equal(menu.items[1].target,"category");
+ assert.equal(menu.items[1].value,"Tea");
+ assert.equal(menu.items[2].target,"link");
+ assert.equal(menu.items[2].href,"");
+ assert.equal(menu.items[2].icon,"");
+ const overflow=structuredClone(base);overflow.menu.items=Array.from({length:20},(_,i)=>({id:"item-"+i,target:"catalog",label:"Item "+i}));
+ assert.equal(cleanBuildzyCanvas({version:1,headerActions:[overflow]}).headerActions[0].menu.items.length,12);
+});

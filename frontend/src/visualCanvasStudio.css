@@ -166,3 +166,5 @@
 .bzVisualHeader :is(.bzVisualSearchPreview,.bzVisualSearchDrag)>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bzVisualHeader [data-header-action]{cursor:grab;touch-action:none}
 .bzVisualHeaderGroup[data-device=mobile] .bzCanvasHeaderSearch{flex-basis:100%}
+.bzCanvasHeaderMenuEditor,.bzCanvasHeaderMenuItem{display:grid;gap:8px;min-width:0;margin:5px 0;padding:8px;border:1px solid #dcc9e9;border-radius:10px}
+.bzCanvasHeaderMenuEditor legend,.bzCanvasHeaderMenuItem legend{padding:0 4px;font-weight:650}

@@ -1,0 +1,25 @@
+.bzCanvasHeaderDropdown{flex:0 1 auto;max-width:100%;min-width:0}
+.bzCanvasHeaderSearch .bzCanvasHeaderDropdown>.bzCanvasHeaderAction{
+ display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;min-height:40px;padding:5px 8px;
+ background:transparent;color:inherit;text-align:start;line-height:1.18;border:1px solid transparent;border-radius:8px;
+}
+.bzCanvasHeaderSearch .bzCanvasHeaderDropdown>.bzCanvasHeaderAction[data-style=button]{border-color:currentColor}
+.bzCanvasHeaderDropdown>.bzCanvasHeaderAction[aria-expanded=true]>svg:last-child{rotate:180deg}
+.bzCanvasDropdownPanel{
+ position:fixed;inset:auto;margin:0;box-sizing:border-box;z-index:70;
+ width:min(355px,var(--bz-header-menu-available,calc(100vw - 16px)));overflow:auto;overscroll-behavior:contain;
+ background:var(--surface,#fff);color:var(--ink,#201932);border:1px solid color-mix(in srgb,currentColor 20%,transparent);
+ border-radius:14px;padding:10px;box-shadow:0 12px 36px #20192a2b;
+}
+.bzCanvasDropdownPanel:has([data-layout=grid]){width:min(520px,var(--bz-header-menu-available,calc(100vw - 16px)))}
+.bzCanvasDropdownGroup+.bzCanvasDropdownGroup{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding-top:7px;margin-top:7px}
+.bzCanvasDropdownHeading{margin:4px 8px 6px;color:inherit;font-weight:700;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;overflow-wrap:anywhere}
+.bzCanvasDropdownGroup>ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.bzCanvasDropdownGroup>ul[data-layout=grid]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bzCanvasDropdownPanel :is(a,.bzCanvasDropdownNoLink){display:flex;gap:8px;align-items:center;box-sizing:border-box;min-height:42px;min-width:0;padding:6px 8px;border-radius:8px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.bzCanvasDropdownPanel svg{flex:none;width:19px}
+.bzCanvasDropdownPanel :is(a,.bzCanvasDropdownNoLink)>span{min-width:0}
+.bzCanvasDropdownPanel a:is(:hover,:focus-visible){background:color-mix(in srgb,currentColor 10%,transparent);text-decoration:underline}
+.bzCanvasDropdownPanel .bzCanvasDropdownNoLink{opacity:.65}
+@media(max-width:540px){.bzCanvasDropdownGroup>ul[data-layout=grid]{grid-template-columns:minmax(0,1fr)}}
+.bzCanvasDropdownPanel :is(a,.bzCanvasDropdownNoLink) small{display:block;position:static;border-radius:0;background:none;padding:0;color:inherit;font-size:.83em;opacity:.8}

@@ -9,13 +9,34 @@ export const canvasAnnouncementPages={...canvasPages,collection:"Collections",wi
 export const canvasSearchSlots={left:"Start of header row",center:"Between logo and actions",right:"End of header row"};
 export const canvasHeaderActionIcons={"":"No icon",Sparkles:"Sparkles",Store:"Store",CalendarDays:"Calendar",UserRound:"Account",MapPin:"Location",Truck:"Delivery",MessageCircle:"Chat",Gift:"Gift",Heart:"Heart",ShoppingBag:"Bag",Link:"Link"};
 export const canvasHeaderActionLimit=8;
+export const canvasHeaderMenuLimit=12;
+export const canvasHeaderDestinations={link:"Custom link",catalog:"Product catalog",category:"Product category",page:"Published store page",policy:"Published policy"};
+export const canvasHeaderPresets={
+ shop:{label:"Shop by category",rows:[{kind:"heading",label:"Explore the store"},{label:"Shop all",target:"catalog",icon:"ShoppingBag"},{label:"Featured category",target:"category",icon:"Store"}]},
+ delivery:{label:"Shop & Delivery",rows:[{kind:"heading",label:"Shopping & delivery"},{label:"Find a store",icon:"MapPin"},{label:"Delivery options",icon:"Truck"},{label:"Returns policy",target:"policy",icon:"Link"}]},
+ services:{label:"Services & Events",rows:[{kind:"heading",label:"How we can help"},{label:"Book a service",icon:"CalendarDays"},{label:"Upcoming events",icon:"Sparkles"},{label:"Contact us",icon:"MessageCircle"}]},
+};
+export function cleanCanvasHeaderMenu(raw){
+ const seen=new Set(),items=Array.isArray(raw?.items)?raw.items.slice(0,canvasHeaderMenuLimit).flatMap(item=>{
+  if(typeof item?.id!=="string"||!/^item-[a-z0-9-]{1,30}$/.test(item.id)||seen.has(item.id))return [];
+  seen.add(item.id);
+  const kind=item.kind==="heading"?"heading":"link",label=s(item.label,48);
+  return kind==="heading"?[{id:item.id,kind,label}]:[{id:item.id,kind,label,subtitle:s(item.subtitle,60),
+   icon:typeof item.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,item.icon)?item.icon:"",
+   target:typeof item.target==="string"&&Object.hasOwn(canvasHeaderDestinations,item.target)?item.target:"link",
+   value:s(item.value,100),href:canvasLink(item.href)}];
+ }):[];
+ return {items,layout:raw?.layout==="grid"?"grid":"list",align:raw?.align==="end"?"end":"start",
+  trigger:raw?.trigger==="hover"?"hover":"click",appearance:cleanAppearance(raw?.appearance)};
+}
+
 export function cleanCanvasHeaderActions(raw){
  if(!Array.isArray(raw))return [];
  const seen=new Set();
  return raw.slice(0,canvasHeaderActionLimit).flatMap(a=>{
   if(typeof a?.id!=="string"||!/^action-[a-z0-9-]{1,30}$/.test(a.id)||seen.has(a.id))return [];
   seen.add(a.id);
-  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:Object.hasOwn(canvasHeaderActionIcons,a.icon)?a.icon:"",side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain"}];
+  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:typeof a.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,a.icon)?a.icon:"",side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain",...(a.behavior==="dropdown"?{behavior:"dropdown"}:{}),...(a.menu&&typeof a.menu==="object"?{menu:cleanCanvasHeaderMenu(a.menu)}:{})}];
  });
 }
 export function canvasHeaderSearchIcon(canvas,legacyMode){
