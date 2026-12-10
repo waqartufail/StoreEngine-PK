@@ -8,7 +8,7 @@ export async function initTenantMaintenance(db){if(initialized.has(db))return;aw
 export async function tenantMaintenanceEnabled(db,storeId){await initTenantMaintenance(db);return (await db.prepare("SELECT enabled FROM tenant_maintenance WHERE store_id=?").bind(id(storeId)).first())?.enabled===1;}
 export async function assertTenantAvailable(db,storeId){if(await tenantMaintenanceEnabled(db,storeId))fail(message,503,true);}
 export async function acquireTenantOperation(db,storeId,kind="request",{skip=false}={}){
- storeId=id(storeId);if(!["request","commerce","marketing","design","recovery","executive"].includes(kind))fail("Invalid operation.",400);await initTenantMaintenance(db);
+ storeId=id(storeId);if(!["request","commerce","marketing","design","recovery","executive","webhook"].includes(kind))fail("Invalid operation.",400);await initTenantMaintenance(db);
  const token=crypto.randomUUID(),guard=kind==="recovery"?"EXISTS(SELECT 1 FROM tenant_maintenance WHERE store_id=? AND enabled=1) AND NOT EXISTS(SELECT 1 FROM tenant_operation_lease WHERE store_id=?)":"NOT EXISTS(SELECT 1 FROM tenant_maintenance WHERE store_id=? AND enabled=1)";
  const row=await db.prepare("INSERT INTO tenant_operation_lease(token,store_id,kind,started_at) SELECT ?,?,?,? WHERE "+guard+" RETURNING token").bind(token,storeId,kind,Date.now(),...(kind==="recovery"?[storeId,storeId]:[storeId])).first();
  if(!row){if(skip)return null;if(kind==="recovery")fail("Enable tenant maintenance and wait for active operations to drain before recovery.");fail(message,503,true);}return {token,storeId,kind};

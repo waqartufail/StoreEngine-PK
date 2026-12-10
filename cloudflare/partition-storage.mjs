@@ -76,7 +76,7 @@ export function partitionWriteStatements(db,generation,revision,state,split,load
  if(statements.length>40)throw Object.assign(Error("Partition write too large; move embedded media to URLs."),{status:413});
  return statements;
 }
-export async function writePartition(db,snapshot,state,split){
- try{await db.batch(partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null));}
+export async function writePartition(db,snapshot,state,split,extra=[]){
+ try{await db.batch([...partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null),...extra]);}
  catch(e){if(/workspace_conflict/.test(String(e)))throw Object.assign(Error("The workspace changed concurrently."),{status:409});throw e;}
 }
