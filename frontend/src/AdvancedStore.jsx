@@ -7,11 +7,12 @@ import {ProductPhoto} from "./ProductPage";
 import {matchesCategory} from "./categories";
 import {link} from "./navigation";
 import "./advancedStore.css";
-export function AnnouncementBar({config}){
- if(!config?.enabled||!config.messages.length)return null;
+export function AnnouncementBar({config,actions,preview=false}){
+ if(!config?.enabled||(!config.messages?.length&&!actions))return null;
  const {fill,ink}=paletteTokens(config.appearance,{fill:config.background,ink:config.color});
- return <div className="bzAnnouncement" role="region" aria-label="Announcement" data-motion={config.motion} style={{background:fill,color:ink}}>
-   <div>{config.messages.map((m,i)=>m.url?<a key={i} href={m.url}>{m.text}</a>:<span key={i}>{m.text}</span>)}</div>
+ return <div className="bzAnnouncement" role="region" aria-label="Announcement" data-motion={config.motion} data-layout={config.layout||"split"} data-has-actions={!!actions} style={{background:fill,color:ink}}>
+   {!!config.messages?.length&&<div className="bzAnnouncementMessage"><div className="bzAnnouncementTrack">{config.messages.map((m,i)=>m.url?<a key={i} href={m.url} onClick={preview?e=>e.preventDefault():undefined}>{m.text}</a>:<span key={i}>{m.text}</span>)}</div></div>}
+   {actions&&<div className="bzAnnouncementButtons bzCanvasHeaderSearch">{actions}</div>}
  </div>;
 }
 export function StoreModal({title,children,onClose}){const ref=useRef(null);useEffect(()=>{ref.current.showModal();},[]);return <dialog ref={ref} className="bzAdvancedModal" aria-label={title} onClose={onClose} onClick={e=>{if(e.target===ref.current)ref.current.close();}}><button className="bzAdvancedClose" type="button" aria-label="Close" onClick={()=>ref.current.close()}><X size={20}/></button><h2>{title}</h2>{children}</dialog>;}

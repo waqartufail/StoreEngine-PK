@@ -78,6 +78,9 @@ try{
           assert.equal(shelf.shelf.source,"category");assert.equal(shelf.shelf.category,"Tea");assert.equal(shelf.shelf.limit,5);assert.equal(shelf.shelf.quickView,true);
           assert.equal(tiles.tiles.items[0].category,"Tea");assert.equal(tiles.tiles.items[0].code,"TEA10");
           assert.equal(layout.canvas.menu.mega,true);
+          assert.equal(layout.canvas.accountAppearance.signin.presentation,"page");
+          assert.equal(layout.canvas.accountAppearance.signup.presentation,"popup");
+          assert.equal(req.homepage.customerAuth,undefined);
           brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
           return route.fulfill({json:{}});
         }
@@ -98,7 +101,8 @@ try{
         assert.equal(layout.canvas.search,"center");
         assert.equal(layout.canvas.searchPlaceholder,"Search our tea");
         assert.equal(layout.canvas.searchIcon,false);
-        assert.deepEqual(layout.canvas.headerActions.map(a=>[a.label,a.side]),[["Tea advice","before"],["Shop & Delivery","after"]]);
+        assert.deepEqual(layout.canvas.headerActions.filter(a=>!a.zone).map(a=>[a.label,a.side]),[["Tea advice","before"],["Shop & Delivery","after"]]);
+        assert.deepEqual(layout.canvas.headerActions.filter(a=>a.zone==="announcement").map(a=>[a.label,a.storeAction||a.href]),[["Track an order","tracking"],["Gift guide","#catalog"]]);
         const drop=layout.canvas.headerActions[1];assert.equal(drop.behavior,"dropdown");
         assert.equal(drop.menu.layout,"grid");
         assert.equal(drop.menu.trigger,"hover");
@@ -341,6 +345,28 @@ try{
     await page.mouse.move(ar.x+ar.width/2,ar.y+ar.height/2);await page.mouse.down();
     await page.mouse.move(pr.x+3,pr.y+pr.height/2,{steps:8});await page.mouse.up();
     assert.equal(await props.getByLabel("Position beside search").inputValue(),"before");
+    await props.getByRole("button",{name:"Add header button",exact:true}).click();
+    await props.getByLabel("Button label").fill("Track an order");
+    await props.getByLabel("Button behavior").selectOption("store");
+    await props.getByLabel("Store action",{exact:true}).selectOption("tracking");
+    const trackingControl=stage.getByRole("button",{name:"Move Track an order",exact:true});
+    const topBar=stage.locator(".bzVisualAnnouncement");
+    await trackingControl.scrollIntoViewIfNeeded();
+    const origin=await trackingControl.boundingBox(),targetBar=await topBar.boundingBox();
+    await page.mouse.move(origin.x+origin.width/2,origin.y+origin.height/2);await page.mouse.down();
+    await page.mouse.move(targetBar.x+targetBar.width/2,targetBar.y+targetBar.height/2,{steps:8});await page.mouse.up();
+    assert.equal(await props.getByLabel("Button placement",{exact:true}).inputValue(),"announcement");
+    await topBar.getByRole("button",{name:"Move Track an order",exact:true}).waitFor();
+    // The ordinary Toolbox Button control can be dropped directly into the bar.
+    const transferToBar=await page.evaluateHandle(()=>new DataTransfer());
+    await toolbox.getByRole("button",{name:"Button",exact:true}).dispatchEvent("dragstart",{dataTransfer:transferToBar});
+    await topBar.dispatchEvent("dragover",{dataTransfer:transferToBar});
+    await topBar.dispatchEvent("drop",{dataTransfer:transferToBar});
+    await props.getByLabel("Button label").fill("Gift guide");
+    await props.getByLabel("Button destination (HTTPS or #section)").fill("#catalog");
+    await props.getByLabel("Button destination (HTTPS or #section)").blur();
+    assert.equal(await props.getByLabel("Button placement",{exact:true}).inputValue(),"announcement");
+
 
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
     await props.getByLabel("Checkout mode",{exact:true}).selectOption("sequential");
@@ -409,6 +435,18 @@ try{
     await load(shop,"/store/canvas-test");
     await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
     await shop.getByRole("region",{name:"Announcement",exact:true}).waitFor();
+    const publishedTop=shop.getByRole("region",{name:"Announcement",exact:true});
+    await publishedTop.getByRole("link",{name:"Gift guide",exact:true}).waitFor();
+    assert.equal(await publishedTop.getByRole("link",{name:"Gift guide",exact:true}).getAttribute("href"),"#catalog");
+    if(width>600){
+      const message=await publishedTop.getByText("Free shipping on tea",{exact:true}).boundingBox();
+      const button=await publishedTop.getByRole("button",{name:"Track an order",exact:true}).boundingBox();
+      assert.ok(message.x<button.x&&Math.abs(message.y+message.height/2-button.y-button.height/2)<3);
+    }
+    await publishedTop.getByRole("button",{name:"Track an order",exact:true}).click();
+    const trackOrder=shop.getByRole("dialog",{name:"Track order",exact:true});
+    await trackOrder.getByRole("heading",{name:"Track your order",exact:true}).waitFor();
+    await trackOrder.getByRole("button",{name:"Close",exact:true}).click();
     const searchBar=shop.locator(".bzCanvasSearchHeader[data-search-slot=center]");
     const query=searchBar.getByRole("searchbox",{name:"Search products",exact:true});
     assert.equal(await query.getAttribute("placeholder"),"Search our tea");
@@ -673,6 +711,18 @@ try{
     await pq.getByText("Preview only. No product is added to a real cart.").waitFor();
     await pq.getByRole("button",{name:"Close",exact:true}).click();
     await canvas.getByRole("button",{name:"Back to editing",exact:true}).click();
+    await toolbox.getByRole("button",{name:"Sign In / Sign Up",exact:true}).click();
+    await props.getByLabel("Presentation",{exact:true}).selectOption("page");
+    await props.getByLabel("Heading",{exact:true}).fill("Welcome to Tea Club");
+    const accountScreen=stage.getByRole("region",{name:"Sign In design preview"});
+    await accountScreen.getByRole("heading",{name:"Welcome to Tea Club"}).waitFor();
+    assert.equal(await accountScreen.getAttribute("data-presentation"),"page");
+    assert.equal(await accountScreen.getByLabel("Email",{exact:true}).isDisabled(),true);
+    await props.getByRole("button",{name:"Sign Up",exact:true}).click();
+    await props.getByLabel("Heading",{exact:true}).fill("Join Tea Club");
+    const signUpPreview=stage.getByRole("region",{name:"Sign Up design preview"});
+    await signUpPreview.getByRole("heading",{name:"Join Tea Club"}).waitFor();
+    assert.equal(await signUpPreview.getAttribute("data-presentation"),"popup");
     await canvas.getByRole("button",{name:"Publish design",exact:true}).click();
     await page.waitForFunction(()=>document.body.textContent.includes("Store design published."));
     assert.equal(publishes,3);
@@ -696,6 +746,23 @@ try{
     await mega.getByRole("link",{name:"Browse tea category",exact:true}).waitFor();
     const mb=await mega.boundingBox();assert.ok(mb.x>=-1&&mb.x+mb.width<=width+1);
     await retail.close();
+    const authStore=await ctx.newPage();authStore.on("pageerror",e=>errors.push(e.message));
+    await authStore.addInitScript(()=>{window.NATUR_WALA_FIREBASE_API_KEY="synthetic-ui-key";});
+    await load(authStore,"/store/canvas-test");
+    const signIn=authStore.getByRole("button",{name:"Sign In",exact:true});
+    await signIn.click();
+    const signInScreen=authStore.getByRole("dialog",{name:"Sign in",exact:true});
+    await signInScreen.getByRole("heading",{name:"Welcome to Tea Club"}).waitFor();
+    assert.equal(Math.round((await signInScreen.boundingBox()).width),width);
+    assert.equal(await signInScreen.getByLabel("Password",{exact:true}).getAttribute("autocomplete"),"current-password");
+    await signInScreen.getByRole("button",{name:"Create customer account"}).click();
+    const signup=authStore.getByRole("dialog",{name:"Sign up",exact:true});
+    await signup.getByRole("heading",{name:"Join Tea Club"}).waitFor();
+    assert.ok((await signup.boundingBox()).width<width);
+    assert.equal(await signup.getByLabel("Password",{exact:true}).getAttribute("minlength"),"12");
+    await signup.getByRole("button",{name:"Close popup"}).click();
+    assert.equal(await authStore.getByRole("dialog").count(),0);
+    await authStore.close();
 
 
     assert.deepEqual(errors,[]);

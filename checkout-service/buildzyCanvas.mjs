@@ -1,3 +1,5 @@
+import {cleanCanvasAccountAppearance} from "./customerAuthDesign.mjs";
+import {cleanWelcomePopup} from "./canvasWelcome.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
 import {canvasEffects,cleanAppearance,cleanEffect,safeHex} from "./canvasAppearance.mjs";
 import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
@@ -9,6 +11,7 @@ export const canvasAnnouncementPages={...canvasPages,collection:"Collections",wi
 export const canvasSearchSlots={left:"Start of header row",center:"Between logo and actions",right:"End of header row"};
 export const canvasHeaderActionIcons={"":"No icon",Sparkles:"Sparkles",Store:"Store",CalendarDays:"Calendar",UserRound:"Account",MapPin:"Location",Truck:"Delivery",MessageCircle:"Chat",Gift:"Gift",Heart:"Heart",ShoppingBag:"Bag",Link:"Link"};
 export const canvasHeaderActionLimit=8;
+export const canvasStoreActions={signin:"Sign in",signup:"Sign up",tracking:"Track order",cart:"Open bag",wishlist:"Open wishlist"};
 export const canvasHeaderMenuLimit=12;
 export const canvasHeaderDestinations={link:"Custom link",catalog:"Product catalog",category:"Product category",page:"Published store page",policy:"Published policy"};
 export const canvasHeaderPresets={
@@ -36,7 +39,7 @@ export function cleanCanvasHeaderActions(raw){
  return raw.slice(0,canvasHeaderActionLimit).flatMap(a=>{
   if(typeof a?.id!=="string"||!/^action-[a-z0-9-]{1,30}$/.test(a.id)||seen.has(a.id))return [];
   seen.add(a.id);
-  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:typeof a.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,a.icon)?a.icon:"",side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain",...(a.behavior==="dropdown"?{behavior:"dropdown"}:{}),...(a.menu&&typeof a.menu==="object"?{menu:cleanCanvasHeaderMenu(a.menu)}:{})}];
+  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:typeof a.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,a.icon)?a.icon:"",side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain",...(a.behavior==="dropdown"?{behavior:"dropdown"}:a.behavior==="store"&&typeof a.storeAction==="string"&&Object.hasOwn(canvasStoreActions,a.storeAction)?{behavior:"store",storeAction:a.storeAction}:{}),...(a.zone==="announcement"?{zone:"announcement"}:{}),...(a.menu&&typeof a.menu==="object"?{menu:cleanCanvasHeaderMenu(a.menu)}:{})}];
  });
 }
 export function canvasHeaderSearchIcon(canvas,legacyMode){
@@ -49,6 +52,7 @@ export function cleanCanvasAnnouncement(b={}){
   return text?[{text,url:canvasUrl(m.url)}]:[];
  }):[];
  return {enabled:b?.enabled===true,motion:b?.motion==="scroll"?"scroll":"static",pages,messages,
+  ...(["reverse","stack"].includes(b?.layout)?{layout:b.layout}:{}),
   appearance:cleanAppearance(b?.appearance,{background:b?.background,color:b?.color})};
 }
 export function canvasAnnouncementFor(canvas,page,legacy){
@@ -231,7 +235,7 @@ export function cleanBuildzyCanvas(v){
     pages[key]={blocks,layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...(v.welcome?{welcome:cleanWelcomePopup(v.welcome,{imageUrl:canvasUrl,link:canvasLink})}:{}),...(v.accountAppearance?{accountAppearance:cleanCanvasAccountAppearance(v.accountAppearance)}:{}),...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

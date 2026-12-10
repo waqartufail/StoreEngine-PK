@@ -106,3 +106,19 @@ html:has(.customerAccountDialog[data-auth=true][open]),body:has(.customerAccount
 .bzAuthAppearance[data-layout=split]>.bzAuthContent{align-self:center}
 @media(max-width:600px){.bzAuthAppearance[data-layout=split]:has(.bzAuthArtwork){display:flex;flex-direction:column}.bzAuthAppearance .bzAuthContent{padding-inline:16px}}
 .bzAuthPreviewStage[data-device=mobile] .bzAuthAppearance[data-layout=split]:has(.bzAuthArtwork){display:flex;flex-direction:column}
+
+/* Full-screen auth uses the same native modal lifecycle and account handlers.
+   Its page shell fills the viewport while merchant form width stays configurable. */
+.bzUniversalStore .customerAccountDialog[data-auth=true][data-presentation=page]{
+ width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;
+ border-radius:0!important;background:var(--surface,#fff)!important;box-shadow:none;
+}
+.bzUniversalStore .customerAccountDialog[data-auth=true][data-presentation=page][open]{
+ display:grid;grid-template-columns:minmax(0,1fr);align-items:safe center;justify-items:center;
+}
+.customerAccountDialog[data-auth=true][data-presentation=page] .bzAuthAppearance{
+ width:min(var(--bz-auth-width,480px),calc(100% - 28px));margin:14px auto;
+}
+.bzCanvasAccountPreview{min-width:0}
+.bzCanvasAccountPreview[data-presentation=page]{min-height:540px;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;background:var(--surface,#fff)}
+.bzCanvasAccountCaption{font-size:.82rem;color:var(--muted,var(--ink));margin:0 0 12px}

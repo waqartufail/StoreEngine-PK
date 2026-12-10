@@ -176,3 +176,7 @@
 .bzVisualHeaderGroup[data-device=mobile] .bzCanvasHeaderSearch{flex-basis:100%}
 .bzCanvasHeaderMenuEditor,.bzCanvasHeaderMenuItem{display:grid;gap:8px;min-width:0;margin:5px 0;padding:8px;border:1px solid #dcc9e9;border-radius:10px}
 .bzCanvasHeaderMenuEditor legend,.bzCanvasHeaderMenuItem legend{padding:0 4px;font-weight:650}
+.bzVisualActionDrag{touch-action:none;cursor:grab}
+.bzVisualAnnouncement[data-editor=true]{min-height:28px}
+.bzVisualAnnouncementDrop{border:1px dashed currentColor;border-radius:7px;background:transparent;color:inherit;padding:4px 8px;font:inherit}
+.bzVisualAnnouncement .bzVisualActionDrag[aria-pressed=true]{outline:2px solid currentColor;outline-offset:-2px}

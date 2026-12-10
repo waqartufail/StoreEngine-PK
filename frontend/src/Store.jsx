@@ -3,7 +3,7 @@ import {MobileAppControl,MobilePushControl,NativePairControl} from "./MobileApp"
 import WholesaleStore from "./WholesaleStore";
 import {CanvasCartSummary} from "./CanvasCart";
 import StoreSupport from "./StoreSupport";
-import CanvasHeaderRow from "./CanvasHeaderRow";
+import CanvasHeaderRow,{CanvasHeaderAction} from "./CanvasHeaderRow";
 import {CanvasRetailLayout,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
 import {canvasCardForSlot,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
@@ -37,6 +37,7 @@ import {StudioRoot,StudioSection,StudioBanner} from "./StudioSurface";
 import {studioTargets} from "./universalDesign.js";
 import { Description } from "./Description";
 import MarketingPopup from "./MarketingPopup";
+import CanvasWelcomePopup from "./CanvasWelcomePopup";
 import StoreStatus, { rememberStoreName, rememberStoreLogo } from "./StoreStatus";
 import ProductShare from "./ProductShare";
 import { shippingCents, normalizeCity } from "./shippingRates.js";
@@ -202,6 +203,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false),[smsConsent,setSmsConsent]=useState(false);
   const [rewardBalance,setRewardBalance]=useState(0),[requestedPoints,setRequestedPoints]=useState(0);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  const [welcomeBusy,setWelcomeBusy]=useState(false);
   useEffect(()=>{let live=true;setRewardBalance(0);setRequestedPoints(0);if(customerAccount&&data?.rewards)api(path+"/customer/rewards","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live)setRewardBalance(r.balance||0);}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,path,data?.rewards?.redeem]);
   const socialSource=()=>{if(window.NW_LOCAL?.preview||window.NW_LOCAL?.simulated||!data?.brand)return null;const allowed=data.metaCheckout?.enabled!==false&&analyticsAllowed(slug,data.brand.homepage?.advancedStore?.consent?.enabled);let storage;try{storage=sessionStorage;}catch{}return sessionSocialAttribution({href:location.href,referrer:document.referrer,store:slug,allowed,storage});};
   useEffect(()=>{socialSource();},[slug,data?.brand]);
@@ -444,12 +446,44 @@ export default function Store({ slug, productId: requestedProduct }) {
     }catch(e){setGatewayMessage(e.message||"Unable to resume. Check payment status.");}finally{setResumeBusy(false);}
   }
   function dismissReceipt(){try{sessionStorage.removeItem(receiptKey);}catch{}receiptUrl(null);accept(null);}
+  function storeActionAvailable(id,utilities){
+    if(id==="signin"||id==="signup")return customerEnabled&&!customerAccount;
+    if(id==="tracking")return true;
+    return !!utilities&&(id==="cart"||id==="wishlist"&&cleanAdvancedStore(data?.brand?.homepage?.advancedStore).wishlist.enabled);
+  }
+  function openStoreAction(id,utilities){
+    if(!storeActionAvailable(id,utilities)||window.NW_LOCAL?.preview)return;
+    if(id==="signin")setCustomerMode("account");
+    if(id==="signup")setCustomerMode("signup");
+    if(id==="tracking")setCustomerMode("tracking");
+    if(id==="cart")openBag();
+    if(id==="wishlist"){
+      const rule=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).wishlist;
+      if(rule.page)location.assign(wishlistUrl(slug));else setWishOpen(true);
+    }
+  }
+  function visibleAction(action,hrefFor,utilities){
+    return action.label.trim()&&(action.behavior==="store"?storeActionAvailable(action.storeAction,utilities):action.behavior==="dropdown"?
+      action.menu?.items.some(i=>i.kind==="link"&&i.label.trim()&&hrefFor(i)):action.href);
+  }
+  function topBarContents(canvasConfig,hrefFor,utilities=false){
+    const actions=canvasConfig?.headerActions?.filter(a=>a.zone==="announcement"&&visibleAction(a,hrefFor,utilities))||[];
+    return actions.length?actions.map(a=><CanvasHeaderAction key={a.id} action={a} hrefFor={hrefFor} onStoreAction={id=>openStoreAction(id,utilities)}/>):null;
+  }
+  function receiptActionHref(item){
+    const url=new URL(link("/store/"+slug),location.href);
+    if(item.target==="catalog"){url.hash="catalog";return url.href;}
+    if(item.target==="category"&&storeCategories(products).includes(item.value)){url.searchParams.set("category",item.value);return url.href;}
+    if(item.target==="page"&&receiptDesign?.pages[item.value]?.published){url.searchParams.set("page",item.value);return url.href;}
+    if(item.target==="policy"&&cleanAdvancedStore(data?.brand?.homepage?.advancedStore).footer.links.some(p=>p.kind==="policy"&&p.published&&p.id===item.value)){url.searchParams.set("policy",item.value);return url.href;}
+    return item.target==="link"?item.href:"";
+  }
   const receiptDesign=journeyPreview==="receipt"||receipt?readDesign(data?.brand?.homepage?.layout):null;
   const canvasReceipt=receiptDesign?.canvas?.pages.receipt;
   if (journeyPreview==="receipt"||(receipt&&journey.confirmation.mode==="page"))
     return (
       <StudioRoot design={readDesign(data?.brand?.homepage?.layout)} page="receipt">
-        <AnnouncementBar config={canvasAnnouncementFor(receiptDesign?.canvas,"receipt")}/>
+        <AnnouncementBar config={canvasAnnouncementFor(receiptDesign?.canvas,"receipt")} actions={topBarContents(receiptDesign?.canvas,receiptActionHref)}/>
         {journey.confirmation.header&&<Header brand={data?.brand} design={readDesign(data?.brand?.homepage?.layout)}/>}
         <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt"/>
         <main className="wrap bzReceiptPage" data-layout={journey.confirmation.layout} style={canvasBackground(canvasReceipt?.color,canvasReceipt?.image,canvasReceipt?.appearance)}>
@@ -576,7 +610,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     }
     return item.href;
   }
-  const headerActions=canvas?.headerActions?.filter(a=>a.label.trim()&&(a.behavior==="dropdown"?a.menu?.items.some(i=>i.kind==="link"&&i.label.trim()&&headerMenuHref(i)):a.href))||[];
+  const headerActions=canvas?.headerActions?.filter(a=>a.zone!=="announcement"&&visibleAction(a,headerMenuHref,true))||[];
   const headerSearchIcon=canvasHeaderSearchIcon(canvas,advanced.header.search);
   function renderSearch(){
     return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();setSearchOpen(false);if(storefrontPage!=="home"){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
@@ -671,7 +705,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       {(gatewayMessage||resumePayment)&&!embeddedPayment&&<div role="status" className="panel">{gatewayMessage}{resumePayment&&<button type="button" className="cta" disabled={resumeBusy} onClick={()=>resumeEmbedded()}>{resumeBusy?"Checking existing session…":"Resume secure card payment"}</button>}</div>}
       <div className="bzShoppingSurface" hidden={drawer&&fullJourney} inert={drawer&&fullJourney?true:undefined}>
       <StudioBanner design={design} target="header"/>
-      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={canvasAnnouncementFor(canvas,storefrontPage,advanced.announcement)}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} canvasSearch={headerSearch} canvasTools={headerSearch||headerActions.length?<CanvasHeaderRow actions={headerActions} hrefFor={headerMenuHref} search={headerSearch?renderSearch():null}/>:null} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={canvas?.menu?.mega??advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
+      <ConsentBanner config={advanced.consent} slug={slug}/><AnnouncementBar config={canvasAnnouncementFor(canvas,storefrontPage,advanced.announcement)} actions={topBarContents(canvas,headerMenuHref,true)}/><div className="bzAdvancedHeader" data-sticky={canvasHeader?canvasHeader.sticky:advanced.header.sticky}><Header brand={brand} design={design} canvasSearch={headerSearch} canvasTools={headerSearch||headerActions.length?<CanvasHeaderRow actions={headerActions} hrefFor={headerMenuHref} onStoreAction={id=>openStoreAction(id,true)} search={headerSearch?renderSearch():null}/>:null} menuRow={menuRow==="two-row"&&storeMenu.placement==="top"?<div className="bzSecondNav"><StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} categoryUrl={categoryUrl} onCategory={value=>{find("");pickCategory(value);}} t={t} mega={canvas?.menu?.mega??advanced.header.mega} categoryArt={advanced.categories.items}/></div>:null}>
         {(menuRow!=="two-row"||storeMenu.placement==="left")&&storeMenu.enabled && storeMenu.items.length > 0 ?
           <StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId} inline mega={canvas?.menu?.mega??advanced.header.mega} categoryArt={advanced.categories.items}
             categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/> : null}
@@ -962,7 +996,9 @@ export default function Store({ slug, productId: requestedProduct }) {
       {!blogParam&&!productId&&!customPage&&!policyId&&!wishPage&&!wantedPage&&!collectionParam&&!canvas?.pages.home&&<CollectionShelves collections={advanced.collections} collectionSeo={brand.seo?.contentSeo?.collection} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
       {!blogParam&&!policyId&&!wishPage&&!wantedPage&&<><TogetherShelf d={productDiscovery} {...{products,productId,fmt,t}} bag={bag.items}/><RecentShelf d={productDiscovery} {...{products,productId}} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></>}
       <DiscoveryOverlays d={productDiscovery} {...{products,slug,fmt,t}} bag={bag.items}/>
-      <MarketingPopup campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
+      <CanvasWelcomePopup config={canvas?.welcome} slug={slug} page={storefrontPage} suspended={!!customerMode||drawer} onBusyChange={setWelcomeBusy}
+        actionHref={canvas?.welcome?.href==="#catalog"&&storefrontPage!=="home"?link("/store/"+slug)+"#catalog":undefined}/>
+      <MarketingPopup suspended={!!customerMode||welcomeBusy} campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
         rule={rule}
@@ -1027,7 +1063,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             aria-label={checkout?"Checkout":"Shopping bag"} aria-modal="true"
             onClick={(e) => e.stopPropagation()}
           >
-            <AnnouncementBar config={canvasAnnouncementFor(canvas,journeyPage)}/>
+            <AnnouncementBar config={canvasAnnouncementFor(canvas,journeyPage)} actions={topBarContents(canvas,headerMenuHref)}/>
             {fullJourney&&flow.header&&<Header brand={brand} design={design}/>}
             <StudioBanner design={design} target={checkout?"checkout":"bag"}/>
             {canvasJourney&&<CanvasPage page={canvasJourney}/>}

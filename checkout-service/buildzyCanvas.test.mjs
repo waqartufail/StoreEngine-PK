@@ -1,3 +1,4 @@
+import {customerAuthAppearance,cleanCustomerAuth} from "./customerAuthDesign.mjs";
 import {exportCsv,prepareProductCsv,productCsvTemplate} from "../frontend/src/inventoryCsv.js";
 import {menuAppearanceStyle} from "./storeMenu.mjs";
 import test from "node:test";
@@ -302,4 +303,46 @@ test("retail blocks keep independent sources and safe, configurable shopping til
  assert.equal(tiles.style,"compact");assert.equal(tiles.items[0].href,"");assert.equal(tiles.items[0].secondaryHref,"#catalog");
  assert.equal(tiles.items[0].code,"TAKE10");assert.equal(tiles.items[0].appearance.start,"#553342");
  assert.equal(c.pages.payment.blocks.length,0);
+});
+
+test("announcement placement and built-in button destinations are saved without accepting arbitrary actions",()=>{
+ const c=cleanBuildzyCanvas({version:1,announcement:{enabled:true,pages:["home"],layout:"reverse"},headerActions:[
+  {id:"action-track",label:"Track order",zone:"announcement",behavior:"store",storeAction:"tracking"},
+  {id:"action-bad",label:"Bad",zone:"other",behavior:"store",storeAction:"admin"}
+ ]});
+ assert.equal(c.announcement.layout,"reverse");
+ assert.equal(c.headerActions[0].zone,"announcement");
+ assert.equal(c.headerActions[0].behavior,"store");
+ assert.equal(c.headerActions[0].storeAction,"tracking");
+ assert.equal(c.headerActions[1].zone,undefined);
+ assert.equal(c.headerActions[1].behavior,undefined);
+ assert.equal(canvasAnnouncementFor(c,"bag"),null);
+});
+
+test("Canvas account designs preserve separate presentation and never replace existing auth policy",()=>{
+ const canvas=cleanBuildzyCanvas({version:1,accountAppearance:{enabled:false,allowGuest:true,googleEnabled:false,
+  signin:{title:"Returning clients",presentation:"page",layout:"split",background:"#aa4455",surface:"solid",image:"javascript:alert(1)",enabled:false,googleEnabled:true},
+  signup:{title:"New clients",button:"",presentation:"popup"}}});
+ const existing={enabled:true,allowGuest:false,googleEnabled:true,presentation:"page",signup:{title:"Original signup"}};
+ assert.deepEqual(Object.keys(canvas.accountAppearance),["signin","signup"]);
+ assert.equal(canvas.accountAppearance.signin.image,"");
+ assert.equal(canvas.accountAppearance.signin.enabled,undefined);
+ assert.equal(customerAuthAppearance(existing,canvas.accountAppearance,"signin").presentation,"page");
+ assert.equal(customerAuthAppearance(existing,canvas.accountAppearance,"signup").presentation,"popup");
+ assert.equal(customerAuthAppearance(existing,canvas.accountAppearance,"signup").button,"Create account");
+ assert.equal(customerAuthAppearance(existing,null,"signup").title,"Original signup");
+ assert.equal(cleanCustomerAuth(existing).allowGuest,false);
+ assert.deepEqual(cleanBuildzyCanvas(canvas),canvas);
+});
+
+test("welcome popup is opt-in, sanitizes artwork/links, and scopes campaign delivery to browsing pages",()=>{
+ const base={version:1,pages:{}};
+ assert.equal(cleanBuildzyCanvas(base).welcome,undefined);
+ const result=cleanBuildzyCanvas({...base,welcome:{enabled:true,pages:["home","home","checkout","payment","page:promo","policy:returns","invented"],
+  layout:"right",frequency:"campaign",delay:99,campaign:" May Preview 2026 ",title:"May preview",image:"https://cdn.example/art.png",href:"javascript:bad()",appearance:{mode:"solid",start:"#aabbcc"}}});
+ assert.deepEqual(result.welcome.pages,["home","page:promo","policy:returns"]);
+ assert.equal(result.welcome.campaign,"may-preview-2026");assert.equal(result.welcome.href,"");
+ assert.equal(result.welcome.delay,30);assert.equal(result.welcome.image,"https://cdn.example/art.png");
+ assert.equal(result.welcome.appearance.start,"#aabbcc");assert.equal(result.welcome.frequency,"campaign");
+ assert.deepEqual(cleanBuildzyCanvas(result),result);
 });

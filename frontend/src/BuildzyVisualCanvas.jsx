@@ -1,6 +1,8 @@
+import {customerAuthAppearance} from "../../checkout-service/customerAuthDesign.mjs";
+import {CanvasAccountControls,CanvasAccountPreview} from "./CanvasAccountDesigner";
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown,LayoutGrid,List as ListIcon} from "lucide-react";
-import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionIcons,canvasHeaderActionLimit,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionIcons,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -21,6 +23,9 @@ import CanvasHeaderRow,{CanvasHeaderAction,HeaderActionLabel} from "./CanvasHead
 import {CanvasRetailLayout,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
 import {CanvasShelfEditor,CanvasTileEditor} from "./CanvasRetailEditor";
 import CanvasProductImport from "./CanvasProductImport";
+import CanvasWelcomePopup from "./CanvasWelcomePopup";
+import CanvasWelcomeEditor from "./CanvasWelcomeEditor";
+import {cleanWelcomePopup,canvasWelcomePages} from "../../checkout-service/canvasWelcome.mjs";
 import {AnnouncementBar,StoreModal} from "./AdvancedStore";
 import RichTextEditor from "./RichTextEditor";
 import {MerchantBusinessTemplates} from "./BusinessTemplates";
@@ -53,6 +58,18 @@ function BrandLogo({h,brand,device}){
  const src=h.logo||brand.logo||engineFavicon;
  return <span className="bzVisualBrandLogo"><img src={src} style={{width:h.useCustom?(device==="mobile"?h.mobileWidth:h.desktopWidth):48,maxHeight:54,objectFit:"contain"}} alt={h.showName?"":brand.name}/>{h.showName&&<b>{brand.name}</b>}</span>;
 }
+function PreviewHeaderAction({action:a,interactive,selected,pick,onMove}){
+ const start=useRef(null);
+ if(interactive)return <CanvasHeaderAction action={a} preview hrefFor={item=>item.target==="catalog"||item.target!=="link"&&item.value?"#catalog":item.href}/>;
+ return <button type="button" className="bzCanvasHeaderAction bzVisualActionDrag" data-header-action={a.id} data-style={a.style}
+  aria-pressed={selected===a.id} aria-label={"Move "+(a.label||"header button")}
+  onPointerDown={e=>{if(e.button!==0)return;start.current=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);}}
+  onPointerUp={e=>{const from=start.current;start.current=null;if(from&&Math.hypot(from[0]-e.clientX,from[1]-e.clientY)>7)onMove?.(a.id,e.clientX,e.clientY);else pick(a.id);}}
+  onPointerCancel={()=>{start.current=null;}}
+  onClick={e=>{if(e.detail===0)pick(a.id);}}>
+  <HeaderActionLabel action={a}/>{a.behavior==="dropdown"&&<ChevronDown size={14} aria-hidden="true"/>}
+ </button>;
+}
 function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false,searchSlot,placeSearch,searchRef,searchIcon=false,placeholder="Search products...",headerActions=[],onMoveAction,categoryArt=[]}){
  const nav=menu?.enabled?<StoreMenu menu={menu} canvasHeader={h} slug={brand.slug} categoryUrl={()=>"#catalog"} pages={pages} mega={menu.mega} categoryArt={categoryArt} t={s=>s} preview/>:null;
  const separate=menu?.row==="two-row"||menu?.placement==="left";
@@ -70,12 +87,8 @@ function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},int
    </button>);
  return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" ref={searchRef} data-search-slot={searchSlot} data-has-search-editor={!!placeSearch} data-align={phone?h.mobile:h.desktop} data-canvas-hover={h.hover} style={{background:h.useCustom?fill:"var(--glass-fill,var(--surface))",color:h.useCustom?ink:"var(--ink)"}}>
    <button className="bzVisualLogoButton bzCanvasEffectTarget" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
-   {(search||headerActions.length>0)&&<div className="bzCanvasHeaderSearch"><CanvasHeaderRow search={search} actions={headerActions} renderAction={a=>{
-     if(interactive)return <CanvasHeaderAction key={a.id} action={a} preview hrefFor={item=>item.target==="catalog"||item.target!=="link"&&item.value?"#catalog":item.href}/>;
-     return <button key={a.id} type="button" className="bzCanvasHeaderAction" data-header-action={a.id} data-style={a.style}
-       aria-pressed={selected===a.id} aria-label={"Move "+(a.label||"header button")}
-       {...dragHandlers(a.id,onMoveAction?(x,y)=>onMoveAction(a.id,x,y):null)}><HeaderActionLabel action={a}/>{a.behavior==="dropdown"&&<ChevronDown size={14} aria-hidden="true"/>}</button>;
-   }}/></div>}
+   {(search||headerActions.some(a=>a.zone!=="announcement"))&&<div className="bzCanvasHeaderSearch"><CanvasHeaderRow search={search} actions={headerActions} renderAction={a=>
+     <PreviewHeaderAction key={a.id} action={a} {...{interactive,selected,pick}} onMove={onMoveAction}/>}/></div>}
    {!separate&&nav}{!interactive&&<button type="button" aria-label="Edit store menu" aria-pressed={selected==="menu"} onClick={()=>pick("menu")}><CanvasIcon kind="menu" header={h}/></button>}
    <div className="bzVisualHeaderIcons">{[...(!phone?["wishlist"]:[]),...(searchIcon?["search"]:[]),"bag"].map(k=><button key={k} type="button" aria-label={k==="search"?"Edit right-side search":"Edit "+k+" icon"} aria-pressed={selected===(k==="search"?"search":"icon-"+k)} onClick={()=>pick(k==="search"?"search":"icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
  </div>{separate&&nav}</div>;
@@ -98,19 +111,25 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const {canvas,journey}=state.now;
  const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
  const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
- const [quickPreview,setQuickPreview]=useState(null);
+ const [quickPreview,setQuickPreview]=useState(null),[welcomePreview,setWelcomePreview]=useState(false);
+ const welcome=canvas.welcome||cleanWelcomePopup();
+ const [accountMode,setAccountMode]=useState("signin");
  const [ratio,A]=useState(null),[dock,setDock]=useState(null),[templates,setTemplates]=useState(false);
  const templatesDialog=useRef(null),templatesButton=useRef(null);
  const studio=useRef(null),toolbar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
- const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null),movePointer=useRef(null),headerRow=useRef(null);
+ const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null),movePointer=useRef(null),headerRow=useRef(null),announcementRow=useRef(null);
  const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
  const responsiveGrid=useCanvasMobileGrid();
+ const legacyAccountAuth=brand.homepage?.customerAuth;
  const activePage=canvas.pages[page]||emptyPage,block=activePage.blocks.find(b=>b.id===select);
  const header=cleanCanvasHeader(canvas.header),baseCard=cleanCanvasCard(canvas.card);
  const cardTarget=cardScope==="column"?cardColumn:cardRow,ruleKey=canvasRuleKey(cardScope,cardTarget);
  const card=canvasCardForEditor(baseCard,cardScope,cardTarget),rule=baseCard.rules?.[ruleKey];
  const previewColumns=device==="mobile"||responsiveGrid?baseCard.mobileColumns:baseCard.desktopColumns;
  const advanced=cleanAdvancedStore(brand.homepage?.advancedStore);
+ const welcomePages={...canvasWelcomePages,
+   ...Object.fromEntries(Object.entries(original.pages).filter(([,p])=>p.published).map(([id,p])=>["page:"+id,p.title||id])),
+   ...Object.fromEntries((advanced.footer.enabled?advanced.footer.links:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>["policy:"+p.id,p.label||p.title]))};
  const legacyAnnouncement=advanced.announcement;
  const announcementPages={...canvasAnnouncementPages,
    ...Object.fromEntries(Object.entries(original.pages).filter(([,p])=>p.published).map(([id,p])=>["page:"+id,p.title||id])),
@@ -123,30 +142,51 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const legacyHeaderSearch=advanced.header.search==="existing"&&(original.searchPosition==="header"||(page==="product"&&original.searchPosition==="banner"));
  const searchSlot=canvas.search||(legacyHeaderSearch?"center":undefined);
  const searchIcon=canvasHeaderSearchIcon(canvas,advanced.header.search);
- function addHeaderAction(){
-   if(locked||headerActions.length>=canvasHeaderActionLimit)return;
-   const id="action-"+crypto.randomUUID().slice(0,12);
-   updateCanvas(c=>({...c,search:c.search||"center",headerActions:[...(c.headerActions||[]),{id,label:"New button",subtitle:"",icon:"",href:"",side:"after",style:"plain"}]}));pick(id);
+ const inArea=(element,x,y)=>{const r=element?.getBoundingClientRect();return !!r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;};
+ function withAnnouncement(c){
+   const current=c.announcement||announcement;
+   return {...current,enabled:true,pages:[...new Set([...current.pages,page])]};
+ }
+ function addHeaderAction(zone,fromBlock){
+   if(locked||headerActions.length>=canvasHeaderActionLimit){B("The header and announcement can hold up to "+canvasHeaderActionLimit+" buttons together.");return;}
+   const id="action-"+crypto.randomUUID().slice(0,12),top=zone==="announcement";
+   const action={id,label:(fromBlock?.action||fromBlock?.label||"New button").slice(0,48),subtitle:"",icon:"",href:fromBlock?.href||"",side:"after",style:fromBlock?"button":"plain",...(top?{zone:"announcement"}:{})};
+   updateCanvas(c=>({...c,...(top?{announcement:withAnnouncement(c)}:{search:c.search||"center"}),
+    ...(fromBlock?{pages:{...c.pages,[page]:{...c.pages[page],blocks:c.pages[page].blocks.filter(b=>b.id!==fromBlock.id)}}}:{}),
+    headerActions:[...(c.headerActions||[]),action]}));pick(id);
  }
  function patchHeaderAction(id,patch){updateCanvas(c=>({...c,headerActions:(c.headerActions||[]).map(a=>a.id===id?{...a,...patch}:a)}));}
- function moveHeaderAction(id,targetId,before){
+ function moveHeaderAction(id,targetId,before,zone){
    if(locked||id===targetId)return;
    updateCanvas(c=>{
      const actions=c.headerActions||[],action=actions.find(a=>a.id===id),target=actions.find(a=>a.id===targetId);
-     if(!action||(!target&&targetId!=="search"))return c;
-     const side=target?.side||(before?"before":"after");
-     const remaining=actions.filter(a=>a.id!==id),next=[...remaining.filter(a=>a.side==="before"),...remaining.filter(a=>a.side==="after")];
-     const at=target?next.indexOf(target)+(before?0:1):next.findIndex(a=>a.side==="after");
-     next.splice(at<0?next.length:at,0,{...action,side});return {...c,headerActions:next};
+     if(!action)return c;
+     const top=(target?.zone||zone)==="announcement";
+     const side=top?action.side:target?.side||(before?"before":"after");
+     const others=actions.filter(a=>a.id!==id);
+     const next=[...others.filter(a=>a.zone!=="announcement"&&a.side==="before"),...others.filter(a=>a.zone!=="announcement"&&a.side==="after"),...others.filter(a=>a.zone==="announcement")];
+     const searchEdge=next.findIndex(a=>a.zone==="announcement"||a.side==="after");
+     const at=target?next.indexOf(target)+(before?0:1):targetId==="search"&&searchEdge>=0?searchEdge:next.length;
+     next.splice(at,0,{...action,side,zone:top?"announcement":undefined});
+     return {...c,...(top?{announcement:withAnnouncement(c)}:{}),headerActions:next};
    });
  }
  function dropHeaderAction(id,x,y){
-   const row=headerRow.current;
+   const top=inArea(announcementRow.current,x,y),row=top?announcementRow.current:headerRow.current;
+   if(!top&&!inArea(row,x,y))return;
    const items=[...(row?.querySelectorAll("[data-header-action],[data-header-search-field]")||[])].filter(el=>el.dataset.headerAction!==id).map(el=>({id:el.dataset.headerAction||"search",r:el.getBoundingClientRect()}));
    const distance=r=>Math.hypot(Math.max(r.left-x,0,x-r.right),Math.max(r.top-y,0,y-r.bottom));
    items.sort((a,b)=>distance(a.r)-distance(b.r));
-   if(items[0]){const {id:target,r}=items[0];moveHeaderAction(id,target,y<r.top||(y<=r.bottom&&x<r.left+r.width/2));}
+   const item=items[0];
+   if(item){const {id:target,r}=item;moveHeaderAction(id,target,y<r.top||(y<=r.bottom&&x<r.left+r.width/2),top?"announcement":"header");}
+   else moveHeaderAction(id,top?"zone":"search",false,top?"announcement":"header");
    pick(id);
+ }
+ function announcementButtonFromDrag(){
+   const d=drag.current;if(!d)return null;
+   if(d.type==="button")return {kind:"new"};
+   const source=activePage.blocks.find(b=>b.id===d.id&&b.type==="button");
+   return source?{kind:"existing",source}:null;
  }
  function placeSearch(clientX){
    const rect=headerRow.current?.getBoundingClientRect();if(!rect?.width||locked)return;
@@ -289,6 +329,10 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    style.setProperty("--bz-canvas-left",left+"%");style.setProperty("--bz-canvas-top",top+"px");
  }
  function pointerDone(e,cancel){const d=movePointer.current;movePointer.current=null;if(!d)return;
+   if(!cancel&&d.page===page&&inArea(announcementRow.current,e.clientX,e.clientY)){
+     const b=activePage.blocks.find(b=>b.id===d.id&&b.type==="button");
+     if(b&&headerActions.length<canvasHeaderActionLimit){addHeaderAction("announcement",b);return;}
+   }
    const position=cancel?{left:d.left,top:d.top}:pointerPosition(e,d);
    const style=e.currentTarget.parentElement.style;
    style.setProperty("--bz-canvas-left",position.left+"%");style.setProperty("--bz-canvas-top",position.top+"px");
@@ -450,9 +494,11 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        {tray&&<div className="bzVisualTools">{Object.entries(canvasBlocks).filter(([id])=>!["products","shelf","tiles"].includes(id)||page==="home").map(([id,label])=>{const Icon=icons[id];return <button type="button" draggable={!locked} key={id} onDragStart={e=>{drag.current={type:id};e.dataTransfer.setData("text/plain",id);}} onDragEnd={()=>{drag.current=null;}} onClick={()=>add(id)}><Icon size={17}/>{label}</button>;})}</div>}
        <h3>This page</h3>
        <button type="button" aria-pressed={activePage.layout==="free"} disabled={locked} onClick={()=>{patchPage("layout",activePage.layout==="free"?"flow":"free");D("desktop");}}>Free placement</button>
+       <button type="button" aria-pressed={select==="welcome"} onClick={()=>pick("welcome")}>Welcome Popup</button>
        <button type="button" aria-pressed={select==="announcement"} onClick={()=>pick("announcement")}>Announcement Bar</button>
        <button type="button" aria-pressed={select==="search"} onClick={()=>pick("search")}>Search bar</button>
        <button type="button" aria-pressed={select==="header-actions"||!!activeHeaderAction} onClick={()=>pick("header-actions")}>Header buttons</button>
+       <button type="button" aria-pressed={select==="account-design"} onClick={()=>pick("account-design")}>Sign In / Sign Up</button>
        <button type="button" aria-pressed={select==="page"} onClick={()=>pick("page")}>Page background</button>
        <button type="button" aria-pressed={select==="logo"} onClick={()=>pick("logo")}>Header & logo</button>
        <button type="button" aria-pressed={select==="menu"} onClick={()=>pick("menu")}>Store menu</button>
@@ -461,9 +507,21 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        </>}
      </aside>}
      <section className="bzVisualStage" data-device={device} aria-label="Page canvas">
-       <div className="bzVisualAnnouncement" onClick={e=>{if(!preview){e.preventDefault();pick("announcement");}}}>
-          <AnnouncementBar config={canvasAnnouncementFor(canvas,page,legacyAnnouncement)}/>
-       </div>
+       {select==="account-design"?<CanvasAccountPreview legacy={legacyAccountAuth} overrides={canvas.accountAppearance}
+         brand={header.useCustom&&header.logo?{...brand,logo:header.logo}:brand} mode={accountMode} setMode={setAccountMode} device={device}/>:<>
+       {(!preview||canvasAnnouncementFor(canvas,page,legacyAnnouncement))&&<div className="bzVisualAnnouncement" ref={announcementRow} data-editor={!preview}
+         onClick={e=>{if(!preview&&!e.target.closest("[data-header-action]")){e.preventDefault();pick("announcement");}}}
+         onDragOver={e=>{if(!preview&&!locked&&announcementButtonFromDrag())e.preventDefault();}}
+         onDrop={e=>{if(preview||locked)return;const d=announcementButtonFromDrag();if(!d)return;e.preventDefault();e.stopPropagation();drag.current=null;addHeaderAction("announcement",d.source);}}>
+          {(()=>{
+            const current=canvasAnnouncementFor(canvas,page,legacyAnnouncement),actions=headerActions.filter(a=>a.zone==="announcement");
+            const hasContent=current&&(current.messages?.length||actions.length);
+            if(preview&&!hasContent)return null;
+            return <AnnouncementBar preview config={current||{...announcement,enabled:true,messages:[]}} actions={
+              actions.length?actions.map(a=><PreviewHeaderAction key={a.id} action={a} interactive={preview} selected={select} pick={pick} onMove={dropHeaderAction}/>):
+              !hasContent&&!preview?<button type="button" className="bzVisualAnnouncementDrop" onClick={()=>pick("announcement")}>Announcement Bar · Drop a button here</button>:null}/>;
+          })()}
+       </div>}
        <HeaderPreview searchRef={headerRow} searchSlot={searchSlot} placeholder={placeholder} searchIcon={searchIcon} headerActions={headerActions} onMoveAction={dropHeaderAction} categoryArt={advanced.categories.items} placeSearch={preview?undefined:placeSearch} h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
        <div ref={editor} className="bzVisualPage" data-layout={activePage.layout} style={{...canvasBackground(activePage.color,activePage.image,activePage.appearance),"--bz-canvas-page-height":canvasPageHeight(activePage)+"px"}} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video,.bzCanvasRetailArrows button"))e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
          {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{K(0);Y(true);pick("page");}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
@@ -487,6 +545,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
+       </>}
+       {welcomePreview&&<CanvasWelcomePopup config={welcome} preview device={device} onClose={()=>setWelcomePreview(false)}/>}
        {preview&&quickPreview&&<StoreModal title={quickPreview.name} onClose={()=>setQuickPreview(null)}>
          <PreviewProductCard config={baseCard} product={quickPreview} test/><p>{quickPreview.description}</p>
          <small>Preview only. No product is added to a real cart.</small>
@@ -495,7 +555,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </section>
      {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
-       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":"Logo & placement"}</h2>
+       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":select==="account-design"?"Sign In / Sign Up":select==="welcome"?"Welcome Popup":"Logo & placement"}</h2>
        {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
          {tab==="Content"&&<>
            <LayoutPicker type={block.type} value={block.composition||(block.type==="hero"?"cover":"classic")} edit={v=>patchBlock("composition",v==="classic"?undefined:v)}/>
@@ -553,27 +613,31 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        </>}
        {!block&&(select==="header-actions"||activeHeaderAction)&&<>
          <p>Drag a button to either side of the search box or next to another button. Buttons stay in the header and wrap on smaller screens.</p>
-         <button type="button" disabled={locked||headerActions.length>=canvasHeaderActionLimit} onClick={addHeaderAction}>Add header button</button>
+         <button type="button" disabled={locked||headerActions.length>=canvasHeaderActionLimit} onClick={()=>addHeaderAction("header")}>Add header button</button>
          {headerActions.length>0&&<Select label="Edit header button" value={activeHeaderAction?.id||""} choices={{"":"Choose a button",...Object.fromEntries(headerActions.map(a=>[a.id,a.label||"Untitled button"]))}} edit={v=>pick(v||"header-actions")}/>}
          {activeHeaderAction&&(()=>{
-           const a=activeHeaderAction,peers=headerActions.filter(x=>x.side===a.side),index=peers.findIndex(x=>x.id===a.id);
+           const a=activeHeaderAction,peers=headerActions.filter(x=>a.zone==="announcement"?x.zone==="announcement":x.zone!=="announcement"&&x.side===a.side),index=peers.findIndex(x=>x.id===a.id);
            return <React.Fragment key={a.id}>
              <Input label="Button label" value={a.label} maxLength={48} edit={v=>patchHeaderAction(a.id,{label:v})}/>
              <Input label="Button subtitle" value={a.subtitle} maxLength={60} edit={v=>patchHeaderAction(a.id,{subtitle:v})}/>
-             <Select label="Button behavior" value={a.behavior||"link"} choices={{link:"Open a link",dropdown:"Open a dropdown menu"}} edit={v=>patchHeaderAction(a.id,{behavior:v})}/>
+             <Select label="Button behavior" value={a.behavior||"link"} choices={{link:"Open a link",dropdown:"Open a dropdown menu",store:"Run a store action"}} edit={v=>patchHeaderAction(a.id,{behavior:v,...(v==="store"?{storeAction:a.storeAction||"signin"}:{})})}/>
              {a.behavior==="dropdown"?<CanvasHeaderMenuEditor menu={a.menu} onChange={menu=>patchHeaderAction(a.id,{menu})}
                {...{Input,Select,Source,locked}} categories={storeCategories(catalog).filter(Boolean)}
                pages={Object.entries(original.pages).filter(([,p])=>p.published).map(([id,p])=>[id,p.title||id])}
                policies={advanced.footer.enabled?advanced.footer.links.filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,p.label||p.title]):[]}/>:
+               a.behavior==="store"?<Select label="Store action" value={a.storeAction} choices={canvasStoreActions} edit={v=>patchHeaderAction(a.id,{storeAction:v})}/>:
                <><Source label="Button destination (HTTPS or #section)" value={a.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>patchHeaderAction(a.id,{href:v})}/>
                {!a.href&&<small>Add a destination to show this button on your live store.</small>}</>}
              <Select label="Button icon" value={a.icon} choices={canvasHeaderActionIcons} edit={v=>patchHeaderAction(a.id,{icon:v})}/>
              <Select label="Button style" value={a.style} choices={{plain:"Plain link",button:"Outlined button"}} edit={v=>patchHeaderAction(a.id,{style:v})}/>
-             <Select label="Position beside search" value={a.side} choices={{before:"Before search",after:"After search"}} edit={v=>moveHeaderAction(a.id,"search",v==="before")}/>
+             <Select label="Button placement" value={a.zone||"header"} choices={{header:"Beside search in header",announcement:"Inside Announcement Bar"}} edit={v=>moveHeaderAction(a.id,v==="header"?"search":"zone",false,v)}/>
+             {a.zone!=="announcement"&&<Select label="Position beside search" value={a.side} choices={{before:"Before search",after:"After search"}} edit={v=>moveHeaderAction(a.id,"search",v==="before","header")}/>}
              <div className="bzVisualTabs"><button type="button" disabled={index<1||locked} aria-label="Move header button earlier" onClick={()=>moveHeaderAction(a.id,peers[index-1].id,true)}><ArrowUp size={16}/></button><button type="button" disabled={index>=peers.length-1||locked} aria-label="Move header button later" onClick={()=>moveHeaderAction(a.id,peers[index+1].id,false)}><ArrowDown size={16}/></button><button type="button" disabled={locked} onClick={()=>{updateCanvas(c=>({...c,headerActions:(c.headerActions||[]).filter(x=>x.id!==a.id)}));pick("header-actions");}}>Remove button</button></div>
            </React.Fragment>;
          })()}
        </>}
+       {!block&&select==="welcome"&&<CanvasWelcomeEditor config={welcome} pages={welcomePages} {...{Input,Select,Check,Source,upload}} preview={()=>setWelcomePreview(true)}
+         edit={(key,value)=>updateCanvas(c=>({...c,welcome:{...(c.welcome||welcome),[key]:value}}))}/>}
        {!block&&select==="announcement"&&<>
          <Check label="Show Announcement Bar" value={announcement.enabled} edit={v=>patchAnnouncement("enabled",v)}/>
          <fieldset className="bzCanvasAppearanceControls"><legend>Show on these pages</legend>
@@ -581,6 +645,9 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            {Object.entries(announcementPages).map(([key,label])=><Check key={key} label={label} value={announcement.pages.includes(key)} edit={v=>patchAnnouncement("pages",v?[...announcement.pages,key]:announcement.pages.filter(k=>k!==key))}/>)}
            <small>Shipping, payment and other steps apply when the checkout uses separate pages.</small>
          </fieldset>
+         <Select label="Announcement arrangement" value={announcement.layout||"split"} choices={{split:"Message left, buttons right",reverse:"Buttons left, message right",stack:"Message above buttons"}} edit={v=>patchAnnouncement("layout",v)}/>
+         <button type="button" disabled={locked||headerActions.length>=canvasHeaderActionLimit} onClick={()=>addHeaderAction("announcement")}>Add button to announcement</button>
+         <small>Drag header buttons or a Button control into the announcement. Its buttons stay still when the message scrolls.</small>
          <Select label="Announcement motion" value={announcement.motion} choices={{static:"Static",scroll:"Scrolling"}} edit={v=>patchAnnouncement("motion",v)}/>
          <CanvasAppearanceControls label="Announcement colors" value={announcement.appearance} legacy={{background:announcement.background,color:announcement.color}} edit={v=>patchAnnouncement("appearance",v)}/>
          {announcement.messages.map((m,i)=><fieldset key={i} className="bzCanvasAppearanceControls"><legend>Message {i+1}</legend>
@@ -616,6 +683,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <button type="button" onClick={()=>pick("icon-menu")}>Change menu icon</button>
          {canvas.menu&&<button type="button" onClick={()=>updateCanvas(c=>{const {menu,...rest}=c;return rest;})}>Use existing store menu</button>}
        </>}
+       {!block&&select==="account-design"&&<CanvasAccountControls mode={accountMode} setMode={setAccountMode}
+         config={canvas.accountAppearance?.[accountMode]||customerAuthAppearance(legacyAccountAuth,canvas.accountAppearance,accountMode)}
+         onChange={appearance=>updateCanvas(c=>({...c,accountAppearance:{...c.accountAppearance,[accountMode]:appearance}}))}
+         reset={canvas.accountAppearance?.[accountMode]?()=>updateCanvas(c=>{
+           const rest={...c.accountAppearance};delete rest[accountMode];
+           return {...c,accountAppearance:Object.keys(rest).length?rest:undefined};
+         }):undefined} {...{Input,Select,Check,Source,Color,upload}}/>}
        {!block&&select==="card"&&<>
          <div className="bzVisualCardTargets">
            <Select label="Style applies to" value={cardScope} choices={cardScopes} edit={setCardScope}/>

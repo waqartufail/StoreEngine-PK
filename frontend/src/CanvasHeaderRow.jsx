@@ -20,9 +20,10 @@ function visibleGroups(action,hrefFor,preview){
  return groups.filter(g=>g.items.length);
 }
 
-export function CanvasHeaderAction({action,hrefFor=item=>item.href,preview=false}){
+export function CanvasHeaderAction({action,hrefFor=item=>item.href,onStoreAction,preview=false}){
  const groups=action.behavior==="dropdown"?visibleGroups(action,hrefFor,preview):null;
  if(!action.label.trim())return null;
+ if(action.behavior==="store")return onStoreAction||preview?<button className="bzCanvasHeaderAction" type="button" data-style={action.style} onClick={()=>onStoreAction?.(action.storeAction)}><HeaderActionLabel action={action}/></button>:null;
  if(!groups)return action.href?<a className="bzCanvasHeaderAction" data-style={action.style} href={action.href} onClick={preview?e=>e.preventDefault():undefined}><HeaderActionLabel action={action}/></a>:null;
  if(!groups.length)return null;
  return <HeaderDropdown action={action} groups={groups} preview={preview}/>;
@@ -98,7 +99,7 @@ function HeaderDropdown({action,groups,preview}){
  </div>;
 }
 
-export default function CanvasHeaderRow({actions=[],search,renderAction,hrefFor}){
- const render=(side)=>actions.filter(a=>a.side===side).map(a=>renderAction?renderAction(a):<CanvasHeaderAction key={a.id} action={a} hrefFor={hrefFor}/>);
+export default function CanvasHeaderRow({actions=[],search,renderAction,hrefFor,onStoreAction}){
+ const render=(side)=>actions.filter(a=>a.side===side&&a.zone!=="announcement").map(a=>renderAction?renderAction(a):<CanvasHeaderAction key={a.id} action={a} hrefFor={hrefFor} onStoreAction={onStoreAction}/>);
  return <>{render("before")}{search&&<div className="bzCanvasHeaderField" data-header-search-field>{search}</div>}{render("after")}</>;
 }
