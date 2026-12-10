@@ -37,7 +37,7 @@ export async function developerManagement(db,shop,method,b,environment,origin,no
  const result=await db.batch([
  db.prepare("UPDATE developer_apps SET name=?,description=?,scopes=?,enabled=?,revision=revision+1,updated_at=?,code_hash=NULL,challenge=NULL,code_expires=NULL,grant_scopes=NULL WHERE id=? AND store_id=? AND revision=?").bind(name,description,requested,enabled,now,row.id,id,row.revision),
  db.prepare("UPDATE public_api_keys SET revoked_at=?,revision=revision+1 WHERE id=? AND store_id=? AND EXISTS(SELECT 1 FROM developer_apps WHERE id=? AND store_id=? AND revision=? AND updated_at=?)").bind(now,row.id,id,row.id,id,row.revision+1,now),
- ...(b.operation==="delete"?[db.prepare("DELETE FROM developer_apps WHERE id=? AND store_id=? AND revision=? AND enabled=0 AND updated_at=?").bind(row.id,id,row.revision+1,now)]:[]),
+ ...(b.operation==="delete"?[db.prepare("DELETE FROM public_api_keys WHERE id=? AND store_id=? AND revoked_at IS NOT NULL AND EXISTS(SELECT 1 FROM developer_apps WHERE id=? AND store_id=? AND revision=? AND enabled=0 AND updated_at=?)").bind(row.id,id,row.id,id,row.revision+1,now),db.prepare("DELETE FROM developer_apps WHERE id=? AND store_id=? AND revision=? AND enabled=0 AND updated_at=?").bind(row.id,id,row.revision+1,now)]:[]),
  audit(db,id,row.id,b.operation,now),cleanup(db,id,now)]);
  if(result[0].meta?.changes!==1)fail("Application changed.",409);return {ok:true};
 }

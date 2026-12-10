@@ -104,6 +104,8 @@ for (const file of ["index.html", "admin.html","executive.html"]) {
   );
 }
 await buildMobileAssets(root);
+await mkdir(new URL("github-pages/developer-sdk/",root),{recursive:true});
+for(const file of ["buildzy.mjs","buildzy.py","README.md"])await copyFile(new URL("developer-sdk/"+file,root),new URL("github-pages/developer-sdk/"+file,root));
 await writeFile(new URL("github-pages/buildzy-release.json",root),JSON.stringify({commit:release})+"\n");
 // The full-source repository can itself be the Pages publishing root.
 for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {

@@ -33,6 +33,9 @@ export async function verify(fetcher=fetch){
  await checkFrontend("/admin.html","searchAnalyticsRefresh");
  await checkFrontend("/admin.html","Public API Management");
  await checkFrontend("/admin.html","Webhook Management");
+ await checkFrontend("/admin.html","Developer Center");
+ const devManifest=await (await get("/api/developer/manifest")).json();assert.equal(devManifest.environment,"dev");assert.equal(devManifest.authorization.challengeMethod,"S256");for(const [key,marker] of [["javascript","createPkce"],["python","create_pkce"],["guide","Private app authorization"]]){const path=new URL(devManifest.sdk[key]);assert.equal(path.origin,base);assert.ok((await (await get(path.pathname)).text()).includes(marker));}
+ const demo=await fetcher(base+"/api/developer/sandbox",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"products"}),signal:AbortSignal.timeout(15000)});assert.equal(demo.status,200);assert.equal((await demo.json()).synthetic,true);
  const hookDenied=await fetcher(base+"/api/admin/webhooks",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(hookDenied.status,401,"Webhook management requires Admin authentication");
  const publicSpec=await (await get("/api/v1/openapi.json")).json();assert.equal(publicSpec.openapi,"3.1.0");assert.equal(publicSpec.servers[0].url,base+"/api/v1");assert.ok(publicSpec.paths["/orders/quote"].post);assert.ok(publicSpec.paths["/inventory/{id}"].patch);
  const apiDenied=await fetcher(base+"/api/v1/products",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(apiDenied.status,401);assert.match(apiDenied.headers.get("WWW-Authenticate")||"",/Bearer/);assert.ok(apiDenied.headers.get("X-Request-Id"));assert.equal((await apiDenied.json()).error.code,401);

@@ -1073,6 +1073,27 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
   const disabled=await api(admin,"POST",{...sub,operation:"update",enabled:false,confirm:true},token);assert.equal(disabled.code,200,JSON.stringify(disabled.data));assert.ok((await api(admin,"GET",undefined,token)).data.deliveries.every(x=>x.status==="Cancelled"));
  }finally{if(old.sign===undefined)delete env.WEBHOOK_SIGNING_SECRET;else env.WEBHOOK_SIGNING_SECRET=old.sign;if(old.origins===undefined)delete env.WEBHOOK_ALLOWED_ORIGINS;else env.WEBHOOK_ALLOWED_ORIGINS=old.origins;}
 }
+// DEV-103 actual Worker: private merchant grant, one-use token, scope and revocation.
+{
+ const admin="/admin/developer-center",token=newMerchant.data.token;
+ assert.equal((await api(admin,"GET")).code,401);
+ const app=await api(admin,"POST",{operation:"create",name:"Private ERP",description:"Integration",enabled:true,scopes:["products.read","inventory.read"],confirm:true},token);assert.equal(app.code,200,JSON.stringify(app.data));
+ const {pkceChallenge}=await import("./developerEcosystem.mjs"),verifier="a".repeat(64),challenge=await pkceChallenge(verifier);
+ const authorize={operation:"authorize",id:app.data.app.id,revision:1,challenge,scopes:["products.read"],confirm:true};
+ assert.equal((await api(admin,"POST",{...authorize,scopes:["orders.write"]},token)).code,400);
+ const grant=await api(admin,"POST",authorize,token);assert.equal(grant.code,200,JSON.stringify(grant.data));
+ const body={grant_type:"authorization_code",client_id:grant.data.clientId,code:grant.data.code,code_verifier:verifier};
+ assert.equal((await api("/developer/token","POST",{...body,code_verifier:"b".repeat(64)})).code,400);
+ const exchanged=await api("/developer/token","POST",body);assert.equal(exchanged.code,200,JSON.stringify(exchanged.data));
+ const access=exchanged.data.access_token;assert.ok(access.startsWith("bza_production_"));
+ assert.equal((await api("/developer/token","POST",body)).code,400);
+ assert.equal((await api("/v1/products","GET",undefined,access)).code,200);
+ assert.equal((await api("/v1/inventory","GET",undefined,access)).code,403);
+ const list=(await api(admin,"GET",undefined,token)).data;assert.equal(list.apps.length,1);assert.ok(!JSON.stringify(list).includes(grant.data.code));assert.ok(!JSON.stringify(list).includes(access));
+ const revoke=await api(admin,"POST",{operation:"revoke",id:app.data.app.id,revision:list.apps[0].revision,confirm:true},token);assert.equal(revoke.code,200,JSON.stringify(revoke.data));
+ assert.equal((await api("/v1/products","GET",undefined,access)).code,401);
+ const demo=await api("/developer/sandbox","POST",{operation:"quote",items:[{productId:1,quantity:2}]});assert.equal(demo.code,200);assert.equal(demo.data.synthetic,true);assert.equal(demo.data.total,600);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
