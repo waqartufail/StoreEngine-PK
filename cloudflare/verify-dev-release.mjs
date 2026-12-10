@@ -31,6 +31,7 @@ export async function verify(fetcher=fetch){
  await checkFrontend("/index.html","bzPriceSlider");
  await checkFrontend("/index.html","shareStyle");
  await checkFrontend("/admin.html","searchAnalyticsRefresh");
+ const manifestResponse=await get("/buildzy-mobile.webmanifest?role=admin");assert.match(manifestResponse.headers.get("Content-Type"),/application\/manifest\+json/);const manifest=await manifestResponse.json();assert.equal(manifest.start_url,"/admin.html");assert.equal(manifest.display,"standalone");const mobileWorker=await get("/buildzy-mobile-sw.js");assert.equal(mobileWorker.headers.get("Service-Worker-Allowed"),"/");assert.match(await mobileWorker.text(),/You are offline/);for(const i of manifest.icons){const png=new Uint8Array(await (await get(i.src)).arrayBuffer());assert.deepEqual([...png.slice(0,8)],[137,80,78,71,13,10,26,10]);}
  // Live private portal CSS must be present in the published artifact, not only in JS class names.
  const adminHtml=await (await get("/admin.html")).text();
  const inlineCss=[...adminHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join("\n");

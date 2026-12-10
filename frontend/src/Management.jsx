@@ -1,4 +1,4 @@
-import {MobileAppSettings,MobileAppControl} from "./MobileApp";
+import {MobileAppSettings,MobileAppControl,MobileQuickNavigation} from "./MobileApp";
 import WholesaleAdmin from "./WholesaleAdmin";
 import PointOfSale from "./PointOfSale";
 import {MerchantPlatformSupport} from "./PlatformSupport";
@@ -301,7 +301,7 @@ export function Admin({ settings, refresh, logout }) {
 
         </nav>
       </aside>
-      <main className="merchantMain bzAdminArtworkMain"><PanelArtwork Icon={panelIcons[id?"orders":tab]}/>
+      <main className="merchantMain bzAdminArtworkMain"><MobileQuickNavigation active={id?"orders":tab} go={go}/><PanelArtwork Icon={panelIcons[id?"orders":tab]}/>
         <div className="portalHeaderRow"><MobileAppControl role="admin"/><WorkspaceRibbon role="admin" section={id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]}/><PortalActions theme={settings.brand.theme} onTheme={async theme=>{await api("/admin/brand","PUT",{...settings.brand,theme,version:settings.version});await refresh();}} profile={account.profile} onProfile={()=>go("profile")} logout={logout}/></div>
         {!["announcement","headerDesigner"].includes(tab)&&<h1>{id ? "Order details" : tab === "dashboard" ? "Admin dashboard" : tab==="commerceChannels"?channelTitle:tabs[tab]}</h1>}
         {id ? <Detail id={id} settings={settings}/> : (<>
@@ -433,7 +433,7 @@ export function AccountPortal({ role, Dashboard }) {
     }
     await load();
   }} />;
-  if(role==="admin"&&session.staff)return <StaffWorkspace session={session} logout={logout}/>;
+  if(role==="admin"&&session.staff)return <><div className="wrap"><MobileAppControl role="admin"/></div><StaffWorkspace session={session} logout={logout}/></>;
   if(session.renewalOnly) return <div className="bzWorkspace bzRenewalWorkspace" data-bz-role="admin"><PortalAtmosphere/><div className="bzRenewalBrand"><PortalBrand role="admin" theme={session.brand?.theme}/></div><main className="wrap"><WorkspaceRibbon role="admin" section="Active plan"/><h1>Renew your plan</h1><MerchantPlans settings={session}/><button onClick={logout}>Sign out</button></main></div>;
   return (
     <>

@@ -116,6 +116,9 @@ jobs:
       - name: Verify Buildzy Canvas launch and exit
         working-directory: frontend
         run: node tests/buildzyCanvas.mjs
+      - name: Verify mobile PWA service worker in Chromium
+        working-directory: frontend
+        run: node tests/mobileApp.mjs
       - name: Build frontend
         run: npm run build:local --prefix frontend
       - name: Verify Pages build output
