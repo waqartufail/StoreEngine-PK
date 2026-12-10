@@ -1,10 +1,11 @@
+import {fraudHeld} from "../checkout-service/fraudRisk.mjs";
 import {requireStaffPermission,staffPrincipal} from "../checkout-service/staffAccess.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const query=new URLSearchParams();
 const page=(rows,q)=>{const p=Number(q.get("page")||1);if(!Number.isSafeInteger(p)||p<1)fail("Invalid page.");return {rows:rows.slice((p-1)*50,p*50),total:rows.length,page:p};};
 const productFields=p=>({id:p.id,name:p.name,category:p.category,price:p.price,salePrice:p.salePrice,published:p.published!==false,version:p.version,productType:p.productType||"physical"});
 const inventoryFields=p=>({id:p.id,name:p.name,version:p.version,productType:p.productType||"physical",rows:p.variants?.length?p.variants.map(v=>({variantId:v.id,label:v.label,stock:v.stock,allocations:v.warehouseStock||{main:v.stock}})):[{variantId:null,label:"Default",stock:p.stock,allocations:p.warehouseStock||{main:p.stock}}]});
-const orderFields=o=>({id:o.id,orderNumber:o.orderNumber,createdAt:o.createdAt,revision:o.updatedAt||o.createdAt,status:o.status,canCancel:!!o.isCod&&!o.paymentVerified&&!o.gatewayPayment&&!o.giftCardAmount&&["Pending","Confirmed","Processing"].includes(o.status)&&["Unbooked","Not required"].includes(o.booking),customerName:o.customerName,phone:o.phone,address:o.address,city:o.city,country:o.country,tracking:o.tracking,courier:o.courier,booking:o.booking,items:(o.items||[]).map(i=>({productName:i.productName,variant:i.variantLabel,quantity:i.quantity})),total:o.total});
+const orderFields=o=>({id:o.id,orderNumber:o.orderNumber,createdAt:o.createdAt,revision:o.updatedAt||o.createdAt,status:o.status,fulfillmentHeld:fraudHeld(o),canCancel:!!o.isCod&&!o.paymentVerified&&!o.gatewayPayment&&!o.giftCardAmount&&["Pending","Confirmed","Processing"].includes(o.status)&&["Unbooked","Not required"].includes(o.booking),customerName:o.customerName,phone:o.phone,address:o.address,city:o.city,country:o.country,tracking:o.tracking,courier:o.courier,booking:o.booking,items:(o.items||[]).map(i=>({productName:i.productName,variant:i.variantLabel,quantity:i.quantity})),total:o.total});
 export function staffWorkspace(state,s,session,method,b,q,route){
  const permit=id=>requireStaffPermission(s,session,id);
  if(method==="GET"){

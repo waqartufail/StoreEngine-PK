@@ -936,6 +936,38 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await login("")).code,401);
  assert.equal((await api("/admin/settings","GET",undefined,ownerToken)).code,200);
 }
+// DEV-094: public checkout, exact blocklist, idempotence, hold enforcement,
+ // stale review rejection and release on the actual Worker.
+{
+ const token=newMerchant.data.token,path="/admin/fraud";
+ const get=()=>api(path+"?status=All","GET",undefined,token);
+ const save=async changes=>api(path,"PUT",{...(await get()).data.policy,...changes},token);
+ const policy=await get();assert.equal(policy.code,200);
+ const phone="03005555555",payload={...order("0134b060-6a4c-413f-906b-22412ce0fa11"),phone,items:[{productId:vid,variantId:"black",quantity:1}],expectedTotal:600};
+ const before=(await stockOf(vid)).stock;
+ assert.equal((await save({enabled:true,mode:"hold",blockPhones:[phone],denyBlocked:true})).code,200);
+ assert.equal((await api("/stores/new-shop/orders","POST",payload)).code,409);
+ assert.equal((await stockOf(vid)).stock,before);
+ assert.equal((await save({denyBlocked:false})).code,200);
+ const placed=await api("/stores/new-shop/orders","POST",{...payload,fraudRisk:{status:"Approved",score:0}});
+ assert.equal(placed.code,200,JSON.stringify(placed.data));assert.equal(placed.data.fraudRisk,undefined);
+ const id=placed.data.id,detail=()=>api("/admin/orders/"+id,"GET",undefined,token);
+ assert.equal((await detail()).data.fraudRisk.status,"Held");
+ const retry=await api("/stores/new-shop/orders","POST",payload);assert.equal(retry.data.id,id);assert.equal((await stockOf(vid)).stock,before-1);
+ assert.equal((await api("/admin/orders/"+id+"/status","PATCH",{status:"Confirmed"},token)).code,409);
+ assert.equal((await api("/admin/orders/bulk","POST",{ids:[id],status:"Shipped"},token)).code,409);
+ assert.equal((await api("/admin/orders/"+id+"/tracking","PATCH",{tracking:"TEST-123"},token)).code,409);
+ assert.equal((await api("/admin/orders/"+id+"/book","POST",{},token)).code,409);
+ assert.equal((await save({enabled:false})).code,200);
+ assert.equal((await api("/admin/orders/"+id+"/status","PATCH",{status:"Confirmed"},token)).code,409);
+ const risk=(await detail()).data.fraudRisk;
+ const review={orderId:id,revision:risk.revision,action:"Approve",reason:"Confirmed customer contact",confirm:true};
+ assert.equal((await api(path,"POST",{...review,revision:0},token)).code,409);
+ assert.equal((await api(path,"POST",review,token)).code,200);
+ assert.equal((await api("/admin/orders/"+id+"/status","PATCH",{status:"Confirmed"},token)).code,204);
+ assert.equal((await detail()).data.fraudRisk.status,"Approved");
+ assert.equal((await cancel(id)).code,204);assert.equal((await stockOf(vid)).stock,before);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
