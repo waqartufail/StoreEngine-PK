@@ -1,4 +1,4 @@
-import {mobilePolicy,saveMobilePolicy} from "../checkout-service/mobileApp.mjs";
+import {mobilePolicy,saveMobilePolicy,validateIconPng} from "../checkout-service/mobileApp.mjs";
 import {configureWholesale,wholesaleAdminView,wholesaleAdminAction,wholesaleCustomer} from "../checkout-service/wholesale.mjs";
 import {configurePos,posView,posAction} from "../checkout-service/pointOfSale.mjs";
 import {supportPublic,customerSupport,supportAdminView,supportAdminAction,configureSupport,platformSupportModel,commitPlatformSupport,platformMerchantIdentity} from "../checkout-service/supportDesk.mjs";
@@ -74,7 +74,7 @@ import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
-import {saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
+import {parseImage,saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition,partitionWriteStatements} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
@@ -628,7 +628,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
-    if(api==="/admin/mobile-app"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return mobilePolicy(accessShop);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Mobile app settings require a live connection.",409);return txn(true,d=>saveMobilePolicy(authorized(d,session),b));}
+    if(api==="/admin/mobile-app"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return mobilePolicy(accessShop);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Mobile app settings require a live connection.",409);await throttle(db,"mobile-app:"+accessShop.id,15);let icons;if(b.resetIcons===true)icons=null;if(b.iconUploads!==undefined){if(!b.iconUploads||b.resetIcons===true)fail("Choose icon upload or reset.",400);for(const size of [192,512]){const parsed=parseImage(b.iconUploads[size]);if(parsed.mime!=="image/png")fail("PNG icon required.",400);validateIconPng(parsed.bytes,size);}icons={};for(const size of [192,512])icons[size]=(await saveMedia(db,b.iconUploads[size],env.PAGES_ORIGIN,accessShop.id,"Mobile icon "+size)).id;}return txn(true,d=>saveMobilePolicy(authorized(d,session),b,icons));}
     if(api==="/admin/wholesale"&&["GET","PUT","POST"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return wholesaleAdminView(accessShop,url.searchParams);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Wholesale changes require a live connection.",409);await throttle(db,"wholesale-admin:"+accessShop.id,60);return txn(true,d=>{const shop=authorized(d,session);return method==="PUT"?configureWholesale(shop,b):wholesaleAdminAction(shop,d,b);});}
     if(api==="/admin/pos"&&["GET","PUT","POST"].includes(method)){const p=isStaffSession(session)?staffPrincipal(accessShop,session):null;if(p&&(!p.permissions.includes("pos.sell")||method==="PUT"))fail("POS permission denied.",403);if(method==="GET")return posView(accessShop,p,url.searchParams);if(request.headers.get("X-Buildzy-Offline-Id"))fail("POS requires a live connection.",409);await throttle(db,"pos:"+accessShop.id,180);if(method==="POST"&&b.operation==="quote")return posAction(accessShop,state,p,b);return txn(true,d=>{const s=authorized(d,session),principal=isStaffSession(session)?staffPrincipal(s,session):null;if(method==="PUT"){if(principal)fail("Primary Admin required.",403);return configurePos(s,b);}return posAction(s,d,principal,b);});}
     if(api==="/admin/platform-support"&&["GET","POST"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return supportPublic(platformSupportModel(accessShop));await throttle(db,"platform-support-merchant:"+accessShop.id,120);const write=["create","reply","close","reopen"].includes(b.operation);return txn(write,async d=>{const s=authorized(d,session,renewal),model=platformSupportModel(s),result=await customerSupport(model,b,platformMerchantIdentity(s));if(write)commitPlatformSupport(s,model);return result;});}
