@@ -1094,6 +1094,24 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await api("/v1/products","GET",undefined,access)).code,401);
  const browser=await api(admin,"POST",{operation:"create",name:"Browser ERP",description:"Browser consent",enabled:true,scopes:["products.read"],redirectUri:"https://erp.example.com/callback",confirm:true},token);assert.equal(browser.code,200,JSON.stringify(browser.data));const browserGrant=await api(admin,"POST",{operation:"browserAuthorize",id:browser.data.app.id,revision:1,challenge,challengeMethod:"S256",responseType:"code",state:"s".repeat(32),redirectUri:"https://erp.example.com/callback",scopes:["products.read"],confirm:true},token);assert.equal(browserGrant.code,200,JSON.stringify(browserGrant.data));const redirected=new URL(browserGrant.data.redirect);const form=new URLSearchParams({grant_type:"authorization_code",client_id:browser.data.app.id,code:redirected.searchParams.get("code"),code_verifier:verifier,redirect_uri:"https://erp.example.com/callback"});const response=await worker.fetch(new Request("https://storeengine-api.test/api/developer/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form}),env);assert.equal(response.status,200);const browserToken=await response.json();assert.equal((await api("/v1/products","GET",undefined,browserToken.access_token)).code,200);const demo=await api("/developer/sandbox","POST",{operation:"quote",items:[{productId:1,quantity:2}]});assert.equal(demo.code,200);assert.equal(demo.data.synthetic,true);assert.equal(demo.data.total,600);
 }
+// DEV-100 actual Worker: Executive listing moderation and tenant-specific installation.
+{
+ const token=newMerchant.data.token,ownerToken=owner.data.token,route="/admin/app-marketplace",exec="/owner/app-marketplace";
+ assert.equal((await api(route,"GET")).code,401);
+ assert.equal((await api(exec,"GET",undefined,token)).code,401);
+ const draft={operation:"submit",name:"Marketplace ERP",description:"Test connector",version:"1.0.0",category:"Inventory",redirectUri:"https://erp.example.com/callback",scopes:["products.read"],price:0,confirm:true};
+ const sub=await api(route,"POST",draft,token);assert.equal(sub.code,200,JSON.stringify(sub.data));
+ assert.equal((await api(route,"POST",{operation:"install",listingId:sub.data.id,revision:1,scopes:draft.scopes,confirm:true},token)).code,409);
+ const publish=await api(exec,"POST",{operation:"listing",listingId:sub.data.id,revision:1,status:"Published",reason:"Reviewed",confirm:true},ownerToken);assert.equal(publish.code,200,JSON.stringify(publish.data));
+ const install=await api(route,"POST",{operation:"install",listingId:sub.data.id,revision:2,scopes:draft.scopes,confirm:true},token);assert.equal(install.code,200,JSON.stringify(install.data));
+ const center=(await api("/admin/developer-center","GET",undefined,token)).data,app=center.apps.find(x=>x.id===install.data.appId);assert.equal(app.marketplace,true);
+ const grant=await api("/admin/developer-center","POST",{operation:"authorize",id:app.id,revision:app.revision,scopes:draft.scopes,challenge:await (await import("./developerEcosystem.mjs")).pkceChallenge("z".repeat(64)),confirm:true},token);assert.equal(grant.code,200,JSON.stringify(grant.data));
+ const key=await api("/developer/token","POST",{grant_type:"authorization_code",client_id:app.id,code:grant.data.code,code_verifier:"z".repeat(64)});assert.equal(key.code,200,JSON.stringify(key.data));assert.equal((await api("/v1/products","GET",undefined,key.data.access_token)).code,200);
+ const suspend=await api(exec,"POST",{operation:"listing",listingId:sub.data.id,revision:2,status:"Suspended",reason:"Test suspension",confirm:true},ownerToken);assert.equal(suspend.code,200);
+ assert.equal((await api("/v1/products","GET",undefined,key.data.access_token)).code,401);
+ const list=(await api(route,"GET",undefined,token)).data;assert.ok(list.history.some(h=>h.status==="Suspended"));
+ const installed=list.installs.find(x=>x.listingId===sub.data.id);assert.equal((await api(route,"POST",{operation:"uninstall",listingId:sub.data.id,revision:installed.revision,confirm:true},token)).code,200);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
