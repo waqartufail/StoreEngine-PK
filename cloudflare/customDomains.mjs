@@ -51,7 +51,7 @@ export const provisionDomain=(env,domain)=>pagesDomain(env,domain,true);
 export const inspectDomain=(env,domain)=>pagesDomain(env,domain,false);
 export async function verifyDomain(env,domain){const result=await pagesDomain(env,domain,false);if(!result.ready)fail("DNS or Pages certificate is not active yet.");return result;}
 const json=(result,status=200)=>Response.json(result,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
-export function customStoreApiAllowed(suffix,method){return typeof suffix==="string"&&(method==="GET"&&/^(|\/revision|\/seo|\/products\/\d+\/rating)$/.test(suffix)||method==="POST"&&/^\/(orders|traffic|events|search-analytics|performance-event|cart-observation|affiliate-click|newsletter|coupon|gift-card|tracking|abandoned|payment-status|customer\/(account|history|addresses|payments|wishlist|rewards|marketing)|wholesale|support|mobile-push|products\/\d+\/rating)$/.test(suffix));}
+export function customStoreApiAllowed(suffix,method){return typeof suffix==="string"&&(method==="GET"&&/^(|\/revision|\/seo|\/products\/\d+\/rating)$/.test(suffix)||method==="POST"&&/^\/(orders|traffic|events|search-analytics|performance-event|cart-observation|affiliate-click|newsletter|coupon|gift-card|tracking|abandoned|payment-status|customer\/(account|history|addresses|payments|wishlist|rewards|marketing)|wholesale|support|mobile-push|ai-shopper|products\/\d+\/rating)$/.test(suffix));}
 export async function customDomainResponse(request,env,shop,dispatch,market=null){
  const url=new URL(request.url);
  if(url.protocol!=="https:")return new Response("HTTPS required.",{status:400});

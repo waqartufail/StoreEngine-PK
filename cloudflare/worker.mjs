@@ -1,4 +1,4 @@
-import {aiCenter} from "./aiCenter.mjs";
+import {aiCenter,shopperEnabled,shopRecommendations} from "./aiCenter.mjs";
 import {marketplaceMerchant,marketplaceExecutive} from "./appMarketplace.mjs";
 import {developerManagement,exchangeDeveloperCode,developerManifest,sandboxExample} from "./developerEcosystem.mjs";
 import {manageWebhooks,captureWebhookState,webhookOutboxStatements,runWebhookDeliveries} from "./webhookManagement.mjs";
@@ -839,13 +839,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|wholesale|support|mobile-push|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|wholesale|support|mobile-push|ai-shopper|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
   const hostMarket=regionalRequestCountry(state,bySlug(state,slug),url.hostname,selfService);
   if(hostMarket&&method==="POST"&&["orders","coupon"].includes(action)){if(b.country&&b.country!==hostMarket)fail("Checkout country must match this regional hostname.",409);b.country=hostMarket;}
   const assertHostMarket=(d,shop)=>{if(hostMarket&&regionalRequestCountry(d,shop,url.hostname,selfService)!==hostMarket)fail("Regional hostname changed.",409);};
+  if(action==="ai-shopper"){if(method!=="POST")fail("Unavailable.",404);const shop=bySlug(state,slug);assertHostMarket(state,shop);await throttle(db,"ai-shopper:"+shop.id,10);if(!await shopperEnabled(env,shop.id))fail("Shopping assistant unavailable.",404);const catalog=await publicApi("/stores/"+slug,"GET",{});return shopRecommendations(env,shop,catalog,b,hostMarket);}
   if(action==="wholesale"){if(method!=="POST")fail("Unavailable.",404);if(hostMarket&&hostMarket!=="PK")fail("Wholesale is available for Pakistan only.",409);await throttle(db,"wholesale:"+slug,120);const user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!user.verified)fail("Verify your email.",403);return txn(["apply","request","cancel","order"].includes(b.operation),d=>{const shop=bySlug(d,slug);if(!active(shop))fail("Store unavailable.",404);assertHostMarket(d,shop);if(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider)||!shop.customerAccounts?.some(c=>c.uid===user.uid))fail("Sign in to this store first.",401);return wholesaleCustomer(shop,d,user,b);});}
   if(action==="mobile-push"){if(method!=="POST")fail("Unavailable.",404);await throttle(db,"mobile-push:"+slug,60);const user=await verifiedFirebaseUser(env,b.firebaseIdToken),shop=bySlug(state,slug);if(!active(shop)||!user.verified||!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider)||!shop.customerAccounts?.some(c=>c.uid===user.uid))fail("Sign in to this store first.",401);assertHostMarket(state,shop);return managePush(db,env,shop,"customer",user.uid,b);}
   if(action==="support"){if(method!=="POST")fail("Unavailable.",404);await throttle(db,"support:"+slug,120);let user=null;if(b.firebaseIdToken){user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!user.verified)fail("Verify your email.",403);}const write=["create","reply","close","reopen"].includes(b.operation);return txn(write,d=>{const s=bySlug(d,slug);if(!active(s))fail("Store unavailable.",404);assertHostMarket(d,s);if(user&&(!googleCustomerAllowed(s.brand.homepage?.customerAuth,user.provider)||!s.customerAccounts?.some(a=>a.uid===user.uid)))fail("Sign in to this store first.",401);return customerSupport(s,b,user);});}
@@ -1043,6 +1044,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const result=await publicApi(api, method, b);
     if(method==="GET"&&action==="seo"&&hostMarket){const shop=bySlug(state,slug),rule=shop.marketRules?.find(r=>r.country===hostMarket&&r.enabled);if(rule){result.products=(result.products||[]).filter(p=>marketProductAllowed(rule,p.id)).map(p=>({...p,salePrice:marketPrice(rule,p)}));}}
     if(method==="GET"&&!action&&result?.brand){result.regionalDomainCountry=hostMarket;const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
+    if(method==="GET"&&!action&&result?.brand)result.aiShopperAvailable=await shopperEnabled(env,bySlug(state,slug).id);
     if(method==="GET"&&!action&&result?.brand)result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(env.GOOGLE_CLIENT_ID||state.googleClientId||""):"";
     return result;
   }
