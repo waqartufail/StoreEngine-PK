@@ -78,7 +78,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
           <Message text={a.message || reason} />
           {(!admin || !register) && <section className="panel authFormCard">
             <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>
-            <h2>{admin ? "Welcome back" : "Executive sign in"}</h2>
+            <h2>{admin ? "Welcome back" : "Executive sign in"}</h2>{admin&&firebase&&<a href="/admin.html?publisher=1#/admin">Independent developer portal</a>}
             <p className="muted">{admin?"Sign in to manage your online store.":"Sign in to manage your platform."}</p>
             {demo && (
               <p className="muted">

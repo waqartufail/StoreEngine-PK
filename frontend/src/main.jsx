@@ -1,3 +1,4 @@
+import DeveloperPublisher from "./DeveloperPublisher";
 import {captureMarketplaceCallback,pendingKey} from "./marketplaceOAuthReturn.mjs";
 import React from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +17,7 @@ try{
 }catch{if(location.pathname==="/oauth/marketplace/callback")history.replaceState(null,"","/admin#commerceChannels");}
 function App() {
   const path = currentPath();
+  if(new URLSearchParams(location.search).get("publisher")==="1"&&(path==="/admin"||path==="/admin.html"||location.pathname==="/admin.html"))return <DeveloperPublisher/>;
   if (path === "/owner" || path === "/owner.html")
     return <AccountPortal role="owner" Dashboard={Owner} />;
   if (
