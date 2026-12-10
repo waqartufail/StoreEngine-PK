@@ -1010,6 +1010,25 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  const closed=await call({operation:"close",shiftId,counted:1000,note:""});assert.equal(closed.code,200,JSON.stringify(closed.data));assert.equal(closed.data.difference,0);assert.equal((await api(path+"?view=history","GET",undefined,token)).data.rows[0].id,r.id);
  assert.ok([401,403].includes((await api(path,"GET",undefined,owner.data.token)).code));
 }
+// DEV-097 actual Worker: private price list, approval, quote conversion and stock.
+{
+ const token=newMerchant.data.token,admin="/admin/wholesale",pub="/stores/new-shop/wholesale",groupId=crypto.randomUUID(),before=await stockOf(bulkB.id);
+ const settings=(await api(admin,"GET",undefined,token)).data.settings;
+ const cfg=await api(admin,"PUT",{...settings,enabled:true,confirm:true,quoteHours:24,groups:[{id:groupId,name:"Trade",enabled:true,minimumOrder:100,products:[{productId:bulkB.id,minimum:2,pack:2,tiers:[{quantity:2,price:125}]}]}]},token);assert.equal(cfg.code,200,JSON.stringify(cfg.data));
+ const call=b=>buyerCall("buyer-1",pub,b),other=b=>buyerCall("buyer-2",pub,b);
+ assert.equal((await call({operation:"catalog"})).code,403);
+ const app=await call({operation:"apply",company:"Test Trade",contact:"Buyer",phone:"03001234567"});assert.equal(app.code,200,JSON.stringify(app.data));
+ const approval=await api(admin,"POST",{operation:"account",uid:"buyer-1",revision:app.data.revision,status:"Approved",groupId,confirm:true},token);assert.equal(approval.code,200,JSON.stringify(approval.data));
+ assert.equal((await other({operation:"catalog"})).code,403);assert.equal((await call({operation:"catalog"})).data.rows[0].tiers[0].price,125);
+ const q=await call({operation:"request",id:crypto.randomUUID(),customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",items:[{productId:bulkB.id,quantity:2}]});assert.equal(q.code,200,JSON.stringify(q.data));assert.equal(q.data.summary.subtotal,250);
+ assert.equal((await stockOf(bulkB.id)).stock,before.stock);
+ assert.equal((await call({operation:"order",id:q.data.id,revision:q.data.revision,confirm:true})).code,409);
+ const approved=await api(admin,"POST",{operation:"quote",id:q.data.id,revision:q.data.revision,status:"Approved",confirm:true},token);assert.equal(approved.code,200,JSON.stringify(approved.data));
+ const input={operation:"order",id:q.data.id,revision:approved.data.revision,confirm:true};
+ assert.equal((await other(input)).code,403);const placed=await call(input);assert.equal(placed.code,200,JSON.stringify(placed.data));assert.equal((await call(input)).data.orderId,placed.data.orderId);
+ const detail=await api("/admin/orders/"+placed.data.orderId,"GET",undefined,token);assert.equal(detail.data.source,"B2B");assert.equal(detail.data.items[0].unitPrice,125);assert.equal((await stockOf(bulkB.id)).stock,before.stock-2);
+ assert.equal((await api("/admin/orders/"+placed.data.orderId+"/status","PATCH",{status:"Cancelled"},token)).code,204);assert.equal((await stockOf(bulkB.id)).stock,before.stock);
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);

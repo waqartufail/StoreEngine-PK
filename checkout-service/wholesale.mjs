@@ -1,7 +1,7 @@
 // Authenticated wholesale accounts and quote-to-order workflow. No client-supplied
 // wholesale prices, tax, approval flags or credit balances are trusted.
 import {checkout,availableStock} from "./engine.mjs";
-import {businessCountry} from "./globalMarkets.mjs";
+import {businessCountry,requireRegionalDispatch} from "./globalMarkets.mjs";
 import {rejectBlockedCheckout} from "./fraudRisk.mjs";
 const fail=(m,status=409)=>{throw Object.assign(Error(m),{status});};
 const str=(v,n,min=1)=>{if(typeof v!=="string"||v.trim().length<min||v.trim().length>n)fail("Check required wholesale fields.",400);return v.trim();};
@@ -26,7 +26,7 @@ export function configureWholesale(s,b){
   return {id,name,enabled:g.enabled,minimumOrder:cents(g.minimumOrder)/100,products};});
  if(totalRules>2000)fail("Wholesale product rule limit reached.");
  if(accounts(s).some(a=>a.status==="Approved"&&!groups.some(g=>g.id===a.groupId)))fail("Reassign approved accounts before removing a price list.");
- s.wholesaleSettings={enabled:b.enabled,revision:old.revision+1,quoteHours:b.quoteHours,groups};s.version=(s.version||0)+1;return settings(s);
+ s.wholesaleSettings={enabled:b.enabled,revision:old.revision+1,quoteHours:b.quoteHours,groups};s.version=(s.version||0)+1;capacity(s);return settings(s);
 }
 function priceFor(s,g,id,variantId,qty){
  const p=s.products.find(x=>x.id===id),r=g.products.find(x=>x.productId===id);
@@ -40,12 +40,13 @@ function calculate(s,state,a,g,input,quoteId,preview=true,expectedTotal=0,paymen
  if(s.orders.some(o=>o.requestId===quoteId))fail("Order reference already exists.");
  const shop=preview?structuredClone(s):s,world=preview?{...state,stores:state.stores.map(x=>x.id===s.id?shop:x)}:state;
  const context={preview,price:(id,v,q)=>priceFor(s,g,id,v,q),metadata:{quoteId,company:a.company,groupId:g.id,groupName:g.name,policyRevision:settings(s).revision}};
- const o=checkout(shop,world,b,context);
+ const o=requireRegionalDispatch(world,shop,checkout(shop,world,b,context));
  if(cents(o.subtotal)<cents(g.minimumOrder))fail("Wholesale minimum order amount not reached.");
  return o;
 }
 const summary=o=>({items:o.items.map(({productId,variantId,productName,quantity,unitPrice,listPrice})=>({productId,variantId:variantId||null,productName,quantity,unitPrice,listPrice})),subtotal:o.subtotal,shipping:o.shipping,tax:o.tax,total:o.total});
 const signature=o=>JSON.stringify(summary(o));
+const capacity=s=>{if(new TextEncoder().encode(JSON.stringify([accounts(s),quotes(s),settings(s)])).length>4*1024*1024)fail("Wholesale storage capacity reached. Contact platform support.",413);};
 function cleanInput(b){if(!Array.isArray(b.items)||!b.items.length||b.items.length>100)fail("Choose 1–100 wholesale lines.",400);const items=b.items.map(i=>{if(!integer(i.productId,1,Number.MAX_SAFE_INTEGER)||!integer(i.quantity,1,10000)||i.variantId!=null&&typeof i.variantId!=="string")fail("Invalid wholesale line.",400);return {productId:i.productId,variantId:i.variantId||null,quantity:i.quantity};});return {items,customerName:str(b.customerName,160),phone:str(b.phone,32),city:str(b.city,160),address:str(b.address,600),paymentMethod:str(b.paymentMethod,120),purchaseOrder:str(b.purchaseOrder||"",120,0)};}
 const accountView=a=>a?(({uid,email,...rest})=>rest)(a):null;
 const quoteView=q=>({id:q.id,status:q.status,revision:q.revision,createdAt:q.createdAt,expiresAt:q.expiresAt,company:q.company,summary:q.summary,input:q.input,note:q.note||"",orderId:q.orderId||null,reviewedAt:q.reviewedAt||null});
@@ -56,20 +57,20 @@ export function wholesaleAdminView(s,q){
 export function wholesaleAdminAction(s,state,b,now=Date.now()){
  const at=new Date(now).toISOString();if(b.confirm!==true)fail("Confirm wholesale change.");
  if(b.operation==="account"){const a=accounts(s).find(x=>x.uid===b.uid);if(!a||a.revision!==b.revision||!["Approved","Rejected","Suspended"].includes(b.status))fail("Account changed. Refresh.");const g=settings(s).groups.find(x=>x.id===b.groupId&&x.enabled);if(b.status==="Approved"&&!g)fail("Choose an enabled price list.");a.status=b.status;if(g)a.groupId=g.id;a.note=str(b.note||"",500,0);a.revision++;a.reviewedAt=at;return accountView(a);}
- if(b.operation==="quote"){const q=quotes(s).find(x=>x.id===b.id);if(!q||q.revision!==b.revision||q.status!=="Requested"||!["Approved","Rejected"].includes(b.status))fail("Quotation changed. Refresh.");
-  if(b.status==="Approved"){requireEnabled(s);const {a,g}=requireAccount(s,q.uid);const order=calculate(s,state,a,g,q.input,q.id);if(signature(order)!==q.signature||q.groupId!==g.id||q.policyRevision!==settings(s).revision)fail("Pricing or delivery changed. Ask customer to submit a fresh quotation.");q.expiresAt=new Date(now+settings(s).quoteHours*3600000).toISOString();}
+ if(b.operation==="quote"){const q=quotes(s).find(x=>x.id===b.id);if(!q||q.revision!==b.revision||!["Requested","Approved"].includes(q.status)||!["Approved","Rejected"].includes(b.status)||q.status==="Approved"&&b.status!=="Rejected")fail("Quotation changed. Refresh.");
+  if(b.status==="Approved"){requireEnabled(s);const {a,g}=requireAccount(s,q.uid);const order=calculate(s,state,a,g,q.input,q.id);if(signature(order)!==q.signature||q.groupId!==g.id||q.accountRevision!==a.revision||q.policyRevision!==settings(s).revision)fail("Pricing or delivery changed. Ask customer to submit a fresh quotation.");q.expiresAt=new Date(now+settings(s).quoteHours*3600000).toISOString();}
   q.status=b.status;q.note=str(b.note||"",500,0);q.reviewedAt=at;q.revision++;return quoteView(q);}
  fail("Unknown wholesale action.",400);
 }
 export function wholesaleCustomer(s,state,user,b,now=Date.now()){
  const uid=user.uid,op=b.operation,own=accounts(s).find(x=>x.uid===uid),at=new Date(now).toISOString();
  if(op==="account")return {enabled:enabled(s),account:accountView(own),quotes:quotes(s).filter(q=>q.uid===uid).slice(0,100).map(quoteView)};
- if(op==="apply"){requireEnabled(s);if(own&&["Pending","Approved","Suspended"].includes(own.status))fail("Application already exists or is suspended.");const entry={uid,email:user.email,company:str(b.company,160),contact:str(b.contact,160),phone:str(b.phone,32),registration:str(b.registration||"",80,0),status:"Pending",revision:(own?.revision||0)+1,createdAt:at};if(own)Object.assign(own,entry);else{if(accounts(s).length>=1000)fail("Wholesale account limit reached.");(s.wholesaleAccounts??=[]).push(entry);}return accountView(entry);}
+ if(op==="apply"){requireEnabled(s);if(own&&["Pending","Approved","Suspended"].includes(own.status))fail("Application already exists or is suspended.");const entry={uid,email:user.email,company:str(b.company,160),contact:str(b.contact,160),phone:str(b.phone,32),registration:str(b.registration||"",80,0),status:"Pending",revision:(own?.revision||0)+1,createdAt:at};if(own){delete own.groupId;delete own.note;Object.assign(own,entry);}else{if(accounts(s).length>=1000)fail("Wholesale account limit reached.");(s.wholesaleAccounts??=[]).push(entry);}capacity(s);return accountView(entry);}
  if(op==="cancel"){const q=quotes(s).find(q=>q.id===b.id&&q.uid===uid);if(!q||q.revision!==b.revision||!["Requested","Approved"].includes(q.status))fail("Quotation unavailable.");q.status="Cancelled";q.revision++;return quoteView(q);}
  if(op==="order"){const prior=quotes(s).find(q=>q.id===b.id&&q.uid===uid&&q.status==="Ordered");if(prior)return {orderId:prior.orderId,quote:quoteView(prior)};}
  requireEnabled(s);const {a,g}=requireAccount(s,uid);
  if(op==="catalog"){const search=String(b.search||"").toLowerCase().slice(0,120),page=b.page??1;if(!integer(page,1,10000))fail("Invalid page.",400);const rows=g.products.flatMap(r=>{const p=s.products.find(x=>x.id===r.productId);if(!p||!visible(p))return [];return (p.variants?.length?p.variants:[null]).map(v=>({productId:p.id,variantId:v?.id||null,name:p.name+(v?" / "+v.label:""),sku:v?.sku||p.sku||"",stock:availableStock(s,p,v),minimum:r.minimum,pack:r.pack,tiers:r.tiers}));}).filter(x=>!search||[x.name,x.sku].some(v=>v.toLowerCase().includes(search)));return {group:g.name,minimumOrder:g.minimumOrder,methods:methods(s),total:rows.length,rows:rows.slice((page-1)*50,page*50)};}
- if(op==="request"){if(!uuid(b.id))fail("Invalid quotation request.",400);const prior=quotes(s).find(x=>x.id===b.id);if(prior){if(prior.uid!==uid)fail("Quotation unavailable.",404);return quoteView(prior);}if(quotes(s).length>=2000||quotes(s).filter(q=>q.uid===uid&&["Requested","Approved"].includes(q.status)&&(!q.expiresAt||Date.parse(q.expiresAt)>now)).length>=20)fail("Quotation capacity reached.");const input=cleanInput(b),o=calculate(s,state,a,g,input,b.id),q={id:b.id,uid,company:a.company,groupId:g.id,policyRevision:settings(s).revision,status:"Requested",revision:1,createdAt:at,expiresAt:null,input,summary:summary(o),signature:signature(o)};(s.wholesaleQuotes??=[]).unshift(q);return quoteView(q);}
- if(op==="order"){const q=quotes(s).find(x=>x.id===b.id&&x.uid===uid);if(!q||q.status!=="Approved"||q.revision!==b.revision||Date.parse(q.expiresAt)<=now||q.groupId!==g.id||q.policyRevision!==settings(s).revision||b.confirm!==true)fail("Approved quotation expired or changed. Request a new quotation.");const preview=calculate(s,state,a,g,q.input,q.id);if(signature(preview)!==q.signature)fail("Price, tax, stock or shipping changed. Request a new quotation.");const payment=methods(s).find(p=>p.name===q.input.paymentMethod),reference=payment.kind==="cod"?"":str(b.paymentReference,120);const o=calculate(s,state,a,g,q.input,q.id,false,q.summary.total,reference);q.status="Ordered";q.orderId=o.id;q.revision++;return {orderId:o.id,quote:quoteView(q)};}
+ if(op==="request"){if(!uuid(b.id))fail("Invalid quotation request.",400);const prior=quotes(s).find(x=>x.id===b.id);if(prior){if(prior.uid!==uid)fail("Quotation unavailable.",404);return quoteView(prior);}if(quotes(s).length>=2000||quotes(s).filter(q=>q.uid===uid&&["Requested","Approved"].includes(q.status)&&(!q.expiresAt||Date.parse(q.expiresAt)>now)).length>=20)fail("Quotation capacity reached.");const input=cleanInput(b),o=calculate(s,state,a,g,input,b.id),q={id:b.id,uid,company:a.company,groupId:g.id,accountRevision:a.revision,policyRevision:settings(s).revision,status:"Requested",revision:1,createdAt:at,expiresAt:null,input,summary:summary(o),signature:signature(o)};(s.wholesaleQuotes??=[]).unshift(q);capacity(s);return quoteView(q);}
+ if(op==="order"){const q=quotes(s).find(x=>x.id===b.id&&x.uid===uid);if(!q||q.status!=="Approved"||q.revision!==b.revision||Date.parse(q.expiresAt)<=now||q.groupId!==g.id||q.accountRevision!==a.revision||q.policyRevision!==settings(s).revision||b.confirm!==true)fail("Approved quotation expired or changed. Request a new quotation.");const preview=calculate(s,state,a,g,q.input,q.id);if(signature(preview)!==q.signature)fail("Price, tax, stock or shipping changed. Request a new quotation.");const payment=methods(s).find(p=>p.name===q.input.paymentMethod),reference=payment.kind==="cod"?"":str(b.paymentReference,120);const o=calculate(s,state,a,g,q.input,q.id,false,q.summary.total,reference);q.status="Ordered";q.orderId=o.id;q.revision++;return {orderId:o.id,quote:quoteView(q)};}
  fail("Unknown wholesale operation.",400);
 }
