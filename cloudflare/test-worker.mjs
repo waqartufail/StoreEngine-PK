@@ -1052,6 +1052,27 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await api(admin,"POST",{operation:"revoke",id:created.data.id,revision:2,confirm:true},token)).code,200);
  assert.equal((await api(base+"/products","GET",undefined,rotate.data.token)).code,401);
 }
+// DEV-099 actual Worker: tenant subscriptions and commerce transaction outbox.
+{
+ const token=newMerchant.data.token,admin="/admin/webhooks",old={sign:env.WEBHOOK_SIGNING_SECRET,origins:env.WEBHOOK_ALLOWED_ORIGINS};
+ env.WEBHOOK_SIGNING_SECRET="test-webhook-signing-master-01234567890123456789";env.WEBHOOK_ALLOWED_ORIGINS="https://receiver.example.com";
+ try{
+  assert.equal((await api(admin,"GET")).code,401);
+  const b={operation:"create",name:"ERP",url:"https://receiver.example.com/hook",topics:["product.updated","inventory.updated"],enabled:true,confirm:true};
+  assert.equal((await api(admin,"POST",{...b,url:"https://unapproved.example.net/hook"},token)).code,403);
+  const created=await api(admin,"POST",b,token);assert.equal(created.code,200,JSON.stringify(created.data));
+  const sub=created.data.subscription;
+  assert.ok(created.data.secret.startsWith("whsec_"));assert.ok(!JSON.stringify((await api(admin,"GET",undefined,token)).data).includes(created.data.secret));
+  assert.equal((await api(admin,"POST",{operation:"test",id:sub.id,revision:1,confirm:true},token)).code,200);
+  const before=await stockOf(bulkB.id);
+  const changed=await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:before.version,changes:{stock:before.stock+1}}]},token);assert.equal(changed.code,200,JSON.stringify(changed.data));
+  const logs=(await api(admin,"GET",undefined,token)).data;assert.deepEqual(new Set(logs.deliveries.map(x=>x.topic)),new Set(["webhook.test","product.updated","inventory.updated"]));
+  const event=logs.deliveries.find(x=>x.topic==="inventory.updated");const inspect=await api(admin,"POST",{operation:"inspectDelivery",deliveryId:event.id,confirm:true},token);assert.equal(inspect.code,200);assert.equal(inspect.data.payload.data.stock,before.stock+1);assert.equal(inspect.data.payload.data.id,bulkB.id);
+  const stale=await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:before.version,changes:{stock:before.stock+2}}]},token);assert.equal(stale.code,409);
+  assert.equal((await api(admin,"GET",undefined,token)).data.deliveries.length,logs.deliveries.length);
+  const disabled=await api(admin,"POST",{...sub,operation:"update",enabled:false,confirm:true},token);assert.equal(disabled.code,200,JSON.stringify(disabled.data));assert.ok((await api(admin,"GET",undefined,token)).data.deliveries.every(x=>x.status==="Cancelled"));
+ }finally{if(old.sign===undefined)delete env.WEBHOOK_SIGNING_SECRET;else env.WEBHOOK_SIGNING_SECRET=old.sign;if(old.origins===undefined)delete env.WEBHOOK_ALLOWED_ORIGINS;else env.WEBHOOK_ALLOWED_ORIGINS=old.origins;}
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
@@ -1232,9 +1253,17 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  const a=await readPartition(db,gen,{slug:"old-alpha"});a.scoped=true;
  assert.deepEqual(a.loadedIds,[1]);assert.equal(a.data.stores[1].products,undefined);
  const stale=await readPartition(db,gen,{id:1});stale.scoped=true;
+ const {manageWebhooks,captureWebhookState,webhookOutboxStatements}=await import("./webhookManagement.mjs");
+ const hookEnv={DB:db,WEBHOOK_SIGNING_SECRET:"partition-test-webhook-master-secret-1234567890",WEBHOOK_ALLOWED_ORIGINS:"https://receiver.example.com"};
+ const hook={operation:"create",confirm:true,name:"Stock",url:"https://receiver.example.com/hook",enabled:true,topics:["inventory.updated"]};
+ await manageWebhooks(hookEnv,a.data.stores[0],"POST",hook);await manageWebhooks(hookEnv,source.stores[1],"POST",hook);
+ const captured=await captureWebhookState(db,a.data,a.loadedIds),staleCaptured=await captureWebhookState(db,stale.data,stale.loadedIds);
  a.data.stores[0].products[0].stock--;a.data.nextOrder++;
- await writePartition(db,a,a.data,split);
- await assert.rejects(()=>writePartition(db,stale,stale.data,split),e=>e.status===409);
+ await writePartition(db,a,a.data,split,webhookOutboxStatements(db,captured,a.data));
+ stale.data.stores[0].products[0].stock=0;
+ await assert.rejects(()=>writePartition(db,stale,stale.data,split,webhookOutboxStatements(db,staleCaptured,stale.data)),e=>e.status===409);
+ assert.equal((await manageWebhooks(hookEnv,a.data.stores[0],"GET")).deliveries.length,1);
+ assert.equal((await manageWebhooks(hookEnv,source.stores[1],"GET")).deliveries.length,0);
  const after=await readPartition(db,gen);assert.equal(after.data.stores[0].products[0].stock,1);assert.equal(after.data.stores[1].products[0].stock,7);assert.equal(after.data.nextOrder,2);
  await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
  assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");
