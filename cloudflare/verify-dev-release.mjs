@@ -31,6 +31,9 @@ export async function verify(fetcher=fetch){
  await checkFrontend("/index.html","bzPriceSlider");
  await checkFrontend("/index.html","shareStyle");
  await checkFrontend("/admin.html","searchAnalyticsRefresh");
+ await checkFrontend("/admin.html","Public API Management");
+ const publicSpec=await (await get("/api/v1/openapi.json")).json();assert.equal(publicSpec.openapi,"3.1.0");assert.equal(publicSpec.servers[0].url,base+"/api/v1");assert.ok(publicSpec.paths["/orders/quote"].post);assert.ok(publicSpec.paths["/inventory/{id}"].patch);
+ const apiDenied=await fetcher(base+"/api/v1/products",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(apiDenied.status,401);assert.match(apiDenied.headers.get("WWW-Authenticate")||"",/Bearer/);assert.ok(apiDenied.headers.get("X-Request-Id"));assert.equal((await apiDenied.json()).error.code,401);
  const manifestResponse=await get("/buildzy-mobile.webmanifest?role=admin");assert.match(manifestResponse.headers.get("Content-Type"),/application\/manifest\+json/);const manifest=await manifestResponse.json();assert.equal(manifest.start_url,"/admin.html");assert.equal(manifest.display,"standalone");const mobileWorker=await get("/buildzy-mobile-sw.js");assert.equal(mobileWorker.headers.get("Service-Worker-Allowed"),"/");assert.match(await mobileWorker.text(),/You are offline/);for(const i of manifest.icons){const png=new Uint8Array(await (await get(i.src)).arrayBuffer());assert.deepEqual([...png.slice(0,8)],[137,80,78,71,13,10,26,10]);}
  // Live private portal CSS must be present in the published artifact, not only in JS class names.
  const adminHtml=await (await get("/admin.html")).text();

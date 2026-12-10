@@ -38,7 +38,7 @@ export async function apiManagement(db,shop,b,method,env,origin,now=Date.now()){
 }
 export async function authenticatePublicApi(db,request,env,now=Date.now()){
  const token=request.headers.get("Authorization")?.match(/^Bearer (bz_(?:dev|qa|production)_[a-f0-9]{64})$/)?.[1];if(!token||!token.startsWith("bz_"+env+"_"))fail("Valid API key required.",401);
- await initPublicApi(db);const row=await db.prepare("SELECT * FROM public_api_keys WHERE token_hash=?").bind(await digest(token)).first();if(!row||row.revoked_at||row.expires_at<=now)fail("API key invalid or expired.",401);const policy=await getPolicy(db,row.store_id);if(!policy.enabled)fail("Public API disabled.",403);return {...row,scopes:JSON.parse(row.scopes),tenantRate:policy.rate};
+ const hash=await digest(token);let row;try{row=await db.prepare("SELECT * FROM public_api_keys WHERE token_hash=?").bind(hash).first();}catch(e){if(/no such table/i.test(String(e?.message||e)))fail("API key invalid or expired.",401);throw e;}if(!row||row.revoked_at||row.expires_at<=now)fail("API key invalid or expired.",401);const policy=await getPolicy(db,row.store_id);if(!policy.enabled)fail("Public API disabled.",403);return {...row,scopes:JSON.parse(row.scopes),tenantRate:policy.rate};
 }
 export async function reserveApiQuota(db,key,now=Date.now()){
  const result=await db.prepare("UPDATE public_api_keys SET count=CASE WHEN window_end<=? THEN 1 ELSE count+1 END,window_end=CASE WHEN window_end<=? THEN ? ELSE window_end END,last_used=? WHERE id=? AND revision=? AND revoked_at IS NULL AND expires_at>? AND (window_end<=? OR count<rate) RETURNING count,rate,window_end").bind(now,now,now+60000,now,key.id,key.revision,now,now).first();
