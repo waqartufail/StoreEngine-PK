@@ -47,7 +47,7 @@ export async function managePush(db,env,shop,role,principal,b,now=Date.now()){
  return {enabled:true,expiresAt:new Date(now+30*86400000).toISOString()};
 }
 export async function runMobilePush(env,load,now=Date.now()){
- if(!keys(env)&&!Object.values(nativeInfo(env)).some(Boolean))return;const db=env.DB;await init(db);
+ if(!keys(env)&&!Object.values(nativeInfo(env)).some(Boolean))return;const db=env.DB;await init(db);await db.prepare(pairingSchema).run();await db.prepare("DELETE FROM mobile_native_pairs WHERE expires_at<=?").bind(now).run();
  await db.prepare("DELETE FROM mobile_push_devices WHERE expires_at<=?").bind(now).run();
  const due=(await db.prepare("SELECT * FROM mobile_push_devices WHERE next_check<=? ORDER BY next_check LIMIT 15").bind(now).all()).results;
  const cache=new Map();
