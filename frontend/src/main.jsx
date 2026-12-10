@@ -1,3 +1,4 @@
+import ManualGuidePage from "./ManualGuide";
 import DeveloperPublisher from "./DeveloperPublisher";
 import {captureMarketplaceCallback,pendingKey} from "./marketplaceOAuthReturn.mjs";
 import React from "react";
@@ -16,6 +17,7 @@ try{
  else if(location.pathname==="/oauth/marketplace/callback"){history.replaceState(null,"","/admin#commerceChannels");sessionStorage.setItem(pendingKey+".return",JSON.stringify({error:true}));}
 }catch{if(location.pathname==="/oauth/marketplace/callback")history.replaceState(null,"","/admin#commerceChannels");}
 function App() {
+  if(new URLSearchParams(location.search).has("manual"))return <ManualGuidePage/>;
   const path = currentPath();
   if(new URLSearchParams(location.search).get("publisher")==="1"&&(path==="/admin"||path==="/admin.html"||location.pathname==="/admin.html"))return <DeveloperPublisher/>;
   if (path === "/owner" || path === "/owner.html")
