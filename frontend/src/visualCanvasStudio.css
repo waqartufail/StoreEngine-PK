@@ -124,3 +124,24 @@
 .bzVisualTemplateHeading{position:sticky;top:0;z-index:2;background:inherit;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px 0}
 .bzVisualTemplateHeading h2{margin:0;font-size:clamp(1.05rem,3vw,1.45rem)}
 .bzVisualTemplateDialog .businessTemplateGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.bzVisualLayouts{min-width:0;padding:8px;margin:0 0 4px;border:1px solid var(--line,#dcd0e7);border-radius:10px}
+.bzVisualLayouts>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.bzVisualLayouts button{min-width:0;min-height:70px;display:grid;justify-items:center;align-content:center;gap:4px;text-align:center;font-size:.72rem;line-height:1.15;padding:6px;white-space:normal}
+.bzVisualLayouts button[aria-pressed=true]{border-color:#7d42d3;box-shadow:0 0 0 1px #7d42d3;background:#efe4ff;color:#3b2060}
+.bzVisualLayoutGlyph{width:52px;height:30px;border:1px solid #bc9add;border-radius:3px;display:flex;gap:3px;align-items:stretch;justify-content:center;padding:3px;position:relative;overflow:hidden}
+.bzVisualLayoutGlyph i{background:#b78ae8;width:52%;border-radius:2px}
+.bzVisualLayoutGlyph b{width:48%;background:repeating-linear-gradient(to bottom,#6b5094 0 2px,transparent 2px 5px);height:14px;align-self:center}
+.bzVisualLayoutGlyph[data-preset=right] i{order:2}
+.bzVisualLayoutGlyph[data-preset=above]{flex-direction:column}
+.bzVisualLayoutGlyph[data-preset=above] i{width:100%;height:12px}
+.bzVisualLayoutGlyph[data-preset=above] b{width:80%;height:6px}
+.bzVisualLayoutGlyph[data-preset=cover] i{position:absolute;inset:3px;width:auto}
+.bzVisualLayoutGlyph[data-preset=cover] b{z-index:1}
+.bzVisualLayoutGlyph:is([data-preset=classic],[data-preset=text]) i{display:none}
+.bzVisualLayoutGlyph:is([data-preset=classic],[data-preset=text]) b{width:90%}
+.bzVisualProperties .bzRichToolbar :is(button,select){width:auto;min-width:0}
+.bzVisualProperties .bzRichEditor:not(.bzRichFull) .bzRichInput{min-height:120px}
+.bzVisualLayoutGlyph[data-preset=photo] i{width:100%}
+.bzVisualLayoutGlyph[data-preset=photo] b{display:none}
+/* Keep the editor's toolbar in normal flow inside the scrollable Properties panel. */
+.bzVisualProperties>.bzRichEditor{flex:none}

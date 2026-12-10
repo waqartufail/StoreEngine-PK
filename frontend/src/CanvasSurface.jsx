@@ -3,6 +3,7 @@ import {ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,T
 import icons from "./socialIcons.json";
 import {canvasSocial,canvasIcons,canvasPromo} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasSurface.css";
+import {RichContent,isRichText} from "./RichTextEditor";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 const glyphs={ShoppingBag,ShoppingBasket,ShoppingCart,BaggageClaim,Briefcase,Package,Truck,PackageOpen,Store,BriefcaseBusiness,Gift,Heart,HeartHandshake,Star,Bookmark,BadgeCheck,ThumbsUp,Share2,Share,Send,Forward,ExternalLink,Link2,Copy,Link,SquareArrowOutUpRight,Search,SearchCheck,ScanSearch,ZoomIn,SearchCode,Menu,AlignJustify,LayoutList,List,PanelLeft,Ellipsis};
 export function CanvasIcon({kind="bag",header={},name,image}){
@@ -35,12 +36,22 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
  useEffect(()=>{A(false);M(false);},[b.media,b.mediaKind,b.hover,b.trigger]);
  useEffect(()=>{if(open&&lightbox.current&&!lightbox.current.open)lightbox.current.showModal();},[open]);
  const photos=b.images||[],current=photos[choice%Math.max(photos.length,1)];
- const style={...canvasBackground(b.background,["section","footer","text","button","products","gallery"].includes(b.type)?b.image:"",b.appearance,b.color),minHeight:b.height,textAlign:b.align};
+ const legacyBg=!b.composition&&!["hero","image"].includes(b.type)?b.image:"";
+ const style={...canvasBackground(b.background,b.backgroundImage||legacyBg,b.appearance,b.color),minHeight:b.height,textAlign:b.align};
  const title=b.label&&<h2>{b.label}</h2>;
+ const copy=b.text&&(isRichText(b.text)?<RichContent value={b.text}/>:<p>{b.text}</p>);
  const action=b.action&&b.href&&<a href={preview?undefined:b.href} className="cta">{b.action}</a>;
+ const body=(cta=action,heading=title)=><>{heading}{copy}{cta}</>;
+ const presented=(cta=action,heading=title)=>{
+   if(!b.composition||b.composition==="text")return <div className="bzCanvasEffectTarget">{body(cta,heading)}</div>;
+   const media=b.image&&<img className="bzCanvasSectionPhoto" src={b.image} alt={b.alt} loading="lazy" style={{objectFit:b.fit,"--bz-section-photo-height":Math.max(150,b.height)+"px"}}/>;
+   return <div className="bzCanvasSectionComposition" data-composition={b.composition} data-has-photo={!!media}>
+     {media}{(b.composition!=="photo"||!media)&&<div className="bzCanvasSectionCopy bzCanvasEffectTarget">{body(cta,heading)}</div>}
+   </div>;
+ };
  const navigate=photos.length>1&&<div className="bzCanvasSlideButtons"><button type="button" aria-label="Previous image" onClick={()=>C(n=>(n-1+photos.length)%photos.length)}>‹</button><button type="button" aria-label="Next image" onClick={()=>C(n=>(n+1)%photos.length)}>›</button></div>;
  if(b.type==="hero"){
-   const cover=b.layout==="slider"&&current?.url||b.image;
+   const cover=b.composition!=="text"&&(b.layout==="slider"&&current?.url||b.image);
    const promo=canvasPromo(b.media,b.mediaKind),live=!preview||test;
    const enabled=live&&!!promo;
    const reveal=next=>A(next);
@@ -54,8 +65,8 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
      <div className="bzCanvasHeroFaces">
        <div className="bzCanvasHeroFront" data-composition={b.composition||"cover"} style={b.appearance||b.background?canvasBackground(b.background,"",b.appearance,b.color):undefined} inert={active?"":undefined}>
          {cover&&<img className="bzCanvasHeroMedia" style={{objectFit:b.fit}} src={cover} alt={b.alt}/>}
-         <div className="bzCanvasHeroCopy bzCanvasEffectTarget">{title}<p>{b.text}</p>{action}</div>
-         {b.layout==="slider"&&navigate}
+         {(b.composition!=="photo"||!cover)&&<div className="bzCanvasHeroCopy bzCanvasEffectTarget">{body()}</div>}
+         {b.layout==="slider"&&b.composition!=="text"&&navigate}
        </div>
        <div className="bzCanvasHeroBack" inert={!active?"":undefined}>
          {active&&promo&&!mediaError&&(promo.type==="gif"?<img className="bzCanvasHeroMedia bzCanvasReveal" src={promo.url} alt="Promotion" onError={()=>M(true)}/>:
@@ -69,17 +80,17 @@ export function CanvasBlock({block:b,preview=false,test=false,children}){
  }
  if(b.type==="gallery"){
    const visible=b.layout==="slider"?(current?[current]:[]):photos;
-   return <section style={style} className="bzCanvasStyledBlock">{title}<div className="bzCanvasGallery" data-layout={b.layout} data-canvas-hover={b.hover}>
+   return <section style={style} className="bzCanvasStyledBlock" data-canvas-hover={b.hover}>{presented()}<div className="bzCanvasGallery" data-layout={b.layout} data-canvas-hover={b.hover}>
       {visible.map((im,i)=>{const img=<img src={im.url} loading="lazy" alt={im.alt||"Gallery image "+(i+1)}/>;return b.click==="lightbox"?<button type="button" key={i} onClick={()=>{if(!preview)O(im);}} aria-label={im.alt||"Open image "+(i+1)}>{img}</button>:<div key={i}>{img}</div>;})}
       {!visible.length&&preview&&<p>No gallery images yet</p>}</div>{b.layout==="slider"&&navigate}
       {open&&<dialog ref={lightbox} onClose={()=>O(null)} aria-label="Gallery image"><img src={open.url} alt={open.alt}/><button type="button" onClick={()=>lightbox.current.close()}>Close</button></dialog>}
    </section>;
  }
- if(b.type==="image")return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{b.label&&<figcaption>{b.label}</figcaption>}</figure>;
- if(b.type==="products")return <section className="bzCanvasStyledBlock" id={preview?undefined:"catalog"} style={style} data-canvas-hover={b.hover}><div className="bzCanvasEffectTarget">{title}{children}</div></section>;
- if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}><div className="bzCanvasEffectTarget">{action||<span className="bzCanvasFakeButton">{b.action||b.label||"Button"}</span>}</div></div>;
+ if(b.type==="image"&&!b.composition)return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{(b.label||copy)&&<figcaption>{b.label}{copy}</figcaption>}</figure>;
+ if(b.type==="products")return <section className="bzCanvasStyledBlock" id={preview?undefined:"catalog"} style={style} data-canvas-hover={b.hover}>{presented()}{children}</section>;
+ if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented(action||<span className="bzCanvasFakeButton">{b.action||b.label||"Button"}</span>,b.composition?title:null)}</div>;
  const Tag=b.type==="footer"?"footer":"section";
- return <Tag className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}><div className="bzCanvasEffectTarget">{title}{b.text&&<p>{b.text}</p>}{action}</div></Tag>;
+ return <Tag className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented()}</Tag>;
 }
 function CanvasShare({config,url,name,image,preview}){
  const [open,O]=useState(false),[clicked,C]=useState(false),[status,S]=useState(""),[copied,Q]=useState(false);

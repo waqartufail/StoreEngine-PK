@@ -175,3 +175,21 @@ test("Canvas template publishing respects prices, licenses, retirement and tenan
  assert.throws(()=>put(other,"corner"),e=>e.status===409);
  assert.equal(cleanBuildzyCanvas({version:1,templateId:"javascript:foo"}).templateId,undefined);
 });
+
+test("every Canvas section keeps a responsive composition and sanitizes rich text",()=>{
+ const types=["hero","text","image","button","gallery","products","section","footer"];
+ const rich='<!--buildzy-rich-v1--><p onclick="bad()">Fresh <strong>tea</strong></p><script>bad()</script><ul><li>Assam</li></ul><a href="javascript:bad()">Bad link</a>';
+ const home={blocks:types.map((type,i)=>control("composition-"+i,type,{composition:i%2?"left":"right",text:rich,
+   image:"https://public.example/section.jpg",backgroundImage:"https://public.example/bg.jpg"}))};
+ const config=cleanBuildzyCanvas({version:1,pages:{home}});
+ for(const [i,b] of config.pages.home.blocks.entries()){
+   assert.equal(b.composition,i%2?"left":"right");
+   assert.match(b.text,/<strong>tea<\/strong>/);
+   assert.match(b.text,/<ul><li>Assam<\/li><\/ul>/);
+   assert.doesNotMatch(b.text,/onclick|javascript|script/);
+   assert.equal(b.backgroundImage,"https://public.example/bg.jpg");
+ }
+ assert.deepEqual(cleanBuildzyCanvas(config),config);
+ const legacy=cleanBuildzyCanvas({version:1,pages:{home:{blocks:[control("legacy","section",{text:"Plain text",image:"https://public.example/old.jpg",composition:"unknown",backgroundImage:"javascript:bad"})]}}}).pages.home.blocks[0];
+ assert.equal(legacy.composition,undefined);assert.equal(legacy.backgroundImage,undefined);assert.equal(legacy.text,"Plain text");
+});

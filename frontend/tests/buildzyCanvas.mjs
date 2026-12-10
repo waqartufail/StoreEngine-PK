@@ -82,6 +82,9 @@ try{
         assert.equal(req.version,1);
         assert.deepEqual(layout.canvas.pages.home.blocks.map(b=>b.type),["hero","products"]);
         assert.equal(layout.canvas.pages.home.blocks[0].mediaKind,"video");
+        assert.equal(layout.canvas.pages.home.blocks[0].composition,"left");
+        assert.equal(layout.canvas.pages.bag.blocks[0].composition,"right");
+        assert.match(layout.canvas.pages.bag.blocks[0].text,/<(?:b|strong)>Small batch tea<\/(?:b|strong)>/);
         assert.equal(layout.canvas.pages.home.blocks[0].media,"https://canvas.example"+storedPath);
         assert.equal(layout.canvas.card.sharePlacement,width>600?"inside":"back");
         assert.equal(layout.canvas.card.hover,"flip-vertical");
@@ -137,6 +140,7 @@ try{
     }else await toolbox.getByRole("button",{name:"Hero banner",exact:true}).click();
     await props.getByRole("heading",{name:"Hero banner",exact:true}).waitFor();
     await props.getByLabel("Title",{exact:true}).fill("Canvas test hero");
+    await props.getByRole("button",{name:"Image left · Text right",exact:true}).click();
     const cover=props.getByLabel("Cover photo",{exact:true});await cover.fill("https://canvas.example/assets/cover.svg");await cover.press("Tab");
     await props.getByRole("button",{name:"Style",exact:true}).click();
     const handle=stage.getByRole("button",{name:"Resize control",exact:true});
@@ -254,6 +258,18 @@ try{
     await canvas.getByLabel("Page",{exact:true}).selectOption("bag");
     await toolbox.getByRole("button",{name:"Text",exact:true}).click();
     await props.getByLabel("Title",{exact:true}).fill("Your tea order");
+    await props.getByRole("button",{name:"Text left · Image right",exact:true}).click();
+    const sectionPhoto=props.getByLabel("Section image",{exact:true});
+    await sectionPhoto.fill("https://canvas.example/assets/cover.svg");await sectionPhoto.press("Tab");
+    const sectionText=props.getByRole("textbox",{name:"Section text",exact:true});
+    await sectionText.fill("Small batch tea");await sectionText.press("Control+a");
+    await props.getByRole("button",{name:"B",exact:true}).click();
+    await stage.getByText("Small batch tea",{exact:true}).waitFor();
+    assert.equal(await stage.locator(".bzCanvasSectionComposition").getAttribute("data-composition"),"right");
+    await props.getByRole("button",{name:"Full image only",exact:true}).click();
+    assert.equal(await stage.getByText("Small batch tea",{exact:true}).count(),0);
+    await props.getByRole("button",{name:"Text left · Image right",exact:true}).click();
+    await stage.getByText("Small batch tea",{exact:true}).waitFor();
     await props.getByRole("button",{name:"Interaction",exact:true}).click();
     assert.deepEqual(await props.getByLabel("Effect",{exact:true}).locator("option").evaluateAll(options=>options.map(x=>x.value)),effectOptions);
     await props.getByLabel("Effect",{exact:true}).selectOption("wipe");
@@ -379,6 +395,12 @@ try{
     if(width>600){const rect=await cart.boundingBox();assert.ok(Math.abs(rect.x+rect.width-width)<2&&rect.x>0);}
     assert.match(await cart.locator(".bzCanvasStyledBlock").evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(33, 51, 85\)/);
     assert.equal(await cart.locator(".bzCanvasStyledBlock").getAttribute("data-canvas-hover"),"wipe");
+    const region=cart.locator(".bzCanvasSectionComposition");
+    assert.equal(await region.getAttribute("data-composition"),"right");
+    assert.equal(await region.locator(".bzRichContent :is(b,strong)").textContent(),"Small batch tea");
+    const photo=await region.locator(".bzCanvasSectionPhoto").boundingBox(),copy=await region.locator(".bzCanvasSectionCopy").boundingBox();
+    if(width>600)assert.ok(photo.x>=copy.x+copy.width);
+    else assert.ok(copy.y>=photo.y+photo.height);
     assert.equal(await cart.getByText("Amount",{exact:true}).count(),0);
     const cartSummary=cart.locator(".bzCanvasCartSummary"),qty=cartSummary.locator("[data-summary-row=quantity] dd");
     assert.match(await cartSummary.evaluate(el=>getComputedStyle(el).backgroundImage),/rgb\(48, 36, 59\)/);

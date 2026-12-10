@@ -1,3 +1,4 @@
+import {sanitizeDesignRich} from "./designRichText.mjs";
 import {canvasEffects,cleanAppearance,cleanEffect,safeHex} from "./canvasAppearance.mjs";
 import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
 // Shared between checkout Worker, the live storefront and Canvas Studio.
@@ -5,6 +6,8 @@ export const promoMaxBytes=1024*1024;
 export const promoFileTypes={mp4:"video/mp4",webm:"video/webm",gif:"image/gif"};
 export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
 export const canvasBlocks={hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",section:"Section",footer:"Footer"};
+export const canvasCompositions={classic:"Original layout",left:"Image left · Text right",right:"Text left · Image right",cover:"Full cover · Text overlay",above:"Image above text",photo:"Full image only",text:"Text only"};
+export const canvasRichLimit=6000;
 export const canvasIcons={
   bag:["ShoppingBag","ShoppingBasket","ShoppingCart","BaggageClaim","Briefcase","Package","Truck","PackageOpen","Store","BriefcaseBusiness","Gift","ShoppingBagFilled"],
   wishlist:["Heart","HeartFilled","HeartHandshake","Star","StarFilled","Bookmark","BookmarkFilled","BadgeCheck","ThumbsUp"],
@@ -122,7 +125,7 @@ export function canvasCardForEditor(config,scope,index){
 export function cleanCanvasBlock(b={},kind=b?.type){
   if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
   const width=num(b?.width,20,100,100);
-  const value={id:s(b?.id,45),type:kind,label:s(b?.label,100),text:s(b?.text,2000),
+  const value={id:s(b?.id,45),type:kind,label:s(b?.label,100),text:sanitizeDesignRich(b?.text,typeof b?.text==="string"&&b.text.startsWith("<!--buildzy-rich-v1-->")?canvasRichLimit:2000),
     image:canvasUrl(b?.image),alt:s(b?.alt,150),background:canvasColor(b?.background),
     color:canvasColor(b?.color),width,left:num(b?.left,0,100-width,0),top:num(b?.top,0,10000,0),
     height:num(b?.height,24,760,kind==="hero"?360:kind==="image"?220:72),
@@ -132,7 +135,9 @@ export function cleanCanvasBlock(b={},kind=b?.type){
     layout:one(b?.layout,["single","slider","grid","mosaic"],kind==="gallery"?"grid":"single"),
     action:s(b?.action,60),href:canvasLink(b?.href)
   };
-  if(kind==="hero"){if(["left","right"].includes(b?.composition))value.composition=b.composition;value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
+  if(Object.hasOwn(canvasCompositions,b?.composition)&&b.composition!=="classic")value.composition=b.composition;
+  const backgroundImage=canvasUrl(b?.backgroundImage);if(backgroundImage)value.backgroundImage=backgroundImage;
+  if(kind==="hero"){value.media=canvasUrl(b?.media);value.mediaKind=one(b?.mediaKind,["video","gif"],"video");}
   if(["gallery","hero"].includes(kind))value.images=Array.isArray(b?.images)?b.images.slice(0,10).flatMap(x=>{const url=canvasUrl(x?.url);return url?[{url,alt:s(x?.alt,120)}]:[];}):[];
   if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
   return value;

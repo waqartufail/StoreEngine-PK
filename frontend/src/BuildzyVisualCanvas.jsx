@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles} from "lucide-react";
-import {canvasPromo,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,cleanCanvasHeader,moveCanvasBlock,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -16,6 +16,7 @@ import StoreMenuEditor from "./StoreMenuEditor";
 import StoreMenu from "./StoreMenu";
 import {sortProducts} from "./categories";
 import VariantSelector from "./VariantSelector";
+import RichTextEditor from "./RichTextEditor";
 import {MerchantBusinessTemplates} from "./BusinessTemplates";
 import {canvasFromTemplate} from "./canvasBusinessTemplate";
 
@@ -29,6 +30,14 @@ function Select({label,value,choices,edit}){
 }
 function Input({label,value,edit,type="text",...props}){return <label>{label}<input aria-label={label} type={type} value={value??""} onChange={e=>edit(type==="number"?Number(e.target.value):e.target.value)} {...props}/></label>;}
 function Check({label,value,edit}){return <label className="check"><input type="checkbox" checked={!!value} onChange={e=>edit(e.target.checked)}/>{label}</label>;}
+function LayoutPicker({type,value,edit}){
+ const choices=Object.entries(canvasCompositions).filter(([key])=>key!=="classic"||type!=="hero");
+ return <fieldset className="bzVisualLayouts"><legend>Section layout</legend><div>
+  {choices.map(([k,label])=><button key={k} type="button" aria-pressed={value===k} onClick={()=>edit(k)}>
+    <span className="bzVisualLayoutGlyph" data-preset={k} aria-hidden="true"><i/><b/></span><span>{label}</span>
+  </button>)}
+ </div></fieldset>;
+}
 function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp",uploadLabel="Upload file",validator=canvasUrl}){
  const [text,T]=useState(value||""),[error,E]=useState(false);
  useEffect(()=>{T(value||"");E(false);},[value]);
@@ -379,11 +388,14 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":"Logo & placement"}</h2>
        {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
          {tab==="Content"&&<>
+           <LayoutPicker type={block.type} value={block.composition||(block.type==="hero"?"cover":"classic")} edit={v=>patchBlock("composition",v==="classic"?undefined:v)}/>
            {block.type==="products"&&<button type="button" onClick={()=>pick("card")}>Edit card size, flip & share</button>}
            <Input label="Title" value={block.label} edit={v=>patchBlock("label",v)} maxLength={100}/>
-           {["hero","text","section","footer"].includes(block.type)&&<label>Text<textarea value={block.text} onChange={e=>patchBlock("text",e.target.value)} maxLength={2000}/></label>}
-           {["hero","image"].includes(block.type)&&<Source label={block.type==="hero"?"Cover photo":"Image"} value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>}
-           {["hero","image"].includes(block.type)&&<Input label="Image description" value={block.alt} edit={v=>patchBlock("alt",v)} maxLength={150}/>}
+           <RichTextEditor key={block.id} label="Section text" value={block.text} onChange={v=>patchBlock("text",v)} maxLength={canvasRichLimit} legacy={<p style={{whiteSpace:"pre-wrap"}}>{block.text}</p>}/>
+           {(block.composition!=="text"&&(block.type==="hero"||block.type==="image"||!!block.composition))&&<>
+             <Source key={block.id} label={block.type==="hero"?"Cover photo":"Section image"} value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>
+             <Input label="Image description" value={block.alt} edit={v=>patchBlock("alt",v)} maxLength={150}/>
+           </>}
            {["hero","button","section","footer"].includes(block.type)&&<><Input label="Button text" value={block.action} edit={v=>patchBlock("action",v)} maxLength={60}/><Input label="Button link" value={block.href} edit={v=>patchBlock("href",v)} placeholder="#catalog or https://"/></>}
            {["hero","gallery"].includes(block.type)&&<><Select label="Layout" value={block.layout} choices={block.type==="hero"?{single:"Single image",slider:"Slider"}:{grid:"Grid",mosaic:"Collage",slider:"Slider"}} edit={v=>patchBlock("layout",v)}/>
              {(block.type==="gallery"||block.layout==="slider")&&<>
@@ -392,14 +404,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            </>}
          </>}
          {tab==="Style"&&<><CanvasAppearanceControls value={block.appearance} legacy={{background:block.background,color:block.color}} edit={v=>patchBlock("appearance",v)}/>
-           {!["hero","image"].includes(block.type)&&<Source label="Background image" value={block.image} edit={v=>patchBlock("image",v)} upload={upload}/>}
+           {<Source label="Background image" value={!block.composition&&!["hero","image"].includes(block.type)?block.backgroundImage||block.image:block.backgroundImage} edit={v=>patchBlock(!block.backgroundImage&&!block.composition&&!["hero","image"].includes(block.type)?"image":"backgroundImage",v)} upload={upload}/>}
            <Select label="Text alignment" value={block.align} choices={["left","center","right"]} edit={v=>patchBlock("align",v)}/>
            <Input label="Width (%)" type="number" min={20} max={100} value={block.width} edit={v=>patchBlock("width",Math.min(100,Math.max(20,v)))}/>
            <Input label="Left position (%)" type="number" min={0} max={100-block.width} value={block.left} edit={v=>patchBlock("left",Math.min(100-block.width,Math.max(0,v)))}/>
            <Input label="Top position (px)" type="number" min={0} max={10000} value={block.top} edit={v=>patchBlock("top",Math.min(10000,Math.max(0,v)))}/>
            <Input label="Height (px)" type="number" min={24} max={760} value={block.height} edit={v=>patchBlock("height",Math.min(760,Math.max(24,v)))}/>
-           {block.type==="hero"&&<Select label="Hero composition" value={block.composition||"cover"} choices={{cover:"Full cover",left:"Image on left",right:"Image on right"}} edit={v=>patchBlock("composition",v)}/>}
-           {["hero","image"].includes(block.type)&&<Select label="Image fit" value={block.fit} choices={["cover","contain"]} edit={v=>patchBlock("fit",v)}/>}
+           {(block.type==="hero"||block.type==="image"||!!block.composition)&&<Select label="Image fit" value={block.fit} choices={["cover","contain"]} edit={v=>patchBlock("fit",v)}/>}
          </>}
          {tab==="Interaction"&&<>
            <EffectControl value={block.hover} edit={v=>patchBlock("hover",v)}/>

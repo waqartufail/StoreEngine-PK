@@ -205,3 +205,30 @@
 }
 .bzVisualStage[data-device=mobile] .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){grid-template-columns:1fr}
 .bzVisualStage[data-device=mobile] .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{order:0;max-height:260px;aspect-ratio:16/9}
+
+/* A section layout affects the intro; product grids and galleries stay intact. */
+.bzCanvasSectionComposition{display:grid;min-width:0;margin-bottom:12px;position:relative;isolation:isolate;align-items:center}
+.bzCanvasSectionComposition[data-has-photo=true]:is([data-composition=left],[data-composition=right]){grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,36px)}
+.bzCanvasSectionComposition[data-composition=right]>.bzCanvasSectionPhoto{order:2}
+.bzCanvasSectionPhoto{display:block;width:100%;height:var(--bz-section-photo-height);max-height:580px;border-radius:10px}
+.bzCanvasSectionComposition[data-composition=cover][data-has-photo=true]{min-height:clamp(160px,32vw,420px);color:#fff;overflow:hidden;border-radius:10px}
+.bzCanvasSectionComposition[data-composition=cover]>.bzCanvasSectionPhoto{position:absolute;inset:0;width:100%;height:100%;max-height:none;z-index:-2}
+.bzCanvasSectionComposition[data-composition=cover][data-has-photo=true]::before{content:"";position:absolute;inset:0;background:#100c18a6;z-index:-1}
+.bzCanvasSectionComposition[data-composition=cover][data-has-photo=true]>.bzCanvasSectionCopy{padding:clamp(14px,4vw,40px)}
+.bzCanvasSectionComposition[data-composition=above]>.bzCanvasSectionCopy{margin-top:12px}
+.bzCanvasHeroFront[data-composition=above] .bzCanvasHeroMedia{position:relative;min-height:0;max-height:var(--bz-hero-photo-height,420px);height:100%;aspect-ratio:16/7;z-index:auto}
+.bzCanvasHeroFront[data-composition=above]::after,.bzCanvasHeroFront[data-composition=text]::after{display:none}
+.bzCanvasHeroFront[data-composition=above] .bzCanvasSlideButtons{top:12px;bottom:auto;align-self:start}
+.bzCanvasSectionCopy,.bzCanvasHeroCopy{min-width:0;overflow-wrap:anywhere}
+:is(.bzCanvasSectionCopy,.bzCanvasStyledBlock,.bzCanvasHeroCopy) .bzRichContent{max-width:100%;overflow-x:auto;color:inherit;text-align:inherit}
+:is(.bzCanvasStyledBlock,.bzCanvasHeroCopy) .bzRichContent table{width:max-content;min-width:min(100%,260px)}
+@media(max-width:650px){
+ .bzCanvasSectionComposition[data-has-photo=true]:is([data-composition=left],[data-composition=right]){grid-template-columns:minmax(0,1fr)}
+ .bzCanvasSectionPhoto{max-height:310px}
+ .bzCanvasSectionComposition[data-composition=right]>.bzCanvasSectionPhoto{order:0}
+}
+.bzVisualStage[data-device=mobile] .bzCanvasSectionComposition[data-has-photo=true]:is([data-composition=left],[data-composition=right]){grid-template-columns:minmax(0,1fr)}
+.bzVisualStage[data-device=mobile] .bzCanvasSectionComposition[data-composition=right]>.bzCanvasSectionPhoto{order:0}
+.bzVisualStage[data-device=mobile] .bzCanvasSectionPhoto{max-height:310px}
+.bzCanvasHeroFront[data-composition=photo]::after{display:none}
+.bzCanvasSectionComposition[data-composition=photo]>.bzCanvasSectionPhoto{border-radius:0}
