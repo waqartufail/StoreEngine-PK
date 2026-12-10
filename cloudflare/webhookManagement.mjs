@@ -1,6 +1,7 @@
 // DEV-099 outbound webhooks. Durable outbox committed with normal commerce writes.
 // Never call tenant-controlled URLs except exact platform-approved HTTPS origins.
 import {availableStock} from "../checkout-service/engine.mjs";
+import {initTenantMaintenance} from "./tenantMaintenance.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const enc=new TextEncoder(),hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
 const uuid=v=>typeof v==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(v);
@@ -90,8 +91,8 @@ export function webhookOutboxStatements(db,captured,state,at=Date.now()){
 const retryDelays=[60000,300000,1800000,7200000,43200000];
 export async function runWebhookDeliveries(env,{load,guard,fetcher=fetch,now=Date.now(),limit=8}){
  const db=env.DB;if(typeof env.WEBHOOK_SIGNING_SECRET!=="string"||env.WEBHOOK_SIGNING_SECRET.length<32)return;let due;
- try{due=(await db.prepare("SELECT id,store_id FROM webhook_deliveries WHERE status IN ('Queued','Sending') AND due_at<=? ORDER BY due_at,id LIMIT ?").bind(now,Math.min(10,limit)).all()).results;}catch(e){if(missing(e))return;throw e;}
- for(const candidate of due){await guard(candidate.store_id,async()=>{
+ try{const exists=await db.prepare("SELECT id FROM webhook_deliveries WHERE status IN ('Queued','Sending') AND due_at<=? LIMIT 1").bind(now).first();if(exists){await initTenantMaintenance(db);due=(await db.prepare("SELECT id,store_id FROM (SELECT d.id,d.store_id,d.due_at,ROW_NUMBER() OVER(PARTITION BY d.store_id ORDER BY d.due_at,d.id) AS priority FROM webhook_deliveries d WHERE d.status IN ('Queued','Sending') AND d.due_at<=? AND NOT EXISTS(SELECT 1 FROM tenant_maintenance m WHERE m.store_id=d.store_id AND m.enabled=1)) ORDER BY priority,due_at,id LIMIT ?").bind(now,Math.max(1,Math.min(10,limit))).all()).results;}else due=[];}catch(e){if(missing(e))return;throw e;}
+ for(const candidate of due){try{await guard(candidate.store_id,async()=>{
   const claim=crypto.randomUUID(),row=await db.prepare("UPDATE webhook_deliveries SET status='Sending',claim=?,attempts=attempts+1,due_at=? WHERE id=? AND status IN ('Queued','Sending') AND due_at<=? RETURNING *").bind(claim,now+120000,candidate.id,now).first();if(!row)return;
   const start=Date.now();let status=null,error="",terminal=false,delivered=false;
   try{const sub=await db.prepare("SELECT * FROM outbound_webhooks WHERE id=? AND store_id=?").bind(row.subscription_id,row.store_id).first();if(!sub||!sub.enabled||sub.revision!==row.subscription_revision){error="Subscription configuration changed";terminal=true;}else if(row.created_at<now-7*86400000||row.attempts>6){error="Delivery retry window exhausted";terminal=true;}else if(!await load(row.store_id)){error="Store unavailable";terminal=true;}else{
@@ -101,7 +102,7 @@ export async function runWebhookDeliveries(env,{load,guard,fetcher=fetch,now=Dat
   }}catch(e){error=e?.status===403?"Endpoint no longer approved":e?.status===409?"Subscription configuration changed":"Delivery connection unavailable";terminal=[403,409].includes(e?.status);}
   const finished=Math.max(now,Date.now()),next=delivered?"Delivered":terminal||row.attempts>=6?"Failed":"Queued",delay=retryDelays[Math.min(row.attempts-1,retryDelays.length-1)];
   await db.batch([db.prepare("UPDATE webhook_deliveries SET status=?,due_at=?,last_status=?,last_error=?,finished_at=?,claim=NULL WHERE id=? AND claim=?").bind(next,next==="Queued"?finished+delay:finished,status,error||null,next==="Queued"?null:finished,row.id,claim),db.prepare("INSERT INTO webhook_attempts(id,store_id,delivery_id,attempt,at,http_status,error,duration) VALUES(?,?,?,?,?,?,?,?)").bind(claim,row.store_id,row.id,row.attempts,finished,status,error||null,Math.max(0,finished-start))]);
- });}
+ });}catch{console.error("Webhook attempt could not be finalized");}}
  // Keep retained payloads and logs bounded in time. Do not purge active claims.
- await db.batch([db.prepare("DELETE FROM webhook_attempts WHERE at<?").bind(now-30*86400000),db.prepare("DELETE FROM webhook_deliveries WHERE created_at<? AND status IN ('Delivered','Failed','Cancelled')").bind(now-30*86400000)]);
+ await db.batch([db.prepare("DELETE FROM webhook_attempts WHERE id IN (SELECT id FROM webhook_attempts WHERE at<? ORDER BY at LIMIT 500)").bind(now-30*86400000),db.prepare("DELETE FROM webhook_deliveries WHERE id IN (SELECT id FROM webhook_deliveries WHERE created_at<? AND status IN ('Delivered','Failed','Cancelled') ORDER BY created_at LIMIT 500)").bind(now-30*86400000)]);
 }
