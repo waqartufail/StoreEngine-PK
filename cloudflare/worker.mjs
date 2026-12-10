@@ -1,3 +1,4 @@
+import {certificatePolicies} from "../checkout-service/manualCertification.mjs";
 import {marketplaceLivePayouts,runMarketplaceLivePayouts} from "./marketplaceLivePayouts.mjs";
 import {marketplaceSubscriptionOwner,marketplaceSubscriptionMerchant,processMarketplaceSubscriptionEvent} from "./marketplaceSubscriptions.mjs";
 import {marketplaceTestPayouts,runMarketplaceTestPayouts} from "./marketplaceTestPayouts.mjs";
@@ -645,6 +646,10 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
+    if(api==="/admin/certification-status"&&method==="GET"){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      return {policies:certificatePolicies.map(p=>({id:p.id,title:p.title,modules:p.modules,gate:p.gate,perProvider:!!p.perProvider,eligible:false,blockers:["Full manual coverage audit pending",...(p.gate==="manual"?[]:["Actual connectivity verification pending"])]})),issued:[]};
+    }
     if(api==="/admin/manual-progress"&&["GET","PUT"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Guide progress requires a live connection.",409);
