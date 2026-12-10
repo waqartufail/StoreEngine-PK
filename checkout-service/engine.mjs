@@ -286,7 +286,7 @@ function manualOrderInput(b){
   const items=b.items.map(i=>{if(!i||!Number.isSafeInteger(i.productId)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check order items.");return {productId:i.productId,variantId:typeof i.variantId==="string"?i.variantId:undefined,quantity:i.quantity};});
   return {requestId:b.requestId,customerName:b.customerName.trim(),phone:b.phone.trim(),city:b.city.trim(),address:b.address.trim(),paymentMethod:b.paymentMethod,paymentReference:typeof b.paymentReference==="string"?b.paymentReference.slice(0,120):"",expectedTotal:b.expectedTotal,items};
 }
-function checkout(s, state, b) {
+function checkout(s, state, b, wholesale=null) {
   const receipt = s.orders.find((o2) => o2.requestId === b.requestId);
   if (receipt) return receipt;
   if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
@@ -329,7 +329,7 @@ function checkout(s, state, b) {
     }
     refreshBundles(s);
     if(p.productType!=="digital"){physical=true;grams+=Math.round(p.weightKg*1e3)*quantity;highest=Math.max(highest,cents(p.shippingCharge));}
-    const unitPrice=marketPrice(rule,p,priceAt);subtotal += cents(unitPrice) * quantity;
+    const unitPrice=wholesale?wholesale.price(p.id,v?.id||null,quantity):marketPrice(rule,p,priceAt);subtotal += cents(unitPrice) * quantity;
     return {
       id: p.id,
       productId: p.id,
@@ -352,7 +352,7 @@ function checkout(s, state, b) {
   let discount = 0;
   let redeemedSubscriber = null;
   let couponCents = 0;
-  if(!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
+  if(!wholesale&&!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
     const best=automaticCoupon(s,subtotal,b.customerUid,lines);if(best)b={...b,couponCode:best.code};
   }
   if (b.couponCode) {
@@ -382,11 +382,12 @@ function checkout(s, state, b) {
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
-  if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, pos:ignoredPos, ...delivery } = b;
+  if (!wholesale?.preview && cents(b.expectedTotal) !== gross-giftCardCents) stale();
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, pos:ignoredPos, b2b:ignoredB2B, ...delivery } = b;
   const o = {
     ...delivery,
-    socialAttribution:b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
+    ...(wholesale?{source:"B2B",b2b:wholesale.metadata}:{}),
+    socialAttribution:wholesale||b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
     newsletterDiscount: discount / 100,
     loyaltyDiscount:redemption.cents/100,loyaltyPoints:redemption.points,
     couponDiscount: couponCents / 100,
@@ -538,7 +539,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
-    support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
+    wholesaleAvailable:s.wholesaleSettings?.enabled===true&&businessCountry(s)==="PK",support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
     products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
@@ -2682,6 +2683,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if(o.pos)fail("Manage this retail order in Point of Sale.",409);
     if((action==="status"&&b.status!=="Cancelled")||["tracking","digital-fulfilled"].includes(action))requireFraudRelease(o);
     if(action==="edit"&&method==="PATCH"){
+      if(o.b2b)fail("Wholesale quote orders cannot be edited. Cancel and request a replacement quotation.",409);
       if(!["Pending","Confirmed","Processing"].includes(o.status)||o.paymentVerified||o.refunds?.length||o.returns?.length||!["Unbooked","Not required"].includes(o.booking)||o.digitalFulfilled)fail("Order cannot be edited after payment verification, shipment or return activity.",409);
       if((o.updatedAt||o.createdAt)!==b.revision)stale();
       if(!text(b.customerName,160)||!text(b.phone,32)||!text(b.address,600)||!text(b.city,160))fail("Check delivery details.");

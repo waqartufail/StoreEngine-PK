@@ -1,3 +1,4 @@
+import WholesaleStore from "./WholesaleStore";
 import StoreSupport from "./StoreSupport";
 import {canvasCardForSlot} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
@@ -644,7 +645,7 @@ export default function Store({ slug, productId: requestedProduct }) {
             ))}
           </select>
         </label>
-        <StoreSupport path={path} policy={data?.support} account={customerAccount}/>{customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
+        {(data?.wholesaleAvailable||customerAccount)&&customerEnabled&&<WholesaleStore path={path} enabled={data?.wholesaleAvailable} account={customerAccount} onSignIn={()=>setCustomerMode("account")}/>}<StoreSupport path={path} policy={data?.support} account={customerAccount}/>{customerEnabled&&<StoreAccountMenu account={customerAccount} onMode={setCustomerMode} onSignOut={()=>{setCustomerAccount(null);setCustomerMode("");}} t={t}/>}
         <button className="storeBagButton" data-display={storeMenu.bagDisplay} aria-label={t("Bag") + " (" + count + ")"} onClick={openBag}>
           {storeMenu.bagDisplay !== "text" && (canvasHeader?<CanvasIcon kind="bag" header={canvasHeader}/>:<ShoppingBag size={20} aria-hidden="true"/>)}
           {storeMenu.bagDisplay !== "icon" && <span>{t("Bag")}</span>}
