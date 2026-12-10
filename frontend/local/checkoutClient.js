@@ -157,7 +157,7 @@ export function serviceClient(origin, merchant = false) {
     if (firebaseMode() && method === "POST") {
       if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
         loginIdToken = await firebasePassword("signInWithPassword", body?.email, body?.password);
-        body = { firebaseIdToken: loginIdToken };
+        body = { firebaseIdToken: loginIdToken,...(path==="/auth/admin/login"?{inviteCode:body?.inviteCode||""}:{}) };
       } else if (path === "/auth/signup") {
         verificationToken = await firebasePassword("signUp", body?.email, body?.password);
         body = { name: body.name, adminName: body.adminName, email: body.email, slug: body.slug, businessCountry:body.businessCountry, firebaseIdToken: verificationToken };

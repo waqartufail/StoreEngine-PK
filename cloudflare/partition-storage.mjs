@@ -11,7 +11,7 @@ export const partitionSchema=[
  "CREATE TRIGGER IF NOT EXISTS partition_legacy_update BEFORE UPDATE ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END"
 ];
 export function partitionSummary(s){
- return {...Object.fromEntries(["id","name","email","adminName","businessCountry","slug","slugAliases","status","plan","expiresAt","requestedPlan","requestedFee","requestedPayment","sessionVersion","domainAddon","templateLicenses","version"].map(k=>[k,s[k]])),regionalMarketCountries:enabledRegionalMarkets(s)};
+ return {...Object.fromEntries(["id","name","email","adminName","businessCountry","slug","slugAliases","status","plan","expiresAt","requestedPlan","requestedFee","requestedPayment","sessionVersion","domainAddon","templateLicenses","version","staffAccess"].map(k=>[k,s[k]])),regionalMarketCountries:enabledRegionalMarkets(s)};
 }
 export function partitionParts(state,split){
  const {stores,...global}=state;

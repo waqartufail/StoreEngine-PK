@@ -1,3 +1,5 @@
+import {isStaffSession,staffIdFromVersion,staffPrincipal,staffView,staffCandidate,validStaffInvite,acceptStaffLogin,staffEmailReserved,changeStaffAccess,staffRouteAllowed} from "../checkout-service/staffAccess.mjs";
+import {staffWorkspace} from "./staffWorkspace.mjs";
 import {marketProductAllowed,marketPrice} from "../checkout-service/marketCommerce.mjs";
 import {matchesRecoveredOrderId} from "../checkout-service/recoveredIdentity.mjs";
 import {readCutover,isFrozen,routedEnvironment,cutoverView,authorizeCutover,executeCutover} from "./databaseCutover.mjs";
@@ -287,7 +289,7 @@ async function createSession(db, role, storeId = null, sessionVersion = null) {
   await db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(Date.now()).run();
   await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)")
     .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
-  if(role==="admin")await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
+  if(role==="admin"&&!staffIdFromVersion(sessionVersion))await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
   return { token };
 }
 async function readSession(db, token) {
@@ -316,8 +318,8 @@ function bySlug(state, slug) {
 function authorized(data, session, renewal = false) {
   const shop = session?.role === "admin" && data.stores.find((s) => s.id === session.store_id);
   if (!shop || session.expires_at < Date.now() ||
-      session.session_version !== shop.sessionVersion ||
-      (!active(shop) && !(renewal && shop.status === "Active")))
+      (isStaffSession(session)?!staffPrincipal(shop,session):session.session_version !== shop.sessionVersion) ||
+      (!active(shop) && !(renewal && !isStaffSession(session) && shop.status === "Active")))
     fail("Please sign in to an active store.", 401);
   return shop;
 }
@@ -449,7 +451,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
   const login=async(role,store,version)=>{if(role==="admin")await assertTenantAvailable(db,store);const trusted=await trustedLogin(env,role,store,version,b.trustedDevice);if(trusted){const result=await createSession(db,role,store,version);await stampSession(db,result.token,trusted.actor,trusted.revision);await bindTrustedSession(db,result.token,trusted.digest);await audit(db,role,store,version,"Trusted device login","Success",env,request);return result;}const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
-  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=async ch=>{let version=ch.session_version;if(role==="admin"){await assertTenantAvailable(db,ch.store_id);const shop=state.stores.find(x=>x.id===ch.store_id);if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=await validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
+  if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=async ch=>{let version=ch.session_version;if(role==="admin"){await assertTenantAvailable(db,ch.store_id);const shop=state.stores.find(x=>x.id===ch.store_id);if(staffIdFromVersion(version)){if(!shop||!active(shop)||!staffPrincipal(shop,{role:"admin",store_id:ch.store_id,session_version:version}))fail("Staff access changed.",401);}else{if(!shop||shop.status!=="Active"||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=await validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
   const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
@@ -568,13 +570,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     }
     return result;
   }
+  if(api==="/auth/staff/invite"&&method==="POST"){await throttle(db,"staff-invite-check",30);const f=await validStaffInvite(state,b.email,b.inviteCode);if(!active(f.shop))fail("Invitation unavailable.",401);return {valid:true};}
   if (api === "/auth/admin/login" && method === "POST") {
     await throttle(db, "all-logins", 120);
     const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
     await throttle(db, "email:" + user.email, 20);
     const shop = state.stores.find((s) => s.email === user.email);
-    if (!shop)
-      fail("Check your email and password.", 401);
+    if(!shop){const f=staffCandidate(state,user.email);if(!f)fail("Check your email and password.",401);if(!user.verified)fail("Verify your Firebase email address before signing in.",403);if(!active(f.shop))fail("Staff access unavailable.",403);await assertTenantAvailable(db,f.shop.id);const result=await txn(true,d=>acceptStaffLogin(d,user,b.inviteCode));return login("admin",result.shopId,result.version);}
+
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
     await assertTenantAvailable(db,shop.id);
     if (shop.status === "AwaitingVerification") {
@@ -588,7 +591,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const result=await login("admin",shop.id,shop.sessionVersion);return result?.token?{...result,region:merchantRegion(state,shop,request)}:result;
   }
   if (api === "/auth/admin/logout" && method === "POST") {
-    if(session?.role==="admin"&&session.expires_at>Date.now()){
+    if(session?.role==="admin"&&!isStaffSession(session)&&session.expires_at>Date.now()){
       await presenceTable(db);
       await db.prepare("INSERT INTO admin_presence(token_hash,store_id,session_version,last_seen,last_logout) VALUES(?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET last_logout=excluded.last_logout WHERE admin_presence.last_logout IS NULL").bind(await tokenHash(token),session.store_id,session.session_version,Date.now(),Date.now()).run();
     }
@@ -605,7 +608,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     return txn(true, (d) => {
       const market=requireRegistrationMarket(d,b.businessCountry??"PK");
       const email = b.email.trim().toLowerCase();
-      if (d.stores.some((s) => s.email === email)) fail("This email is already registered.", 409);
+      if (staffEmailReserved(d,email)) fail("This email is already registered.", 409);
       const id = d.nextStore++;
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
@@ -618,7 +621,15 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/admin/")) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
-    authorized(state, session, renewal);
+    const accessShop=authorized(state, session, renewal);
+    if(isStaffSession(session)){
+      if(!staffRouteAllowed(api,method))fail("Staff permission denied.",403);
+      const principal=staffPrincipal(accessShop,session);
+      if(api==="/admin/settings"||api==="/admin/access")return {staff:true,principal,brand:{name:accessShop.brand?.name||accessShop.name,slug:accessShop.slug,logo:accessShop.brand?.logo||"",theme:accessShop.brand?.theme||"royal"}};
+      if(api==="/admin/profile")return {name:principal.name,email:principal.email};
+      if(api==="/admin/staff-workspace"){if(method==="POST"){await throttle(db,"staff-workspace:"+principal.id,60);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Staff edits require a live session.",409);return txn(true,d=>staffWorkspace(d,authorized(d,session),session,method,b,url.searchParams,route));}return staffWorkspace(state,accessShop,session,method,b,url.searchParams,route);}
+    }
+    if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return staffView(accessShop);await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);return result;}
     if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){
       const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)});
       if(method==="GET")return view(state,shop);
@@ -1025,7 +1036,7 @@ const worker = {
       if(url.pathname==="/api/admin/media"&&["GET","POST","DELETE"].includes(request.method)){
         if(!allowed.includes(origin)||request.headers.get("X-NW-Request")!=="portal")fail("Invalid upload origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
-        if(session?.role!=="admin")fail("Please sign in.",401);
+        if(session?.role!=="admin")fail("Please sign in.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);await gate(shop.id,request.method!=="GET");
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
@@ -1088,7 +1099,7 @@ const worker = {
       if(pagination&&allowed.length){
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
-        if(session?.role!=="admin"||session.expires_at<Date.now())fail("Please sign in to an active store.",401);
+        if(session?.role!=="admin"||session.expires_at<Date.now())fail("Please sign in to an active store.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         await gate(session.store_id,false);
         // Both projections must match the same authoritative revision.
         const metadata=await readStoreModel(env.DB);
@@ -1115,11 +1126,11 @@ const worker = {
       let selector=null,validatedSession;
       const storeMatch=url.pathname.match(/^\/api\/stores\/([a-z0-9-]+)(?:\/|$)/);
       if(storeMatch)selector={slug:storeMatch[1]};
-      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")){
+      else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")&&!url.pathname.includes("/staff-access")){
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
-      }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa"].includes(url.pathname))selector={summaryOnly:true};
+      }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa","/api/auth/staff/invite"].includes(url.pathname))selector={summaryOnly:true};
       else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google","/api/registration-markets","/api/owner/global-markets"].includes(url.pathname))selector={summaryOnly:true};
       const snapshot = await readWorkspace(env.DB,selector);
       if (snapshot) allowed = frontendOrigins(env,snapshot.data.origin);

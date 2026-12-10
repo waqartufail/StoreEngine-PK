@@ -2,7 +2,7 @@ import DatabaseBackups from "./DatabaseBackups";
 import PortalMfaChallenge from "./PortalMfaChallenge";
 import SystemHealth from "./SystemHealth";
 import GlobalMarkets from "./GlobalMarkets";
-import {requiresEmailVerification} from "../local/checkoutClient";
+import {requiresEmailVerification,firebasePassword,sendVerificationEmail} from "../local/checkoutClient";
 import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
@@ -39,6 +39,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
       a.setMessage(result.message);
     });
   }
+  async function createStaffLogin(e){const form=e.currentTarget.closest("form"),body=Object.fromEntries(new FormData(form));await a.run(async()=>{await api("/auth/staff/invite","POST",{email:body.email,inviteCode:body.inviteCode});const token=await firebasePassword("signUp",body.email,body.password);await sendVerificationEmail(token);a.setMessage(requiresEmailVerification()?"Verify your email, then sign in with your invitation code.":"Staff sign-in created. Sign in with your invitation code.");});}
   async function submit(e, signup) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -102,6 +103,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 autoComplete="current-password"
                 required
               />
+              {admin&&firebase&&<><Field label="Staff invitation code (first sign-in only)" name="inviteCode" maxLength="64" autoComplete="off"/><button type="button" className="secondary" disabled={a.busy} onClick={createStaffLogin}>Create invited staff sign-in</button></>}
               <button disabled={a.busy} className="cta">
                 Sign in
               </button>
