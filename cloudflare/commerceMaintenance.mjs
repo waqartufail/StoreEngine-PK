@@ -1,3 +1,4 @@
+import {fraudHeld} from "../checkout-service/fraudRisk.mjs";
 // Bounded, round-robin maintenance. Never submit a payment or retry ambiguous money movement.
 export function nextMaintenanceStore(stores,lastId){
  const eligible=stores.filter(s=>Number.isSafeInteger(s.id)&&s.status==="Active"&&(!s.expiresAt||Date.parse(s.expiresAt)>Date.now())).sort((a,b)=>a.id-b.id);
@@ -10,6 +11,7 @@ export function courierTrackingChecks(shop,now=Date.now()){
  return (shop.orders||[]).filter(o=>((o.courier==="PostEx"&&shop.autoPostExTracking&&shop.postExSecret)||(["dhl","dhl express"].includes(String(o.courier||"").toLowerCase())&&shop.dhlTracking?.enabled&&shop.dhlTracking.vault)||(["fedex","ups"].includes(String(o.courier||"").toLowerCase())&&shop.courierTracking?.[String(o.courier).toLowerCase()]?.enabled)||String(o.courier||"").toLowerCase()==="aramex"&&shop.aramexTracking?.enabled&&shop.aramexTracking.vault)&&o.booking==="Booked"&&o.tracking&&!["Cancelled","Delivered"].includes(o.status)&&(!o.courierCheckedAt||now-Date.parse(o.courierCheckedAt)>=60*60000)).sort((a,b)=>String(a.courierCheckedAt||"").localeCompare(String(b.courierCheckedAt||""))).slice(0,1);
 }
 export function eligibleAutoBooking(shop,o){
+ if(fraudHeld(o))return false;
  return !!(shop.autoPostEx&&shop.postExSecret&&o?.courier==="PostEx"&&o.booking==="Unbooked"&&o.fulfillment!=="pickup"&&(!o.country||o.country==="PK")&&!["Cancelled","Delivered","Shipped"].includes(o.status)&&!o.gatewayPayment?.environment&&(o.isCod||o.paymentVerified));
 }
 export function recoveryEligible(shop,job,cfg,now=Date.now()){

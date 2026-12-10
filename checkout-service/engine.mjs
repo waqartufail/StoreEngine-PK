@@ -1,3 +1,4 @@
+import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
 import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
@@ -381,7 +382,7 @@ function checkout(s, state, b) {
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
   if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, ...delivery } = b;
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, ...delivery } = b;
   const o = {
     ...delivery,
     socialAttribution:b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
@@ -415,6 +416,7 @@ function checkout(s, state, b) {
   const affiliate=s.growth?.affiliates?.find(x=>x.code===affiliateCode&&x.status==="Active"&&x.uid!==b.customerUid);if(s.growth?.config?.affiliateEnabled&&affiliate){o.affiliateCode=affiliate.code;o.affiliateCommission=Math.round(Math.max(0,subtotal-discount-couponCents-redemption.cents)*(affiliate.kind==="fixed"?0:affiliate.rate)/100)/100;if(affiliate.kind==="fixed")o.affiliateCommission=Math.min((subtotal-discount-couponCents-redemption.cents)/100,affiliate.rate);}
   if(redeemedSubscriber){redeemedSubscriber.usedByOrder=o.id;redeemedSubscriber.usedDiscount=discount/100;}
   (s.reportCosts??={})[String(o.id)]=snapshotCost(s,items);
+  const assessment=assessOrderRisk(s,o);if(assessment)o.fraudRisk=assessment;
   s.orders.unshift(o);
   return o;
 }
@@ -2666,6 +2668,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>50||new Set(b.ids).size!==b.ids.length||!["Confirmed","Processing","Shipped","Delivered"].includes(b.status))fail("Check bulk order selection.");
       const rows=b.ids.map(id=>s.orders.find(o=>o.id===id));
       if(rows.some(o=>!o||o.status==="Cancelled"||o.returns?.some(r=>r.status!=="Rejected")))fail("Bulk update contains unavailable orders.",409);
+      for(const o of rows)requireFraudRelease(o);
       const sequence=["Pending","Confirmed","Processing","Shipped","Delivered"];
       if(rows.some(o=>sequence.indexOf(o.status)>sequence.indexOf(b.status)))fail("Bulk updates cannot move orders backwards.",409);
       for(const o of rows){o.status=b.status;o.updatedAt=new Date().toISOString();}
@@ -2675,6 +2678,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     const o = s.orders.find((x) => x.id === Number(arg));
     if (!o) fail("Order unavailable.", 404);
     if (method === "GET") return o;
+    if((action==="status"&&b.status!=="Cancelled")||["tracking","digital-fulfilled"].includes(action))requireFraudRelease(o);
     if(action==="edit"&&method==="PATCH"){
       if(!["Pending","Confirmed","Processing"].includes(o.status)||o.paymentVerified||o.refunds?.length||o.returns?.length||!["Unbooked","Not required"].includes(o.booking)||o.digitalFulfilled)fail("Order cannot be edited after payment verification, shipment or return activity.",409);
       if((o.updatedAt||o.createdAt)!==b.revision)stale();
@@ -2703,7 +2707,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         o.city=input.city;
       }else if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Use item editing to recalculate shipping or create a replacement order.",409);
       o.customerName=b.customerName.trim();o.phone=b.phone.trim();o.address=b.address.trim();
-      o.updatedAt=new Date().toISOString();return o;
+      rescreenOrder(s,o);o.updatedAt=new Date().toISOString();return o;
     }
     if(action==="returns"&&method==="POST"){
       if(!text(b.requestId,80)||!text(b.reason,500)||!["Shipped","Delivered"].includes(o.status))fail("Returns require a shipped or delivered order and a reason.");

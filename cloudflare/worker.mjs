@@ -1,3 +1,4 @@
+import {fraudView,saveRiskPolicy,reviewRisk,rejectBlockedCheckout,fraudHeld} from "../checkout-service/fraudRisk.mjs";
 import {isStaffSession,staffIdFromVersion,staffPrincipal,staffView,staffCandidate,validStaffInvite,acceptStaffLogin,staffEmailReserved,changeStaffAccess,staffRouteAllowed} from "../checkout-service/staffAccess.mjs";
 import {staffWorkspace} from "./staffWorkspace.mjs";
 import {marketProductAllowed,marketPrice} from "../checkout-service/marketCommerce.mjs";
@@ -359,7 +360,7 @@ function customerOrderView(o,includeItems){
 async function bookPostEx(env,shopId,orderId){
  const reserve=await transaction(env.DB,true,d=>{
   const shop=d.stores.find(s=>s.id===shopId),o=shop?.orders.find(o=>o.id===orderId);
-  if(!active(shop)||!courierConfigurationAllowed(d,shop,"PostEx")||!o||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
+  if(!active(shop)||!courierConfigurationAllowed(d,shop,"PostEx")||!o||fraudHeld(o)||o.courier!=="PostEx"||o.booking!=="Unbooked"||["Cancelled","Delivered","Shipped"].includes(o.status)||o.gatewayPayment?.environment==="sandbox"||o.country&&o.country!=="PK"||(!o.isCod&&!o.paymentVerified))fail("Order is not eligible for booking.",409);
   if(!shop.postExSecret||!env.POSTEX_ENCRYPTION_SECRET)fail("PostEx credentials are not configured.",409);
   const payload=courierAdapter(o.courier,env).prepare(shop,o),attempt=crypto.randomUUID();
   o.booking="Sending";o.bookingStarted=new Date().toISOString();o.bookingAttempt=attempt;
@@ -629,6 +630,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(api==="/admin/profile")return {name:principal.name,email:principal.email};
       if(api==="/admin/staff-workspace"){if(method==="POST"){await throttle(db,"staff-workspace:"+principal.id,60);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Staff edits require a live session.",409);return txn(true,d=>staffWorkspace(d,authorized(d,session),session,method,b,url.searchParams,route));}return staffWorkspace(state,accessShop,session,method,b,url.searchParams,route);}
     }
+    if(api==="/admin/fraud"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return fraudView(shop,url.searchParams);await throttle(db,"fraud:"+shop.id,30);return txn(true,d=>{const s=authorized(d,session);return method==="PUT"?saveRiskPolicy(s,b):reviewRisk(s,b,"Primary Admin");});}
     if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return staffView(accessShop);await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));try{await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);}catch{console.error("Staff audit outcome unavailable");}return result;}
     if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){
       const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)});
@@ -961,6 +963,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         if(!method)fail("Gateway unavailable.",409);
         const provider=shop.paymentProviders.find(p=>p.id===method.providerId);
         const input={...order,socialAttribution:metaCheckoutSettings(shop).enabled?order.socialAttribution:null,customerUid:customer?.uid||null,customerEmail:customer?.email||null};
+        if(!shop.sandboxPayments?.some(p=>p.id===input.requestId))rejectBlockedCheckout(shop,input);
         return {...beginSandboxPayment(shop,d,input,provider,b.paymentAccess,(s,w,i)=>requireRegionalDispatch(d,shop,customerCheckout(s,w,i)),paymentPrepare),provider};
       });
       const {session:payment,provider}=result;
@@ -986,11 +989,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         if(customer&&(!googleCustomerAllowed(shop.brand.homepage?.customerAuth,customer.provider)||!shop.customerAccounts?.some(c=>c.uid===customer.uid)))fail("Sign in to this store first.",401);
       assertHostMarket(d,shop);const prior=shop.orders.find(o=>o.requestId===order.requestId);
       if(prior&&(prior.customerUid||null)!==(customer?.uid||null))fail("Order request unavailable.",409);
+      if(!prior)rejectBlockedCheckout(shop,order);
       // Use the existing transactional checkout rather than duplicating inventory logic.
       if(order.redeemPoints)reconcileGrowth(shop);const placed=customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});return prior?placed:requireRegionalDispatch(d,shop,placed);
     });
     const merchant=bySlug(state,slug);
-    if(merchant?.autoPostEx&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
+    if(merchant?.autoPostEx&&!fraudHeld(placed)&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
     }
     return Object.fromEntries(

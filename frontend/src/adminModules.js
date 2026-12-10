@@ -4,7 +4,7 @@ export const adminModules=[
  {id:"launch",name:"Launch Studio",items:["launchStudio"]},
  {id:"products",name:"Products",items:["products","details","warehouses"]},
  {id:"channels",name:"Commerce Channels",items:["commerceChannels"]},
- {id:"sales",name:"Order Management",items:["orders","manualOrders"]},
+ {id:"sales",name:"Order Management",items:["orders","manualOrders","fraud"]},
  {id:"customers",name:"Customers & CRM",items:["customers"]},
  {id:"design",name:"Store Designer",items:["headerDesigner","designer","journey","customerAuth","menu","store","businessTemplates","hero","collections","featured","collectionDesigner","wishlistDesigner","productDiscovery","siteAppearance","sectionAnimations","designSchedule","mobileTesting","catalog","story","footer","languages"]},
  {id:"seo",name:"SEO",items:["storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo"]},
