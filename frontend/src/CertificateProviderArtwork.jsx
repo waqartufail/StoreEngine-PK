@@ -1,10 +1,12 @@
 import React from "react";
 import ChannelIcon from "./ChannelIcon";
+import socialPaths from "./socialIcons.json";
 import {Package,ShoppingBag,Smartphone,Video,Camera,Globe,RefreshCw,Barcode,Truck,ShieldCheck,CreditCard,Wallet,Lock,Building2,Receipt,CheckCircle,Link2,ShoppingCart} from "lucide-react";
 const channels={
 amazon:["Amazon","#ff9900",Package,Truck,"Inventory • Fulfillment"],
 tiktok:["TikTok Shop","#fe2c55",Video,ShoppingBag,"Social commerce"],
-meta:["Facebook & Instagram","#1877f2",Camera,ShoppingBag,"Catalog • Website checkout"],
+facebook:["Facebook","#1877f2",ShoppingBag,ShoppingCart,"Catalog • Website checkout"],
+instagram:["Instagram","#df397c",Camera,ShoppingBag,"Social catalog • Shopping"],
 google:["Google Merchant Center","#4285f4",ShoppingBag,Barcode,"Product feeds • Catalog"],
 ebay:["eBay","#0064d2",Barcode,Package,"Listings • Inventory"],
 daraz:["Daraz","#f85606",ShoppingBag,Truck,"Marketplace • Fulfillment"]
@@ -34,7 +36,7 @@ export function providerIdentity(kind,id){
 export function CertificateProviderMark({kind,id}){
  const identity=providerIdentity(kind,id);if(!identity)return null;
  const [name,color,Icon]=identity;
- return <span className="bzCertProviderMark" style={{"--provider-color":color}}>{kind==="channels"?<ChannelIcon channel={id}/>:<Icon size={30} aria-hidden="true"/>}<span>{name}</span></span>;
+ return <span className="bzCertProviderMark" style={{"--provider-color":color}}>{kind==="channels"?(["facebook","instagram"].includes(id)?<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill={color} d={socialPaths[id]}/></svg>:<ChannelIcon channel={id}/>):<Icon size={30} aria-hidden="true"/>}<span>{name}</span></span>;
 }
 export function CertificateProviderArtwork({kind,id}){
  const identity=providerIdentity(kind,id);if(!identity)return null;
