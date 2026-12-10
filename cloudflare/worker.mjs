@@ -1,3 +1,4 @@
+import {aiCenter} from "./aiCenter.mjs";
 import {marketplaceMerchant,marketplaceExecutive} from "./appMarketplace.mjs";
 import {developerManagement,exchangeDeveloperCode,developerManifest,sandboxExample} from "./developerEcosystem.mjs";
 import {manageWebhooks,captureWebhookState,webhookOutboxStatements,runWebhookDeliveries} from "./webhookManagement.mjs";
@@ -637,6 +638,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
+    if(api==="/admin/ai-center"&&["GET","POST"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI Center requires a live connection.",409);await throttle(db,"ai-center:"+accessShop.id,15);return aiCenter(env,accessShop,method,b);}
+
     if(api==="/admin/app-marketplace"&&["GET","POST"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Marketplace requires a live connection.",409);await throttle(db,"app-marketplace:"+accessShop.id,45);const paymentMethods=route(state,["admin","plans"],url.searchParams,"GET",{},accessShop).paymentMethods||[];return marketplaceMerchant(db,accessShop,method,b,Date.now(),paymentMethods);}
 
     if(api==="/admin/developer-center"&&["GET","POST"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Developer settings require a live connection.",409);await throttle(db,"developer-management:"+accessShop.id,30);const environment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production";return developerManagement(db,accessShop,method,b,environment,env.PAGES_ORIGIN||state.origin);}
