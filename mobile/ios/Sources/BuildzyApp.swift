@@ -3,6 +3,7 @@ import SafariServices
 import UIKit
 
 @main struct BuildzyApp: App {
+    @UIApplicationDelegateAdaptor(NativeNotifications.self) var notifications
     var body: some Scene { WindowGroup { LaunchView() } }
 }
 
@@ -25,6 +26,8 @@ struct LaunchView: View {
     @AppStorage("buildzyStoreSlug") private var slug = ""
     @State private var target: BrowserTarget?
     @State private var errorMessage = ""
+    @State private var pairingCode = ""
+    @State private var pairingMessage = ""
     @Environment(\.openURL) private var openURL
     private var merchant: Bool { Bundle.main.object(forInfoDictionaryKey: "BUILDZY_ROLE") as? String == "merchant" }
     private func makeURL() -> URL? {
@@ -51,10 +54,15 @@ struct LaunchView: View {
                         if let url = makeURL() { target = BrowserTarget(url: url) }
                     }.buttonStyle(.borderedProminent).controlSize(.large)
                     Button("Open in Safari") { if let url = makeURL() { openURL(url) } }
+                    Button("Enable native notifications / get pairing code") { NativeNotifications.requestPermission() }
+                    if !pairingCode.isEmpty { Text(pairingCode).font(.system(.body, design: .monospaced)).textSelection(.enabled); Button("Copy pairing code") { UIPasteboard.general.string = pairingCode } }
+                    if !pairingMessage.isEmpty { Text(pairingMessage).font(.footnote) }
                     if !errorMessage.isEmpty { Text(errorMessage).foregroundStyle(.red).accessibilityLabel(errorMessage) }
                     Text("Live connection required. Authentication and checkout use the secure browser.").font(.footnote).foregroundStyle(.secondary)
                 }.frame(maxWidth: 500, alignment: .leading).padding(28)
             }.navigationTitle("Buildzy").navigationBarTitleDisplayMode(.inline)
         }.sheet(item: $target) { SecureBrowser(url: $0.url).ignoresSafeArea() }
+        .onReceive(NotificationCenter.default.publisher(for: .buildzyPairCode)) { event in if let code = event.object as? String { pairingCode = code; pairingMessage = "Paste this code into your signed-in Buildzy notification settings within 10 minutes." } }
+        .onReceive(NotificationCenter.default.publisher(for: .buildzyPairError)) { event in pairingMessage = event.object as? String ?? "Notification pairing unavailable." }
     }
 }
