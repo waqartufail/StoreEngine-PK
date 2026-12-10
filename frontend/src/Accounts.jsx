@@ -1,3 +1,4 @@
+import {ExecutiveAppMarketplace} from "./AppMarketplace";
 import {ExecutivePlatformSupport} from "./PlatformSupport";
 import DatabaseBackups from "./DatabaseBackups";
 import PortalMfaChallenge from "./PortalMfaChallenge";
@@ -228,6 +229,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Payment gateway",label:"Payment gateways",Icon:CreditCard},
     {key:"Custom domains",label:"Custom domains",Icon:Settings2},
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
+    {key:"Application Marketplace",label:"Application marketplace",Icon:Settings2},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
     {key:"System Health",label:"System health & recovery",Icon:Settings2},
@@ -262,7 +264,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
-        {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
+        {page==="Business Templates" && <ExecutiveBusinessTemplates/>}{page==="Application Marketplace"&&<ExecutiveAppMarketplace/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
         {page==="System Health" && <SystemHealth/>}{page==="Database Backups" && <DatabaseBackups/>}

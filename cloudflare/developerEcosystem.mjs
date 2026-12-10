@@ -1,3 +1,4 @@
+import {assertMarketplaceGrant} from "./appMarketplace.mjs";
 // Private developer applications. Explicit merchant consent and PKCE S256.
 // Only hashed authorization codes/tokens are persisted. No cross-tenant grants.
 import {initPublicApi,scopes} from "./publicApi.mjs";
@@ -18,7 +19,7 @@ const schema=[
 "CREATE TABLE IF NOT EXISTS developer_app_audit(id TEXT PRIMARY KEY,store_id INTEGER NOT NULL,app_id TEXT NOT NULL,action TEXT NOT NULL,at INTEGER NOT NULL)",
 "CREATE INDEX IF NOT EXISTS developer_app_audit_store ON developer_app_audit(store_id,at DESC)"];
 const initialized=new WeakSet();
-async function init(db){if(initialized.has(db))return;await initPublicApi(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+export async function initDeveloperEcosystem(db){if(initialized.has(db))return;await initPublicApi(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
 const publicRow=r=>({id:r.id,redirectUri:r.redirect_uri||"",name:r.name,description:r.description,scopes:JSON.parse(r.scopes),enabled:r.enabled===1,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at,authorizationPending:!!r.code_hash&&r.code_expires>Date.now(),tokenExpiresAt:r.revoked_at?null:r.expires_at||null,refreshExpiresAt:r.revoked_at?null:r.refresh_expires_at||null});
 const audit=(db,store,id,action,now)=>db.prepare("INSERT INTO developer_app_audit(id,store_id,app_id,action,at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),store,id,action,now);
 const cleanup=(db,id,now)=>db.prepare("DELETE FROM developer_app_audit WHERE store_id=? AND (at<? OR id IN (SELECT id FROM developer_app_audit WHERE store_id=? ORDER BY at DESC,id DESC LIMIT -1 OFFSET 500))").bind(id,now-30*86400000,id);
@@ -31,12 +32,12 @@ const callbackOf=async(db,id,store)=> (await db.prepare("SELECT redirect_uri FRO
 const boundChallenge=async(challenge,uri)=>uri?challenge+"."+await hash(uri):challenge;
 function config(b){if(typeof b.name!=="string"||!b.name.trim()||b.name.trim().length>80||typeof b.description!=="string"||b.description.length>500||!validatedScopes(b.scopes)||typeof b.enabled!=="boolean")fail("Check name, description, scopes and status.");}
 export async function developerManagement(db,shop,method,b,environment,origin,now=Date.now()){
- await init(db);const id=shop.id;
+ await initDeveloperEcosystem(db);const id=shop.id;
  if(method==="GET"){const rows=(await db.prepare("SELECT a.*,k.expires_at,k.revoked_at,g.expires_at AS refresh_expires_at,cb.redirect_uri FROM developer_apps a LEFT JOIN public_api_keys k ON k.id=a.id AND k.store_id=a.store_id LEFT JOIN developer_refresh_grants g ON g.app_id=a.id AND g.store_id=a.store_id LEFT JOIN developer_callbacks cb ON cb.app_id=a.id AND cb.store_id=a.store_id WHERE a.store_id=? ORDER BY a.created_at DESC").bind(id).all()).results;const logs=(await db.prepare("SELECT id,app_id,action,at FROM developer_app_audit WHERE store_id=? ORDER BY at DESC,id DESC LIMIT 100").bind(id).all()).results;const policy=await db.prepare("SELECT enabled FROM public_api_policy WHERE store_id=?").bind(id).first();return {apps:rows.map(publicRow),audit:logs,apiEnabled:policy?.enabled===1,scopes,environment,baseUrl:origin+"/api/v1",tokenUrl:origin+"/api/developer/token"};}
  if(b.confirm!==true)fail("Explicit merchant confirmation required.");
  if(b.operation==="create"){config(b);const redirectUri=b.redirectUri?callbackUri(b.redirectUri):"";const count=await db.prepare("SELECT COUNT(*) AS n FROM developer_apps WHERE store_id=?").bind(id).first();if(count.n>=20)fail("Maximum 20 private applications per store.",409);const row={id:crypto.randomUUID(),store_id:id,name:b.name.trim(),description:b.description.trim(),scopes:JSON.stringify(b.scopes),enabled:b.enabled?1:0,revision:1,created_at:now,updated_at:now,redirect_uri:redirectUri};await db.batch([db.prepare("INSERT INTO developer_apps(id,store_id,name,description,scopes,enabled,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(row.id,id,row.name,row.description,row.scopes,row.enabled,1,now,now),...(redirectUri?[db.prepare("INSERT INTO developer_callbacks(app_id,store_id,redirect_uri) VALUES(?,?,?)").bind(row.id,id,redirectUri)]:[]),audit(db,id,row.id,"Created",now),cleanup(db,id,now)]);return {app:publicRow(row)};}
  if(!uuid(b.id)||!integer(b.revision,1,Number.MAX_SAFE_INTEGER))fail("Invalid app reference.");
- const row=await db.prepare("SELECT * FROM developer_apps WHERE id=? AND store_id=?").bind(b.id,id).first();if(!row||row.revision!==b.revision)fail("Application unavailable or changed.",409);
+ const row=await db.prepare("SELECT * FROM developer_apps WHERE id=? AND store_id=?").bind(b.id,id).first();if(!row||row.revision!==b.revision)fail("Application unavailable or changed.",409);await assertMarketplaceGrant(db,row.id,id,!["authorize","browserAuthorize","browserDeny"].includes(b.operation));
  if(b.operation==="authorize"||b.operation==="browserAuthorize"||b.operation==="browserDeny"){const policy=await db.prepare("SELECT enabled FROM public_api_policy WHERE store_id=?").bind(id).first();if(!row.enabled||!policy?.enabled)fail("Enable the app and Public API first.",409);if(!validatedScopes(b.scopes)||b.scopes.some(x=>!JSON.parse(row.scopes).includes(x))||typeof b.challenge!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(b.challenge))fail("Select permitted scopes and enter a PKCE S256 challenge.");const browser=b.operation!=="authorize";let uri="",state="";if(browser){uri=callbackUri(b.redirectUri);if(uri!==await callbackOf(db,row.id,id)||typeof b.state!=="string"||! /^[A-Za-z0-9._~-]{16,256}$/.test(b.state)||b.responseType!=="code"||b.challengeMethod!=="S256")fail("Authorization request does not match registered callback.");state=b.state;if(b.operation==="browserDeny"){const target=new URL(uri);target.searchParams.set("error","access_denied");target.searchParams.set("state",state);return {redirect:target.href};}}const challenge=await boundChallenge(b.challenge,uri),code=random(),digest=await hash(code);const changed=await db.prepare("UPDATE developer_apps SET code_hash=?,challenge=?,code_expires=?,grant_scopes=?,revision=revision+1,updated_at=? WHERE id=? AND store_id=? AND revision=? AND enabled=1").bind(digest,challenge,now+300000,JSON.stringify(b.scopes),now,row.id,id,row.revision).run();if(changed.meta?.changes!==1)fail("Application changed.",409);await db.batch([audit(db,id,row.id,"Grant approved",now),cleanup(db,id,now)]);if(browser){const target=new URL(uri);target.searchParams.set("code",code);target.searchParams.set("state",state);return {redirect:target.href,expiresIn:300};}return {code,clientId:row.id,expiresIn:300,scopes:b.scopes};}
  if(!["update","revoke","delete"].includes(b.operation))fail("Unknown developer operation.");
  if(b.operation==="delete"&&row.enabled)fail("Disable the application before deletion.",409);
@@ -55,11 +56,11 @@ export async function developerCodeStore(db,b,now=Date.now()){
  if(b.grant_type!=="authorization_code"||!uuid(b.client_id)||typeof b.code!=="string"||! /^[a-f0-9]{64}$/.test(b.code)||typeof b.code_verifier!=="string"||! /^[A-Za-z0-9._~-]{43,128}$/.test(b.code_verifier))fail("Invalid authorization grant.",400);
  const digest=await hash(b.code),challenge=await boundChallenge(await pkceChallenge(b.code_verifier),b.redirect_uri===undefined?"":callbackUri(b.redirect_uri));
  let row;try{row=await db.prepare("SELECT * FROM developer_apps WHERE id=? AND enabled=1 AND code_hash=? AND challenge=? AND code_expires>?").bind(b.client_id,digest,challenge,now).first();}catch(e){if(!missing(e))throw e;}
- if(!row)fail("Invalid or expired authorization grant.",400);return {...row,digest,challenge};
+ if(!row)fail("Invalid or expired authorization grant.",400);await assertMarketplaceGrant(db,row.id,row.store_id);return {...row,digest,challenge};
 }
 export async function exchangeDeveloperCode(db,b,environment,admission,now=Date.now()){
  if(b.grant_type==="refresh_token")return refreshDeveloperToken(db,b,environment,admission,now);
- const row=await developerCodeStore(db,b,now);await admission(row.store_id);await init(db);const token="bza_"+environment+"_"+random(),expires=now+3600000,digest=await hash(token),refresh="bzr_"+environment+"_"+random(),refreshDigest=await hash(refresh),refreshExpires=now+30*86400000;
+ const row=await developerCodeStore(db,b,now);await admission(row.store_id);await initDeveloperEcosystem(db);const token="bza_"+environment+"_"+random(),expires=now+3600000,digest=await hash(token),refresh="bzr_"+environment+"_"+random(),refreshDigest=await hash(refresh),refreshExpires=now+30*86400000;
  // Single transactional batch: insert/upsert only if the exact pending grant still
  // exists, then consume it. Concurrent exchanges cannot both mint an active key.
  const result=await db.batch([
@@ -73,7 +74,7 @@ export async function exchangeDeveloperCode(db,b,environment,admission,now=Date.
 async function refreshDeveloperToken(db,b,environment,admission,now){
  if(!uuid(b.client_id)||typeof b.refresh_token!=="string"||!new RegExp("^bzr_"+environment+"_[a-f0-9]{64}$").test(b.refresh_token))fail("Invalid refresh grant.",400);
  const prior=await hash(b.refresh_token);let row;try{row=await db.prepare("SELECT g.*,k.scopes,k.revision AS key_revision FROM developer_refresh_grants g JOIN developer_apps a ON a.id=g.app_id AND a.store_id=g.store_id AND a.enabled=1 JOIN public_api_keys k ON k.id=g.app_id AND k.store_id=g.store_id AND k.revoked_at IS NULL JOIN public_api_policy p ON p.store_id=g.store_id AND p.enabled=1 WHERE g.app_id=? AND g.token_hash=? AND g.expires_at>?").bind(b.client_id,prior,now).first();}catch(e){if(!missing(e))throw e;}
- if(!row)fail("Invalid or expired refresh grant.",400);await admission(row.store_id);
+ if(!row)fail("Invalid or expired refresh grant.",400);await assertMarketplaceGrant(db,row.app_id,row.store_id);await admission(row.store_id);
  const access="bza_"+environment+"_"+random(),refresh="bzr_"+environment+"_"+random(),accessHash=await hash(access),refreshHash=await hash(refresh),expires=now+3600000,refreshExpires=now+30*86400000;
  const result=await db.batch([
  db.prepare("UPDATE public_api_keys SET token_hash=?,prefix=?,expires_at=?,revision=revision+1,window_end=0,count=0 WHERE id=? AND store_id=? AND revision=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM developer_refresh_grants g JOIN developer_apps a ON a.id=g.app_id AND a.store_id=g.store_id AND a.enabled=1 JOIN public_api_policy p ON p.store_id=g.store_id AND p.enabled=1 WHERE g.app_id=? AND g.store_id=? AND g.token_hash=? AND g.expires_at>?)").bind(accessHash,access.slice(0,18),expires,row.app_id,row.store_id,row.key_revision,row.app_id,row.store_id,prior,now),
@@ -83,7 +84,7 @@ async function refreshDeveloperToken(db,b,environment,admission,now){
  return {access_token:access,token_type:"Bearer",expires_in:3600,refresh_token:refresh,refresh_expires_in:30*86400,scope:JSON.parse(row.scopes).join(" ")};
 }
 export async function assertDeveloperGrant(db,key){
- if(!key.prefix.startsWith("bza_"))return;
+ if(!key.prefix.startsWith("bza_"))return;await assertMarketplaceGrant(db,key.id,key.store_id);
  let row;try{row=await db.prepare("SELECT enabled,scopes FROM developer_apps WHERE id=? AND store_id=?").bind(key.id,key.store_id).first();}catch(e){if(!missing(e))throw e;}
  if(!row?.enabled||JSON.parse(key.scopes).some(s=>!JSON.parse(row.scopes).includes(s)))fail("Application access revoked.",401);
 }
