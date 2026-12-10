@@ -1,20 +1,18 @@
 // Certification policy: fail closed until full coverage and authoritative evidence exist.
 // Checklist completion is not proof of connectivity.
 export const certificatePolicies=Object.freeze([
-{id:"home",title:"Buildzy Workspace Manager",modules:["home"],gate:"manual"},
+{id:"home",title:"Buildzy Workspace Excellence",modules:["home"],gate:"manual"},
 {id:"products",title:"Buildzy Product Master",modules:["products"],gate:"manual"},
-{id:"sales",title:"Buildzy Order Manager",modules:["sales"],gate:"manual"},
-{id:"customers",title:"Buildzy Customer Relationship Manager",modules:["customers"],gate:"manual"},
+{id:"sales",title:"Buildzy Sales & Customer Manager",modules:["sales","customers"],gate:"manual"},
 {id:"design",title:"Buildzy Store Designer",modules:["launch","design"],gate:"manual"},
 {id:"channels",title:"Buildzy Commerce Integration Specialist",modules:["channels"],gate:"channel",perProvider:true},
 {id:"seo",title:"Buildzy Search Engine Optimizer",modules:["seo"],gate:"seo"},
-{id:"marketing",title:"Buildzy Marketing Manager",modules:["marketing"],gate:"manual"},
-{id:"shipping",title:"Buildzy Shipping & Tax Manager",modules:["shipping"],gate:"courier"},
+{id:"marketing",title:"Buildzy Growth Marketing Specialist",modules:["marketing"],gate:"manual"},
+{id:"shipping",title:"Buildzy Fulfillment & Tax Specialist",modules:["shipping"],gate:"courier"},
 {id:"payments",title:"Buildzy Payment Integration Specialist",modules:["payments"],gate:"payment",perProvider:true},
 {id:"analytics",title:"Buildzy Analytics & Reporting Specialist",modules:["analytics"],gate:"analytics"},
 {id:"domains",title:"Buildzy Front End Deployment Connector",modules:["domains"],gate:"domain"},
-{id:"developers",title:"Buildzy Developer",modules:["developers"],gate:"developer"},
-{id:"settings",title:"Buildzy Store Manager",modules:["settings"],gate:"manual"}
+{id:"developers",title:"Buildzy Developer",modules:["developers"],gate:"developer"}
 ]);
 // No module has passed the exhaustive screen/locale audit yet. Do not infer
 // readiness from the existence of a short guide or from arbitrary client keys.
@@ -42,3 +40,6 @@ export function evaluateCertification({policy,coverage,steps,verification,enviro
  if(!verificationReady)blockers.push("Actual connectivity verification pending");
  return {eligible:!blockers.length,environment:env,completed,total:coverageReady?required.length:null,blockers};
 }
+
+export const certificationProviders=Object.freeze({channels:Object.freeze(["amazon","tiktok","facebook","instagram","google","ebay","daraz"]),payments:Object.freeze(["safepay","jazzcash","easypaisa","stripe","paypal","adyen","razorpay","paytabs","payu","cashfree","telr","hyperpay","moyasar"])});
+export const certificationCatalog=Object.freeze(certificatePolicies.flatMap(policy=>policy.perProvider?certificationProviders[policy.id].map(provider=>({...policy,provider,key:policy.id+":"+provider})): [{...policy,provider:"",key:policy.id}]));
