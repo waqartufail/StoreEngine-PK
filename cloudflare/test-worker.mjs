@@ -992,6 +992,24 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await api("/owner/platform-support","POST",{storeId,id:merchantId,revision:1,operation:"reply",text:"Executive response",messageId:crypto.randomUUID()},owner.data.token)).code,200);
  assert.equal((await api("/admin/platform-support","POST",{operation:"read",id:merchantId},token)).data.messages.length,2);
 }
+// DEV-096 actual Worker register, quote, inventory, refund and shift reconciliation.
+{
+ const token=newMerchant.data.token,path="/admin/pos",registerId=crypto.randomUUID(),before=await stockOf(bulkB.id);
+ const settings=(await api(path,"GET",undefined,token)).data.settings;
+ const config=await api(path,"PUT",{...settings,enabled:true,taxRate:5,maxDiscount:10,registers:[{id:registerId,name:"Retail counter",warehouseId:"main",enabled:true}],confirm:true},token);assert.equal(config.code,200,JSON.stringify(config.data));
+ const call=b=>api(path,"POST",{requestId:crypto.randomUUID(),...b},token);
+ const opened=await call({operation:"open",registerId,opening:1000});assert.equal(opened.code,200,JSON.stringify(opened.data));const shiftId=opened.data.id;
+ assert.equal((await call({operation:"open",registerId,opening:0})).code,409);
+ const items=[{productId:bulkB.id,quantity:1}],quote=await call({operation:"quote",shiftId,items,discount:0});assert.equal(quote.code,200,JSON.stringify(quote.data));
+ const q=quote.data,requestId=crypto.randomUUID(),body={operation:"sale",requestId,shiftId,items,discount:0,expectedTotal:q.total/100,quoteKey:q.quoteKey,policyRevision:q.policyRevision,tenders:[{method:"Cash",amount:q.total/100,received:q.total/100}],confirm:true};
+ const sale=await call(body);assert.equal(sale.code,200,JSON.stringify(sale.data));const r=sale.data;
+ assert.equal((await call(body)).data.id,r.id);assert.equal((await stockOf(bulkB.id)).stock,before.stock-1);
+ assert.equal((await api("/admin/orders/"+r.id+"/status","PATCH",{status:"Cancelled"},token)).code,409);
+ const back={operation:"return",requestId:crypto.randomUUID(),shiftId,orderId:r.id,revision:r.pos.revision,line:0,quantity:1,restock:true,reason:"Test refund",tenders:[{method:"Cash",amount:q.total/100}],confirm:true};
+ const returned=await call(back);assert.equal(returned.code,200,JSON.stringify(returned.data));assert.equal(returned.data.refunds[0].amount,q.total/100);assert.equal((await call(back)).code,200);assert.equal((await stockOf(bulkB.id)).stock,before.stock);
+ const closed=await call({operation:"close",shiftId,counted:1000,note:""});assert.equal(closed.code,200,JSON.stringify(closed.data));assert.equal(closed.data.difference,0);assert.equal((await api(path+"?view=history","GET",undefined,token)).data.rows[0].id,r.id);
+ assert.ok([401,403].includes((await api(path,"GET",undefined,owner.data.token)).code));
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);

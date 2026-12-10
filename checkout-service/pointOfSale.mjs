@@ -33,10 +33,10 @@ function quote(s,p,b){
  const items=posItems(s,b.items,sh.warehouseId),subtotal=items.reduce((n,i)=>n+money(i.unitPrice)*i.quantity,0);
  if(!Number.isSafeInteger(subtotal)||subtotal>10000000000)fail("Retail total too large.");
  const discount=money(b.discount??0);if(discount>subtotal||discount>Math.floor(subtotal*model(s).maxDiscount/100)||discount&&!can(p,"pos.discount"))fail("Discount exceeds permission or policy.",403);
- let remaining=discount;const weights=items.map(i=>money(i.unitPrice)*i.quantity);
- const lineTotals=weights.map((v,i)=>{const d=i===weights.length-1?remaining:Math.min(remaining,Math.floor(discount*v/(subtotal||1)));remaining-=d;const net=v-d,tax=Math.round(net*model(s).taxRate/100);return {subtotal:v,discount:d,tax,total:net+tax};});
+ let cumulative=0,allocated=0;const weights=items.map(i=>money(i.unitPrice)*i.quantity);
+ const lineTotals=weights.map(v=>{cumulative+=v;const next=subtotal?Number(BigInt(discount)*BigInt(cumulative)/BigInt(subtotal)):0,d=next-allocated;allocated=next;const net=v-d,tax=Math.round(net*model(s).taxRate/100);return {subtotal:v,discount:d,tax,total:net+tax};});
  const tax=lineTotals.reduce((n,x)=>n+x.tax,0),total=subtotal-discount+tax;
- return {shiftId:sh.id,warehouseId:sh.warehouseId,policyRevision:model(s).revision,items,subtotal,discount,tax,total,lineTotals};
+ const quoteKey=JSON.stringify({shiftId:sh.id,revision:model(s).revision,items:items.map(i=>[i.productId,i.variantId||null,i.quantity,i.unitPrice]),lineTotals});return {shiftId:sh.id,warehouseId:sh.warehouseId,policyRevision:model(s).revision,quoteKey,items,subtotal,discount,tax,total,lineTotals};
 }
 const refUsed=(s,method,reference)=>orders(s).some(o=>[...o.pos.tenders,...(o.pos.returns||[]).flatMap(r=>r.tenders)].some(t=>t.method===method&&t.reference&&t.reference.toLowerCase()===reference.toLowerCase()));
 function tenders(s,input,total,{refund=false}={}){
@@ -47,11 +47,11 @@ function tenders(s,input,total,{refund=false}={}){
 const receipt=o=>({id:o.id,orderNumber:o.orderNumber,createdAt:o.createdAt,customerName:o.customerName,items:o.items,subtotal:o.subtotal,discount:o.couponDiscount,tax:o.tax,total:o.total,pos:o.pos,refunds:o.refunds||[]});
 export function posView(s,p,q){
  permit(p,"pos.sell");const view=q.get("view")||"main",page=Number(q.get("page")||1);if(!Number.isSafeInteger(page)||page<1)fail("Invalid page.");
- const all=shifts(s),own=all.filter(sh=>!p||sh.actorId===actorId(p)),open=own.filter(sh=>sh.status==="Open");
+ const all=shifts(s),own=all.filter(sh=>!p||sh.actorId===actorId(p)),open=own.filter(sh=>sh.status==="Open"&&sh.actorId===actorId(p));
  if(view==="history"){const id=q.get("id"),visible=orders(s).filter(o=>!p||o.pos.actorId===actorId(p)||can(p,"pos.return"));if(id){const o=visible.find(x=>x.id===Number(id));if(!o)fail("Retail receipt unavailable.",404);return {receipt:receipt(o)};}return {total:visible.length,page,rows:visible.slice((page-1)*30,page*30).map(receipt)};}
  if(view==="catalog"){requireEnabled(s);const sh=getShift(s,q.get("shiftId"),p),search=(q.get("search")||"").trim().toLowerCase().slice(0,120);const rows=s.products.filter(x=>x.productType!=="digital").flatMap(x=>(x.variants?.length?x.variants:[null]).map(v=>({productId:x.id,variantId:v?.id||null,name:x.name+(v?" / "+v.label:""),sku:v?.sku||x.sku||"",barcode:x.barcode||"",price:x.salePrice,stock:posStock(s,x,v,sh.warehouseId)}))).filter(x=>!search||[x.name,x.sku,x.barcode].some(y=>y.toLowerCase().includes(search)));return {total:rows.length,page,rows:rows.slice((page-1)*50,page*50)};}
  if(view!=="main")fail("Invalid POS view.");
- return {settings:model(s),locations:locations(s),open:open.map(sh=>shiftView(s,sh)),busyRegisters:all.filter(sh=>sh.status==="Open").map(sh=>sh.registerId),closed:own.filter(sh=>sh.status==="Closed").slice(-30).reverse().map(sh=>shiftView(s,sh)),canDiscount:can(p,"pos.discount"),canReturn:can(p,"pos.return"),canConfigure:!p};
+ return {settings:model(s),locations:locations(s),open:open.map(sh=>shiftView(s,sh)),busyRegisters:all.filter(sh=>sh.status==="Open").map(sh=>sh.registerId),otherOpen:p?[]:all.filter(sh=>sh.status==="Open"&&sh.actorId!=="owner").map(sh=>shiftView(s,sh)),closed:own.filter(sh=>sh.status==="Closed").slice(-30).reverse().map(sh=>shiftView(s,sh)),canDiscount:can(p,"pos.discount"),canReturn:can(p,"pos.return"),canConfigure:!p};
 }
 export function posAction(s,state,p,b,now=Date.now()){
  permit(p,"pos.sell");const at=new Date(now).toISOString(),op=b.operation;
@@ -67,7 +67,7 @@ export function posAction(s,state,p,b,now=Date.now()){
   Object.assign(sh,{status:"Closed",closedAt:at,closedBy:actorName(p),closeId:b.requestId,counted,difference,note,closingTotals});return shiftView(s,sh);
  }
  if(op==="sale"){const prior=s.orders.find(o=>o.requestId===b.requestId);if(prior){if(prior.pos?.kind!=="retail-v1"||prior.pos.actorId!==actorId(p))fail("Sale request unavailable.");return receipt(prior);}
-  const sh=getShift(s,b.shiftId,p),q=quote(s,p,b);if(q.policyRevision!==b.policyRevision||q.total!==money(b.expectedTotal))fail("Price or policy changed. Refresh quote.");
+  const sh=getShift(s,b.shiftId,p),q=quote(s,p,b);if(q.policyRevision!==b.policyRevision||q.quoteKey!==b.quoteKey||q.total!==money(b.expectedTotal))fail("Price or policy changed. Refresh quote.");
   if(b.confirm!==true)fail("Confirm payment received.");const ts=tenders(s,b.tenders,q.total);
   const items=posItems(s,b.items,sh.warehouseId,true,b.requestId),id=state.nextOrder++,customerName=str(b.customerName||"Walk-in customer",160),phone=str(b.phone||"",32,0);
   const o={id,requestId:b.requestId,orderNumber:posOrderNumber(s,id,at),source:"POS",customerName,phone,city:sh.registerName,address:"In-store purchase",country:"PK",fulfillment:"pos",createdAt:at,updatedAt:at,status:"Delivered",booking:"Not required",courier:"",tracking:"",trackingCode:crypto.randomUUID(),isCod:false,paymentVerified:true,paymentMethod:"POS "+ts.map(t=>t.method).join(" + "),paymentReference:"POS:"+b.requestId,subtotal:q.subtotal/100,couponDiscount:q.discount/100,newsletterDiscount:0,loyaltyDiscount:0,shipping:0,tax:q.tax/100,total:q.total/100,weightKg:items.reduce((n,i)=>n+i.weightKg*i.quantity,0),items,pos:{kind:"retail-v1",shiftId:sh.id,registerId:sh.registerId,registerName:sh.registerName,warehouseId:sh.warehouseId,actorId:actorId(p),actorName:actorName(p),tenders:ts,lineTotals:q.lineTotals,returns:[],revision:1}};
@@ -81,7 +81,7 @@ export function posAction(s,state,p,b,now=Date.now()){
   const ts=tenders(s,b.tenders,amount,{refund:true});for(const t of ts){const paid=o.pos.tenders.filter(x=>x.method===t.method).reduce((n,x)=>n+x.amount,0),refunded=o.pos.returns.flatMap(x=>x.tenders).filter(x=>x.method===t.method).reduce((n,x)=>n+x.amount,0);if(refunded+t.amount>paid)fail("Refund exceeds original tender.");}
   if(totals(s,sh).expectedCash<(ts.find(t=>t.method==="Cash")?.amount||0))fail("Cash drawer balance insufficient.");
   const reason=str(b.reason,500);if(b.restock){if(!locations(s).some(x=>x.id===sh.warehouseId))fail("Original warehouse unavailable.");posRestore(s,item,b.quantity,sh.warehouseId,b.requestId);}
-  const r={id:b.requestId,line:b.line,quantity:b.quantity,amount,restocked:b.restock,reason,shiftId:sh.id,tenders:ts,at,actor:actorName(p)};o.pos.returns.push(r);o.pos.revision++;o.updatedAt=at;
+  const taxRefund=Math.round(o.pos.lineTotals[b.line].tax*(old+b.quantity)/item.quantity)-Math.round(o.pos.lineTotals[b.line].tax*old/item.quantity);const r={id:b.requestId,line:b.line,quantity:b.quantity,amount,taxRefund,restocked:b.restock,reason,shiftId:sh.id,tenders:ts,at,actor:actorName(p)};o.pos.returns.push(r);o.pos.revision++;o.updatedAt=at;
   (o.returns??=[]).push({id:r.id,line:r.line,productName:item.productName,quantity:r.quantity,reason,status:"Received",restocked:r.restocked,createdAt:at,updatedAt:at});if(amount)(o.refunds??=[]).push({id:r.id,amount:amount/100,reference:"POS:"+r.id,reason,status:"Recorded",createdAt:at});return receipt(o);
  }
  fail("Unknown POS operation.",400);
