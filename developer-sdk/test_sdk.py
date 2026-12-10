@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 import io
-from buildzy import BuildzyClient, create_pkce, exchange_code, sandbox, verify_webhook, refresh_token
+from buildzy import BuildzyClient, create_pkce, exchange_code, sandbox, verify_webhook, refresh_token, authorization_url
 
 class MockOpener:
     def __init__(self): self.calls=[]
@@ -34,6 +34,15 @@ class SDKTests(unittest.TestCase):
         refresh_token("id","secret",opener=op)
         self.assertEqual(json.loads(op.calls[0].data)["grant_type"],"refresh_token")
         self.assertIsNone(op.calls[0].get_header("Authorization"))
+    def test_browser_authorization(self):
+        from urllib.parse import urlparse, parse_qs
+        callback="https://receiver.example.com/callback"
+        url=urlparse(authorization_url("id",callback,["products.read"],"s"*32,"c"*43))
+        self.assertEqual(url.netloc,"storeengine-dev-web.pages.dev")
+        self.assertEqual(parse_qs(url.query)["redirect_uri"],[callback])
+        op=MockOpener()
+        exchange_code("id","code","verifier",opener=op,redirect_uri=callback)
+        self.assertEqual(json.loads(op.calls[0].data)["redirect_uri"],callback)
     def test_webhook(self):
         sig="v1="+hmac.new(b"secret",b"1000."+b'{"id":1}',hashlib.sha256).hexdigest()
         self.assertTrue(verify_webhook("secret","1000",sig,b'{"id":1}',now=1000))

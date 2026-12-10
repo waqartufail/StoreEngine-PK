@@ -120,6 +120,9 @@ jobs:
       - name: Verify Buildzy Canvas launch and exit
         working-directory: frontend
         run: node tests/buildzyCanvas.mjs
+      - name: Verify private app browser consent in Chromium
+        working-directory: frontend
+        run: node tests/developerConsent.mjs
       - name: Verify mobile PWA service worker in Chromium
         working-directory: frontend
         run: node tests/mobileApp.mjs
