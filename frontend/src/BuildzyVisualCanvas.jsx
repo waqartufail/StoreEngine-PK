@@ -125,6 +125,9 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const header=cleanCanvasHeader(canvas.header),baseCard=cleanCanvasCard(canvas.card);
  const cardTarget=cardScope==="column"?cardColumn:cardRow,ruleKey=canvasRuleKey(cardScope,cardTarget);
  const card=canvasCardForEditor(baseCard,cardScope,cardTarget),rule=baseCard.rules?.[ruleKey];
+ // Keep trailing spaces in the active input while typing; the preview and
+ // published design still use the normalized card label.
+ const editedAddLabel=(cardScope==="default"?canvas.card?.addLabel:canvas.card?.rules?.[ruleKey]?.addLabel)??card.addLabel;
  const previewColumns=device==="mobile"||responsiveGrid?baseCard.mobileColumns:baseCard.desktopColumns;
  const advanced=cleanAdvancedStore(brand.homepage?.advancedStore);
  const welcomePages={...canvasWelcomePages,
@@ -806,7 +809,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <Select label="Price placement" value={card.price} choices={{above:"Above product name",below:"Below product name",overlay:"Price badge on image",back:"Back of card",hidden:"Hide price"}} edit={v=>patchCard("price",v)}/>
          <Select label="Card action" value={card.action==="plus"?"add":card.action} choices={{both:"Add to bag and View details",add:"Add to bag",details:"View details"}} edit={v=>patchCard("action",v)}/>
          {card.action!=="details"&&<><Select label="Add button format" value={card.addFormat} choices={{plus:"Plus sign (+)",text:"Button text"}} edit={v=>patchCard("addFormat",v)}/>
-           {card.addFormat==="text"&&<Input label="Add button text" value={card.addLabel} placeholder="Add to bag" edit={v=>patchCard("addLabel",v)} maxLength={32}/>}</>}
+           {card.addFormat==="text"&&<><Input label="Add button text" value={editedAddLabel} placeholder="Add to bag" edit={v=>patchCard("addLabel",v)} maxLength={32}/><small>Type the label shoppers will see, or leave it blank for “Add to bag”.</small></>}</>}
          <Select label="Show card action on" value={card.actionSide} choices={{front:"Front",back:"Back",both:"Both sides",hidden:"Hide"}} edit={v=>patchCard("actionSide",v)}/>
          <h3>Back of card</h3>
          {card.hover==="none"&&<p>Choose a hover effect to enable the back.</p>}

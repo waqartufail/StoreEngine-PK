@@ -95,16 +95,16 @@
 .bzCanvasCardBack[data-layout=split][data-photo=true] .bzCanvasCardBackInfo{text-align:start;justify-items:start}
 .bzCanvasCardBackHeader>img{width:100%;height:clamp(26px,4vw,64px);object-fit:cover;border-radius:6px}
 .bzCanvasProduct .bzCanvasCardBackInfo{padding:0 2px;gap:2px;font-size:.82rem}
-.bzCanvasCardControls:not(:empty){display:grid;gap:5px;padding:7px}
+.bzCanvasCardControls:not(:empty){display:grid;gap:7px;padding:7px}
 .bzCanvasCardControls:empty{display:none}
 .bzCanvasCardControls .bzVariantSelector :is(select,.bzVariantSelectLabel){width:100%;min-width:0}
-.bzCanvasCardControls[data-side=back]:not(:empty){gap:3px;padding:2px}
-.bzCanvasCardControls[data-side=back] .bzVariantSelector{margin:0;padding:0}
+.bzCanvasCardControls[data-side=back]:not(:empty){gap:7px;padding:2px}
+.bzCanvasCardControls .bzCanvasCardVariant{display:grid;min-width:0}
+.bzCanvasCardControls .bzCanvasCardVariant .bzVariantSelector{height:auto;margin:0;padding:0}
 .bzCanvasCardControls[data-side=back] .bzVariantLabel{font-size:.72rem;margin:0}
 .bzCanvasCardControls[data-side=back] .bzVariantSelector select{min-height:28px;padding:2px 4px;font-size:.76rem}
 .bzCanvasCardControls[data-side=back] .bzCanvasCardActions{gap:2px}
 .bzCanvasCardControls[data-side=back] .bzCanvasCardActions :is(button,a){min-width:0;max-width:100%;min-height:26px;font-size:.76rem;line-height:1.1;padding:4px 5px;text-align:center;white-space:normal}
-.bzCanvasShareMenu button[data-brand=instagram] svg{fill:currentColor}
 .bzCanvasCardBackHeader .bzCanvasCardBackInfo{line-height:1.12}
 .bzCanvasCardControls[data-side=back] .bzVariantSelectLabel{display:grid;gap:2px;line-height:1.1}
 .bzCanvasCardControls[data-side=back] .bzCanvasCardActions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch}
@@ -130,13 +130,13 @@
 .bzCanvasCardFrame>.bzCanvasShare{margin:1px 0 0;flex:none;z-index:2;line-height:1}
 .bzCanvasCardFrame>.bzCanvasShare>button{display:flex;gap:3px;min-height:24px;padding:2px 5px;font-size:.72rem;line-height:1;max-width:100%}
 .bzCanvasCardFrame>.bzCanvasShare>button :is(svg,img){width:14px;height:14px;flex:none}
-.bzCanvasCardFrame .bzCanvasShareMenu{position:absolute;inset-inline:0;bottom:100%;max-height:56px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:2px;border-radius:7px;background:var(--bz-canvas-card-bg,#fff6eb);color:var(--ink,#22152f);justify-content:center}
-/* Keep overflow content reachable via touch, wheel and focus, without drawing
-   tracks inside the card or its Share menu. */
+.bzCanvasCardFrame .bzCanvasShareMenu{flex:none;align-self:stretch;justify-content:center;max-block-size:46px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;gap:0;background:transparent}
 .bzCanvasCardFaceScroll::-webkit-scrollbar,.bzCanvasCardFrame .bzCanvasShareMenu::-webkit-scrollbar{display:none}
-.bzCanvasCardFrame .bzCanvasShareMenu svg{width:14px;height:14px}
-.bzCanvasCardFrame .bzCanvasShareMenu :is(a,button){min-width:23px;min-height:24px;padding:2px}
-.bzCanvasCardFrame .bzCanvasShareError{position:absolute;inset-inline:0;bottom:calc(100% + 30px);background:var(--surface,#fff);color:var(--ink,#22152f);padding:2px;font-size:.67rem;line-height:1.15}
+.bzCanvasCardFrame .bzCanvasShareMenu :is(a,button){min-width:22px;min-height:22px;padding:3px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:inherit}
+.bzCanvasCardFrame .bzCanvasShareMenu :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.bzCanvasCardFrame .bzCanvasShareMenu svg{width:16px;height:16px}
+.bzCanvasCardFrame .bzCanvasShareMenu [data-channel]:not([data-channel=copy]) svg{filter:drop-shadow(0 0 1px #fff)}
+.bzCanvasCardFrame .bzCanvasShareError{position:absolute;inset-inline:0;bottom:100%;background:var(--surface,#fff);color:var(--ink,#22152f);padding:2px;font-size:.67rem;line-height:1.15}
 @keyframes bzCanvasFlipVertical{from{opacity:.55;transform:perspective(560px) rotateX(78deg)}to{opacity:1;transform:perspective(560px) rotateX(0)}}
 @keyframes bzCanvasSlideUp{from{opacity:.3;transform:translateY(24%)}to{opacity:1;transform:translateY(0)}}
 @keyframes bzCanvasTilt{from{opacity:.35;transform:rotate(-9deg) scale(.88)}to{opacity:1;transform:rotate(0) scale(1)}}

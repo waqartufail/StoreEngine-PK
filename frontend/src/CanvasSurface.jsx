@@ -9,8 +9,14 @@ import {CanvasHeaderAction} from "./CanvasHeaderRow";
 export {CanvasIcon} from "./CanvasIcon";
 import {RichContent,isRichText} from "./RichTextEditor";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
+const socialBrandColors={facebook:"#0866ff",whatsapp:"#25d366",x:"#0f1419",linkedin:"#0a66c2",pinterest:"#e60023"};
 export function CanvasSocialIcon({name}){
- return icons[name]?<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]}/></svg>:name==="linkedin"?<span aria-hidden="true">in</span>:<Link2 size={18} aria-hidden="true"/>;
+ const gradient=useId();
+ if(!icons[name])return <Link2 size={18} aria-hidden="true"/>;
+ return <svg className="bzCanvasSocialGlyph" viewBox="0 0 24 24" aria-hidden="true" style={{fill:name==="instagram"?`url(#${gradient})`:socialBrandColors[name]}}>
+   {name==="instagram"&&<defs><linearGradient id={gradient} x1="10%" y1="100%" x2="85%" y2="0%"><stop stopColor="#ffdc80"/><stop offset=".33" stopColor="#f77737"/><stop offset=".64" stopColor="#e1306c"/><stop offset="1" stopColor="#833ab4"/></linearGradient></defs>}
+   <path d={icons[name]}/>
+ </svg>;
 }
 export function canvasBackground(color,image,appearance,ink){
  const colors=paletteTokens(appearance,{fill:appearance?"var(--surface)":color||undefined,ink:appearance?"var(--ink)":ink||undefined});
@@ -137,7 +143,7 @@ function CanvasShare({config,url,name,image,preview}){
    onKeyDown={e=>{if(e.key==="Escape"&&(open||clicked)){e.stopPropagation();e.currentTarget.querySelector("button")?.focus();O(false);C(false);}
      if(e.key==="Tab"){const region=e.currentTarget;requestAnimationFrame(()=>{if(!region.contains(document.activeElement)){O(false);C(false);}});}}}>
     <button type="button" aria-label="Share" aria-expanded={open||clicked} onClick={()=>{Q(false);S("");C(!clicked);if(clicked)O(false);}}><CanvasIcon kind="share" name={config.shareIcon} image={config.shareImage}/>{copied?"Copied":"Share"}</button>
-    {(open||clicked)&&<div className="bzCanvasShareMenu">{channels.map(k=>k==="copy"||k==="instagram"?<button type="button" key={k} data-brand={k==="instagram"?k:undefined} title={k==="instagram"?"Copy link for Instagram":canvasSocial[k]} aria-label={canvasSocial[k]} onClick={()=>copyLink(k==="instagram")}><CanvasSocialIcon name={k}/></button>:<a key={k} href={preview?"#":urls[k]} onClick={preview?e=>e.preventDefault():undefined} aria-label={canvasSocial[k]} title={canvasSocial[k]} target="_blank" rel="noopener noreferrer"><CanvasSocialIcon name={k}/></a>)}</div>}
+    {(open||clicked)&&<div className="bzCanvasShareMenu">{channels.map(k=>k==="copy"||k==="instagram"?<button type="button" key={k} data-channel={k} title={k==="instagram"?"Copy link for Instagram":canvasSocial[k]} aria-label={canvasSocial[k]} onClick={()=>copyLink(k==="instagram")}><CanvasSocialIcon name={k}/></button>:<a key={k} data-channel={k} href={preview?"#":urls[k]} onClick={preview?e=>e.preventDefault():undefined} aria-label={canvasSocial[k]} title={canvasSocial[k]} target="_blank" rel="noopener noreferrer"><CanvasSocialIcon name={k}/></a>)}</div>}
     {status&&<small role="status" className={copied?"bzCanvasScreenReader":"bzCanvasShareError"}>{status}</small>}
  </div>;
 }
@@ -151,7 +157,7 @@ const subscribeCanvasWidth=notify=>{
 export const useCanvasMobileGrid=()=>useSyncExternalStore(subscribeCanvasWidth,mobileCanvas,()=>false);
 export const canvasGridStyle=config=>config?{"--bz-card-desktop":config.desktopColumns,"--bz-card-mobile":config.mobileColumns}:undefined;
 export function canvasAddText(config,t=s=>s){
- return config.addFormat==="plus"?"+":config.addLabel||t("Add to bag");
+ return config.addFormat==="plus"?"+":config.addLabel?.trim()||t("Add to bag");
 }
 export function CanvasProductCard({config,product,url,price,add,variantControl,wishlist,preview=false,test=false,showBack=false}){
  const [pointer,P]=useState(false),[manual,M]=useState(null);
@@ -173,8 +179,14 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
    style={{color:frontColors.ink,"--bz-canvas-card-bg":frontColors.fill,"--bz-canvas-card-tint":config.appearance?.mode==="gradient"?config.appearance.start:frontColors.fill,"--bz-canvas-back-bg":backColors.fill,"--bz-canvas-back-tint":config.backAppearance?.mode==="gradient"?config.backAppearance.start:backColors.fill,"--bz-canvas-back-ink":backColors.ink,"--bz-canvas-name":config.frontNameColor||frontColors.ink,"--bz-canvas-price":config.frontPriceColor||frontColors.ink,"--bz-canvas-image-position":config.imagePosition}}
    tabIndex={canInteract?0:undefined} aria-label={product.name} aria-describedby={canInteract?hint:undefined}
    onPointerEnter={e=>{if(canInteract&&e.pointerType==="mouse"){P(true);M(null);}}}
-   onPointerLeave={e=>{if(back&&e.currentTarget.contains(document.activeElement)&&document.activeElement!==e.currentTarget)M(true);P(false);}}
-   onFocus={e=>{if(canInteract&&back&&e.target!==e.currentTarget&&!pointer)M(true);}}
+   onPointerLeave={e=>{
+     if(e.pointerType!=="mouse"||!pointer)return;
+     // A mouse-selected variant can keep native focus after the pointer leaves.
+     // Return focus to the card before its hovered face unmounts; do not pin it.
+     const card=e.currentTarget;
+     if(manual==null&&card.querySelector(".bzCanvasCardBack")?.contains(document.activeElement))card.focus({preventScroll:true});
+     P(false);
+   }}
    onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))M(null);}}
    onClick={e=>{if(canInteract&&e.nativeEvent.pointerType!=="mouse"&&!isInteractive(e.target))M(!back);}}
    onKeyDown={e=>{if(!canInteract)return;if(e.key==="Escape"&&back){e.stopPropagation();P(false);M(false);e.currentTarget.focus();}else if(e.target===e.currentTarget&&revealKeys.includes(e.key)){e.preventDefault();M(!back);}}}>
@@ -193,7 +205,7 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
              </div>}
            </div>}
            {back&&<div className="bzCanvasCardControls" data-side="back">
-             {variantControl}{backActions&&actions}
+             {variantControl&&<div className="bzCanvasCardVariant">{variantControl}</div>}{backActions&&actions}
            </div>}
          </div></div>
          {back&&shareOnBack&&share()}
@@ -210,7 +222,7 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
                {frontPrice&&config.price==="below"&&<strong className="bzCanvasCardFrontPrice">{price}</strong>}
              </div>}
              {!back&&<div className="bzCanvasCardControls" data-side="front">
-               {(!hasBack||frontActions)&&variantControl}
+               {(!hasBack||frontActions)&&variantControl&&<div className="bzCanvasCardVariant">{variantControl}</div>}
                {frontActions&&actions}
              </div>}
            </div>

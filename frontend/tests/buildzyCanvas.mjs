@@ -217,7 +217,12 @@ try{
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
     await props.getByLabel("Add button format").selectOption(width>600?"plus":"text");
-    if(width<600)await props.getByLabel("Add button text").fill("Buy this tea");
+    if(width<600){
+      const label=props.getByLabel("Add button text");
+      await label.fill("");
+      await label.pressSequentially("Buy this tea");
+      assert.equal(await label.inputValue(),"Buy this tea");
+    }
     await props.getByLabel("Back layout").selectOption("split");
     await props.getByRole("button",{name:"Instagram",exact:true}).click();
     await props.getByLabel("Back image",{exact:true}).selectOption("custom");
@@ -569,7 +574,22 @@ try{
     const add=first.getByRole("button",{name:"Add Karak Chai Blend to bag"});
     assert.ok(await add.isDisabled());
     assert.equal(await variant.locator('option[value="small"]').evaluate(o=>o.disabled),true);
+    await variant.focus();
     await variant.selectOption("large");
+    if(width>600){
+      await shop.mouse.move(0,0);
+      await shop.waitForFunction(()=>document.querySelector(".bzCanvasCardGrid article").dataset.back==="false");
+      assert.equal(await first.getByRole("combobox").count(),0);
+      await first.hover();
+      assert.equal(await variant.inputValue(),"large");
+      await first.locator(".bzCanvasCardBack").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+      const space=await first.evaluate(el=>{
+        const select=el.querySelector(".bzCanvasCardBack select").getBoundingClientRect();
+        const add=el.querySelector(".bzCanvasCardBack .bzCanvasCardActions button").getBoundingClientRect();
+        return add.top-select.bottom;
+      });
+      assert.ok(space>=6);
+    }
     assert.equal(await add.textContent(),width>600?"+":"Buy this tea");
     await first.getByRole("link",{name:"View details",exact:true}).waitFor();
     const backFace=first.locator(".bzCanvasCardBack");
@@ -588,9 +608,16 @@ try{
     }
     assert.equal(await first.locator(":scope > .bzCanvasShare").count(),0);
     assert.equal(await first.locator(".bzCanvasCardBack").getAttribute("data-photo"),"true");
-    await first.getByRole("button",{name:"Share",exact:true}).click();
+    if(width>600)await share.hover();else await share.tap();
     await first.getByRole("link",{name:"WhatsApp",exact:true}).waitFor();
-    assert.equal(await first.locator(".bzCanvasShareMenu").evaluate(el=>getComputedStyle(el).scrollbarWidth),"none");
+    const shareLayout=await first.locator(".bzCanvasShareMenu").evaluate(el=>({
+      scrollbar:getComputedStyle(el).scrollbarWidth,
+      transparent:getComputedStyle(el).backgroundColor,
+      below:el.getBoundingClientRect().top>=el.previousElementSibling.getBoundingClientRect().bottom,
+      whatsapp:getComputedStyle(el.querySelector('[data-channel="whatsapp"] svg')).fill,
+      instagram:el.querySelector('[data-channel="instagram"] linearGradient')?.children.length,
+    }));
+    assert.deepEqual(shareLayout,{scrollbar:"none",transparent:"rgba(0, 0, 0, 0)",below:true,whatsapp:"rgb(37, 211, 102)",instagram:4});
     await ctx.grantPermissions(["clipboard-read","clipboard-write"],{origin:"https://canvas.example"});
     await first.getByRole("button",{name:"Instagram",exact:true}).click();
     await first.getByRole("status").getByText("Link copied. Paste it in Instagram.").waitFor();
