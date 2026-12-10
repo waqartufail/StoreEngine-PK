@@ -761,7 +761,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
     if(api==="/admin/payment-gateway-catalog"&&method==="GET")return merchantGatewayCatalog(state,authorized(state,session));
-    if(api==="/admin/payment-providers/test"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"payment-test:"+shop.id,10);return testPaymentProvider(state,shop,b,env);}
+    if(api==="/admin/payment-providers/test"&&method==="POST"){
+      const shop=authorized(state,session);await throttle(db,"payment-test:"+shop.id,10);
+      const p=shop.paymentProviders?.find(x=>x.id===b.id&&!x.removedAt);
+      if(!p)return testPaymentProvider(state,shop,b,env);
+      const record=async status=>txn(true,d=>{const current=authorized(d,session).paymentProviders?.find(x=>x.id===p.id&&!x.removedAt);if(current&&current.updatedAt===p.updatedAt&&current.environment===p.environment){current.guideConnection={status,checkedAt:new Date().toISOString(),environment:p.environment};}});
+      let result;try{result=await testPaymentProvider(state,shop,b,env);}catch(e){await record("failed");throw e;}
+      if(result.authenticated===true)await record("authenticated");return result;
+    }
     if(api==="/admin/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,authorized(d,session),method,b,env));
     if(api==="/admin/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,authorized(d,session),method,b));
     const gatewayRefundMatch=api.match(/^\/admin\/orders\/(\d+)\/gateway-refund$/);
