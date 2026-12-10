@@ -1,3 +1,4 @@
+import {customStoreApiAllowed} from "../cloudflare/customDomains.mjs";
 import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect,robotsText} from "../checkout-service/seoPublic.mjs";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok){const body=await r.json().catch(()=>null);throw Object.assign(Error(body?.message||"Store unavailable"),{status:r.status,tenantMaintenance:body?.status==="tenant-maintenance"});}return r.json();}
@@ -21,9 +22,8 @@ export async function onRequest(ctx){
   const base="/api/stores/"+route.slug;
   if(u.pathname.startsWith("/api/")){
    const suffix=u.pathname.startsWith(base)?u.pathname.slice(base.length):"!";
-   const get=request.method==="GET"&&/^(|\/revision|\/products\/\d+\/rating)$/.test(suffix);
-   const post=request.method==="POST"&&/^\/(orders|traffic|search-analytics|newsletter|coupon|gift-card|tracking|abandoned|payment-status|customer\/(account|history|addresses|payments|wishlist|rewards)|products\/\d+\/rating)$/.test(suffix);
-   if(!get&&!post||request.headers.get("Origin")&&request.headers.get("Origin")!==u.origin||post&&request.headers.get("X-NW-Request")!=="portal")return new Response("Store unavailable",{status:403,headers});
+   const post=request.method==="POST";
+   if(!customStoreApiAllowed(suffix,request.method)||request.headers.get("Origin")&&request.headers.get("Origin")!==u.origin||post&&request.headers.get("X-NW-Request")!=="portal")return new Response("Store unavailable",{status:403,headers});
    const h=new Headers(request.headers);h.delete("Cookie");h.delete("Authorization");h.delete("Origin");
    return env.API.fetch(new Request(request,{headers:h}));
   }

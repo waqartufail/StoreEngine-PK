@@ -90,7 +90,7 @@ import {
 import { findStoreBySlug, newStoreSlug } from "../checkout-service/storeSlugs.mjs";
 import {regionalDomainView,regionalDomainAction,regionalHostRoute,regionalDestinationHost,regionalRequestCountry,regionalMarketEnabled} from "../checkout-service/regionalDomains.mjs";
 import {executiveDomain,domainStore,merchantDomain,normalizeHostname} from "../checkout-service/domainAddon.mjs";
-import {verifyRetiredRegionalDomain,provisionDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
+import {verifyRetiredRegionalDomain,provisionDomain,inspectDomain,verifyDomain,customDomainResponse,domainRoutingReady,domainSetupStatus,domainTarget} from "./customDomains.mjs";
 
 import {gatewayConfig,paymentHistory,paymentProviders,reconciliation,testPaymentProvider,openPaymentCredentials} from "./paymentFoundation.mjs";
 import {paymentAdapter} from "./paymentAdapters.mjs";
@@ -641,12 +641,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/fraud"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return fraudView(shop,url.searchParams);await throttle(db,"fraud:"+shop.id,30);return txn(true,d=>{const s=authorized(d,session);return method==="PUT"?saveRiskPolicy(s,b):reviewRisk(s,b,"Primary Admin");});}
     if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return staffView(accessShop);await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));try{await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);}catch{console.error("Staff audit outcome unavailable");}return result;}
     if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){
-      const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)});
+      const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),apexReady:domainRoutingReady(env)&&!!env.CUSTOM_DOMAIN_DNS_TOKEN,dnsTarget:domainTarget(env)});
       if(method==="GET")return view(state,shop);
       await throttle(db,"regional-domain:"+shop.id,12);
-      if(!["RegionalConfigure","RegionalConnect","RegionalCancel","RegionalDisconnect"].includes(b.action))fail("Unavailable.",404);
+      if(!["RegionalConfigure","RegionalConnect","RegionalRecheck","RegionalCancel","RegionalDisconnect"].includes(b.action))fail("Unavailable.",404);
       let verified=null;
-      if(b.action==="RegionalConnect"){const row=shop.domainAddon?.regionalDomains?.find(r=>r.requestId===b.requestId&&r.status==="Pending");if(!row||!view(state,shop).unlocked||!regionalMarketEnabled(state,shop,row.country))fail("Regional hostname unavailable.",409);const provisioned=await provisionDomain(env,row);verified=provisioned.ready?{...await verifyDomain(env,row),ready:true}:provisioned;}
+      if(b.action==="RegionalConfigure"&&b.dnsMode==="apex"&&!env.CUSTOM_DOMAIN_DNS_TOKEN)fail("Executive must enable root domain DNS verification first.",503);
+      if(b.action==="RegionalRecheck"){const row=shop.domainAddon?.regionalDomains?.find(r=>r.requestId===b.requestId&&r.status==="Active");if(!row||!view(state,shop).unlocked)fail("Active hostname unavailable.",409);verified=await inspectDomain(env,row);}
+      if(b.action==="RegionalConnect"){const row=shop.domainAddon?.regionalDomains?.find(r=>r.requestId===b.requestId&&r.status==="Pending");if(!row||!view(state,shop).unlocked||!regionalMarketEnabled(state,shop,row.country))fail("Regional hostname unavailable.",409);verified=await provisionDomain(env,row);}
       return txn(true,d=>{const current=authorized(d,session);regionalDomainAction(d,current,b,selfService,normalizeHostname,verified);return view(d,current);});
     }
     if(api==="/admin/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.store_id,10);return securitySettings(env,session,b,method,token);}

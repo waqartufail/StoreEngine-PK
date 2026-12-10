@@ -2,11 +2,11 @@ import {reservedRegionalHost,regionalHostRoute} from "./regionalDomains.mjs";
 // Paid custom-domain entitlement, separate from the store subscription.
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const feeValid=n=>Number.isFinite(n)&&n>0&&n<=10000000&&Math.round(n*100)/100===n;
-export function normalizeHostname(raw){
+export function normalizeHostname(raw,apex=false){
  if(typeof raw!=="string")return "";
  const host=raw.trim().toLowerCase().replace(/\.$/,"");
  // Initial release supports customer subdomains, not apex proxying or wildcards.
- if(host.length>253||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z][a-z0-9-]{1,62}$/.test(host))return "";
+ if(host.length>253||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,}[a-z][a-z0-9-]{1,62}$/.test(host)||(!apex&&host.split(".").length<3))return "";
  if(/\.(localhost|local|internal|test|invalid|example)$/.test(host)||/\.(pages\.dev|workers\.dev|github\.io|cloudflare\.com)$/.test(host))return "";
  return host;
 }

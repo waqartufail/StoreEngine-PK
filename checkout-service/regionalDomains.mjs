@@ -33,12 +33,15 @@ export function regionalDomainAction(state,s,b,selfService,normalize,verified=nu
   if(!regionalMarketEnabled(state,s,b.country))fail("Enable this market first.");
   if(current.some(r=>r.country===b.country&&r.status==="Pending"))fail("Cancel or connect the pending hostname first.");
   if(current.filter(r=>!r.cleanedAt).length>=40||current.length>=200)fail("Regional domain history limit reached; contact Executive.");
-  const host=normalize(b.hostname);if(!host)fail("Enter a valid custom subdomain.",400);
+  const mode=b.dnsMode||"subdomain";if(!["subdomain","apex"].includes(mode))fail("Choose a supported DNS mode.",400);const host=normalize(b.hostname,mode==="apex");if(!host)fail("Enter a valid exact custom hostname. Wildcards are not supported.",400);
   if(reservedRegionalHost(state,host)||state.stores.some(x=>{const d=x.domainAddon||{};return d.domain?.hostname===host||d.previousActive?.hostname===host||(d.retiredDomains||[]).some(r=>r.hostname===host&&!r.cleanedAt&&!r.reclaimedAt);}))fail("Hostname is already reserved.");
-  s.domainAddon={...s.domainAddon,regionalDomains:[...current,{country:b.country,hostname:host,requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),status:"Pending",requestedAt:new Date().toISOString()}]};
+  s.domainAddon={...s.domainAddon,regionalDomains:[...current,{country:b.country,hostname:host,dnsMode:mode,requestId:crypto.randomUUID(),verificationToken:crypto.randomUUID(),status:"Pending",requestedAt:new Date().toISOString()}]};
  }else if(b.action==="RegionalConnect"){
   if(!row||row.status!=="Pending"||!regionalMarketEnabled(state,s,row.country)||!verified||verified.hostname!==row.hostname||verified.requestId!==row.requestId||!verified.cloudflareId)fail("Regional domain request or DNS evidence changed.");
-  const now=new Date().toISOString();s.domainAddon={...s.domainAddon,regionalDomains:current.map(r=>r===row?{...r,cloudflareId:verified.cloudflareId,...(verified.ready?{status:"Active",activatedAt:now,checkedAt:now}: {})}:verified.ready&&r.country===row.country&&r.status==="Active"?{...r,status:"Retired",redirect:true,retiredAt:now}:r)};
+  const now=new Date().toISOString();s.domainAddon={...s.domainAddon,regionalDomains:current.map(r=>r===row?{...r,cloudflareId:verified.cloudflareId,dnsCheck:verified.dnsCheck||null,pagesStatus:verified.pagesStatus||null,checkedAt:new Date().toISOString(),...(verified.ready?{status:"Active",activatedAt:now,checkedAt:now}: {})}:verified.ready&&r.country===row.country&&r.status==="Active"?{...r,status:"Retired",redirect:true,retiredAt:now}:r)};
+ }else if(b.action==="RegionalRecheck"){
+  if(!row||row.status!=="Active"||!verified||verified.hostname!==row.hostname||verified.requestId!==row.requestId||verified.cloudflareId!==row.cloudflareId)fail("Active hostname identity changed.");
+  s.domainAddon={...s.domainAddon,regionalDomains:current.map(r=>r===row?{...r,dnsCheck:verified.dnsCheck,pagesStatus:verified.pagesStatus,checkedAt:new Date().toISOString(),health:verified.ready?"Ready":"Needs attention"}:r)};
  }else if(b.action==="RegionalDisconnect"||b.action==="RegionalCancel"){
   if(!row||b.confirm!==true||row.status!==(b.action==="RegionalCancel"?"Pending":"Active"))fail("Confirm current regional hostname removal.");
   s.domainAddon={...s.domainAddon,regionalDomains:current.map(r=>r===row?{...r,status:"Retired",redirect:false,retiredAt:new Date().toISOString()}:b.action==="RegionalDisconnect"&&r.country===row.country&&r.status==="Retired"?{...r,redirect:false}:r)};
