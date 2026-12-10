@@ -1,3 +1,4 @@
+import {mobileManifest,mobileAssets} from "../checkout-service/mobileApp.mjs";
 import {customStoreApiAllowed} from "../cloudflare/customDomains.mjs";
 import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect,robotsText} from "../checkout-service/seoPublic.mjs";
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
@@ -9,12 +10,16 @@ export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
  const platform=/^(?:[a-z0-9-]+\.)?(?:storeengine-dev-web|storeengine-qa-web|storeenginepk)\.pages\.dev$/.test(u.hostname);
  const lookup=async(q)=>api(env,u,"/domain-route?"+new URLSearchParams(q));
+ const manifest=data=>Response.json(data,{headers:{...headers,"Content-Type":"application/manifest+json; charset=utf-8"}});
+ const mobileAsset=async()=>{if(request.method!=="GET")return new Response("Unavailable",{status:405,headers});const asset=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin)));if(!asset.ok)return new Response("Unavailable",{status:404,headers});const h=new Headers(asset.headers);h.set("Cache-Control","no-cache");h.set("X-Content-Type-Options","nosniff");if(u.pathname.endsWith(".js")){h.set("Content-Type","application/javascript; charset=utf-8");h.set("Service-Worker-Allowed","/");}return new Response(asset.body,{status:asset.status,headers:h});};
  const redirect=(host,slug,market=null)=>{const target=new URL(host?"https://"+host+"/":u.origin+"/");if(!host)target.searchParams.set("store",slug);for(const k of ["product","category","collection","order","page","policy","wishlist","blog","lang","market","affiliate","buildzyPayment","tracker"])if(u.searchParams.has(k))target.searchParams.set(k,u.searchParams.get(k));if(market)target.searchParams.delete("market");return Response.redirect(target.href,302);};
  if(!platform){
   if(u.pathname.startsWith("/.well-known/acme-challenge/"))return next();
   if(!env.API)return new Response("Store unavailable",{status:503,headers});
   let route;try{route=await lookup({host:u.hostname});}catch{return new Response("Store unavailable",{status:503,headers});}
   if(!route?.slug||!route.primary)return new Response("Store unavailable",{status:404,headers});
+  if(mobileAssets.has(u.pathname))return route.redirect?new Response("Unavailable",{status:404,headers}):mobileAsset();
+  if(u.pathname==="/buildzy-mobile.webmanifest"){if(request.method!=="GET"||route.redirect||u.searchParams.get("role")!=="store"||u.searchParams.get("store")!==route.slug)return new Response("Unavailable",{status:404,headers});try{const d=await api(env,u,"/stores/"+route.slug+"/seo");return manifest(mobileManifest({role:"store",slug:route.slug,brand:d.brand.name,policy:d.mobileApp,custom:true,market:route.market}));}catch{return new Response("Unavailable",{status:404,headers});}}
   const page=["/","/index.html","/store.html"].includes(u.pathname);
   if(page&&request.method==="GET"&&!route.market&&!route.redirect&&/^[A-Z]{2}$/.test(u.searchParams.get("market")||"")){try{const destination=await lookup({store:route.slug,market:u.searchParams.get("market")});if(destination?.market&&destination.slug===route.slug&&destination.primary&&destination.primary!==u.hostname)return redirect(destination.primary,route.slug,destination.market);}catch{}}
   if(page&&request.method==="GET"&&(route.redirect||u.searchParams.has("store")||route.market&&u.searchParams.has("market")))return redirect(route.primary,route.slug,route.market);
@@ -43,6 +48,8 @@ export async function onRequest(ctx){
    return new Response(replaceHead(html,seoHead({origin:u.origin,language:u.searchParams.get("lang"),slug:route.slug,brand:d.brand,product,productId:id,...pageRecord(u,d),custom:true,privatePage:u.searchParams.has("order")||status!==200})),{status,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY"}});
   }catch(e){return e.tenantMaintenance?maintenancePage():new Response("Store unavailable",{status:503,headers});}
  }
+ if(mobileAssets.has(u.pathname))return mobileAsset();
+ if(u.pathname==="/buildzy-mobile.webmanifest"){if(request.method!=="GET")return new Response("Unavailable",{status:405,headers});try{const role=u.searchParams.get("role");if(role==="admin")return manifest(mobileManifest({role}));const slug=u.searchParams.get("store");if(role!=="store"||!valid(slug))throw Error("Unknown store");const d=await api(env,u,"/stores/"+slug+"/seo");return manifest(mobileManifest({role,slug,brand:d.brand.name,policy:d.mobileApp,market:u.searchParams.get("market")}));}catch{return new Response("Unavailable",{status:404,headers});}}
  const oldSlug=u.searchParams.get("store")||u.pathname.match(/^\/store\/([a-z0-9-]+)\/?$/)?.[1];
  if(env.API&&request.method==="GET"&&(["/","/index.html","/store.html"].includes(u.pathname)||/^\/store\/[a-z0-9-]+\/?$/.test(u.pathname))&&valid(oldSlug)){try{const route=await lookup({store:oldSlug,market:u.searchParams.get("market")||""});if(route?.primary)return redirect(route.primary,route.slug,route.market);}catch{}}
  if(request.method!=="GET")return next();

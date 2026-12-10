@@ -2111,3 +2111,6 @@ code {
 @keyframes merchantLogoVertical{0%,18%{transform:perspective(520px) rotateX(0deg)}82%,100%{transform:perspective(520px) rotateX(360deg)}}
 @keyframes merchantLogoHorizontal{0%,18%{transform:perspective(520px) rotateY(0deg)}82%,100%{transform:perspective(520px) rotateY(360deg)}}
 @media(prefers-reduced-motion:reduce){.loadingLogoFlip{animation:none!important}}
+
+/* Mobile installation controls: touch friendly without obscuring Canvas or checkout. */
+.bzMobileControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;position:relative}.bzMobileControl>button{min-height:44px;white-space:nowrap}.bzMobileHelp{position:fixed;z-index:10000;inset:auto 12px max(12px,env(safe-area-inset-bottom)) 12px;max-width:480px;margin:auto;padding:16px;border:1px solid #94a3b8;border-radius:12px;background:#fff;color:#172554;box-shadow:0 10px 32px #0004}.bzMobileHelp button{min-height:44px}.bzMobileControl>span{font-size:12px;color:inherit}@media(display-mode:standalone){body{padding-bottom:env(safe-area-inset-bottom)}}

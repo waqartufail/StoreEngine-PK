@@ -1,3 +1,4 @@
+import {buildMobileAssets} from "./mobileAssets.mjs";
 import { build } from "esbuild";
 import { writeFile, mkdir, copyFile, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -102,6 +103,7 @@ for (const file of ["index.html", "admin.html","executive.html"]) {
     ),
   );
 }
+await buildMobileAssets(root);
 await writeFile(new URL("github-pages/buildzy-release.json",root),JSON.stringify({commit:release})+"\n");
 // The full-source repository can itself be the Pages publishing root.
 for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {

@@ -20,6 +20,8 @@ export function connectedStoreClient(apiOrigin,slug,fetcher=fetch){
       "/stores/" + slug + "/affiliate-click",
       "/stores/" + slug + "/customer/rewards",
       "/stores/" + slug + "/customer/marketing",
+      "/stores/" + slug + "/support",
+      "/stores/" + slug + "/wholesale",
       "/stores/" + slug + "/abandoned",
       "/stores/" + slug + "/gift-card",
       "/stores/" + slug + "/tracking",
