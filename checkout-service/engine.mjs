@@ -383,7 +383,7 @@ function checkout(s, state, b) {
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
   if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, ...delivery } = b;
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, pos:ignoredPos, ...delivery } = b;
   const o = {
     ...delivery,
     socialAttribution:b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
@@ -2668,7 +2668,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if(arg==="bulk"&&method==="POST"){
       if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>50||new Set(b.ids).size!==b.ids.length||!["Confirmed","Processing","Shipped","Delivered"].includes(b.status))fail("Check bulk order selection.");
       const rows=b.ids.map(id=>s.orders.find(o=>o.id===id));
-      if(rows.some(o=>!o||o.status==="Cancelled"||o.returns?.some(r=>r.status!=="Rejected")))fail("Bulk update contains unavailable orders.",409);
+      if(rows.some(o=>!o||o.pos||o.status==="Cancelled"||o.returns?.some(r=>r.status!=="Rejected")))fail("Bulk update contains unavailable orders.",409);
       for(const o of rows)requireFraudRelease(o);
       const sequence=["Pending","Confirmed","Processing","Shipped","Delivered"];
       if(rows.some(o=>sequence.indexOf(o.status)>sequence.indexOf(b.status)))fail("Bulk updates cannot move orders backwards.",409);
@@ -2679,6 +2679,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     const o = s.orders.find((x) => x.id === Number(arg));
     if (!o) fail("Order unavailable.", 404);
     if (method === "GET") return o;
+    if(o.pos)fail("Manage this retail order in Point of Sale.",409);
     if((action==="status"&&b.status!=="Cancelled")||["tracking","digital-fulfilled"].includes(action))requireFraudRelease(o);
     if(action==="edit"&&method==="PATCH"){
       if(!["Pending","Confirmed","Processing"].includes(o.status)||o.paymentVerified||o.refunds?.length||o.returns?.length||!["Unbooked","Not required"].includes(o.booking)||o.digitalFulfilled)fail("Order cannot be edited after payment verification, shipment or return activity.",409);
@@ -2839,3 +2840,33 @@ export {
   seed,
   store
 };
+// Trusted authenticated POS only. Uses the same inventory allocation,
+// reservations, bundle refresh and cost snapshot as the commerce engine.
+export function posStock(s,p,v,warehouse){
+ if(!p||p.productType==="digital")return 0;
+ if(p.productType==="bundle")return Math.min(availableStock(s,p),...(p.bundleItems||[]).map(i=>{const child=s.products.find(x=>x.id===i.productId);return child&&!child.variants?.length&&child.productType!=="bundle"&&child.productType!=="digital"?Math.floor(posStock(s,child,null,warehouse)/i.quantity):0;}));
+ return Math.max(0,Math.min(availableStock(s,p,v),allocation(v||p)[warehouse]||0));
+}
+export function posItems(s,requested,warehouse,commit=false,reference=""){
+ const seen=new Set();if(!Array.isArray(requested)||!requested.length||requested.length>100)fail("Add between 1 and 100 retail lines.");
+ // Check aggregate demand, including overlapping bundle components, before writing.
+ const demand=new Map(),add=(p,v,qty)=>{const key=JSON.stringify([p.id,v?.id||null]),old=demand.get(key);demand.set(key,{p,v,qty:(old?.qty||0)+qty});};
+ const items=requested.map(i=>{
+  const p=s.products.find(x=>x.id===i.productId);if(!p||p.productType==="digital"||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Invalid retail item.",409);
+  const v=variantFor(p,i.variantId),key=JSON.stringify([p.id,v?.id||null]);if(seen.has(key))fail("Combine duplicate retail lines.");seen.add(key);
+  if(posStock(s,p,v,warehouse)<i.quantity)fail("Retail warehouse stock changed.",409);
+  const bundleComponents=p.productType==="bundle"?p.bundleItems.map(x=>{const child=s.products.find(y=>y.id===x.productId),quantity=x.quantity*i.quantity;if(!child||child.variants?.length||child.productType==="digital"||child.productType==="bundle")fail("Invalid bundle.",409);add(child,null,quantity);return {productId:child.id,quantity,warehouses:[{warehouseId:warehouse,quantity}]};}):null;
+  if(!bundleComponents)add(p,v,i.quantity);
+  if(!Number.isFinite(p.salePrice)||p.salePrice<0)fail("Invalid retail price.");
+  return {id:p.id,productId:p.id,productName:p.name+(v?" / "+v.label:""),productType:p.productType||"physical",...(v?{variantId:v.id,variantLabel:v.label,sku:v.sku}:{}),quantity:i.quantity,unitPrice:p.salePrice,listPrice:Math.max(p.price||0,p.salePrice),weightKg:p.weightKg||0,...(bundleComponents?{bundleComponents}:{warehouses:[{warehouseId:warehouse,quantity:i.quantity}]})};
+ });
+ for(const {p,v,qty} of demand.values())if(posStock(s,p,v,warehouse)<qty)fail("Combined retail demand exceeds warehouse stock.",409);
+ if(commit){for(const {p,v,qty} of demand.values()){takeWarehouse(v||p,qty,[warehouse]);if(v)v.stock-=qty;inventoryMovement(p,p.stock,p.stock-qty,"POS sale",reference);p.stock-=qty;p.version=(p.version||0)+1;}refreshBundles(s);}
+ return items;
+}
+export function posRestore(s,item,quantity,warehouse,reference){
+ const parts=item.bundleComponents?item.bundleComponents.map(x=>({productId:x.productId,quantity:x.quantity/item.quantity*quantity})): [{productId:item.productId,variantId:item.variantId,quantity}];
+ for(const x of parts){const p=s.products.find(y=>y.id===x.productId);if(!p||p.productType==="bundle"||p.productType==="digital"||!Number.isSafeInteger(x.quantity)||x.quantity<1||!Number.isSafeInteger(p.stock+x.quantity))fail("Original retail inventory requires manual review.",409);const v=variantFor(p,x.variantId);restoreWarehouse(v||p,x.quantity,[{warehouseId:warehouse,quantity:x.quantity}]);if(v)v.stock+=x.quantity;inventoryMovement(p,p.stock,p.stock+x.quantity,"POS return",reference);p.stock+=x.quantity;p.version=(p.version||0)+1;}
+ refreshBundles(s);
+}
+export function posOrderNumber(s,id,at){let journey;try{journey=JSON.parse(s.brand.homepage?.layout||"{}").journey;}catch{}return formatOrderNumber(id,at,readJourney(journey).number);}

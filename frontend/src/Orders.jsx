@@ -157,7 +157,7 @@ export function Detail({ id, settings }) {
       <Message text={a.message} />
       {o && (
         <>
-          <h1>Order #{o.id}</h1>{o.fraudRisk&&<section className="panel" role="status"><h3>Fraud screening: {o.fraudRisk.level} · {o.fraudRisk.status}</h3><p>Risk score {o.fraudRisk.score}/100. {fraudHeld(o)?"Fulfillment blocked — review in Order Management → Fraud Detection & Review.":"Risk screening is not proof of fraud."}</p></section>}
+          <h1>Order #{o.id}</h1>{o.pos&&<p role="status">Retail POS receipt — use Point of Sale for returns and payment reconciliation.</p>}{o.fraudRisk&&<section className="panel" role="status"><h3>Fraud screening: {o.fraudRisk.level} · {o.fraudRisk.status}</h3><p>Risk score {o.fraudRisk.score}/100. {fraudHeld(o)?"Fulfillment blocked — review in Order Management → Fraud Detection & Review.":"Risk screening is not proof of fraud."}</p></section>}
           <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand,settings.config))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,false,settings.config))}>Print invoice</button>{!fraudHeld(o)&&o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true,settings.config))}>Print shipping label</button>}</div></section>
           <div className="authGrid">
             <section className="panel">
