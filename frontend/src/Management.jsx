@@ -124,7 +124,7 @@ export function Admin({ settings, refresh, logout }) {
   const [canvasOpen,setCanvasOpen]=useState(false);
   const canvasLauncher=useRef(null),canvasScroll=useRef(null);
   const canvasAction=useAction();
-  const [tab, setTab] = useState(tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
+  const [tab, setTab] = useState(new URLSearchParams(location.search).get("developer_auth")==="1"?"developerCenter":tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
   const [paymentProviders,setPaymentProviders]=useState([]);
   const [selectedPayment,setSelectedPayment]=useState("");
@@ -431,8 +431,8 @@ export function AccountPortal({ role, Dashboard }) {
   if (!ready) return <PortalLoading role={role} theme={executiveTheme} merchant={role==="admin"?cachedAdminBrand():null}/>;
   if (!session) return <LoginPage role={role} theme={role==="owner"?executiveTheme:cachedAdminBrand()?.theme} reason={reason} onLogin={async () => {
     if (role === "admin") {
-      if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
-      setTabLocation("dashboard");
+      if(new URLSearchParams(location.search).get("developer_auth")==="1"){setTabLocation("developerCenter");}else{if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
+      setTabLocation("dashboard");}
     }
     await load();
   }} />;

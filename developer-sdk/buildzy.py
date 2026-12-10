@@ -43,8 +43,11 @@ def _request(url, method="GET", token=None, body=None, opener=None):
         exc.close()
         raise BuildzyError(status,request_id) from None
 
-def exchange_code(client_id,code,verifier,environment="dev",opener=None):
-    return _request(ORIGINS[environment]+"/api/developer/token","POST",body={"grant_type":"authorization_code","client_id":client_id,"code":code,"code_verifier":verifier},opener=opener)
+def authorization_url(client_id,redirect_uri,scopes,state,challenge,environment="dev"):
+    return ORIGINS[environment]+"/admin.html?"+urlencode({"developer_auth":"1","client_id":client_id,"redirect_uri":redirect_uri,"scope":" ".join(scopes),"state":state,"response_type":"code","code_challenge":challenge,"code_challenge_method":"S256"})+"#/admin#developerCenter"
+
+def exchange_code(client_id,code,verifier,environment="dev",opener=None,redirect_uri=None):
+    return _request(ORIGINS[environment]+"/api/developer/token","POST",body={"grant_type":"authorization_code","client_id":client_id,"code":code,"code_verifier":verifier,**({"redirect_uri":redirect_uri} if redirect_uri else {})},opener=opener)
 
 def refresh_token(client_id,token,environment="dev",opener=None):
     return _request(ORIGINS[environment]+"/api/developer/token","POST",body={"grant_type":"refresh_token","client_id":client_id,"refresh_token":token},opener=opener)

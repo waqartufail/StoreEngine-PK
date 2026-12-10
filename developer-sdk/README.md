@@ -13,7 +13,7 @@ Each environment has independent credentials, database and API base /api/v1. Use
 1. Primary Admin enables Public API and registers a private app in Developer Tools → Developer Center. Obtain its Client ID.
 2. On your own server, call createPkce() / create_pkce(). Save the private verifier securely; give only the challenge to the merchant.
 3. Admin selects Authorize, checks scopes and explicitly approves. Transfer the one-time code securely within five minutes.
-4. Exchange using JSON POST /api/developer/token with grant_type=authorization_code, client_id, code and code_verifier. The bearer token expires in one hour. Store the rotating refresh token securely; call refreshToken / refresh_token with client ID before its 30-day expiration. Persist both replacement tokens atomically and never use the previous refresh token again. This manual PKCE flow is not a standard browser redirect OAuth provider.
+4. Exchange using JSON POST /api/developer/token with grant_type=authorization_code, client_id, code and code_verifier. The bearer token expires in one hour. Store the rotating refresh token securely; call refreshToken / refresh_token with client ID before its 30-day expiration. Persist both replacement tokens atomically and never use the previous refresh token again. Manual PKCE remains supported; browser consent is available using a registered callback.
 5. Use the access token only in the selected environment. One active app token; a new exchange replaces the old one. Editing/disabling/revoking the app removes existing access.
 
 ## JavaScript example
@@ -46,3 +46,6 @@ Webhook receiver: verify X-Buildzy-Signature and X-Buildzy-Timestamp with verify
 
 ## Help and release notes
 v1.0.0: private app registrations, scoped authorization, synthetic examples, API v1 client and webhook verification. Contact Buildzy Support via Admin → Store Settings → Buildzy Support. Public marketplace apps, app billing and developer partner accounts are separate upcoming features.
+
+## Browser authorization
+Register the exact HTTPS callback URL on the private app (no query or fragment). Generate PKCE and a cryptographically random state on the integration server; persist both with the initiating session. Use authorizationUrl / authorization_url to open the merchant consent screen. Buildzy verifies the registered callback and scopes, then redirects with code and state (or access_denied and state). Verify the returned state against your session before exchanging the code with the original verifier and exact redirect_uri. Token endpoint accepts JSON or application/x-www-form-urlencoded. Never log callback codes. This flow is for merchant-owned private apps, not a public cross-tenant OAuth provider.
