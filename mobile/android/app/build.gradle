@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+def envName = providers.gradleProperty("buildzyEnvironment").orElse("dev").get()
+def origins = [dev:"https://storeengine-dev-web.pages.dev",qa:"https://storeengine-qa-web.pages.dev",production:"https://storeenginepk.pages.dev"]
+if (!origins.containsKey(envName)) throw new GradleException("Invalid Buildzy environment")
+android {
+    namespace 'com.buildzy.mobile'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.buildzy.mobile'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+        buildConfigField 'String','ORIGIN','"'+origins[envName]+'"'
+        if(envName!="production") applicationIdSuffix "."+envName
+    }
+    buildFeatures { buildConfig true }
+    flavorDimensions += 'role'
+    productFlavors {
+        merchant { dimension 'role'; applicationIdSuffix '.merchant'; resValue 'string','app_name','Buildzy Merchant'; buildConfigField 'boolean','MERCHANT','true' }
+        customer { dimension 'role'; applicationIdSuffix '.customer'; resValue 'string','app_name','Buildzy Shopping'; buildConfigField 'boolean','MERCHANT','false' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.browser:browser:1.8.0' }

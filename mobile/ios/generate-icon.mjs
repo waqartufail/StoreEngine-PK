@@ -1,0 +1,1 @@
+import {mobilePng} from "../../frontend/local/mobileAssets.mjs";import {writeFile} from "node:fs/promises";await writeFile(new URL("./Assets.xcassets/AppIcon.appiconset/AppIcon.png",import.meta.url),mobilePng(1024));

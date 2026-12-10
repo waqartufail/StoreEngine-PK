@@ -1,0 +1,67 @@
+name: Buildzy native mobile packages
+on:
+  push:
+    branches: [dev]
+    paths: ['mobile/**', '.github/workflows/mobile-native.yml', 'frontend/local/mobileAssets.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build merchant and customer APK and AAB
+        working-directory: mobile/android
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          gradle --no-daemon :app:assembleMerchantDebug :app:assembleCustomerDebug :app:bundleMerchantRelease :app:bundleCustomerRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buildzy-dev-android
+          path: |
+            mobile/android/app/build/outputs/apk/**/*.apk
+            mobile/android/app/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Generate Xcode project and icons
+        working-directory: mobile/ios
+        run: |
+          brew install xcodegen
+          node generate-icon.mjs
+          xcodegen generate
+      - name: Build both unsigned iOS simulator apps
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          for scheme in BuildzyMerchant BuildzyShopping; do
+            xcodebuild -project BuildzyMobile.xcodeproj -scheme "$scheme" -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "build/$scheme" CODE_SIGNING_ALLOWED=NO build
+          done
+          mkdir -p artifacts
+          for scheme in BuildzyMerchant BuildzyShopping; do
+            ditto -c -k --keepParent "build/$scheme/Build/Products/Debug-iphonesimulator/$scheme.app" "artifacts/$scheme-simulator.zip"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buildzy-dev-ios-simulator
+          path: mobile/ios/artifacts/*.zip
+          if-no-files-found: error
