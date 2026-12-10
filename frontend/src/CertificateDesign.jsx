@@ -1,3 +1,4 @@
+import {CertificateProviderMark,CertificateProviderArtwork,providerIdentity} from "./CertificateProviderArtwork";
 import React from "react";
 import BuildzyLogo from "./BuildzyLogo";
 import {Package,LayoutDashboard,ClipboardList,Users,Palette,ShoppingCart,Search,Megaphone,Truck,CreditCard,ChartNoAxesCombined,Globe,Code,Store,Award} from "lucide-react";
@@ -7,7 +8,8 @@ const providers={amazon:"Amazon",tiktok:"TikTok Shop",meta:"Facebook & Instagram
 // This renderer is a preview until a trusted certificate registry issues records.
 export default function CertificateDesign({policy,provider="",recipient="Sample recipient",store="Sample store",environment="DEV"}){
  const [Symbol,caption]=styles[policy.id]||[Award,"Achievement"];
- const name=providers[provider]||provider;
+ const identity=providerIdentity(policy.id,provider);
+ const name=identity?.[0]||providers[provider]||provider;
  const env=["DEV","QA","PROD"].includes(environment)?environment:"UNVERIFIED";
- return <article className={"bzCertificate bzCertificate-"+policy.id} aria-label="Certificate design preview"><header><BuildzyLogo theme="royal" subtitle="BUILD · CUSTOMIZE · LAUNCH"/><strong>{env!=="PROD"?"— "+env:""}</strong></header><div className="bzCertificateSeal"><Symbol size={64}/></div><main><h2>CERTIFICATE OF ACHIEVEMENT</h2><p>Design preview presented to</p><h3>{recipient}</h3>{name&&<div className="bzCertificateProvider">{name}</div>}<h4>{policy.title}</h4><p>{caption}{name?" · "+name:""}</p><div className="bzCertificateArtwork" aria-hidden="true"><Symbol size={96}/><Award size={55}/></div><p>Store: {store}</p></main><footer>DESIGN PREVIEW — NOT AN ISSUED CERTIFICATE {env!=="PROD"?" · "+env+" ENVIRONMENT":""}</footer></article>;
+ return <article className={"bzCertificate bzCertificate-"+policy.id} data-provider={identity?provider:undefined} aria-label="Certificate design preview"><header><BuildzyLogo theme="royal" subtitle="BUILD · CUSTOMIZE · LAUNCH"/><strong>{env!=="PROD"?"— "+env:""}</strong></header><div className="bzCertificateSeal">{identity?<CertificateProviderMark kind={policy.id} id={provider}/>:<Symbol size={64}/>}</div><main><h2>CERTIFICATE OF ACHIEVEMENT</h2><p>Design preview presented to</p><h3>{recipient}</h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider}/>:name}</div>}<h4>{policy.title}</h4><p>{caption}{name?" · "+name:""}</p>{identity?<CertificateProviderArtwork kind={policy.id} id={provider}/>:<div className="bzCertificateArtwork" aria-hidden="true"><Symbol size={96}/><Award size={55}/></div>}<p>Store: {store}</p></main><footer>DESIGN PREVIEW — NOT AN ISSUED CERTIFICATE {env!=="PROD"?" · "+env+" ENVIRONMENT":""}</footer></article>;
 }
