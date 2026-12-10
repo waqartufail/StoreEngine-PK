@@ -13,7 +13,7 @@ export const adminModules=[
  {id:"payments",name:"Payments",items:["payments"]},
  {id:"analytics",name:"Analytics & Reporting",items:["salesReports","profitLoss","productPerformance","acquisitionReports","conversionReports","averageOrderValue","trafficSources","abandonedReports","returningCustomers","customReportBuilder","traffic","cookieConsent"]},
  {id:"domains",name:"Custom Domain",items:["domainPayment","domainConfig"]},
- {id:"developers",name:"Developer Tools",items:["publicApi","webhooks"]},
+ {id:"developers",name:"Developer Tools",items:["developerCenter","publicApi","webhooks"]},
  {id:"settings",name:"Store Settings",items:["publish","profile","staffAccess","platformSupport","mobileApp"]}
 ];
 export const pagePermissions=Object.freeze(Object.fromEntries(adminModules.flatMap(m=>m.items.map(page=>[page,"admin."+m.id+"."+page]))));
