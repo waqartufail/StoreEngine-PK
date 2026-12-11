@@ -203,6 +203,9 @@ try{
     await page.waitForFunction(()=>document.activeElement===document.querySelector('section[aria-labelledby="bz-canvas-launch-title"] button'));
     assert.ok(await shell.isVisible());
     await launcher.click();
+    await canvas.waitFor();
+    assert.equal(await canvas.count(),1,"Reopening Canvas must mount exactly one workspace");
+    assert.equal(await toolbox.locator('.bzVisualTools button[data-canvas-block-type="hero"]').count(),1,"Hero toolbox control must not duplicate on reopen");
     if(width>600){
       const transfer=await page.evaluateHandle(()=>new DataTransfer());
       await toolbox.locator('.bzVisualTools button[data-canvas-block-type="hero"]').dispatchEvent("dragstart",{dataTransfer:transfer});
