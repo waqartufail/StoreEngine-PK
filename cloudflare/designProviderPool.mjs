@@ -77,7 +77,7 @@ const codeFor=(err)=>err?.code==="design-refused"?"refused":
  ["unavailable","quota","configuration","invalid-output","refused"].includes(err?.code)?err.code:
  ["design-provider-quota","design-provider-billing"].includes(err?.code)||err?.status===429||/quota|rate.limit|neurons/i.test(String(err?.message||""))?"quota":
  ["design-provider-auth","design-provider-model"].includes(err?.code)?"configuration":"unavailable";
-export async function routeDesign(env,{storeId,allowed,system,brief,image,parse,reserveFirst,reserveFallback,ignoreCooldown=false,now=Date.now()}){
+export async function routeDesign(env,{storeId,allowed,system,brief,image,parse,reserveFirst,reserveFallback,quotaStatus="design-pool-unavailable",ignoreCooldown=false,now=Date.now()}){
  const candidates=definitions.filter(p=>allowed.includes(p.id)&&(!image||p.vision)&&config(env,p));
  if(!candidates.length)return {status:image?"reference-image-unavailable":"design-pool-unavailable"};
  const order=candidates.filter(p=>!p.paid);
@@ -90,7 +90,7 @@ export async function routeDesign(env,{storeId,allowed,system,brief,image,parse,
   if(remaining<1200)break;
   if(!ignoreCooldown&&Date.now()<(quiet.get(item.id)||0))continue;
   if(calls++===0)await reserveFirst();
-  else if(!await reserveFallback())return {status:"design-pool-unavailable"};
+  else if(!await reserveFallback())return {status:quotaStatus};
   try{
    const body=await run(env,item,config(env,item),system,brief,image,Math.min(remaining,sequence.length>1?10_000:32_000));
    // The shared design contract explicitly uses an empty sections object to decline a prompt.

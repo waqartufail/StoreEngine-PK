@@ -25,7 +25,7 @@ try{
   const ctx=await browser.newContext({viewport:{width,height:880},hasTouch:width<600,isMobile:width<600});
   const page=await ctx.newPage(),errors=[],requests=[];page.setDefaultTimeout(10000);page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
   let providerUp=width>600,openAIKeyReady=true,poolMode=false;
-  let executiveProbes=0,executiveStatusReads=0;
+  let executiveProbes=0,executiveStatusReads=0,designLimit="";
   await ctx.route("https://help.test/**",async route=>{
    const path=new URL(route.request().url()).pathname,method=route.request().method();
    if(["/admin","/executive","/staff"].includes(path))return route.fulfill({contentType:"text/html",body:html});
@@ -39,7 +39,11 @@ try{
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
      if(poolMode&&body.mode==="design"){
+      if(designLimit)return route.fulfill({json:{status:designLimit,answer:null}});
       assert.deepEqual(body.approvedDesignProviders,["qwen","gemini","groq","openrouter"]);
+      if(body.question.includes("Nature Wala"))return route.fulfill({json:{status:"design-proposed",designProvider:"Google Gemini",proposal:{title:"Nature Wala Organic Store",palette:"natural",sections:[
+       {type:"hero",label:"Organic living starts here"},{type:"shelf",label:"Shop the range"},{type:"text",label:"The Nature Wala story"}
+      ]}}});
       return route.fulfill({json:{status:"design-proposed",designProvider:"Google Gemini",proposal:{title:"Cosmetic design from provider pool",palette:"warm",sections:[
        {type:"hero",label:"Everyday Glow"},{type:"shelf",label:"New Beauty"},{type:"text",label:"About our cosmetics"}
       ]}}});
@@ -367,6 +371,22 @@ try{
   await designPreview.getByRole("heading",{name:"Cosmetic design from provider pool",exact:true}).waitFor();
   assert.equal(await studio.getByTestId("last-design-prompt").textContent(),cosmeticBrief);
   assert.equal(await studio.getByText("AI-generated design",{exact:true}).count(),1,"No provider-switch popup");
+  const naturePrompt="Mera Organic Products ka store he Nature Wala k naam se us k liye mujhe unique design bnana he store ka";
+  await page.goto("https://help.test/admin?pool=quota#launchStudioAI");
+  await studio.getByText(/Cloudflare Qwen, Google Gemini, Groq, OpenRouter and its model providers/).waitFor();
+  const natureInput=studio.getByRole("textbox",{name:"Describe your store"});
+  for(const [code,copy] of [["design-store-limit",/This store reached its daily AI design request limit/],
+      ["design-platform-limit",/Buildzy reached its shared daily AI provider limit/],["design-minute-limit",/Wait up to 60 seconds/]]){
+    designLimit=code;
+    await natureInput.fill(naturePrompt);
+    await button("Generate design",studio).click();
+    await studio.getByText(copy).waitFor();
+    assert.equal(await natureInput.inputValue(),naturePrompt);
+    assert.equal(await studio.getByTestId("last-design-prompt").textContent(),naturePrompt);
+  }
+  designLimit="";
+  await button("Generate design",studio).click();
+  await designPreview.getByRole("heading",{name:"Nature Wala Organic Store",exact:true}).waitFor();
   poolMode=false;
   await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();

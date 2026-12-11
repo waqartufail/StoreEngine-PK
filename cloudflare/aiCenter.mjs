@@ -11,6 +11,7 @@ import {marketProductAllowed,marketPrice} from "../checkout-service/marketCommer
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const DAY=86400000;
 const schema=["CREATE TABLE IF NOT EXISTS ai_support_policy(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL,revision INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS ai_shopper_policy(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL,revision INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS ai_center_policy(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS ai_center_usage(store_id INTEGER NOT NULL,day TEXT NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(store_id,day))"];
+schema.push("CREATE TABLE IF NOT EXISTS ai_design_usage(store_id INTEGER NOT NULL,day TEXT NOT NULL,count INTEGER NOT NULL,reservation TEXT NOT NULL,PRIMARY KEY(store_id,day))");
 const initialized=new WeakSet();
 async function init(db){if(initialized.has(db))return;await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
 const provider=env=>env.AI_CENTER_ENABLED==="true"&&typeof env.AI?.run==="function"&&typeof env.AI_CENTER_MODEL==="string"&&/^@cf\/[a-zA-Z0-9_./-]{1,160}$/.test(env.AI_CENTER_MODEL);
@@ -20,6 +21,29 @@ const platformCap=env=>{const n=Number(env.AI_CENTER_PLATFORM_DAILY_LIMIT||100);
 async function reserveFallbackProvider(env,day){
  const result=await env.DB.prepare("INSERT INTO ai_center_usage(store_id,day,count) VALUES(0,?,1) ON CONFLICT(store_id,day) DO UPDATE SET count=count+1 WHERE count<?").bind(day,platformCap(env)).run();
  return result.meta?.changes===1;
+}
+// Keep merchant design requests independent of Help/AI Center while sharing the platform's spend cap.
+async function reserveDesign(env,id,now,policyRevision){
+ const db=env.DB,day=dateKey(now),ticket=crypto.randomUUID(),limit=cap(env),platformLimit=platformCap(env);
+ const requiresPolicy=policyRevision!==null;
+ const policyClause=requiresPolicy?"EXISTS(SELECT 1 FROM ai_center_policy WHERE store_id=? AND enabled=1 AND revision=?) AND ":"";
+ const rows=await db.batch([
+  db.prepare("INSERT INTO ai_design_usage(store_id,day,count,reservation) SELECT ?,?,1,? WHERE "+policyClause+
+   "COALESCE((SELECT count FROM ai_center_usage WHERE store_id=0 AND day=?),0)<? ON CONFLICT(store_id,day) DO UPDATE SET count=count+1,reservation=excluded.reservation WHERE count<?")
+   .bind(id,day,ticket,...(requiresPolicy?[id,policyRevision]:[]),day,platformLimit,limit),
+  db.prepare("INSERT INTO ai_center_usage(store_id,day,count) SELECT 0,?,1 WHERE EXISTS(SELECT 1 FROM ai_design_usage WHERE store_id=? AND day=? AND reservation=?) ON CONFLICT(store_id,day) DO UPDATE SET count=count+1")
+   .bind(day,id,day,ticket),
+  db.prepare("SELECT (SELECT count FROM ai_design_usage WHERE store_id=? AND day=?) AS tenant,(SELECT count FROM ai_center_usage WHERE store_id=0 AND day=?) AS platform").bind(id,day,day),
+ ]);
+ if(rows[0].meta?.changes!==1||rows[1].meta?.changes!==1){
+  const counts=rows[2].results?.[0];
+  const status=counts?.tenant>=limit?"design-store-limit":counts?.platform>=platformLimit?"design-platform-limit":"design-settings-changed";
+  throw Object.assign(Error(status),{designLimit:status});
+ }
+ await db.batch([
+  db.prepare("DELETE FROM ai_design_usage WHERE day<?").bind(dateKey(now-35*DAY)),
+  db.prepare("DELETE FROM ai_center_usage WHERE day<?").bind(dateKey(now-35*DAY)),
+ ]);
 }
 function parseDesign(body){
  try{return validateAICanvasDraft(typeof body==="string"?body.length<=12000?JSON.parse(body.trim().replace(/^```(?:json)?\s*|\s*```$/gi,"")):null:body);}catch{return null;}
@@ -133,15 +157,17 @@ export async function workspaceHelpAI(env,storeId,method,b={},now=Date.now()){
  const isDesignReference=!!ref.known||ref.hasUrl&&ref.design;
  const knowledge=docs.map(d=>({id:d.id,screen:d.screen,topic:d.title,steps:d.en}));
  const reference=known?{name:known.name,patterns:known.guidance,scope:"Manually reviewed public design patterns, not freshly fetched."}:ref.hasUrl?{scope:"URL not inspected. Do not invent details of the site. For a design request, give a working baseline using Buildzy Canvas controls before asking what to refine."}:null;
- const reserved=()=>reserveQuota(env,storeId,dateKey(now),cap(env),dedicated?null:"ai_center_policy",policy?.revision,now);
- if(!usePool)await reserved();
+ const reserved=()=>designMode?reserveDesign(env,storeId,now,dedicated?null:policy.revision):
+   reserveQuota(env,storeId,dateKey(now),cap(env),dedicated?null:"ai_center_policy",policy?.revision,now);
+ if(!usePool){
+  try{await reserved();}catch(e){if(e.designLimit)return noHelp(e.designLimit);throw e;}
+ }
  if(designMode){
    let proposal,webReference=null;
    if(forceOpenAI&&openAI.web&&!referenceImage&&ref.hosts[0]){
      try{
-       // A lookup is a separate billable call. Both calls use the existing tenant/platform caps.
-       await reserveQuota(env,storeId,dateKey(now),cap(env),dedicated?null:"ai_center_policy",policy?.revision,now);
-       webReference=await researchOpenAIDesign(openAI,ref.hosts[0]);
+       // A lookup is a separate provider call. It uses a platform slot, not a second draft request.
+       if(await reserveFallbackProvider(env,dateKey(now)))webReference=await researchOpenAIDesign(openAI,ref.hosts[0]);
      }catch{ /* Still attempt the already reserved design request without claiming a lookup. */ }
    }
    const brief=JSON.stringify({question:referenceForProvider(b.question),previous,
@@ -151,8 +177,11 @@ export async function workspaceHelpAI(env,storeId,method,b={},now=Date.now()){
    if(usePool){
      const allowed=pool.map(p=>p.id).filter(id=>b.approvedDesignProviders.includes(id));
      if(pool.length&&!allowed.length)return noHelp("design-pool-consent");
-     const result=await routeDesign(env,{storeId,allowed,system,brief,image:referenceImage,parse:parseDesign,now,
-       reserveFirst:reserved,reserveFallback:()=>reserveFallbackProvider(env,dateKey(now))});
+     let result;
+     try{
+      result=await routeDesign(env,{storeId,allowed,system,brief,image:referenceImage,parse:parseDesign,now,
+       reserveFirst:reserved,reserveFallback:()=>reserveFallbackProvider(env,dateKey(now)),quotaStatus:"design-platform-limit"});
+     }catch(e){if(e.designLimit)return noHelp(e.designLimit);throw e;}
      if(!result.proposal)return noHelp(result.status);
      return {status:revisionMode?"design-revised":"design-proposed",proposal:applyAICanvasBrief(result.proposal,b.question),
       designProvider:result.provider,designModel:result.model,...(referenceImage?{referenceImageUsed:true}:{})};

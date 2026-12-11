@@ -11,6 +11,11 @@ import "./storeAIDesigner.css";
 
 const maxPrompt=AI_CANVAS_PROMPT_LIMIT;
 const failures={
+ "design-store-limit":"This store reached its daily AI design request limit. It resets at 00:00 UTC. Your prompt and draft are unchanged.",
+ "design-platform-limit":"Buildzy reached its shared daily AI provider limit. It resets at 00:00 UTC. Your prompt and draft are unchanged.",
+ "design-minute-limit":"Too many design requests in one minute. Wait up to 60 seconds, then try again. Your prompt and draft are unchanged.",
+ "design-settings-changed":"AI access settings changed. Reopen Buildzy AI before retrying. Your prompt and draft are unchanged.",
+
  "design-pool-consent":"Review the listed AI providers and submit again from Buildzy AI.",
  "design-pool-unavailable":"No configured design provider could finish that request. Your prompt and draft are unchanged.",
  "design-openai-not-configured":"OpenAI isn’t configured by the platform owner. Your prompt is still here.",

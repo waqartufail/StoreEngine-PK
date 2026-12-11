@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";import {DatabaseSync} from "node:sqlite";import {aiCenter,commerceInsights,shopRecommendations,shopperEnabled,supportAIReply,supportAIEnabled,workspaceHelpAI,aiProviderStatus} from "./aiCenter.mjs";
-class DB{constructor(){this.sql=new DatabaseSync(":memory:");}prepare(s){const self=this;const wrap=a=>({bind(...b){return wrap(b);},async run(){return {meta:self.sql.prepare(s).run(...a)};},async first(){return self.sql.prepare(s).get(...a)||null;}});return wrap([]);}async batch(rows){this.sql.exec("BEGIN");try{const out=[];for(const r of rows)out.push(await r.run());this.sql.exec("COMMIT");return out;}catch(e){this.sql.exec("ROLLBACK");throw e;}}}
+class DB{constructor(){this.sql=new DatabaseSync(":memory:");}prepare(s){const self=this;const wrap=a=>({read:/^SELECT /i.test(s),bind(...b){return wrap(b);},async run(){return {meta:self.sql.prepare(s).run(...a)};},async first(){return self.sql.prepare(s).get(...a)||null;}});return wrap([]);}async batch(rows){this.sql.exec("BEGIN");try{const out=[];for(const r of rows)out.push(r.read?{results:[await r.first()]}:await r.run());this.sql.exec("COMMIT");return out;}catch(e){this.sql.exec("ROLLBACK");throw e;}}}
 test("draft provider is opt-in, tenant scoped, bounded and never receives workspace data",async()=>{const db=new DB(),now=Date.UTC(2026,11,10),shop={id:1,products:[],orders:[{customerName:"PRIVATE"}]},other={id:2,products:[],orders:[]};let calls=0;const env={DB:db,AI_CENTER_ENABLED:"true",AI_CENTER_MODEL:"@cf/test/model",AI_CENTER_DAILY_LIMIT:"1",AI_CENTER_PLATFORM_DAILY_LIMIT:"2",AI:{run:async(model,input)=>{calls++;assert.equal(model,"@cf/test/model");assert.ok(!JSON.stringify(input).includes("PRIVATE"));assert.equal(input.messages[1].content,"Tea, 100 g");return {response:"Draft tea description"};}}};const gen={operation:"generate",task:"product",language:"English",facts:"Tea, 100 g",confirm:true};try{assert.equal((await aiCenter(env,shop,"GET",{},now)).enabled,false);await assert.rejects(()=>aiCenter(env,shop,"POST",gen,now));await aiCenter(env,shop,"POST",{operation:"policy",enabled:true,revision:0,confirm:true},now);assert.equal((await aiCenter(env,shop,"POST",gen,now)).draft,"Draft tea description");await assert.rejects(()=>aiCenter(env,shop,"POST",gen,now),e=>e.status===429);await assert.rejects(()=>aiCenter(env,other,"POST",gen,now),e=>e.status===403);assert.equal(calls,1);await aiCenter(env,other,"POST",{operation:"policy",enabled:true,revision:0,confirm:true},now);await aiCenter(env,other,"POST",gen,now);assert.equal(calls,2);assert.equal((await aiCenter(env,shop,"GET",{},now)).used,1);await aiCenter(env,shop,"POST",{operation:"policy",enabled:false,revision:1,confirm:true},now);await assert.rejects(()=>aiCenter(env,shop,"POST",gen,now));}finally{db.sql.close();}});
 test("historical insights exclude pending, cancelled, unpaid and current partial day",()=>{const now=Date.UTC(2026,11,10),o={createdAt:new Date(now-86400000).toISOString(),status:"Delivered",isCod:true,total:250,items:[]};const v=commerceInsights({products:[],orders:[o,{...o,status:"Cancelled"},{...o,isCod:false},{...o,createdAt:new Date(now).toISOString()}]},now);assert.equal(v.orders,1);assert.equal(v.orderValue,250);assert.equal(v.estimated14DayOrderValue,125);assert.equal(v.sufficientHistory,false);});
 
@@ -338,18 +338,29 @@ test("Design pool retries four free routes, keeps tenant quota at one, counts ev
   const status=await workspaceHelpAI(env,4,"GET");assert.deepEqual(status.designProviders.map(p=>p.id),["qwen","gemini","groq","openrouter"]);
   assert.equal(status.designAvailable,true);assert.equal(status.referenceImageAvailable,true);
   assert.equal((await workspaceHelpAI(env,4,"POST",b,now)).status,"design-pool-consent");assert.equal(attempts.length,0);
+  db.sql.prepare("INSERT INTO ai_center_usage(store_id,day,count) VALUES(4,'1970-01-01',1)").run();
   const approved={...b,approvedDesignProviders:["qwen","gemini","groq","openrouter","openai"]};
   const result=await workspaceHelpAI(env,4,"POST",approved,now);
   assert.equal(result.status,"design-proposed");assert.equal(result.designProvider,"OpenRouter");assert.deepEqual(attempts,["qwen","gemini","groq","openrouter"]);
-  assert.equal(db.sql.prepare("SELECT count FROM ai_center_usage WHERE store_id=4").get().count,1);
+  assert.equal(db.sql.prepare("SELECT count FROM ai_design_usage WHERE store_id=4").get().count,1);
   assert.equal((await aiProviderStatus(env,"GET",{},now)).used,4);
-  await assert.rejects(workspaceHelpAI(env,4,"POST",approved,now),{status:429});
+  assert.equal((await workspaceHelpAI(env,4,"POST",approved,now)).status,"design-store-limit");
   assert.equal(attempts.length,4);
   const limited=await workspaceHelpAI(env,8,"POST",{...approved,approvedDesignProviders:["gemini","openrouter"]},now);
   // Rotation starts on Gemini; it fails validation and no extra call can exceed the platform cap.
-  assert.equal(limited.status,"design-pool-unavailable");
+  assert.equal(limited.status,"design-platform-limit");
   assert.equal(attempts.length,5);
   assert.equal((await aiProviderStatus(env,"GET",{},now)).used,5);
+  const prompt="Mera Organic Products ka store he Nature Wala k naam se us k liye mujhe unique design bnana he store ka";
+  const nature={...approved,question:prompt,approvedDesignProviders:["openrouter"]};
+  assert.equal((await workspaceHelpAI(env,9,"POST",nature,now)).status,"design-platform-limit");
+  assert.equal(db.sql.prepare("SELECT count FROM ai_design_usage WHERE store_id=9").get(),undefined);
+  assert.equal(attempts.length,5);
+  const reset=await workspaceHelpAI(env,9,"POST",nature,86400000);
+  assert.equal(reset.status,"design-proposed");
+  assert.equal(reset.designProvider,"OpenRouter");
+  assert.equal((await aiProviderStatus(env,"GET",{},86400000)).used,1);
+
  }finally{db.sql.close();}
 });
 
