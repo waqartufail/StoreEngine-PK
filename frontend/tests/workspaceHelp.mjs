@@ -88,6 +88,7 @@ try{
    }
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
    if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,category:"Black Tea",tags:["Loose Leaf"]}]}});
+   if(path==="/api/admin/payment-gateway-catalog")return route.fulfill({json:{country:"PK",gateways:[]}});
    if(path==="/api/admin/google-merchant")return route.fulfill({json:{configured:false}});
    if(path==="/api/admin/google-catalog-sync")return route.fulfill({json:{connected:false,enabled:false,entries:[],eligible:[],revision:0}});
    if(path==="/api/admin/design-recovery")return route.fulfill({json:{revision:0,draft:null,library:[],versions:[]}});
@@ -444,6 +445,31 @@ try{
   await page.getByRole("heading",{name:"Google Merchant Center direct API",exact:true}).waitFor();
   await page.getByRole("button",{name:"Save connection",exact:true}).waitFor();
   await page.getByRole("heading",{name:"Automatic Google catalog updates",exact:true}).waitFor();
+  await bubble.click();
+  const aiConsentAtPresent=dialog.getByLabel("Use AI for this chat");
+  await aiConsentAtPresent.waitFor();
+  const beforeOtherIntegrations=requests.length;
+  for(const [prompt,title,step] of [
+   ["Safepay connect kaise karun?","Set up Safepay",/Test saved connection/],
+   ["Stripe connect kaise karun?","Set up Stripe",/does not enable automatic checkout/],
+   ["DHL connect kaise karun?","Set up DHL Express",/tracking; it cannot book a shipment/],
+   ["Meta Ads connect karna hai","Connect Google Ads or Meta Ads for spend reporting",/Sync Now/],
+   ["Facebook catalog connect karna hai","Connect Facebook & Instagram",/Meta catalog ID/],
+   ["Connect Vonage SMS","Connect Vonage for store SMS",/Enable merchant provider/],
+   ["How to connect a bank API?","Connect a bank API for payout matching",/Approved API base URL/],
+   ["Configure a webhook","Connect a webhook endpoint",/Send test/],
+  ]){
+   await ask(prompt);
+   const help=thread.getByRole("heading",{name:title,exact:true}).locator("..");
+   await help.getByText(step).waitFor();
+   await help.getByRole("button",{name:"Open this screen"}).waitFor();
+  }
+  assert.equal(requests.length,beforeOtherIntegrations,"Verified connectivity guides also work with provider AI enabled");
+  const safeGuide=thread.getByRole("heading",{name:"Set up Safepay",exact:true}).locator("..");
+  await safeGuide.getByRole("button",{name:"Open this screen"}).click();
+  await page.getByRole("heading",{name:"Payment Gateways",level:1,exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Custom API providers",exact:true}).waitFor();
+
   assert.deepEqual(errors,[]);assert.ok(!requests.some(r=>r.unexpected));
   console.log(`Buildzy Help Admin, Canvas, Executive and Staff at ${width}px passed`);
   await ctx.close();

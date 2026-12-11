@@ -119,7 +119,7 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
       {m.fallback&&<p>{aiModeCopy[m.language][m.fallback]||copy.providerFallback}</p>}
       {m.doc&&<><small>{m.aiMatched?copy.aiSource:copy.source}</small><h3>{name(m.doc)}</h3>{m.language==="roman"&&!m.doc.roman&&<p>{copy.english}</p>}
        <ol>{steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
-       {!!m.doc.links?.length&&<div className="bzHelpTopics" aria-label="Setup resources">{m.doc.links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title}</a>)}</div>}
+       {!!m.doc.links?.length&&<div className="bzHelpTopics" aria-label="Setup resources">{m.doc.links.map(link=><a key={link.url} href={link.url.startsWith("?manual=")?link.url+"&lang="+m.language:link.url} target="_blank" rel="noopener noreferrer">{link.title}</a>)}</div>}
        {canNavigate&&<button type="button" onClick={()=>{onNavigate(m.doc.screen);close();}}>{copy.onPage}</button>}
        {insideCanvas&&m.doc.screen!=="canvas"&&<p>{copy.exit}</p>}</>}
       {m.answer&&<><small>{m.aiMatched?copy.aiSource:copy.source}</small><h3>{m.answer.title}</h3><p>{m.answer.intro}</p>

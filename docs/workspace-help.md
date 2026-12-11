@@ -37,6 +37,16 @@ and Roman Urdu; English-only fallback guides are labelled.
   model with a fixed synthetic message; no store records are sent. The test
   charges one shared platform quota slot.
 
+## Connectivity questions
+Named setup questions use the reviewed English/Roman Urdu connection guides, even
+with AI off. These guides open the correct merchant settings; Executive-only
+provider and platform Google settings appear only in Executive Help. The built-in
+marketplace, payment and courier lists drive guide coverage. Saved credentials,
+manual workflows, tracking-only access and DEV sandbox execution are labelled
+separately from verified live operation. For follow-up troubleshooting, opted-in
+AI receives only the relevant connectivity entries, not the full provider catalog
+or store records. Guides do not connect accounts or submit test transactions.
+
 ## Generate an editable Home draft
 
 In signed-in Merchant Admin or Canvas, open Buildzy Help, describe the business,

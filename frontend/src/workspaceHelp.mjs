@@ -2,6 +2,7 @@ import {helpReference} from "./workspaceReferences.mjs";
 import {extraGuides} from "./manualGuideContent.mjs";
 import {pagePermissions} from "./adminModules.js";
 import {channelTab} from "./commerceNavigation.mjs";
+import {connectionGuides,findConnectionGuide,findConnectionGuides} from "./workspaceConnections.mjs";
 
 const guide=(id,screen,title,terms,en,roman)=>({id,screen,title,terms,en,roman});
 const tasks=[
@@ -200,24 +201,35 @@ const staffExtra={
 };
 export function workspaceGuides(role="admin", allowed){
  if(role==="staff")return (allowed||[]).filter(k=>Object.hasOwn(staffExtra,k)).map(k=>extra(k,staffExtra[k]));
- if(role==="owner")return Object.entries({...extraGuides,...executiveExtra}).filter(([k])=>(k.includes(" ")||k==="Approvals")&&!["Payment methods","Themes & Appearance"].includes(k)).map(([k,v])=>extra(k,v));
+ if(role==="owner")return [...connectionGuides.filter(d=>d.role==="owner"),...Object.entries({...extraGuides,...executiveExtra}).filter(([k])=>(k.includes(" ")||k==="Approvals")&&!["Payment methods","Themes & Appearance"].includes(k)).map(([k,v])=>extra(k,v))];
  const covered=new Set(tasks.map(x=>x.screen));
- return [...tasks,...Object.entries(extraGuides).filter(([k])=>Object.hasOwn(pagePermissions,k)&&!covered.has(k)).map(([k,v])=>extra(k,v))];
+ return [...tasks,...connectionGuides.filter(d=>d.role==="admin"),...Object.entries(extraGuides).filter(([k])=>Object.hasOwn(pagePermissions,k)&&!covered.has(k)).map(([k,v])=>extra(k,v))];
 }
 const words=s=>s.toLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+/gu)||[];
 const normalize=s=>words(s).join(" ");
 const stop=new Set("how saya do i to a the can my is it in on for what me please kar karo kr karna ka k ki he hai ke se mujhe batao btao kese kaise hoga par pe show tell want".split(" "));
 export function verifiedWorkspaceGuide(question,docs,previous=""){
- const text=normalize(question),earlier=normalize(previous);
+ const text=normalize(question),earlier=normalize(previous||"");
  if(/\b(?:error|failed|rejected|disapproved|suspended|not working|nahi chal|nahi aa|401|403|404|429)\b/.test(text))return null;
  const google=/\b(?:google merch[ae]nt(?: center)?|merchant center|gmc)\b/;
  const file=/\b(?:file|feed|tsv|upload|manual|download)\b/.test(text);
  const api=/\b(?:api|auto|automatic|automatically|automated|automate|scheduled|sync|service account|live connect(?:ion)?)\b/.test(text);
  const setup=/\b(?:connect|setup|set up|integration|integrate|add products|link|steps|btao|batao|kaise|kese|kaisay)\b/.test(text);
- if(google.test(text)&&!(api||file||setup)||!google.test(text)&&!(google.test(earlier)&&(api||file)&&words(text).length<=7))return null;
+ const other=findConnectionGuide(question,docs,previous);
+ const googleFollow=google.test(earlier)&&!other&&(api||file)&&words(text).length<=7;
+ if(!google.test(text)&&!googleFollow)return other;
+ if(!api&&!file&&!setup)return null;
  // File language takes precedence only for requests that explicitly ask for the manual path.
  const manual=/\b(?:manual(?:ly)?|without api|api ke baghair|api k baghair|tsv|from a file|file se)\b/.test(text);
  return docs.find(d=>d.id===(api&&!manual?"googleMerchantApi":"googleMerchantFeed"))||null;
+}
+export function connectionKnowledge(question,previous,screen,docs){
+ const explicit=findConnectionGuides(question,docs);
+ const context=findConnectionGuides(previous,docs);
+ const current=docs.filter(d=>d.integration&&d.screen===screen);
+ const google=verifiedWorkspaceGuide(question,docs,previous);
+ // Only send the related integration records, not the full connector catalog.
+ return [...new Set([google,...explicit,...context,...current].filter(Boolean))].slice(0,5);
 }
 export function matchWorkspaceGuide(question,screen,docs,labels={}){
  if(helpReference(question).design&&helpReference(question).hasUrl)return null;
