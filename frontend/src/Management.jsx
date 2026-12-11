@@ -370,10 +370,10 @@ export function Admin({ settings, refresh, logout }) {
         )}
       </main>
     </div>
-    {canvasOpen&&<BuildzyVisualCanvas key={settings.brand.slug} brand={settings.brand}
+    {canvasOpen&&<BuildzyVisualCanvas key={"canvas:"+settings.brand.slug} brand={settings.brand}
       savedLayout={settings.brand.homepage?.layout} busy={canvasAction.busy}
       save={publishCanvas} canvasExit={closeCanvas} canvasMessage={canvasAction.message} onHelpPage={setCanvasHelpPage} proposal={canvasProposal} clearProposal={clearCanvasProposal}/>}
-    <WorkspaceHelp key={settings.brand.slug} screen={canvasOpen?"canvas":id?"orders":tab} insideCanvas={canvasOpen} canvasPage={canvasHelpPage}
+    <WorkspaceHelp key={"workspace-help:"+settings.brand.slug} screen={canvasOpen?"canvas":id?"orders":tab} insideCanvas={canvasOpen} canvasPage={canvasHelpPage}
       title={canvasOpen?"Buildzy Canvas":id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]}
       labels={tabs} onOpenDraft={openAICanvas} onNavigate={screen=>{if(canvasOpen)return;if(screen==="canvas")openCanvas();else if(Object.hasOwn(tabs,screen))go(screen);}}/>
     </>
