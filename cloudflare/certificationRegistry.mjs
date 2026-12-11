@@ -45,6 +45,7 @@ export async function issueEligibleCertificates(db,env,shop,steps,verificationBy
  for(const policy of certificationCatalog){
  const result=evaluateCertification({policy,coverage:certificationCoverageFor(policy,environment),steps,verification:verificationByKey[policy.key],environment});
  if(!result.eligible)continue;
+ await initCertificates(db);
  const id="BZ-"+environment+"-"+crypto.randomUUID(),now=new Date().toISOString();
  await db.batch([
  db.prepare("INSERT OR IGNORE INTO certification_registry(id,store_id,policy_key,environment,title,provider,recipient,store_name,issued_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,shop.id,policy.key,environment,policy.title,policy.provider,recipient,name,now),
