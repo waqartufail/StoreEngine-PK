@@ -1,3 +1,4 @@
+import {publishPaymentCertificateLogos} from "./paymentCertificateLogoAssets.mjs";
 import {publishCertificateArtwork} from "./certificateAssets.mjs";
 import {buildMobileAssets} from "./mobileAssets.mjs";
 import { build } from "esbuild";
@@ -37,6 +38,7 @@ async function page(entry, role, extra = "", template = "") {
 }
 const root = new URL("../../", import.meta.url);
 await publishCertificateArtwork(fileURLToPath(new URL("frontend/public/certificate-art/",root)),[fileURLToPath(new URL("github-pages/certificate-art/",root)),fileURLToPath(new URL("certificate-art/",root))]);
+await publishPaymentCertificateLogos(fileURLToPath(new URL("frontend/public/certificate-logos/payments/",root)),[fileURLToPath(new URL("github-pages/certificate-logos/payments/",root)),fileURLToPath(new URL("certificate-logos/payments/",root))]);
 const release = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "local";
 // Keep user-specific hosted service URLs and OAuth client IDs when rebuilding
 // generated HTML. The template config is only a default for fresh installs.
