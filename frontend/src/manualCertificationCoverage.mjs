@@ -13,14 +13,14 @@ function guide(screen,provider=""){
  if(screen==="products")return {source:"fullProductManual",rows:normalize(fullProductManual),legacyUnsafe:true};
  if(screen==="commerceChannels"){
   const key=provider||"shared";
-  const rows=marketplaceManual[key];
+  const rows=Object.hasOwn(marketplaceManual,key)?marketplaceManual[key]:null;
   return {source:"marketplaceManual:"+key,rows:normalize(rows||[]),legacyUnsafe:["meta","facebook","instagram"].includes(key)};
  }
  if(screen==="payments"&&provider){
-  const rows=paymentCertificationGuides[provider];
+  const rows=Object.hasOwn(paymentCertificationGuides,provider)?paymentCertificationGuides[provider]:null;
   return {source:rows?"paymentCertificationGuides:"+provider:"missing-provider-guide",rows:normalize(rows||[]),legacyUnsafe:true};
  }
- const rows=baseManualGuides[screen]||extraGuides[screen]||[];
+ const rows=Object.hasOwn(baseManualGuides,screen)?baseManualGuides[screen]:Object.hasOwn(extraGuides,screen)?extraGuides[screen]:[];
  return {source:baseManualGuides[screen]?"baseManualGuides":"extraGuides",rows:normalize(rows),legacyUnsafe:false};
 }
 export const manualScreenInventory=Object.freeze(navigation.map(row=>Object.freeze({...row,certificatePolicy:certificatePolicies.find(p=>p.modules.includes(row.module))?.id||null})));
