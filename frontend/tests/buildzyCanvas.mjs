@@ -200,7 +200,7 @@ try{
     await canvas.getByLabel("Page",{exact:true}).selectOption("checkout");
     await props.getByRole("combobox",{name:"Checkout mode",exact:true}).waitFor();
     await exit.click();await launcher.waitFor();
-    await page.waitForFunction(()=>document.activeElement===document.querySelector(".bzCanvasLaunchCard button"));
+    await page.waitForFunction(()=>document.activeElement===document.querySelector('section[aria-labelledby="bz-canvas-launch-title"] button'));
     assert.ok(await shell.isVisible());
     await launcher.click();
     if(width>600){
