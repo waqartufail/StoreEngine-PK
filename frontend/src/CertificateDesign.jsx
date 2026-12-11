@@ -1,3 +1,4 @@
+import {certificateLocale,defaultCertificateLanguage} from "../../checkout-service/certificateLocales.mjs";
 import React from "react";
 import {CertificateFrame,CertificateMedal,CertificateRibbon} from "./CertificateArtwork";
 import {CertificateProviderMark,providerIdentity} from "./CertificateProviderArtwork";
@@ -21,25 +22,28 @@ const styles={
  developers:[Code,"API • SDK • Webhooks"]
 };
 // Preview only. The certificate registry must authorize issuance independently.
-export default function CertificateDesign({policy,provider="",recipient="Sample recipient",store="Sample store",environment="DEV"}){
- const [Symbol,caption]=styles[policy.id]||[Award,"Achievement"];
+export default function CertificateDesign({policy,provider="",recipient="Sample recipient",store="Sample store",environment="DEV",language=defaultCertificateLanguage}){
+ const locale=certificateLocale(language);
+ const [Symbol]=styles[policy.id]||[Award];
+ const caption=locale.captions[policy.id]||locale.achievement;
+ const localizedTitle=locale.titles[policy.id]||policy.title;
  const identity=providerIdentity(policy.id,provider);
  const name=identity?.[0]||provider;
  const env=["DEV","QA","PROD"].includes(environment)?environment:"UNVERIFIED";
  const asset=certificateSceneAsset(policy.id,provider);
  const side=asset?.layout==="side";
- const scene=<CertificateApprovedScene key={asset?.id||"missing"} asset={asset} title={policy.title+(name?" — "+name:"")}/>;
- return <article className={"bzCertificate bzCertificateV2 bzCertificate-"+policy.id} data-provider={identity?provider:undefined} data-scene-layout={side?"side":"strip"} aria-label="Certificate design preview">
+ const scene=<CertificateApprovedScene key={asset?.id||"missing"} asset={asset} title={localizedTitle+(name?" — "+name:"")}/>;
+ return <article className={"bzCertificate bzCertificateV2 bzCertificate-"+policy.id} data-provider={identity?provider:undefined} data-scene-layout={side?"side":"strip"} lang={locale.language} dir={locale.dir} aria-label={locale.previewLabel}>
   <CertificateFrame variant={asset?.id||policy.id}/>
-  <header className="bzCertBrand"><BuildzyLogo theme="royal" subtitle="BUILD · CUSTOMIZE · LAUNCH"/>{env!=="PROD"&&<strong>— {env}</strong>}</header>
+  <header className="bzCertBrand"><BuildzyLogo theme="royal" subtitle={locale.tagline}/>{env!=="PROD"&&<strong>— {env}</strong>}</header>
   <div className="bzCertHeadingGrid">
    <CertificateMedal>{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="medal"/>:<Symbol size={64}/>}</CertificateMedal>
-   <div className="bzCertHeadingCopy"><h2>CERTIFICATE OF ACHIEVEMENT</h2><p>Design preview presented to</p><h3>{recipient}</h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="heading"/>:name}</div>}<p>{caption}{name?" · "+name:""}</p></div>
+   <div className="bzCertHeadingCopy"><h2>{locale.heading}</h2><p>{locale.presentedTo}</p><h3><bdi>{recipient}</bdi></h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="heading"/>:<bdi>{name}</bdi>}</div>}<p>{caption}{name&&<> · <bdi>{name}</bdi></>}</p></div>
    {side&&scene}
   </div>
-  <CertificateRibbon>{policy.title}</CertificateRibbon>
+  <CertificateRibbon>{localizedTitle}</CertificateRibbon>
   {!side&&scene}
-  <p className="bzCertStore">Store: {store}</p>
-  <footer>DESIGN PREVIEW — NOT AN ISSUED CERTIFICATE {env!=="PROD"?" · "+env+" ENVIRONMENT":""}</footer>
+  <p className="bzCertStore">{locale.store}: <bdi>{store}</bdi></p>
+  <footer>{locale.previewNotice}{env!=="PROD"&&<> · <bdi>{env}</bdi> {locale.environment}</>}</footer>
  </article>;
 }
