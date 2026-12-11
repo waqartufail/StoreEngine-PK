@@ -655,7 +655,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const accessShop=authorized(state, session, renewal);
     if(api==="/admin/certification-status"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
-      return certificationStatus(db,env,accessShop,null,state);
+      return certificationStatus(db,env,accessShop,null,state,url.searchParams.get("language")??undefined);
     }
     if(api==="/admin/manual-progress"&&["GET","PUT"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
