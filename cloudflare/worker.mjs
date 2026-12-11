@@ -659,6 +659,15 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       await throttle(db,"certificate-document:"+accessShop.id,60);
       return certificateDocument(db,env,accessShop,url.searchParams.get("id"),url.searchParams.get("language")??undefined);
     }
+    if(api==="/admin/certification-recheck"&&method==="POST"){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Certificate recheck requires a live connection.",409);
+      await throttle(db,"certificate-recheck:"+accessShop.id,30);
+      if(Object.keys(b||{}).length)fail("Unexpected certificate recheck fields.",400);
+      const steps=await readManualProgress(db,accessShop);
+      await issueEligibleCertificates(db,env,accessShop,steps);
+      return certificationStatus(db,env,accessShop,steps,state);
+    }
     if(api==="/admin/certification-status"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       return certificationStatus(db,env,accessShop,null,state,url.searchParams.get("language")??undefined);
