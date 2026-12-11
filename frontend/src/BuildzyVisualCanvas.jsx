@@ -1,4 +1,5 @@
 import {CanvasLookbook,CanvasLookbookEditor} from "./CanvasLookbook";
+import {CanvasProductsList,CanvasProductsOptions} from "./CanvasProductsList";
 import {CanvasFinderEditor} from "./CanvasProductFinder";
 import {productTagChoices} from "../../checkout-service/productTags.mjs";
 import {useCanvasAutoSize} from "./useCanvasAutoSize";
@@ -6,7 +7,7 @@ import {customerAuthAppearance} from "../../checkout-service/customerAuthDesign.
 import {CanvasAccountControls,CanvasAccountPreview} from "./CanvasAccountDesigner";
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown,LayoutGrid,Compass,List as ListIcon,Maximize2,Minimize2,PanelLeft,PanelRight,SlidersHorizontal,Box,Paintbrush,Link2,Search,Tag,Share2} from "lucide-react";
-import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,canvasProductsSettings,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -525,12 +526,16 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      B("");await save(layout);
    }catch(e){B(e.message);}
  }
+ const savedDraftLayout=recovery?.draft?.layout;
+ const resumeDraft=savedDraftLayout?.canvas?{canvas:savedDraftLayout.canvas,journey:savedDraftLayout.journey||original.journey}:null;
+ const resumeDisabledReason=locked?"Wait for the current action to finish.":pending?"Save your current edits before resuming a draft.":
+   !resumeDraft?"No saved Canvas draft is available.":savedKey(resumeDraft)===savedKey(state.now)?"This draft is already open.":"";
  function resume(){
-   const d=recovery?.draft?.layout;if(!d)return;
-   const now={canvas:d.canvas||blank(),journey:d.journey||original.journey};
-   apply(()=>now);L(now);B("Saved draft loaded.");
+   if(resumeDisabledReason||!resumeDraft)return;
+   apply(()=>resumeDraft);L(resumeDraft);V(false);setDock(null);pick("page");B("Saved draft loaded.");
  }
- const canvasProducts=catalog.length?sortProducts(catalog,"new").slice(0,24):samples;
+ const entireCanvasCatalog=catalog.length?sortProducts(catalog,"new"):samples;
+ const canvasProducts=entireCanvasCatalog.slice(0,24);
  const editingPattern=!preview&&select==="card"&&cardScope!=="default";
  const stagedCount=editingPattern?Math.min(24,previewColumns*Math.max(3,cardScope==="row"?cardRow:1)):canvasProducts.length;
  const stagedProducts=stagedCount>canvasProducts.length?[
@@ -584,7 +589,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
                  onDragOver={e=>{if(!preview&&drag.current){e.preventDefault();e.stopPropagation();}}} onDrop={e=>{if(!preview)drop(e,activePage.blocks.length,b.id);}}>
                  {renderControls(b.id)}
                  {!preview&&<button type="button" className="bzVisualPanelDrop" aria-label={"Add a control inside "+(b.label||"Panel")} onClick={e=>{e.stopPropagation();pick(b.id);K({index:activePage.blocks.length,parent:b.id});openToolsForInsert();}}>+ Add inside panel</button>}
-               </CanvasPanelChildren>}{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(baseCard)}>{stagedProducts.map((p,index)=><div key={p.id} className="bzVisualGridCard" data-style-target={editingPattern&&matchesCardTarget(index)} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={canvasCardForSlot(baseCard,index,previewColumns)} product={p} test={preview} onQuick={preview?()=>setQuickPreview(p):undefined}/></div>)}</div>}
+               </CanvasPanelChildren>}{b.type==="products"&&(()=>{
+                 const config=canvasProductsSettings(b,original),shown=config.lazy&&!editingPattern?entireCanvasCatalog:stagedProducts;
+                 return <CanvasProductsList key={b.id} config={editingPattern?{...config,lazy:false}:config} items={shown} resetKey={page+":"+device+":"+editingPattern}
+                   auto={preview} className="bzCanvasCardGrid" style={canvasGridStyle(baseCard)}
+                   renderProduct={(p,index)=><div key={p.id} className="bzVisualGridCard" data-style-target={editingPattern&&matchesCardTarget(index)} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={canvasCardForSlot(baseCard,index,previewColumns)} product={p} test={preview} onQuick={preview?()=>setQuickPreview(p):undefined}/></div>}/>;
+               })()}
                {b.type==="shelf"&&<CanvasRetailLayout label={b.label||"Product shelf"} config={b.shelf} emptyText="No published products match this shelf yet.">
                  {canvasShelfProducts(catalog,b.shelf).map((p,index)=><CanvasShelfCard key={p.id} product={p} config={b.shelf.promo} formatAmount={money}>
                   <PreviewProductCard config={canvasCardForSlot(baseCard,index,device==="mobile"||responsiveGrid?b.shelf.mobile:b.shelf.desktop)} product={p} test={preview} shelf={b.shelf} onQuick={preview?()=>setQuickPreview(p):undefined}/>
@@ -616,24 +626,28 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  </section>;
  return <main ref={studio} className="bzCanvasWorkspace bzVisualStudio" aria-label="Buildzy Canvas">
    <header className="bzCanvasToolbar" ref={toolbar}>
-     <button type="button" className="secondary bzVisualExitTool" ref={exit} disabled={locked} onClick={()=>pending?dialog.current.showModal():canvasExit()}><ArrowLeft size={18}/> Exit Studio</button>
-     <h1>Buildzy Canvas</h1>
-     <Select label="Page" value={page} choices={canvasPages} edit={pagePick}/>
-     <div className="bzVisualDevices" role="group" aria-label="Preview device">
-       <button type="button" aria-pressed={device==="desktop"} onClick={()=>D("desktop")}><Monitor size={17}/> Desktop</button>
-       <button type="button" aria-pressed={device==="mobile"} onClick={()=>D("mobile")}><Smartphone size={17}/> Mobile</button>
+     <h1 className="bzVisualToolbarTitle">Buildzy Canvas</h1>
+     <div className="bzVisualToolbarRow bzVisualToolbarEditor" role="group" aria-label="Studio tools">
+       <button type="button" className="secondary bzVisualExitTool" ref={exit} disabled={locked} onClick={()=>pending?dialog.current.showModal():canvasExit()}><ArrowLeft size={17}/> Exit Studio</button>
+       <div className="bzVisualDevices" role="group" aria-label="Preview device">
+         <button type="button" aria-pressed={device==="desktop"} onClick={()=>D("desktop")}><Monitor size={17}/> Desktop</button>
+         <button type="button" aria-pressed={device==="mobile"} onClick={()=>D("mobile")}><Smartphone size={17}/> Mobile</button>
+       </div>
+       <button type="button" title="Undo" aria-label="Undo" className="secondary bzVisualUndoTool" disabled={!state.past.length||locked} onClick={()=>undo()}><Undo2 size={17}/></button>
+       <button type="button" title="Redo" aria-label="Redo" className="secondary bzVisualRedoTool" disabled={!state.next.length||locked} onClick={()=>undo(true)}><Redo2 size={17}/></button>
+       <button ref={templatesButton} type="button" className="secondary bzVisualTemplatesTool" disabled={locked} onClick={openTemplates}><Layers size={17}/> Business Templates</button>
+       <span className="bzCanvasStatus" role="status">{pending?"Unsaved edits":changed?"Draft saved":"Published layout"}</span>
      </div>
-     <button type="button" title="Undo" aria-label="Undo" disabled={!state.past.length||locked} onClick={()=>undo()}><Undo2 size={18}/></button>
-     <button type="button" title="Redo" aria-label="Redo" disabled={!state.next.length||locked} onClick={()=>undo(true)}><Redo2 size={18}/></button>
-     <button ref={templatesButton} type="button" className="secondary bzVisualTemplatesTool" disabled={locked} onClick={openTemplates}><Layers size={17}/> Business Templates</button>
-     <span className="bzCanvasStatus" role="status">{pending?"Unsaved edits":changed?"Draft saved":"Published layout"}</span>
-     {!preview&&<button type="button" className="secondary bzVisualFocus" aria-pressed={focusCanvas} onClick={()=>{setDock(null);setFocusCanvas(!focusCanvas);}}>{focusCanvas?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {focusCanvas?"Back to workspace":"Focus canvas"}</button>}
-     <button type="button" className="secondary bzVisualPreviewTool" aria-pressed={preview} onClick={()=>{setDock(null);setQuickPreview(null);V(!preview);}}>{preview?"Back to editing":"Preview"}</button>
-     <button type="button" className="secondary bzVisualSaveTool" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
-     <button type="button" className="cta bzVisualPublishTool" disabled={!changed||locked} onClick={publish}>Publish design</button>
+     <div className="bzVisualToolbarRow bzVisualToolbarPage" role="group" aria-label="Page and draft tools">
+       <Select label="Page" value={page} choices={canvasPages} edit={pagePick}/>
+       <button type="button" className="secondary bzVisualFocus" aria-pressed={focusCanvas} disabled={preview} onClick={()=>{setDock(null);setFocusCanvas(!focusCanvas);}}>{focusCanvas?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {focusCanvas?"Back to workspace":"Focus on Canvas"}</button>
+       <button type="button" className="secondary bzVisualPreviewTool" aria-pressed={preview} onClick={()=>{setDock(null);setQuickPreview(null);V(!preview);}}>{preview?"Back to editing":"Preview"}</button>
+       <button type="button" className="secondary bzVisualSaveTool" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
+       <button type="button" className="secondary bzVisualResumeTool" disabled={!!resumeDisabledReason} title={resumeDisabledReason||"Open your saved Canvas draft"} onClick={resume}>Resume draft</button>
+       <button type="button" className="cta bzVisualPublishTool" disabled={!changed||locked} onClick={publish}>Publish design</button>
+     </div>
    </header>
    {(status||canvasMessage||imageBusy)&&<div className="bzVisualStatus"><Message text={imageBusy?"Uploading file…":status||canvasMessage}/></div>}
-   {!changed&&recovery?.draft?.layout?.canvas&&<button className="secondary bzCanvasResume" type="button" onClick={resume}>Resume saved draft</button>}
    <dialog ref={templatesDialog} aria-labelledby="bz-visual-template-title" className="bzVisualTemplateDialog"
       onClose={()=>{setTemplates(false);templatesButton.current?.focus({preventScroll:true});}}>
      <div className="bzVisualTemplateHeading"><h2 id="bz-visual-template-title">Business Templates</h2>
@@ -770,7 +784,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
              applyPreset={(tiles,label)=>pageAt(page,p=>({...p,blocks:p.blocks.map(b=>b.id===block.id?{...b,tiles,label}:b)}))}/>}
            {block.type==="finder"&&<CanvasFinderEditor config={block.finder} {...{Input,Select,Source,catalog}} shelves={activePage.blocks.filter(x=>x.type==="shelf")}
              onChange={v=>patchBlock("finder",v)}/>}
-           {block.type==="products"&&<><CanvasProductImport disabled={locked} onImported={reloadCanvasProducts}/><button type="button" onClick={()=>pick("card")}>Edit card size, flip & share</button></>}
+           {block.type==="products"&&<><CanvasProductsOptions config={canvasProductsSettings(block,original)} onChange={v=>patchBlock("productsPaging",v)} disabled={locked}/><CanvasProductImport disabled={locked} onImported={reloadCanvasProducts}/><button type="button" onClick={()=>pick("card")}>Edit card size, flip & share</button></>}
            <Input label="Title" value={block.label} edit={v=>patchBlock("label",v)} maxLength={100}/>
            {block.type!=="button"&&<RichTextEditor key={block.id} label="Section text" value={block.text} onChange={v=>patchBlock("text",v)} maxLength={canvasRichLimit} legacy={<p style={{whiteSpace:"pre-wrap"}}>{block.text}</p>}/>}
            {(block.composition!=="text"&&(block.type==="hero"||block.type==="image"||!!block.composition))&&<>

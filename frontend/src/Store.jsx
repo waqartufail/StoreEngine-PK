@@ -8,7 +8,7 @@ import CanvasHeaderRow,{CanvasHeaderAction} from "./CanvasHeaderRow";
 import CanvasRoutine from "./CanvasRoutine";
 import {CanvasQuickLook,canvasQuickLookFor} from "./CanvasQuickLook";
 import {CanvasRetailLayout,CanvasShelfCard,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
-import {canvasFinderAnswers,canvasCardForSlot,canvasShelfPromotion,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasProductsSettings,canvasFinderAnswers,canvasCardForSlot,canvasShelfPromotion,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
@@ -22,6 +22,7 @@ import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,Categor
 import {Heart} from "lucide-react";
 import {useProgressiveList} from "./useProgressiveList.js";
 import VariantSelector from "./VariantSelector.jsx";
+import {CanvasProductsList} from "./CanvasProductsList";
 import CustomerPreview from "./CustomerPreview";
 import {flowSteps,stepNames} from "./checkoutJourney.js";
 import {discover,recentProducts} from "./discovery.js";
@@ -318,7 +319,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const catalogDesign=useMemo(()=>readDesign(data?.brand?.homepage?.layout),[data?.brand?.homepage?.layout]);
   const filtered=useMemo(()=>search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort),[search,sort,matches]);
   const batch=Number(catalogDesign.catalogInitialCount.slice(1))||12;
-  const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",JSON.stringify([slug,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]));
+  const catalogReset=JSON.stringify([slug,country,lang,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]);
+  const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",catalogReset);
   const lastSearch=useRef("");
   useEffect(()=>{lastSearch.current="";},[slug]);
   useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled)||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{if(!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled))return;lastSearch.current=term;api(path+"/search-analytics","POST",{analyticsConsent:analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled),term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
@@ -780,11 +782,10 @@ export default function Store({ slug, productId: requestedProduct }) {
                 return null;
               }:undefined}>
               {nested}
-              {b.type==="products"&&<div className={canvas.card?"bzCanvasCardGrid":"bzCanvasLiveProducts"} style={canvasGridStyle(canvas.card)} data-layout={design.productLayout}>
-                {filtered.slice(0,progressive.count).map((p,index)=><CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>)}
-                {!filtered.length&&<p className="bzCanvasGridFull">{t("No products found")}</p>}
-                {progressive.count<filtered.length&&<button className="bzCanvasGridFull" type="button" onClick={progressive.load}>{t("Load more products")}</button>}
-              </div>}
+              {b.type==="products"&&<CanvasProductsList config={canvasProductsSettings(b,catalogDesign)} items={filtered} resetKey={catalogReset}
+                className={canvas.card?"bzCanvasCardGrid":"bzCanvasLiveProducts"} style={canvasGridStyle(canvas.card)} data-layout={design.productLayout}
+                loadLabel={t("Load more products")} emptyLabel={t("No products found")}
+                renderProduct={(p,index)=><CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/>}
               {b.type==="shelf"&&<CanvasRetailLayout label={b.label||"Product shelf"} config={b.shelf}>
                 {shelfItems.map((p,index)=><CanvasShelfCard key={p.id} product={p} config={b.shelf.promo} formatAmount={fmt}>
                   <CatalogCard canvasSlot={{index,columns:canvasMobileGrid?b.shelf.mobile:b.shelf.desktop}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}}

@@ -205,17 +205,23 @@
   background-color:#f4f0fa;
 }
 .bzVisualStudio>.bzCanvasToolbar {
-  display:flex;align-items:center;flex-wrap:wrap;
+  display:grid;grid-template-columns:minmax(0,1fr);
   margin-inline:calc(-1 * var(--bz-studio-edge));
   margin-bottom:10px;color:#fff;
   padding:9px var(--bz-studio-edge);
   gap:7px;
   background:linear-gradient(115deg,#221432,#392154 72%,#4b2b72);
 }
-.bzVisualStudio .bzCanvasToolbar h1{padding-inline:5px;margin:0;color:#fff;font-size:clamp(1.05rem,1.45vw,1.42rem)}
+/* Keep the complete toolbar in two logical rows; each row adapts on small screens. */
+.bzVisualToolbarTitle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.bzVisualToolbarRow{display:flex;align-items:center;gap:7px;min-width:0}
+.bzVisualToolbarPage{border-top:1px solid #ffffff2e;padding-top:7px}
 .bzVisualStudio .bzCanvasToolbar label{color:#f1e9fb}
-.bzVisualStudio .bzCanvasStatus{color:#f3e8fc;font-size:.79rem;white-space:nowrap}
-.bzVisualStudio .bzCanvasToolbar button{margin:0;min-height:38px}
+.bzVisualToolbarPage>label select{min-width:0;max-width:180px}
+.bzVisualStudio .bzCanvasStatus{color:#f3e8fc;font-size:.79rem;white-space:nowrap;margin-inline-start:auto}
+.bzVisualStudio .bzCanvasToolbar button{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:0;min-height:38px;font-size:.85rem;white-space:nowrap}
+.bzVisualStudio .bzCanvasToolbar button>svg{flex:0 0 auto}
+.bzVisualStudio .bzVisualToolbarPage .bzVisualPublishTool{margin-inline-start:auto}
 .bzVisualControlsRail{display:flex;align-items:center;gap:6px}
 .bzVisualControlsRail>button{flex:none;white-space:nowrap}
 .bzVisualStudio .bzCanvasToolbar .bzVisualFocus{background:#624288;border-color:#a78ccd}
@@ -321,27 +327,31 @@
 
 .bzVisualHeaderIconShortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .bzVisualHeaderIconShortcuts button{display:flex;align-items:center;justify-content:flex-start;gap:6px;font-size:.8rem;overflow-wrap:anywhere}
-@media(max-width:520px){
-  .bzVisualStudio>.bzCanvasToolbar{
-    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
-    grid-template-areas:"exit exit title title title title" "page page page device device device"
-      "undo redo templates templates focus focus" "preview preview save save publish publish" "state state state state state state";
-    gap:5px;padding-block:7px;
+@media(max-width:760px){
+  .bzVisualStudio>.bzCanvasToolbar{gap:5px;padding-block:6px}
+  .bzVisualToolbarRow{display:grid;gap:5px}
+  .bzVisualToolbarEditor{
+    grid-template-columns:repeat(8,minmax(0,1fr));
+    grid-template-areas:"exit exit exit device device device device device" "undo redo templates templates templates state state state";
   }
-  .bzVisualStudio .bzCanvasToolbar>h1{grid-area:title;padding:0 4px}
-  .bzVisualStudio .bzCanvasToolbar>label{grid-area:page;min-width:0}
-  .bzVisualStudio .bzCanvasToolbar>label select{min-width:0;width:100%;font-size:.76rem}
-  .bzVisualStudio .bzVisualDevices{grid-area:device;display:flex;flex-wrap:nowrap;gap:3px;min-width:0}
-  .bzVisualStudio .bzVisualDevices button{flex:1;justify-content:center;padding-inline:3px;min-width:0;font-size:.74rem}
-  .bzVisualStudio .bzCanvasToolbar>.bzVisualExitTool{grid-area:exit}
-  .bzVisualStudio .bzCanvasToolbar>[aria-label=Undo]{grid-area:undo}
-  .bzVisualStudio .bzCanvasToolbar>[aria-label=Redo]{grid-area:redo}
+  .bzVisualToolbarPage{
+    grid-template-columns:repeat(6,minmax(0,1fr));padding-top:5px;
+    grid-template-areas:"page page focus focus preview preview" "save save resume resume publish publish";
+  }
+  .bzVisualToolbarPage>label{grid-area:page;min-width:0;gap:3px;font-size:.68rem}
+  .bzVisualToolbarPage>label select{min-width:0;max-width:none;width:100%;min-height:38px;font-size:.75rem}
+  .bzVisualStudio .bzVisualDevices{grid-area:device;display:flex;flex-wrap:nowrap;gap:4px;min-width:0}
+  .bzVisualStudio .bzVisualDevices button{flex:1;min-width:0}
+  .bzVisualStudio .bzVisualExitTool{grid-area:exit}
+  .bzVisualStudio .bzVisualUndoTool{grid-area:undo}
+  .bzVisualStudio .bzVisualRedoTool{grid-area:redo}
   .bzVisualStudio .bzVisualTemplatesTool{grid-area:templates}
   .bzVisualStudio .bzVisualFocus{grid-area:focus}
   .bzVisualStudio .bzVisualPreviewTool{grid-area:preview}
   .bzVisualStudio .bzVisualSaveTool{grid-area:save}
-  .bzVisualStudio .bzVisualPublishTool{grid-area:publish}
-  .bzVisualStudio .bzCanvasStatus{grid-area:state;justify-self:end;font-size:.68rem}
-  .bzVisualStudio .bzCanvasToolbar>button{justify-content:center;min-width:0;width:100%;padding:3px 5px;font-size:.75rem;line-height:1.15;white-space:normal}
-  .bzVisualStudio .bzCanvasToolbar button>svg{flex:0 0 auto;width:14px}
+  .bzVisualStudio .bzVisualResumeTool{grid-area:resume}
+  .bzVisualStudio .bzVisualToolbarPage .bzVisualPublishTool{grid-area:publish;margin-inline-start:0}
+  .bzVisualStudio .bzCanvasStatus{grid-area:state;justify-self:end;font-size:.67rem}
+  .bzVisualStudio .bzCanvasToolbar button{min-width:0;padding:3px 5px;font-size:.74rem;line-height:1.15;white-space:normal}
+  .bzVisualStudio .bzCanvasToolbar button>svg{width:14px}
 }

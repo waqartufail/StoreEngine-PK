@@ -493,8 +493,9 @@ try{
     await save.click();await prompt.getByText("Simulated save failure",{exact:true}).waitFor();
     assert.equal(recovery.draft,null);await save.click();await launcher.waitFor();
     assert.equal(recovery.revision,1);assert.equal(publishes,0);
-    await launcher.click();await canvas.getByRole("button",{name:"Resume saved draft"}).click();
+    await launcher.click();await canvas.getByRole("button",{name:"Resume draft"}).click();
     await canvas.getByText("Draft saved",{exact:true}).waitFor();
+    assert.equal(await canvas.getByRole("button",{name:"Resume draft",exact:true}).isDisabled(),true,"Do not reload a draft that is already open");
     await canvas.getByRole("button",{name:"Publish design"}).click();
     await canvas.getByText("Store design published.",{exact:true}).waitFor();assert.equal(publishes,1);
     const shop=await ctx.newPage();shop.setDefaultTimeout(8500);shop.on("pageerror",e=>errors.push(e.message));

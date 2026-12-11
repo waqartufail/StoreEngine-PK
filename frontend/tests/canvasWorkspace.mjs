@@ -32,6 +32,19 @@ try{
   await page.goto("https://workspace.example/admin");
   const studio=page.getByRole("main",{name:"Buildzy Canvas"}),toolbox=studio.getByRole("complementary",{name:"Toolbox",exact:true}),props=studio.getByRole("complementary",{name:"Properties",exact:true}),canvas=studio.getByRole("region",{name:"Page canvas"});
   await canvas.getByRole("button",{name:/Start with a blank page/}).waitFor();
+  const tools=studio.getByRole("group",{name:"Studio tools",exact:true});
+  const draftTools=studio.getByRole("group",{name:"Page and draft tools",exact:true});
+  const firstControls=["Exit Studio","Desktop","Mobile","Undo","Redo","Business Templates"].map(name=>tools.getByRole("button",{name,exact:true}));
+  const secondControls=[draftTools.getByRole("combobox",{name:"Page",exact:true}),...["Focus on Canvas","Preview","Save draft","Resume draft","Publish design"].map(name=>draftTools.getByRole("button",{name,exact:true}))];
+  assert.equal(await tools.getByRole("button").count(),6);
+  assert.equal(await draftTools.getByRole("button").count(),5);
+  assert.equal(await draftTools.getByRole("button",{name:"Resume draft",exact:true}).isDisabled(),true);
+  const controlsBoxes=await Promise.all([...firstControls,...secondControls].map(control=>control.boundingBox()));
+  assert.ok(controlsBoxes.every(box=>box&&box.x>=0&&box.x+box.width<=width+1),"Every toolbar action fits the viewport");
+  for(const controls of [controlsBoxes.slice(0,6),controlsBoxes.slice(6)]){
+   if(width>900)assert.ok(controls.every((box,i)=>!i||box.x>controls[i-1].x)&&controls.every(box=>Math.abs(box.y+box.height/2-controls[0].y-controls[0].height/2)<4));
+  }
+  assert.ok(Math.max(...controlsBoxes.slice(0,6).map(b=>b.y+b.height))<Math.min(...controlsBoxes.slice(6).map(b=>b.y)),"Page and draft controls appear below the Studio controls");
   const first=await canvas.boundingBox();
   assert.ok(first.y<(width>900?230:340),"Editing chrome leaves room to see the storefront");
   if(width>900){
@@ -48,7 +61,7 @@ try{
    assert.ok(first.width/width>.90);
    assert.ok(first.y<(await toolbox.boundingBox()).y,"Mobile opens with the canvas before toolbox content");
   }
-  await studio.getByRole("button",{name:"Focus canvas",exact:true}).click();
+  await studio.getByRole("button",{name:"Focus on Canvas",exact:true}).click();
   assert.ok(await toolbox.isHidden()&&await props.isHidden());
   assert.ok((await canvas.boundingBox()).width>width*.94);
   await studio.getByRole("button",{name:"Back to workspace",exact:true}).click();

@@ -351,6 +351,13 @@ export function cleanCanvasFinder(raw={}){
 export function canvasFinderAnswers(config){
  return (config?.answers||[]).filter(row=>row.label.trim()&&(row.title.trim()||row.description.trim()||row.productId||row.shelfId||row.href));
 }
+export const canvasProductsBatchDefault=12,canvasProductsBatchMax=100;
+export function cleanCanvasProducts(value){
+ return {lazy:value?.lazy===true,batch:num(value?.batch,1,canvasProductsBatchMax,canvasProductsBatchDefault)};
+}
+export function canvasProductsSettings(block,design){
+ return cleanCanvasProducts(block?.productsPaging??{lazy:design?.catalogLazyLoading==="on",batch:(typeof design?.catalogInitialCount==="string"?Number(design.catalogInitialCount.slice(1)):0)||canvasProductsBatchDefault});
+}
 export function cleanCanvasBlock(b={},kind=b?.type){
   if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
   const width=num(b?.width,20,100,100);
@@ -372,6 +379,7 @@ export function cleanCanvasBlock(b={},kind=b?.type){
   if(parent&&parent!==value.id)value.parent=parent;
   if(kind==="panel")value.panel=cleanCanvasPanel(b.panel);
   if(kind==="button"&&b.button)value.button=cleanCanvasButton(b.button);
+  if(kind==="products"&&b.productsPaging&&typeof b.productsPaging==="object"&&!Array.isArray(b.productsPaging))value.productsPaging=cleanCanvasProducts(b.productsPaging);
   if(kind==="shelf")value.shelf=cleanCanvasShelf(b.shelf);
   if(kind==="tiles")value.tiles=cleanCanvasTiles(b.tiles);
   if(kind==="lookbook")value.lookbook=cleanCanvasLookbook(b.lookbook);
