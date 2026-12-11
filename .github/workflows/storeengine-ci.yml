@@ -128,6 +128,9 @@ jobs:
         run: node tests/mobileApp.mjs
       - name: Build frontend
         run: npm run build:local --prefix frontend
+      - name: Verify Canvas layouts in Design Studio preview
+        working-directory: frontend
+        run: node tests/designerCanvasPreview.mjs
       - name: Verify Pages build output
         shell: bash
         run: |

@@ -63,7 +63,7 @@ import { ShoppingBag, Search, ArrowRight, RotateCcw } from "lucide-react";
 import "./storefrontPolish.css";
 import TemplateExperience from "./TemplateExperience";
 import ProductPage, { ProductPhoto } from "./ProductPage";
-import { link, logo, scrollToCatalog } from "./navigation";
+import { link, logo, scrollToCatalog, storefrontUrl } from "./navigation";
 import { engineFavicon } from "./ui";
 import { useStoreVisit } from "./useStoreVisit";
 import React, { useEffect, useState, useRef, useMemo } from "react";
@@ -145,7 +145,7 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
     const variantPicker=requiresChoice?<VariantSelector product={p} mode={cardMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:null;
     const quick=canvasQuickLookFor(config,shelf?.quickLook,shelf?shelf.quickView:discovery?.config.quick);
     return <CanvasProductCard quick={quick} onQuick={quick?()=>discovery?.openQuick(p):undefined} config={config} product={{...p,imageUrl:p.imageUrl||p.gallery?.[0]||brand.logo||logo}}
-      url={new URL(detailUrl,location.href).href} price={fmt(p.salePrice)}
+      url={storefrontUrl(detailUrl).href} price={fmt(p.salePrice)}
       preview={Boolean(window.NW_LOCAL?.preview)} test
       add={<button type="button" className="cta" aria-label={"Add "+p.name+" to bag"} disabled={(requiresChoice&&!variant)||available<=(bag.items[itemId]||0)} onClick={()=>change(itemId,(bag.items[itemId]||0)+1)}>{canvasAddText(config,t)}</button>}
       variantControl={variantPicker} wishlist={wish&&<WishButton product={p} wish={wish}/>}/>;
@@ -461,7 +461,7 @@ export default function Store({ slug, productId: requestedProduct }) {
     return actions.length?actions.map(a=><CanvasHeaderAction key={a.id} action={a} hrefFor={hrefFor} onStoreAction={id=>openStoreAction(id,utilities)}/>):null;
   }
   function receiptActionHref(item){
-    const url=new URL(link("/store/"+slug),location.href);
+    const url=storefrontUrl(link("/store/"+slug));
     if(item.target==="catalog"){url.hash="catalog";return url.href;}
     if(item.target==="category"&&storeCategories(products).includes(item.value)){url.searchParams.set("category",item.value);return url.href;}
     if(item.target==="page"&&receiptDesign?.pages[item.value]?.published){url.searchParams.set("page",item.value);return url.href;}
@@ -500,13 +500,13 @@ export default function Store({ slug, productId: requestedProduct }) {
   const canvasColumns=canvasMobileGrid?canvas?.card?.mobileColumns:canvas?.card?.desktopColumns;
   const journeyPage=!checkout?"bag":journeyPreview?.startsWith("journey-")?journeyPreview.slice(8):flow.mode==="one"?"checkout":step;
   const canvasJourney=canvas?.pages[journeyPage];
-  const blogParam=new URLSearchParams(location.search).get("blog");const articles=brand.seo?.blog||[];const article=articles.find(x=>x.slug===blogParam&&x.published);function blogUrl(id){const u=new URL(link("/store/"+slug),location.href);u.searchParams.set("blog",id);return u.href;}
+  const blogParam=new URLSearchParams(location.search).get("blog");const articles=brand.seo?.blog||[];const article=articles.find(x=>x.slug===blogParam&&x.published);function blogUrl(id){const u=storefrontUrl(link("/store/"+slug));u.searchParams.set("blog",id);return u.href;}
   const wantedPage=window.NW_LOCAL?.previewPage||new URLSearchParams(location.search).get("page");
   const collectionParam=new URLSearchParams(location.search).get("collection");
   const collectionName=Object.entries(brand.seo?.contentSeo?.collection||{}).find(([n,v])=>n===collectionParam||v.urlSlug===collectionParam||v.slugHistory?.includes(collectionParam))?.[0]||collectionParam;
   const selectedCollection=collectionParam?advanced.collections.find(c=>c.enabled&&c.title===collectionName):null;
   const customPage=!productId&&wantedPage&&Object.hasOwn(design.pages,wantedPage)&&(design.pages[wantedPage].published||window.NW_LOCAL?.preview)?wantedPage:null;
-  function pageUrl(id){if(window.NW_LOCAL?.preview)return "#";const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("page",id);return url.href;}
+  function pageUrl(id){if(window.NW_LOCAL?.preview)return "#";const url=storefrontUrl(link("/store/"+slug));url.searchParams.set("page",id);return url.href;}
   const policyId=new URLSearchParams(location.search).get("policy");
   const wishPage=!productId&&advanced.wishlist.enabled&&new URLSearchParams(location.search).get("wishlist")==="1";
   const policy=!productId&&policyId&&advanced.footer.enabled?advanced.footer.links.find(x=>x.kind==="policy"&&x.published&&x.id===policyId):null;
@@ -520,10 +520,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
   const choices = storeCategories(products);
   function categoryUrl(c) {
-    const u = new URL(
-      link("/store/" + slug),
-      window.NW_LOCAL?.preview ? "https://preview.invalid/" : location.href,
-    );
+    const u = storefrontUrl(link("/store/" + slug));
     if (c) u.searchParams.set("category", brand.seo?.contentSeo?.category?.[c]?.urlSlug||c);
     else u.searchParams.delete("category");
     return u.href;
@@ -596,21 +593,21 @@ export default function Store({ slug, productId: requestedProduct }) {
   const headerSearch=!!canvas?.search&&canvas.search!=="hidden";
   function headerMenuHref(item){
     if(item.target==="catalog"||item.target==="link"&&item.href==="#catalog"){
-      const url=new URL(link("/store/"+slug),location.href);url.hash+=(url.hash?"#":"")+"catalog";
+      const url=storefrontUrl(link("/store/"+slug));url.hash+=(url.hash?"#":"")+"catalog";
       return storefrontPage==="home"&&!category?"#catalog":url.href;
     }
     if(item.target==="category")return item.value&&choices.includes(item.value)?categoryUrl(item.value):"";
     if(item.target==="page")return Object.hasOwn(design.pages,item.value)&&design.pages[item.value].published?pageUrl(item.value):"";
     if(item.target==="policy"){
       if(!advanced.footer.enabled||!advanced.footer.links.some(p=>p.kind==="policy"&&p.published&&p.id===item.value))return "";
-      const url=new URL(link("/store/"+slug),location.href);url.searchParams.set("policy",item.value);return url.href;
+      const url=storefrontUrl(link("/store/"+slug));url.searchParams.set("policy",item.value);return url.href;
     }
     return item.href;
   }
   const headerActions=canvas?.headerActions?.filter(a=>a.zone!=="announcement"&&visibleAction(a,headerMenuHref,true))||[];
   const headerSearchIcon=canvasHeaderSearchIcon(canvas,advanced.header.search);
   function renderSearch(){
-    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();setSearchOpen(false);if(storefrontPage!=="home"){const target=new URL(link("/store/"+slug),location.href);target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
+    return <form className="bzCatalogSearch" data-align={design.searchAlign} onSubmit={e=>{e.preventDefault();if(window.NW_LOCAL?.preview)return;setSearchOpen(false);if(storefrontPage!=="home"){const target=storefrontUrl(link("/store/"+slug));target.searchParams.set("search",search);location.assign(target.href);}else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}}>
       {canvas?.search&&canvasHeader?<CanvasIcon kind="search" header={canvasHeader}/>:<Search size={19} aria-hidden="true"/>}<input type="search" aria-label={t("Search products")} placeholder={canvas?.searchPlaceholder??(t("Search products")+"...")} value={search} maxLength={120} onChange={e=>find(e.target.value)}/>
       <button type="submit" aria-label={t("Search products")}><ArrowRight size={18}/></button>
     </form>;

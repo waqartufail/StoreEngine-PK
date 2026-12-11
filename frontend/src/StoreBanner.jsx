@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { logo } from "./navigation";
 export default function StoreBanner({ brand, t }) {
   const experience = brand.homepage?.templateExperience || {};
-  const photo=brand.homepage?.templatePhoto,templateActive=photo?.hero===brand.banner;
+  const photo=brand.homepage?.templatePhoto,templateActive=Boolean(photo&&photo.hero===brand.banner);
   const fallbackSlides = experience.style === "slider" ? [
     { title: brand.name, subtitle: "Discover the collection" },
     { title: "Made for your next favorite find", subtitle: "Explore new arrivals" },

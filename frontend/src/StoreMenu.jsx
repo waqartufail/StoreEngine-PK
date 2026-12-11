@@ -1,6 +1,6 @@
 import {CanvasIcon} from "./CanvasSurface";
 import React, { useState } from "react";
-import { link } from "./navigation";
+import { link, storefrontUrl } from "./navigation";
 import {readMenuAppearance,menuAppearanceStyle} from "./menuConfig";
 import "./storeMenuAppearance.css";
 
@@ -11,7 +11,7 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
 
   function destination(item) {
     if (item.kind === "home") return home;
-    if(item.kind==="page"&&pages[item.value]?.published){const u=new URL(home,location.href);u.searchParams.set("page",item.value);return u.href;}
+    if(item.kind==="page"&&pages[item.value]?.published){const u=storefrontUrl(home);u.searchParams.set("page",item.value);return u.href;}
     if (item.kind === "catalog") return productId||customPage ? home + "#catalog" : "#catalog";
     if (item.kind === "category") return categoryUrl(item.value);
     if (item.kind === "product" && /^\d+$/.test(item.value))
