@@ -1,4 +1,4 @@
-import {certificationStatus,issueEligibleCertificates} from "./certificationRegistry.mjs";
+import {certificationStatus,issueEligibleCertificates,certificateDocument} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
 import {validateProviderProgressWrite,providerProgressSummary} from "./providerGuideProgress.mjs";
 import {manualLearningProgress} from "./manualLearningProgress.mjs";
@@ -653,6 +653,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
+    if(api==="/admin/certificate-document"&&method==="GET"){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Certificate document requires a live connection.",409);
+      await throttle(db,"certificate-document:"+accessShop.id,60);
+      return certificateDocument(db,env,accessShop,url.searchParams.get("id"),url.searchParams.get("language")??undefined);
+    }
     if(api==="/admin/certification-status"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       return certificationStatus(db,env,accessShop,null,state,url.searchParams.get("language")??undefined);
