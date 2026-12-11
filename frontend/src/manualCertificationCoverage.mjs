@@ -1,3 +1,4 @@
+import {mandatoryGuideRules} from "./manualMandatoryRules.mjs";
 // CERT-09-A: candidate checklist inventory, NOT approved issuance coverage.
 import {adminModules} from "./adminModules.js";
 import {baseManualGuides} from "./baseManualGuides.mjs";
@@ -40,7 +41,10 @@ export function manualGuideProgressKey(screen,provider,index,instance=""){
 }
 export function mapManualGuideScreen(screen,provider=""){
  const g=guide(screen,provider);
- return {screen,provider,source:g.source,legacyUnsafe:g.legacyUnsafe,fieldAudit:"pending",localeAudit:"pending",steps:g.rows.map((row,index)=>({id:[screen,provider,"v1",row.stepId||String(index+1)].filter(Boolean).join(":"),title:row.title,fields:row.fields,fieldMappings:row.fields.map((name,fieldIndex)=>({id:[screen,provider,"v1",row.stepId||String(index+1),"field",String(fieldIndex+1)].filter(Boolean).join(":"),name})),progressKey:screen==="payments"&&provider?null:manualGuideProgressKey(screen,provider,index),providerInstanceRequired:screen==="payments"&&!!provider,mandatoryCandidate:true,completionRule:"Review every listed control and perform only applicable safe actions; checklist completion is not external verification.",legacyKey:g.legacyUnsafe?null:[screen,provider,index].filter(x=>x!=="").join(":")}))};
+ const rules=mandatoryGuideRules(screen,provider);
+ if(g.rows.length&&rules.length!==g.rows.length)throw Error("CERT-09-C: mandatory step count mismatch: "+screen+":"+provider);
+ const certificateScope=manualScreenInventory.find(s=>s.screen===screen)?.certificatePolicy||null;
+ return {screen,provider,certificateScope,source:g.source,legacyUnsafe:g.legacyUnsafe,fieldAudit:"pending",localeAudit:"pending",steps:g.rows.map((row,index)=>({id:[screen,provider,"v1",row.stepId||String(index+1)].filter(Boolean).join(":"),title:row.title,fields:row.fields,fieldMappings:row.fields.map((name,fieldIndex)=>({id:[screen,provider,"v1",row.stepId||String(index+1),"field",String(fieldIndex+1)].filter(Boolean).join(":"),name})),progressKey:screen==="payments"&&provider?null:manualGuideProgressKey(screen,provider,index),providerInstanceRequired:screen==="payments"&&!!provider,mandatoryCandidate:!!certificateScope&&rules[index].required,mandatoryRule:rules[index],completionRule:rules[index].acceptance,legacyKey:g.legacyUnsafe?null:[screen,provider,index].filter(x=>x!=="").join(":")}))};
 }
 export const candidateCertificationCoverage=Object.freeze(Object.fromEntries(certificationCatalog.map(policy=>{
  const screens=manualScreenInventory.filter(row=>policy.modules.includes(row.module)).flatMap(row=>{
@@ -63,13 +67,14 @@ export function assertManualCertificationInventory(){
  const screens=manualScreenInventory.map(s=>s.screen);
  if(new Set(screens).size!==screens.length)throw Error("CERT-09-A duplicate screen");
  for(const row of manualScreenInventory){
-  if(!mapManualGuideScreen(row.screen).steps.length)throw Error("CERT-09-B missing screen guide: "+row.screen);
+  const mapped=mapManualGuideScreen(row.screen);
+  if(!mapped.steps.length||mapped.steps.some(s=>!s.mandatoryRule?.required||!s.completionRule))throw Error("CERT-09-B missing screen guide: "+row.screen);
   if(row.module!=="settings"&&!row.certificatePolicy)throw Error("CERT-09-A unmapped screen: "+row.screen);
  }
  if(Object.keys(candidateCertificationCoverage).length!==certificationCatalog.length)throw Error("CERT-09-A policy coverage mismatch");
  for(const coverage of Object.values(candidateCertificationCoverage)){
   if(coverage.audited||!coverage.screens.length||coverage.missingGuides.length||new Set(coverage.requiredCandidates).size!==coverage.requiredCandidates.length)throw Error("CERT-09-A invalid coverage: "+coverage.policyKey);
-  for(const s of coverage.screens)if(s.steps.some(step=>!step.title||!step.mandatoryCandidate||(!step.progressKey&&!step.providerInstanceRequired)||new Set(step.fieldMappings.map(f=>f.id)).size!==step.fieldMappings.length))throw Error("CERT-09-A empty step");
+  for(const s of coverage.screens)if(s.steps.some(step=>!step.title||!step.mandatoryCandidate||!step.mandatoryRule?.required||step.mandatoryRule.liveActionRequired||(!step.progressKey&&!step.providerInstanceRequired)||new Set(step.fieldMappings.map(f=>f.id)).size!==step.fieldMappings.length))throw Error("CERT-09-A empty step");
  }
  return {screens:screens.length,certificates:Object.keys(candidateCertificationCoverage).length,missingProviderGuides:Object.values(candidateCertificationCoverage).flatMap(c=>c.missingGuides.map(s=>c.policyKey+"/"+s))};
 }
