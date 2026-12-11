@@ -83,3 +83,15 @@ f("Inspect external stock","In Channel inventory reconciliation, enter External 
 f("Map SKU / warehouse","Select the exact External SKU & warehouse, Buildzy product and variant where applicable. Review stock before saving mapping.","Exact external SKU & warehouse, Buildzy product aur variant select karein. Save se pehle stock review karein.","Ruby Red → COS-001-RED"),
 f("Automation and listing actions","Review the channel's available listing creation, price update, stock, shipment and order controls. Configure only supported actions and confirm writes after validating product mappings and external account.","Channel ke available listing, price, stock, shipment aur order controls check karein. Supported actions hi configure karein aur mapping verify karke write confirm karein.","Test a single eligible SKU")]);
 for(const k of ["amazon","tiktok","daraz"])marketplaceManual[k].push(mapping);
+
+// Separate certificate learning scopes for the shared Meta configuration.
+// Buildzy currently exposes a shared Facebook & Instagram connection; a separate
+// checklist is not evidence that either channel is independently connected.
+for(const id of ["facebook","instagram"]){
+ const name=id==="facebook"?"Facebook":"Instagram";
+ marketplaceManual[id]=[...marketplaceManual.meta,step(name+" channel-specific verification",[
+ f(name+" account association","Confirm the intended "+name+" business presence is associated with the authorized Meta business portfolio and catalog. Review its eligibility and catalog visibility in the provider dashboard.","Apna "+name+" business account, authorized Meta portfolio aur catalog association check karein.","Correct business account"),
+ f("Source / Campaign / Landing product","Select "+id+" as the campaign source where available, enter a campaign name and choose the intended landing product or store home. Test the generated link and review Buildzy order attribution when applicable.","Source mein "+id+" select karein, campaign aur landing page set karein. Link aur applicable order attribution check karein.",id+" / test-campaign"),
+ f("Separate verification","Record only the verified "+name+" outcome. A shared Meta token or another channel's successful test does not prove this channel is operational.","Sirf "+name+" ka actual verified result record karein. Shared token ya doosre channel ka test is channel ki verification nahi hai.","Actual connectivity separately verified")
+ ])];
+}
