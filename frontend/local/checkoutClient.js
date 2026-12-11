@@ -174,6 +174,12 @@ export function serviceClient(origin, merchant = false) {
     if (merchant && !loginRequest && !(method==="GET"&&path==="/auth/owner/google") && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
     if(offlineId){if(sessionStorage.getItem(key)!==expectedToken)throw Object.assign(Error("Sign in to the original session."),{status:401});headers["X-Buildzy-Offline-Id"]=offlineId;}
+    // Keep the browser deadline beyond the Worker’s bounded AI work. Standard checkout
+    // and portal requests retain the original timeout; a POST is never auto-retried.
+    const routePath=path.split("?")[0];
+    const aiDesign=method==="POST"&&routePath==="/admin/workspace-help"&&["design","revise-design"].includes(body?.mode);
+    const aiProbe=method==="POST"&&routePath==="/owner/ai-provider"&&["probe-design","probe-design-pool"].includes(body?.operation);
+    const waitMs=aiDesign?65_000:aiProbe?45_000:25_000;
     let res;
     try {
       const send=()=>fetch(endpoint + "/api" + path, {
@@ -181,7 +187,7 @@ export function serviceClient(origin, merchant = false) {
         headers,
         cache: "no-store",
         credentials: "omit",
-        signal: AbortSignal.timeout(25000),
+        signal: AbortSignal.timeout(waitMs),
         body: body ? JSON.stringify(body) : undefined,
       });
       try{res=await send();}catch(error){if(method!=="GET"||endpoint===origin||error?.name==="TimeoutError"||error?.name==="AbortError")throw error;await new Promise(resolve=>setTimeout(resolve,350));res=await send();}
