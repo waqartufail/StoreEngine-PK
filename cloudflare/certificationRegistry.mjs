@@ -1,3 +1,4 @@
+import {readManualProgress} from "./manualProgress.mjs";
 import {certificationCatalog,evaluateCertification,approvedCertificationCoverage} from "../checkout-service/manualCertification.mjs";
 export function certificateEnvironment(env){
  const id=env.FIREBASE_PROJECT_ID,origin=env.PAGES_ORIGIN;
@@ -16,7 +17,7 @@ export async function initCertificates(db){
 }
 export async function certificationStatus(db,env,shop,steps=null){
  await initCertificates(db);
- if(!steps){const rows=await db.prepare("SELECT step_key FROM manual_guide_progress WHERE store_id=?").bind(shop.id).all();steps=Object.fromEntries((rows.results||[]).map(r=>[r.step_key,true]));}
+ if(!steps)steps=await readManualProgress(db,shop);
  const environment=certificateEnvironment(env);
  const rows=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at,revoked_at FROM certification_registry WHERE store_id=? AND environment=? ORDER BY issued_at DESC").bind(shop.id,environment).all();
  const issued=rows.results||[];
