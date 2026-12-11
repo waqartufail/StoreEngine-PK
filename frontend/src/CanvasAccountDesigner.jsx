@@ -1,3 +1,4 @@
+import {CanvasCopy,CanvasTextButton} from "./CanvasInlineCopy";
 import React from "react";
 import {AuthAppearance,GoogleMark} from "./AuthAppearance";
 import {cleanCustomerAuth,customerAuthAppearance} from "../../checkout-service/customerAuthDesign.mjs";
@@ -33,18 +34,19 @@ export function CanvasAccountControls({mode,setMode,config,onChange,reset,Input,
  </fieldset>;
 }
 
-export function CanvasAccountPreview({legacy,overrides,brand,mode,setMode,device}){
+export function CanvasAccountPreview({legacy,overrides,brand,mode,setMode,device,editCopy}){
  const config=customerAuthAppearance(legacy,overrides,mode);
  const auth=cleanCustomerAuth(legacy);
  return <section className="bzAuthPreviewStage bzCanvasAccountPreview" data-presentation={config.presentation} data-device={device} aria-label={labels[mode]+" design preview"}>
   <p className="bzCanvasAccountCaption">{config.presentation==="page"?"Full-screen page":"Popup"} preview · Nothing is submitted.</p>
+  {editCopy&&<CanvasTextButton edit={editCopy} label="Edit sign-in text"/>}
   <AuthAppearance config={config} brand={brand} mode={mode} preview>
    <div className="form">
     <label>Email<input type="email" disabled placeholder="customer@example.com"/></label>
     <label>Password<input type="password" disabled placeholder="Password"/></label>
-    <button type="button" className="cta" aria-disabled="true" tabIndex={-1}>{config.button}</button>
+    <button type="button" className="cta" aria-disabled="true" tabIndex={-1}><CanvasCopy field="button">{config.button}</CanvasCopy></button>
     {auth.googleEnabled&&<button type="button" aria-disabled="true" tabIndex={-1} className="bzGoogleCustomer"><GoogleMark/>Continue with Google</button>}
-    <button type="button" className="secondary" onClick={()=>setMode(mode==="signin"?"signup":"signin")}>{config.switchText}</button>
+    <button type="button" className="secondary" onClick={()=>setMode(mode==="signin"?"signup":"signin")}><CanvasCopy field="switchText">{config.switchText}</CanvasCopy></button>
     {mode==="signin"&&<button type="button" className="secondary" disabled>Reset password</button>}
    </div>
   </AuthAppearance>

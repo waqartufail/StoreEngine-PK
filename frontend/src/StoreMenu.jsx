@@ -1,3 +1,4 @@
+import {CanvasCopy} from "./CanvasInlineCopy";
 import {CanvasIcon} from "./CanvasSurface";
 import React, { useState } from "react";
 import { link, storefrontUrl } from "./navigation";
@@ -41,11 +42,11 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
     setExpanded(false);
   }
 
-  function renderLink(item, key) {
+  function renderLink(item, key, copyField) {
     const href = destination(item);
     return href ? <a key={key} className="shopMenuLink" href={href}
       {...(item.kind === "external" ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-      onClick={e => navigate(item, e)}>{mega&&item.kind==="category"&&categoryArt.find(x=>x.category===item.value)?.image&&<img src={categoryArt.find(x=>x.category===item.value).image} alt="" loading="lazy"/>}{t(item.label, item.label)}</a> : null;
+      onClick={e => navigate(item, e)}>{mega&&item.kind==="category"&&categoryArt.find(x=>x.category===item.value)?.image&&<img src={categoryArt.find(x=>x.category===item.value).image} alt="" loading="lazy"/>}<CanvasCopy field={copyField}>{t(item.label, item.label)}</CanvasCopy></a> : null;
   }
   function fitDropdown(event){
     const group=event.currentTarget;if(!mega||!group.open)return;
@@ -60,12 +61,12 @@ export default function StoreMenu({ menu, slug, productId, categoryUrl, onCatego
     box.style.setProperty("--bz-mega-offset",Math.max(left-r.left,Math.min(0,right-r.right))+"px");
   }
   function renderItem(item, index) {
-    if (item.kind !== "group") return renderLink(item, index);
+    if (item.kind !== "group") return renderLink(item, index, "items."+index+".label");
     if (!item.children?.length) return null;
     return <details className="shopMenuGroup" key={index} onToggle={fitDropdown}>
-      <summary>{t(item.label, item.label)} <span aria-hidden="true">⌄</span></summary>
+      <summary><CanvasCopy field={"items."+index+".label"}>{t(item.label, item.label)}</CanvasCopy> <span aria-hidden="true">⌄</span></summary>
       <div className="shopMenuDropdown" data-mega={mega}>
-        {item.children.map((child, childIndex) => renderLink(child, childIndex))}
+        {item.children.map((child, childIndex) => renderLink(child, childIndex,"items."+index+".children."+childIndex+".label"))}
       </div>
     </details>;
   }

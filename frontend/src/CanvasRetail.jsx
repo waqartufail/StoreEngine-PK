@@ -1,3 +1,4 @@
+import {CanvasCopy} from "./CanvasInlineCopy";
 import React,{useEffect,useId,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,Copy} from "lucide-react";
 import {matchesCategory,sortProducts} from "./categories";
@@ -66,7 +67,8 @@ export function CanvasRetailLayout({config,label,children,emptyText,kind="shelf"
 function Tile({tile,style,hrefFor,preview,icon}){
  const [copied,setCopied]=useState(false),colors=paletteTokens(tile.appearance);
  const href=tile.category?hrefFor?.(tile.category)||tile.href:tile.href;
- const link=(text,url,primary)=>text&&url&&<a className={primary?"bzRetailTilePrimary":undefined} href={url} onClick={preview?e=>e.preventDefault():undefined}>{text}</a>;
+ const prefix="tiles.items."+tile.id+".";
+ const link=(text,url,primary)=>text&&url&&<a className={primary?"bzRetailTilePrimary":undefined} href={url} onClick={preview?e=>e.preventDefault():undefined}><CanvasCopy field={prefix+(primary?"action":"secondary")}>{text}</CanvasCopy></a>;
  async function copyCode(){
    try{await navigator.clipboard.writeText(tile.code);setCopied(true);}catch{setCopied(false);}
  }
@@ -74,9 +76,9 @@ function Tile({tile,style,hrefFor,preview,icon}){
  return <article className="bzCanvasRetailTile" data-tile-style={style} style={{background:colors.fill,color:colors.ink}}>
    {(media||style==="portrait")&&<div className="bzRetailTileMedia" data-placeholder={!media||undefined} aria-hidden={!media||undefined}>{media}</div>}
    <div className="bzRetailTileBody">
-    {tile.badge&&<small className="bzRetailTileBadge">{tile.badge}</small>}
-    <h3>{tile.label||"Shopping tile"}</h3>{tile.text&&<p>{tile.text}</p>}
-    {tile.code&&<div className="bzRetailTileCode"><code>{tile.code}</code><button type="button" aria-label={"Copy "+tile.code} onClick={()=>{if(!preview)void copyCode();}}><Copy size={14}/>{copied?"Copied":"Copy"}</button></div>}
+    {tile.badge&&<small className="bzRetailTileBadge"><CanvasCopy field={prefix+"badge"}>{tile.badge}</CanvasCopy></small>}
+    <h3><CanvasCopy field={prefix+"label"}>{tile.label||"Shopping tile"}</CanvasCopy></h3>{tile.text&&<p><CanvasCopy field={prefix+"text"}>{tile.text}</CanvasCopy></p>}
+    {tile.code&&<div className="bzRetailTileCode"><code><CanvasCopy field={prefix+"code"}>{tile.code}</CanvasCopy></code><button type="button" aria-label={"Copy "+tile.code} onClick={()=>{if(!preview)void copyCode();}}><Copy size={14}/>{copied?"Copied":"Copy"}</button></div>}
     {(href||tile.secondaryHref)&&<div className="bzRetailTileLinks">{link(tile.action||"Shop now",href,true)}{link(tile.secondary,tile.secondaryHref,false)}</div>}
    </div>
  </article>;

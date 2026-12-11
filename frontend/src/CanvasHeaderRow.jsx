@@ -3,10 +3,11 @@ import {ChevronDown} from "lucide-react";
 import {CanvasIcon} from "./CanvasIcon";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 import "./canvasHeaderDropdown.css";
+import {CanvasCopy} from "./CanvasInlineCopy";
 
-export function HeaderActionLabel({action}){
+export function HeaderActionLabel({action,copyFieldName="label"}){
  const label=action.label?.trim()||"Header button";
- return <>{action.icon&&<CanvasIcon name={action.icon}/>}<span><strong>{label}</strong>{action.subtitle?.trim()&&<small>{action.subtitle}</small>}</span></>;
+ return <>{action.icon&&<CanvasIcon name={action.icon}/>}<span><strong><CanvasCopy field={copyFieldName}>{label}</CanvasCopy></strong>{action.subtitle?.trim()&&<small><CanvasCopy field="subtitle">{action.subtitle}</CanvasCopy></small>}</span></>;
 }
 
 function visibleGroups(action,hrefFor,preview){
@@ -20,16 +21,16 @@ function visibleGroups(action,hrefFor,preview){
  return groups.filter(g=>g.items.length);
 }
 
-export function CanvasHeaderAction({action,hrefFor=item=>item.href,onStoreAction,preview=false}){
+export function CanvasHeaderAction({action,hrefFor=item=>item.href,onStoreAction,preview=false,copyFieldName="label",copyPrefix="menu.items."}){
  const groups=action.behavior==="dropdown"?visibleGroups(action,hrefFor,preview):null;
  if(!action.label.trim())return null;
  if(action.behavior==="store")return onStoreAction||preview?<button className="bzCanvasHeaderAction" type="button" data-style={action.style} onClick={()=>onStoreAction?.(action.storeAction)}><HeaderActionLabel action={action}/></button>:null;
  if(!groups)return action.href?<a className="bzCanvasHeaderAction" data-style={action.style} href={action.href} onClick={preview?e=>e.preventDefault():undefined}><HeaderActionLabel action={action}/></a>:null;
  if(!groups.length)return null;
- return <HeaderDropdown action={action} groups={groups} preview={preview}/>;
+ return <HeaderDropdown action={action} groups={groups} preview={preview} {...{copyFieldName,copyPrefix}}/>;
 }
 
-function HeaderDropdown({action,groups,preview}){
+function HeaderDropdown({action,groups,preview,copyFieldName,copyPrefix}){
  const id=useId(),t=useRef(null),panel=useRef(null),wrap=useRef(null),timer=useRef(null),pinned=useRef(false),focusOnOpen=useRef(false);
  const [open,setOpen]=useState(false),[native,setNative]=useState(false);
  const menu=action.menu||{},colors=paletteTokens(menu.appearance);
@@ -85,15 +86,15 @@ function HeaderDropdown({action,groups,preview}){
    <button ref={t} type="button" className="bzCanvasHeaderAction" data-style={action.style}
      aria-expanded={open} aria-controls={id} onClick={()=>{clearTimeout(timer.current);if(open&&(pinned.current||menu.trigger!=="hover"))hide();else{pinned.current=true;show();}}}
      onKeyDown={e=>{if(e.key!=="ArrowDown")return;e.preventDefault();pinned.current=true;if(open)panel.current?.querySelector("a[href]")?.focus();else{focusOnOpen.current=true;show();}}}>
-     <HeaderActionLabel action={action}/><ChevronDown size={14} aria-hidden="true"/>
+     <HeaderActionLabel action={action} copyFieldName={copyFieldName}/><ChevronDown size={14} aria-hidden="true"/>
    </button>
    <div id={id} ref={panel} className="bzCanvasDropdownPanel" popover="manual" hidden={!native&&!open}
      style={{background:colors.fill,color:colors.ink}} onFocusCapture={()=>clearTimeout(timer.current)}>
      {groups.map(g=><div key={g.id} className="bzCanvasDropdownGroup">
-       {g.label&&<p className="bzCanvasDropdownHeading">{g.label}</p>}
+       {g.label&&<p className="bzCanvasDropdownHeading"><CanvasCopy field={copyPrefix+g.id+".label"}>{g.label}</CanvasCopy></p>}
        <ul data-layout={menu.layout}>{g.items.map(item=><li key={item.id}>{item.resolvedHref?
-         <a href={item.resolvedHref} onClick={e=>{if(preview)e.preventDefault();hide(true);}}><HeaderActionLabel action={item}/></a>:
-         <span className="bzCanvasDropdownNoLink"><HeaderActionLabel action={item}/></span>}</li>)}</ul>
+         <a href={item.resolvedHref} onClick={e=>{if(preview)e.preventDefault();hide(true);}}><HeaderActionLabel action={item} copyFieldName={copyPrefix+item.id+".label"}/></a>:
+         <span className="bzCanvasDropdownNoLink"><HeaderActionLabel action={item} copyFieldName={copyPrefix+item.id+".label"}/></span>}</li>)}</ul>
      </div>)}
    </div>
  </div>;

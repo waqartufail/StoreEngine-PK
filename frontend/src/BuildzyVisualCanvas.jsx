@@ -7,16 +7,18 @@ import {customerAuthAppearance} from "../../checkout-service/customerAuthDesign.
 import {CanvasAccountControls,CanvasAccountPreview} from "./CanvasAccountDesigner";
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown,LayoutGrid,Compass,List as ListIcon,Maximize2,Minimize2,PanelLeft,PanelRight,SlidersHorizontal,Box,Paintbrush,Link2,Search,Tag,Share2} from "lucide-react";
-import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,canvasProductsSettings,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasFooterCopyLimits,canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,canvasProductsSettings,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
 import {optimizeDesignImage} from "./designImage";
 import {CanvasBlock,CanvasPanelChildren,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasBlockBox,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import "./visualCanvasStudio.css";
+import "./canvasCardSelection.css";
 import StorefrontFooter,{hasStorefrontFooter,JourneyStoreFooter} from "./StorefrontFooter";
 import {StudioRoot} from "./StudioSurface";
 import CanvasIconPicker from "./CanvasIconPicker";
+import CanvasCopyEditor,{CanvasCopy,CanvasCopyScope,CanvasTextButton,applyCanvasCopy,canvasBlockCopyFields,copyField} from "./CanvasInlineCopy";
 import CanvasAppearanceControls,{CanvasColor as Color,EffectControl} from "./CanvasAppearanceControls";
 import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import {CanvasCartPreview} from "./CanvasCart";
@@ -75,7 +77,7 @@ function BrandLogo({h,brand,device}){
  const src=h.logo||brand.logo||engineFavicon;
  return <span className="bzVisualBrandLogo">{!(h.useCustom&&h.textOnly)&&<img src={src} style={{width:h.useCustom?(device==="mobile"?h.mobileWidth:h.desktopWidth):48,maxHeight:54,objectFit:"contain"}} alt={h.showName?"":brand.name}/>} {(h.showName||h.textOnly)&&<b>{brand.name}</b>}</span>;
 }
-function PreviewHeaderAction({action:a,interactive,selected,pick,onMove}){
+function PreviewHeaderAction({action:a,interactive,selected,pick,onMove,editActionText}){
  const start=useRef(null);
  if(interactive)return <CanvasHeaderAction action={a} preview hrefFor={item=>item.target==="catalog"||item.target!=="link"&&item.value?"#catalog":item.href}/>;
  return <button type="button" className="bzCanvasHeaderAction bzVisualActionDrag" data-header-action={a.id} data-style={a.style}
@@ -83,12 +85,13 @@ function PreviewHeaderAction({action:a,interactive,selected,pick,onMove}){
   onPointerDown={e=>{if(e.button!==0)return;start.current=[e.clientX,e.clientY];e.currentTarget.setPointerCapture(e.pointerId);}}
   onPointerUp={e=>{const from=start.current;start.current=null;if(from&&Math.hypot(from[0]-e.clientX,from[1]-e.clientY)>7)onMove?.(a.id,e.clientX,e.clientY);else pick(a.id);}}
   onPointerCancel={()=>{start.current=null;}}
+  onDoubleClick={e=>{if(!e.target.closest("[data-bz-inline-copy]")&&editActionText?.(a)?.("label",e.currentTarget)){e.stopPropagation();e.preventDefault();}}}
   onClick={e=>{if(e.detail===0)pick(a.id);}}>
-  <HeaderActionLabel action={a}/>{a.behavior==="dropdown"&&<ChevronDown size={14} aria-hidden="true"/>}
+  <CanvasCopyScope edit={editActionText?.(a)}><HeaderActionLabel action={a}/></CanvasCopyScope>{a.behavior==="dropdown"&&<ChevronDown size={14} aria-hidden="true"/>}
  </button>;
 }
-function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false,searchSlot,placeSearch,searchRef,searchIcon=false,placeholder="Search products...",headerActions=[],onMoveAction,categoryArt=[]}){
- const nav=menu?.enabled?<StoreMenu menu={menu} canvasHeader={h} slug={brand.slug} categoryUrl={()=>"#catalog"} pages={pages} mega={menu.mega} categoryArt={categoryArt} t={s=>s} preview/>:null;
+function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},interactive=false,searchSlot,placeSearch,searchRef,searchIcon=false,placeholder="Search products...",headerActions=[],onMoveAction,categoryArt=[],editActionText,editSearchText,editMenuText}){
+ const nav=menu?.enabled?<CanvasCopyScope edit={editMenuText}><StoreMenu menu={menu} canvasHeader={h} slug={brand.slug} categoryUrl={()=>"#catalog"} pages={pages} mega={menu.mega} categoryArt={categoryArt} t={s=>s} preview/></CanvasCopyScope>:null;
  const separate=menu?.row==="two-row"||menu?.placement==="left";
  const {fill,ink}=headerTokens(h),phone=device==="mobile";
  const start=useRef(null);
@@ -100,12 +103,12 @@ function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},int
  const showSearch=searchSlot!=="hidden"&&(!!searchSlot||!!placeSearch);
  const search=showSearch&&(interactive?<div className="bzVisualSearchPreview"><CanvasIcon kind="search" header={h}/> <span>{placeholder}</span></div>:
    <button type="button" className="bzVisualSearchDrag" aria-label="Move search bar" aria-pressed={selected==="search"} {...dragHandlers("search",placeSearch)}>
-     <GripVertical size={14}/><CanvasIcon kind="search" header={h}/> <span>{placeholder}</span>
+     <GripVertical size={14}/><CanvasIcon kind="search" header={h}/> <span><CanvasCopyScope edit={editSearchText}><CanvasCopy field="searchPlaceholder">{placeholder}</CanvasCopy></CanvasCopyScope></span>
    </button>);
  return <div className="bzVisualHeaderGroup" data-device={device}><div className="bzVisualHeader" ref={searchRef} data-search-slot={searchSlot} data-has-search-editor={!!placeSearch} data-align={phone?h.mobile:h.desktop} data-canvas-hover={h.hover} style={{background:h.useCustom?fill:"var(--glass-fill,var(--surface))",color:h.useCustom?ink:"var(--ink)"}}>
    <button className="bzVisualLogoButton bzCanvasEffectTarget" type="button" aria-label="Edit store logo" aria-pressed={selected==="logo"} onClick={()=>pick("logo")}><BrandLogo h={h} brand={brand} device={device}/></button>
    {(search||headerActions.some(a=>a.zone!=="announcement"))&&<div className="bzCanvasHeaderSearch"><CanvasHeaderRow search={search} actions={headerActions} renderAction={a=>
-     <PreviewHeaderAction key={a.id} action={a} {...{interactive,selected,pick}} onMove={onMoveAction}/>}/></div>}
+     <PreviewHeaderAction key={a.id} action={a} {...{interactive,selected,pick}} onMove={onMoveAction} editActionText={editActionText}/>}/></div>}
    {!separate&&nav}{!interactive&&<button type="button" aria-label="Edit store menu" aria-pressed={selected==="menu"} onClick={()=>pick("menu")}><CanvasIcon kind="menu" header={h}/></button>}
    <div className="bzVisualHeaderIcons">{[...(!phone?["wishlist"]:[]),...(searchIcon?["search"]:[]),"bag"].map(k=><button key={k} type="button" aria-label={k==="search"?"Edit right-side search":"Edit "+k+" icon"} aria-pressed={selected===(k==="search"?"search":"icon-"+k)} onClick={()=>pick(k==="search"?"search":"icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
  </div>{separate&&nav}</div>;
@@ -136,7 +139,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const showToolbox=!focusCanvas&&!hiddenPanels.toolbox,showProperties=!focusCanvas&&!hiddenPanels.properties;
  useEffect(()=>{onHelpPage?.(page);},[onHelpPage,page]);
  const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[catalog,C]=useState([]),[catalogReady,setCatalogReady]=useState(false);
- const [quickPreview,setQuickPreview]=useState(null),[welcomePreview,setWelcomePreview]=useState(false);
+ const [quickPreview,setQuickPreview]=useState(null),[welcomePreview,setWelcomePreview]=useState(false),[copyEdit,setCopyEdit]=useState(null);
  const welcome=canvas.welcome||cleanWelcomePopup();
  const [accountMode,setAccountMode]=useState("signin");
  const [ratio,A]=useState(null),[dock,setDock]=useState(null),[templates,setTemplates]=useState(false);
@@ -144,6 +147,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const studio=useRef(null),toolbar=useRef(null),controlsBar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
  const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null),movePointer=useRef(null),headerRow=useRef(null),announcementRow=useRef(null);
  const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
+ const [cardOrigin,setCardOrigin]=useState(null);
+ const cardOriginBlock=cardOrigin?.page===page?canvas.pages[page]?.blocks.find(b=>b.id===cardOrigin.blockId):null;
  const [cardTemplateName,setCardTemplateName]=useState("");
  const cardTemplates=canvas.cardTemplates||[];
  const responsiveGrid=useCanvasMobileGrid();
@@ -157,6 +162,9 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  // published design still use the normalized card label.
  const editedAddLabel=(cardScope==="default"?canvas.card?.addLabel:canvas.card?.rules?.[ruleKey]?.addLabel)??card.addLabel;
  const previewColumns=device==="mobile"||responsiveGrid?baseCard.mobileColumns:baseCard.desktopColumns;
+ const shelfColumns=b=>device==="mobile"||responsiveGrid?b.shelf.mobile:b.shelf.desktop;
+ const originColumns=cardOriginBlock?.type==="shelf"?shelfColumns(cardOriginBlock):previewColumns;
+ const originSlot=Number.isInteger(cardOrigin?.index)?canvasCardSlot(cardOrigin.index,originColumns):null;
  const advanced=cleanAdvancedStore(brand.homepage?.advancedStore);
  const welcomePages={...canvasWelcomePages,
    ...Object.fromEntries(Object.entries(original.pages).filter(([,p])=>p.published).map(([id,p])=>["page:"+id,p.title||id])),
@@ -307,13 +315,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  },[pending]);
  useEffect(()=>{
    const key=e=>{
-     if(templatesDialog.current?.open)return;
+     if(templatesDialog.current?.open||copyEdit)return;
      if(e.key==="Escape"&&preview){V(false);return;}
      if(e.key==="Escape"&&dock){studio.current?.querySelector('[aria-controls="bz-visual-'+dock.which+'"]')?.focus({preventScroll:true});setDock(null);return;}
      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"&&!e.target?.matches("textarea,input,select,[contenteditable]")){e.preventDefault();undo(e.shiftKey);}
    };
    window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);
- },[preview,dock]);
+ },[preview,dock,copyEdit]);
  function apply(fn){S(old=>{const now=fn(old.now);return savedKey(now)===savedKey(old.now)?old:{now,past:[...old.past.slice(-29),old.now],next:[]};});}
  function undo(redo=false){S(old=>redo?(old.next.length?{now:old.next[0],next:old.next.slice(1),past:[...old.past,old.now]}:old):(old.past.length?{now:old.past.at(-1),next:[old.now,...old.next],past:old.past.slice(0,-1)}:old));}
  function updateCanvas(fn){apply(old=>({...old,canvas:fn(old.canvas)}));}
@@ -352,15 +360,57 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  function removeCardRule(){
    updateCanvas(c=>{const current=cleanCanvasCard(c.card),rules={...current.rules};delete rules[ruleKey];return {...c,cardTemplateId:undefined,card:{...current,rules}};});
  }
- function matchesCardTarget(index){
-   const {row,column}=canvasCardSlot(index,previewColumns);
+ function matchesCardTarget(index,columns){
+   const {row,column}=canvasCardSlot(index,columns);
    return (cardScope==="row"&&row===cardRow)||(cardScope==="column"&&column===cardColumn)||(cardScope==="odd"&&row%2===1)||(cardScope==="even"&&row%2===0);
  }
  function pick(id){
-   K(null);F(id);T("Content");X("");G("Store");
+   K(null);F(id);T("Content");X("");G("Store");setCardOrigin(null);
    if(id!==select&&propertiesPanel.current)propertiesPanel.current.scrollTop=0;
  }
  function pagePick(key){Q(key);pick("page");K(null);}
+ function copyLauncher(title,selectedId,fields,save){
+   if(preview||locked||!fields.length)return null;
+   return (field,source)=>{
+     if(field&&!fields.some(item=>item.key===field))return false;
+     if(selectedId)pick(selectedId);
+     setCopyEdit({title,field,source,fields,save});
+     return true;
+   };
+ }
+ function editBlockText(b){
+   const fields=canvasBlockCopyFields(b);
+   return copyLauncher(canvasBlocks[b.type],b.id,fields,changes=>pageAt(page,current=>({...current,
+     blocks:current.blocks.map(x=>x.id===b.id?applyCanvasCopy(x,fields,changes):x)})));
+ }
+ function editHeaderActionText(a){
+   const fields=[copyField("label","Button label",a.label,48),copyField("subtitle","Button subtitle",a.subtitle,60),
+     ...(a.menu?.items||[]).map((item,i)=>copyField("menu.items."+item.id+".label","Dropdown label "+(i+1),item.label,48))];
+   return copyLauncher("Header button",a.id,fields,changes=>updateCanvas(c=>({...c,
+     headerActions:(c.headerActions||[]).map(x=>x.id===a.id?applyCanvasCopy(x,fields,changes):x)})));
+ }
+ const searchText=copyLauncher("Search bar","search",[copyField("searchPlaceholder","Search placeholder",placeholder,80)],
+   changes=>updateCanvas(c=>({...c,...changes})));
+ const announcementFields=announcement.messages.map((m,i)=>copyField("messages."+i+".text","Announcement message "+(i+1),m.text,240));
+ const announcementText=copyLauncher("Announcement Bar","announcement",announcementFields,
+   changes=>updateCanvas(c=>({...c,announcement:applyCanvasCopy(c.announcement||announcement,announcementFields,changes)})));
+ const menuCopyFields=(menu?.items||[]).flatMap((item,i)=>[
+   copyField("items."+i+".label","Menu link "+(i+1),item.label,60),
+   ...(item.children||[]).map((child,j)=>copyField("items."+i+".children."+j+".label","Submenu "+(i+1)+"."+ (j+1),child.label,60)),
+ ]);
+ const menuText=copyLauncher("Store menu","menu",menuCopyFields,
+   changes=>updateCanvas(c=>({...c,menu:applyCanvasCopy(c.menu||startingMenu,menuCopyFields,changes)})));
+ const welcomeFields=[copyField("title","Welcome heading",welcome.title,120),copyField("message","Welcome message",welcome.message,500,{multiline:true}),
+   copyField("action","Welcome button",welcome.action,48),copyField("closeLabel","Dismiss button",welcome.closeLabel,36)];
+ const welcomeText=copyLauncher("Welcome Popup","welcome",welcomeFields,
+   changes=>updateCanvas(c=>({...c,welcome:applyCanvasCopy(c.welcome||welcome,welcomeFields,changes)})));
+ const accountCopy=customerAuthAppearance(legacyAccountAuth,canvas.accountAppearance,accountMode);
+ const accountFields=[copyField("title","Heading",accountCopy.title,100),copyField("subtitle","Description",accountCopy.subtitle,240),
+   copyField("button","Main button label",accountCopy.button,60),copyField("switchText","Switch form label",accountCopy.switchText,90)];
+ const accountText=copyLauncher(accountMode==="signin"?"Sign In":"Sign Up","account-design",accountFields,
+   changes=>updateCanvas(c=>({...c,accountAppearance:{...c.accountAppearance,
+     [accountMode]:applyCanvasCopy(c.accountAppearance?.[accountMode]||accountCopy,accountFields,changes)}})));
+
  function add(type,index=slot?.index??activePage.blocks.length,left=0,top,parent=slot?.parent??(block?.type==="panel"?block.id:"")){
    if(locked||!Object.hasOwn(canvasBlocks,type)||["products","shelf","tiles","lookbook","routine","finder"].includes(type)&&page!=="home")return;
    if(activePage.blocks.length>=18||Object.values(canvas.pages).reduce((n,p)=>n+p.blocks.length,0)>=48){B("Canvas block limit reached.");return;}
@@ -560,6 +610,36 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    setDock(current=>current?.which==="properties"?current:{which:"properties",height:panel?.offsetHeight||0});
    requestAnimationFrame(()=>panel?.focus({preventScroll:true}));
  }
+ function revealCardProperties(){
+   if(window.matchMedia("(max-width:900px)").matches)return;
+   if(focusCanvas){
+     setFocusCanvas(false);
+     setHiddenPanels({toolbox:true,properties:false});
+   }else setHiddenPanels(old=>old.properties?{...old,properties:false}:old);
+   requestAnimationFrame(()=>propertiesPanel.current?.focus({preventScroll:true}));
+ }
+ function selectProductCard(b,product,index){
+   if(select!=="card")setCardScope("default");
+   const {row,column}=canvasCardSlot(index??0,b.type==="shelf"?shelfColumns(b):previewColumns);
+   setCardRow(row);setCardColumn(column);
+   selectFromControlsBar("card");
+   setCardOrigin({page,blockId:b.id,product,index});
+   revealCardProperties();
+ }
+ function renderProductCard(b,product,index,columns){
+   const view=<PreviewProductCard config={canvasCardForSlot(baseCard,index,columns)} product={product} test={preview}
+     shelf={b.type==="shelf"?b.shelf:undefined} onQuick={preview?()=>setQuickPreview(product):undefined}/>;
+   if(preview)return view;
+   const selected=select==="card"&&cardOriginBlock?.id===b.id&&cardOrigin?.product?.id===product.id;
+   return <div className="bzVisualGridCard bzVisualEditableCard" data-card-selected={selected} data-style-target={editingPattern&&matchesCardTarget(index,columns)}>
+     {view}
+     <button type="button" className="bzVisualEditCardTrigger" aria-pressed={selected}
+       aria-label={"Edit product card style: "+product.name+" in "+(b.label||canvasBlocks[b.type])}
+       onClick={e=>{e.stopPropagation();selectProductCard(b,product,index);}}>
+       <span><Paintbrush aria-hidden="true" size={14}/><span>Edit card</span></span>
+     </button>
+   </div>;
+ }
  function controlTree(parent=""){
    const children=canvasChildren(activePage.blocks,parent);
    return children.length?<ul className="bzVisualControlTree" role="list">{children.map(b=>{
@@ -574,7 +654,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  }
  function renderControls(parent=""){
    return canvasChildren(activePage.blocks,parent).map(b=>{
-     const i=activePage.blocks.indexOf(b),sideBySide=parent&&device==="desktop"&&activePage.blocks.find(x=>x.id===parent)?.panel?.mode==="row";
+     const inlineEdit=editBlockText(b),i=activePage.blocks.indexOf(b),sideBySide=parent&&device==="desktop"&&activePage.blocks.find(x=>x.id===parent)?.panel?.mode==="row";
      return <React.Fragment key={b.id}>
        {!preview&&!sideBySide&&<button type="button" className="bzVisualInsert" aria-label={"Add block before "+(b.label||canvasBlocks[b.type])}
         onDragOver={e=>{if(drag.current){e.preventDefault();e.stopPropagation();}}} onDrop={e=>drop(e,i,parent)}
@@ -585,7 +665,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {!preview&&select===b.id&&<button type="button" draggable={!locked&&!isFree(parent)} className="bzVisualHandle" aria-label={"Move "+(b.label||canvasBlocks[b.type])}
           onPointerDown={e=>pointerStart(e,b)} onPointerMove={pointerMove} onPointerUp={e=>pointerDone(e,false)} onPointerCancel={e=>pointerDone(e,true)}
           onDragStart={e=>{drag.current={id:b.id};e.dataTransfer.setData("text/plain",b.id);}} onDragEnd={()=>{drag.current=null;}}><GripVertical size={14}/>{canvasBlocks[b.type]}</button>}
-             <div onClickCapture={noEdit}><CanvasBlock block={b} preview test={preview||select===b.id} finderResolve={a=>a.target==="link"?{href:a.href}:a.target==="product"&&a.productId?{href:"#catalog",title:catalog.find(p=>p.id===a.productId)?.name}:a.target==="shelf"&&a.shelfId?{href:"#catalog",title:activePage.blocks.find(x=>x.id===a.shelfId)?.label}:null}>{b.type==="panel"&&<CanvasPanelChildren block={b} studio
+             {inlineEdit&&select===b.id&&<CanvasTextButton edit={inlineEdit} className="bzCanvasInlineBlockText"/>}
+             <div onClickCapture={noEdit}><CanvasBlock block={b} editCopy={inlineEdit} preview test={preview||select===b.id} finderResolve={a=>a.target==="link"?{href:a.href}:a.target==="product"&&a.productId?{href:"#catalog",title:catalog.find(p=>p.id===a.productId)?.name}:a.target==="shelf"&&a.shelfId?{href:"#catalog",title:activePage.blocks.find(x=>x.id===a.shelfId)?.label}:null}>{b.type==="panel"&&<CanvasPanelChildren block={b} studio
                  onDragOver={e=>{if(!preview&&drag.current){e.preventDefault();e.stopPropagation();}}} onDrop={e=>{if(!preview)drop(e,activePage.blocks.length,b.id);}}>
                  {renderControls(b.id)}
                  {!preview&&<button type="button" className="bzVisualPanelDrop" aria-label={"Add a control inside "+(b.label||"Panel")} onClick={e=>{e.stopPropagation();pick(b.id);K({index:activePage.blocks.length,parent:b.id});openToolsForInsert();}}>+ Add inside panel</button>}
@@ -593,11 +674,11 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
                  const config=canvasProductsSettings(b,original),shown=config.lazy&&!editingPattern?entireCanvasCatalog:stagedProducts;
                  return <CanvasProductsList key={b.id} config={editingPattern?{...config,lazy:false}:config} items={shown} resetKey={page+":"+device+":"+editingPattern}
                    auto={preview} className="bzCanvasCardGrid" style={canvasGridStyle(baseCard)}
-                   renderProduct={(p,index)=><div key={p.id} className="bzVisualGridCard" data-style-target={editingPattern&&matchesCardTarget(index)} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={canvasCardForSlot(baseCard,index,previewColumns)} product={p} test={preview} onQuick={preview?()=>setQuickPreview(p):undefined}/></div>}/>;
+                   renderProduct={(p,index)=><React.Fragment key={p.id}>{renderProductCard(b,p,index,previewColumns)}</React.Fragment>}/>;
                })()}
                {b.type==="shelf"&&<CanvasRetailLayout label={b.label||"Product shelf"} config={b.shelf} emptyText="No published products match this shelf yet.">
                  {canvasShelfProducts(catalog,b.shelf).map((p,index)=><CanvasShelfCard key={p.id} product={p} config={b.shelf.promo} formatAmount={money}>
-                  <PreviewProductCard config={canvasCardForSlot(baseCard,index,device==="mobile"||responsiveGrid?b.shelf.mobile:b.shelf.desktop)} product={p} test={preview} shelf={b.shelf} onQuick={preview?()=>setQuickPreview(p):undefined}/>
+                  {renderProductCard(b,p,index,shelfColumns(b))}
                 </CanvasShelfCard>)}
                </CanvasRetailLayout>}
                {b.type==="lookbook"&&<CanvasLookbook config={b.lookbook} catalog={catalog} formatAmount={money} preview/>}
@@ -609,18 +690,27 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </React.Fragment>;
    });
  }
- const noEdit=e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video,.bzCanvasRetailArrows button"))e.preventDefault();};
+ const noEdit=e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video,.bzCanvasRetailArrows button,.bzVisualEditCardTrigger"))e.preventDefault();};
  const flow=readJourney(journey).guest;
  function setFlow(key,value){apply(d=>{const j=readJourney(d.journey);return {...d,journey:{...j,guest:{...j.guest,[key]:value},signed:{...j.signed,[key]:value}}};});}
  const designPage=page==="home"?null:page;
  const cart=cleanCanvasCart(canvas.cart);
  const patchCart=(key,value)=>updateCanvas(c=>({...c,cart:{...cleanCanvasCart(c.cart),[key]:value}}));
+ const cartFields=[copyField("title","Cart heading",cart.title||"Your bag",60),copyField("summaryTitle","Summary heading",cart.summaryTitle||"Order summary",60)];
+ const cartText=copyLauncher("Cart","cart",cartFields,changes=>updateCanvas(c=>({...c,cart:applyCanvasCopy(cleanCanvasCart(c.cart),cartFields,changes)})));
  function moveCartRow(index,delta){const rows=cart.rows.slice(),next=index+delta;if(next<0||next>=rows.length)return;[rows[index],rows[next]]=[rows[next],rows[index]];patchCart("rows",rows);}
  const storefrontPage=page==="home"||page==="product";
  const fullCart=cart.layout==="page"||cart.layout==="default"&&(flow.entry!=="drawer"||flow.mode!=="one");
- const showFooter=storefrontPage?hasStorefrontFooter(brand,advanced.footer,retailCategories):
+ const footerCopyFields=(advanced.footer.enabled?
+  [["heading","Footer heading",advanced.footer.heading||brand.name],["description","Footer description",advanced.footer.description],
+    ...(advanced.footer.newsletter?[["newsletterTitle","Newsletter heading",advanced.footer.newsletterTitle]]:[]),
+    ["copyright","Copyright",advanced.footer.copyright]]:
+  brand.homepage?.footerMessageVisible!=="off"?[["message","Footer message",brand.homepage?.footerText]]:[])
+  .map(([key,label,value])=>copyField(key,label,canvas.footerCopy?.[key]??value,canvasFooterCopyLimits[key],{multiline:key==="message"||key==="description"}));
+ const footerText=copyLauncher("Store footer","store-footer",footerCopyFields,changes=>updateCanvas(c=>({...c,footerCopy:{...c.footerCopy,...changes}})));
+ const showFooter=storefrontPage?(hasStorefrontFooter(brand,advanced.footer,retailCategories)||!!(brand.homepage?.footerMessageVisible!=="off"&&canvas.footerCopy?.message)):
    page==="receipt"?readJourney(journey).confirmation.footer:flow.footer&&(page!=="bag"||fullCart);
- const nativePreview=page==="bag"?<CanvasCartPreview key={device} config={cart} flow={flow} money={money} product={canvasProducts[0]} onEdit={preview?undefined:()=>pick("cart")}/>:designPage&&<section className="bzVisualNative" aria-label="Required store content">
+ const nativePreview=page==="bag"?<CanvasCopyScope edit={cartText}><CanvasCartPreview key={device} config={cart} flow={flow} money={money} product={canvasProducts[0]} editCopy={cartText} onEdit={preview?undefined:()=>pick("cart")}/></CanvasCopyScope>:designPage&&<section className="bzVisualNative" aria-label="Required store content">
    <small>BUILT-IN · ALWAYS AVAILABLE</small><h2>{canvasPages[page]}</h2>
    {page==="product"?<><p>{canvasProducts[0].name} · {money(canvasProducts[0].salePrice)}</p><button type="button" disabled>Add to bag</button></>:page==="receipt"?<p>Order confirmation · order number · total</p>:<><p>{page==="shipping"||page==="customer"?"Recipient and delivery details":page==="payment"?"Available payment methods":page==="discounts"?"Eligible coupons and gift cards":"Items, quantity and order summary"}</p><strong>Order total · PKR 850</strong></>}
  </section>;
@@ -648,6 +738,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </div>
    </header>
    {(status||canvasMessage||imageBusy)&&<div className="bzVisualStatus"><Message text={imageBusy?"Uploading file…":status||canvasMessage}/></div>}
+   {copyEdit&&<CanvasCopyEditor request={copyEdit} onClose={()=>setCopyEdit(null)}/>}
    <dialog ref={templatesDialog} aria-labelledby="bz-visual-template-title" className="bzVisualTemplateDialog"
       onClose={()=>{setTemplates(false);templatesButton.current?.focus({preventScroll:true});}}>
      <div className="bzVisualTemplateHeading"><h2 id="bz-visual-template-title">Business Templates</h2>
@@ -700,8 +791,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </aside>}
      <section className="bzVisualStage" data-device={device} aria-label="Page canvas">
        {!preview&&<div className="bzVisualFrameBar" aria-hidden="true"><span className="bzVisualFrameLights"><i/><i/><i/></span><strong>{canvasPages[page]}</strong><span>{device==="mobile"?"Mobile":"Desktop"} · Editing</span></div>}
-       {select==="account-design"?<CanvasAccountPreview legacy={legacyAccountAuth} overrides={canvas.accountAppearance}
-         brand={header.useCustom&&header.logo?{...brand,logo:header.logo}:brand} mode={accountMode} setMode={setAccountMode} device={device}/>:<>
+       {select==="account-design"?<CanvasCopyScope edit={accountText}><CanvasAccountPreview legacy={legacyAccountAuth} overrides={canvas.accountAppearance} editCopy={accountText}
+         brand={header.useCustom&&header.logo?{...brand,logo:header.logo}:brand} mode={accountMode} setMode={setAccountMode} device={device}/></CanvasCopyScope>:<>
        {(!preview||canvasAnnouncementFor(canvas,page,legacyAnnouncement))&&<div className="bzVisualAnnouncement" ref={announcementRow} data-editor={!preview}
          onClick={e=>{if(!preview&&!e.target.closest("[data-header-action]")){e.preventDefault();pick("announcement");}}}
          onDragOver={e=>{if(!preview&&!locked&&announcementButtonFromDrag())e.preventDefault();}}
@@ -710,27 +801,28 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
             const current=canvasAnnouncementFor(canvas,page,legacyAnnouncement),actions=headerActions.filter(a=>a.zone==="announcement");
             const hasContent=current&&(current.messages?.length||actions.length);
             if(preview&&!hasContent)return null;
-            return <AnnouncementBar preview config={current||{...announcement,enabled:true,messages:[]}} actions={
-              actions.length?actions.map(a=><PreviewHeaderAction key={a.id} action={a} interactive={preview} selected={select} pick={pick} onMove={dropHeaderAction}/>):
-              !hasContent&&!preview?<button type="button" className="bzVisualAnnouncementDrop" onClick={()=>pick("announcement")}>Announcement Bar · Drop a button here</button>:null}/>;
+            return <CanvasCopyScope edit={announcementText}><AnnouncementBar preview config={current||{...announcement,enabled:true,messages:[]}} actions={
+              actions.length?actions.map(a=><PreviewHeaderAction key={a.id} action={a} interactive={preview} selected={select} pick={pick} onMove={dropHeaderAction} editActionText={preview?undefined:editHeaderActionText}/>):
+              !hasContent&&!preview?<button type="button" className="bzVisualAnnouncementDrop" onClick={()=>pick("announcement")}>Announcement Bar · Drop a button here</button>:null}/></CanvasCopyScope>;
           })()}
        </div>}
-       <HeaderPreview searchRef={headerRow} searchSlot={searchSlot} placeholder={placeholder} searchIcon={searchIcon} headerActions={headerActions} onMoveAction={dropHeaderAction} categoryArt={advanced.categories.items} placeSearch={preview?undefined:placeSearch} h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
+       <HeaderPreview editActionText={preview?undefined:editHeaderActionText} editSearchText={searchText} editMenuText={menuText} searchRef={headerRow} searchSlot={searchSlot} placeholder={placeholder} searchIcon={searchIcon} headerActions={headerActions} onMoveAction={dropHeaderAction} categoryArt={advanced.categories.items} placeSearch={preview?undefined:placeSearch} h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
        <div ref={editor} className="bzVisualPage" data-canvas-container="" data-layout={activePage.layout} style={canvasBackground(activePage.color,activePage.image,activePage.appearance)} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video,.bzCanvasRetailArrows button"))e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
          {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{pick("page");K({index:0,parent:""});openToolsForInsert();}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
          {renderControls()}
          {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{if(select.startsWith("icon-"))pick("page");K({index:activePage.blocks.length,parent:""});openToolsForInsert();}}>＋ Add a block here</button>}
-         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
+         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardOriginBlock&&cardOrigin?.product||cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardOriginBlock&&cardOrigin?.product||cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
        {(showFooter||storefrontPage&&!preview)&&<div className="bzVisualStoreFooter" data-selected={!preview&&select==="store-footer"} aria-label="Store footer preview">
+         {storefrontPage&&footerText&&<CanvasTextButton edit={footerText} label="Edit store footer text"/>}
          {storefrontPage&&!preview&&<button type="button" className="bzVisualStoreFooterLabel" aria-pressed={select==="store-footer"} onClick={()=>pick("store-footer")}>Select store footer</button>}
          {showFooter?<StudioRoot design={original} page={page} typography={advanced.typography}>{storefrontPage?
-           <StorefrontFooter brand={brand} design={{...original,canvas}} advanced={advanced.footer} choices={retailCategories} preview/>:
+           <CanvasCopyScope edit={footerText}><StorefrontFooter brand={brand} design={{...original,canvas}} advanced={advanced.footer} choices={retailCategories} preview/></CanvasCopyScope>:
            <JourneyStoreFooter brand={brand}/>}</StudioRoot>:<small>The store footer is hidden in your current store settings.</small>}
        </div>}
        </>}
-       {welcomePreview&&<CanvasWelcomePopup config={welcome} preview device={device} onClose={()=>setWelcomePreview(false)}/>}
+       {welcomePreview&&<CanvasCopyScope edit={welcomeText}><CanvasWelcomePopup config={welcome} preview device={device} editCopy={welcomeText} onClose={()=>setWelcomePreview(false)}/></CanvasCopyScope>}
        {preview&&quickPreview&&<StoreModal title={quickPreview.name} onClose={()=>setQuickPreview(null)}>
          <PreviewProductCard config={baseCard} product={quickPreview} test hideQuick/><p>{quickPreview.description}</p>
          <small>Preview only. No product is added to a real cart.</small>
@@ -749,7 +841,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        </div>
 
        {select==="store-footer"&&<><CanvasAppearanceControls label="Store footer colors" value={canvas.footerAppearance} legacy={{background:advanced.footer.background,color:advanced.footer.color}} edit={value=>updateCanvas(c=>({...c,footerAppearance:value}))}/>
-         <p className="bzVisualStoreFooterHelp">This is the actual storefront footer. Edit its links, contact details and newsletter under Exit Studio → Store Designer → Footer Designer.</p></>}
+         <p className="bzVisualStoreFooterHelp">Edit footer wording from the canvas. Manage links, contact details and newsletter settings under Exit Studio → Store Designer → Footer Designer.</p>
+         {canvas.footerCopy&&<button type="button" className="secondary" onClick={()=>updateCanvas(c=>{const {footerCopy,...rest}=c;return rest;})}>Use Footer Designer text</button>}</>}
        {block&&<div className="bzVisualControlPlacement">
          <Select label="Place control inside" value={block.parent||""}
            choices={{"":"Page (top level)",...Object.fromEntries(activePage.blocks.filter(p=>p.type==="panel"&&canvasCanPlace(activePage.blocks,block.id,p.id)).map((p,i)=>[p.id,p.label||"Panel "+(i+1)]))}}
@@ -784,7 +877,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
              applyPreset={(tiles,label)=>pageAt(page,p=>({...p,blocks:p.blocks.map(b=>b.id===block.id?{...b,tiles,label}:b)}))}/>}
            {block.type==="finder"&&<CanvasFinderEditor config={block.finder} {...{Input,Select,Source,catalog}} shelves={activePage.blocks.filter(x=>x.type==="shelf")}
              onChange={v=>patchBlock("finder",v)}/>}
-           {block.type==="products"&&<><CanvasProductsOptions config={canvasProductsSettings(block,original)} onChange={v=>patchBlock("productsPaging",v)} disabled={locked}/><CanvasProductImport disabled={locked} onImported={reloadCanvasProducts}/><button type="button" onClick={()=>pick("card")}>Edit card size, flip & share</button></>}
+           {block.type==="products"&&<><CanvasProductsOptions config={canvasProductsSettings(block,original)} onChange={v=>patchBlock("productsPaging",v)} disabled={locked}/><CanvasProductImport disabled={locked} onImported={reloadCanvasProducts}/></>}
+           {["products","shelf"].includes(block.type)&&<button type="button" onClick={()=>selectProductCard(block)}>Edit product card style</button>}
            <Input label="Title" value={block.label} edit={v=>patchBlock("label",v)} maxLength={100}/>
            {block.type!=="button"&&<RichTextEditor key={block.id} label="Section text" value={block.text} onChange={v=>patchBlock("text",v)} maxLength={canvasRichLimit} legacy={<p style={{whiteSpace:"pre-wrap"}}>{block.text}</p>}/>}
            {(block.composition!=="text"&&(block.type==="hero"||block.type==="image"||!!block.composition))&&<>
@@ -840,6 +934,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {activeHeaderAction&&(()=>{
            const a=activeHeaderAction,peers=headerActions.filter(x=>a.zone==="announcement"?x.zone==="announcement":x.zone!=="announcement"&&x.side===a.side),index=peers.findIndex(x=>x.id===a.id);
            return <React.Fragment key={a.id}>
+             {!preview&&!locked&&<CanvasTextButton edit={editHeaderActionText(a)} label="Edit header button text on canvas"/>}
              <Input label="Button label" value={a.label} maxLength={48} edit={v=>patchHeaderAction(a.id,{label:v})}/>
              <Input label="Button subtitle" value={a.subtitle} maxLength={60} edit={v=>patchHeaderAction(a.id,{subtitle:v})}/>
              <Select label="Button behavior" value={a.behavior||"link"} choices={{link:"Open a link",dropdown:"Open a dropdown menu",store:"Run a store action"}} edit={v=>patchHeaderAction(a.id,{behavior:v,...(v==="store"?{storeAction:a.storeAction||"signin"}:{})})}/>
@@ -861,6 +956,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        {!block&&select==="welcome"&&<CanvasWelcomeEditor config={welcome} pages={welcomePages} {...{Input,Select,Check,Source,upload}} preview={()=>setWelcomePreview(true)}
          edit={(key,value)=>updateCanvas(c=>({...c,welcome:{...(c.welcome||welcome),[key]:value}}))}/>}
        {!block&&select==="announcement"&&<>
+         {announcementText&&<CanvasTextButton edit={announcementText} label="Edit announcement text on canvas"/>}
          <Check label="Show Announcement Bar" value={announcement.enabled} edit={v=>patchAnnouncement("enabled",v)}/>
          <fieldset className="bzCanvasAppearanceControls"><legend>Show on these pages</legend>
            <div className="bzVisualAnnouncementActions"><button type="button" onClick={()=>patchAnnouncement("pages",Object.keys(announcementPages))}>Select all</button><button type="button" onClick={()=>patchAnnouncement("pages",[])}>Clear all</button></div>
@@ -913,6 +1009,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            return {...c,accountAppearance:Object.keys(rest).length?rest:undefined};
          }):undefined} {...{Input,Select,Check,Source,Color,upload}}/>}
        {!block&&select==="card"&&<>
+         <div className="bzVisualCardOrigin">
+           {cardOriginBlock&&<><strong>{cardOriginBlock.label||canvasBlocks[cardOriginBlock.type]}</strong>
+             {cardOrigin.product&&<span>{cardOrigin.product.name} · Row {originSlot.row}, column {originSlot.column}</span>}
+           </>}
+           <small>These styles are shared across the store. The default applies to all product cards; row or column rules apply to that position in every product grid, not just this product or section.</small>
+           {cardOriginBlock?.type==="shelf"&&<button type="button" onClick={()=>{selectFromControlsBar(cardOriginBlock.id);revealCardProperties();}}>Edit this shelf’s layout</button>}
+         </div>
          <fieldset className="bzCanvasAppearanceControls">
            <legend>Reusable product card templates</legend>
            <p>Save the default card design under your own name. Apply it from the Toolbox to use that design across the store. Applying a template replaces the current card layout and row/column overrides; you can Undo.</p>
@@ -926,18 +1029,22 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            </div>)}
          </fieldset>
          <div className="bzVisualCardTargets" tabIndex={-1} data-inspector-section="card-scope">
-           <Select label="Style applies to" value={cardScope} choices={cardScopes} edit={setCardScope}/>
+           <Select label="Style applies to" value={cardScope} choices={cardScopes} edit={scope=>{
+             if(originSlot&&scope==="row")setCardRow(originSlot.row);
+             if(originSlot&&scope==="column")setCardColumn(originSlot.column);
+             setCardScope(scope);
+           }}/>
            {cardScope==="row"&&<Input label="Row number" type="number" min={1} max={999} value={cardRow} edit={n=>setCardRow(Math.min(999,Math.max(1,Math.trunc(n)||1)))}/>}
            {cardScope==="column"&&<Select label="Column number" value={cardColumn} choices={["1","2","3","4","5","6"]} edit={v=>setCardColumn(Number(v))}/>}
-           {cardScope!=="default"&&<p>{rule?"Custom style applied.":"Uses the inherited style until you change a setting."} {cardScope==="column"&&cardColumn>previewColumns?"This column is not present at the current preview width.":""}</p>}
+           {cardScope!=="default"&&<p>{rule?"Custom style applied.":"Uses the inherited style until you change a setting."} {cardScope==="column"&&cardColumn>originColumns?"This column is not present at the current preview width.":""}</p>}
            {rule&&<button type="button" onClick={removeCardRule}>Remove this style override</button>}
            {!!Object.keys(baseCard.rules||{}).length&&<Select label="Jump to a saved style" value={rule?ruleKey:""} choices={Object.fromEntries([["","Choose a style"],...Object.keys(baseCard.rules).map(k=>{const [scope,n]=k.split(":");return [k,cardScopeLabel(scope,n)];})])} edit={v=>{if(!v)return;const [scope,n]=v.split(":");setCardScope(scope);if(scope==="row")setCardRow(Number(n));if(scope==="column")setCardColumn(Number(n));}}/>}
            <small>Specific rows override matching columns, then odd/even rows, then the default, for the settings you change. Products can move between rows on mobile.</small>
            {editingPattern&&stagedProducts.length>canvasProducts.length&&<small>Sample cards are shown here only to help you design the grid.</small>}
          </div>
 
-         <Select label="Cards per row · Desktop" value={baseCard.desktopColumns} choices={["1","2","3","4","5","6"]} edit={v=>patchCard("desktopColumns",Number(v))}/>
-         <Select label="Cards per row · Mobile" value={baseCard.mobileColumns} choices={["1","2","3"]} edit={v=>patchCard("mobileColumns",Number(v))}/>
+         {cardOriginBlock?.type!=="shelf"&&<><Select label="Cards per row · Desktop" value={baseCard.desktopColumns} choices={["1","2","3","4","5","6"]} edit={v=>patchCard("desktopColumns",Number(v))}/>
+         <Select label="Cards per row · Mobile" value={baseCard.mobileColumns} choices={["1","2","3"]} edit={v=>patchCard("mobileColumns",Number(v))}/></>}
 
          <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
          <EffectControl label="Hover effect" value={card.hover} edit={v=>patchCard("hover",v)}/>

@@ -1,10 +1,11 @@
+import {CanvasCopy,CanvasTextButton} from "./CanvasInlineCopy";
 import React,{useEffect,useRef} from "react";
 import {X} from "lucide-react";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 import {welcomePopupAllowed} from "../../checkout-service/canvasWelcome.mjs";
 import "./canvasWelcomePopup.css";
 
-export default function CanvasWelcomePopup({config,slug="",page="home",suspended=false,preview=false,onClose,onBusyChange,actionHref,device}){
+export default function CanvasWelcomePopup({config,slug="",page="home",suspended=false,preview=false,onClose,onBusyChange,actionHref,device,editCopy}){
   const dialog=useRef(null),shown=useRef("");
   const media=config?.layout!=="text"&&config?.image;
   const enabled=preview||welcomePopupAllowed(config,page)&&!window.NW_LOCAL?.preview;
@@ -45,11 +46,12 @@ export default function CanvasWelcomePopup({config,slug="",page="home",suspended
     <div className="bzWelcomePopupFrame">
       {media&&<img className="bzWelcomePopupImage" src={config.image} alt={config.alt||""}/>}
       <div className="bzWelcomePopupCopy">
-        <h2>{config.title?.trim()||"Welcome"}</h2>
-        {config.message&&<p>{config.message}</p>}
+        <h2><CanvasCopy field="title">{config.title?.trim()||"Welcome"}</CanvasCopy></h2>
+        {editCopy&&<CanvasTextButton edit={editCopy} label="Edit welcome text"/>}
+        {config.message&&<p><CanvasCopy field="message">{config.message}</CanvasCopy></p>}
         <div className="bzWelcomePopupActions">
-          {config.action?.trim()&&href&&<a className="cta" href={href} onClick={e=>{if(preview)e.preventDefault();close();}}>{config.action}</a>}
-          <button type="button" className="bzWelcomePopupDismiss" onClick={close} autoFocus>{config.closeLabel?.trim()||"Continue shopping"}</button>
+          {config.action?.trim()&&href&&<a className="cta" href={href} onClick={e=>{if(preview)e.preventDefault();if(!editCopy||!e.target.closest("[data-bz-inline-copy]"))close();}}><CanvasCopy field="action">{config.action}</CanvasCopy></a>}
+          <button type="button" className="bzWelcomePopupDismiss" onClick={e=>{if(!editCopy||!e.target.closest("[data-bz-inline-copy]"))close();}} autoFocus><CanvasCopy field="closeLabel">{config.closeLabel?.trim()||"Continue shopping"}</CanvasCopy></button>
         </div>
       </div>
       <button type="button" className="bzWelcomePopupClose" aria-label="Close welcome popup" onClick={close}><X size={19} aria-hidden="true"/></button>

@@ -388,6 +388,11 @@ export function cleanCanvasBlock(b={},kind=b?.type){
   if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
   return value;
 }
+export const canvasFooterCopyLimits=Object.freeze({message:500,heading:160,description:500,newsletterTitle:160,copyright:200});
+function cleanCanvasFooterCopy(raw){
+ const copy=Object.fromEntries(Object.entries(canvasFooterCopyLimits).filter(([key])=>typeof raw?.[key]==="string").map(([key,max])=>[key,s(raw[key],max)]));
+ return Object.keys(copy).length?{footerCopy:copy}:{};
+}
 export function cleanBuildzyCanvas(v){
   if(!v||v.version!==1)return undefined;
   const pages={};let capacity=48;
@@ -406,7 +411,7 @@ export function cleanBuildzyCanvas(v){
   const cardTemplates=cleanCanvasCardTemplates(v.cardTemplates);
   const cardTemplate=cardTemplates.find(x=>x.id===v.cardTemplateId);
 
-  return {version:1,pages,...palette(v,"footerAppearance"),...(v.welcome?{welcome:cleanWelcomePopup(v.welcome,{imageUrl:canvasUrl,link:canvasLink})}:{}),...(v.accountAppearance?{accountAppearance:cleanCanvasAccountAppearance(v.accountAppearance)}:{}),...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(cardTemplates.length?{cardTemplates}:{}),...(cardTemplate?{cardTemplateId:cardTemplate.id,card:cardTemplate.card}:v.card?{card:cleanCanvasCard(v.card)}:{})};
+  return {version:1,pages,...palette(v,"footerAppearance"),...cleanCanvasFooterCopy(v.footerCopy),...(v.welcome?{welcome:cleanWelcomePopup(v.welcome,{imageUrl:canvasUrl,link:canvasLink})}:{}),...(v.accountAppearance?{accountAppearance:cleanCanvasAccountAppearance(v.accountAppearance)}:{}),...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(cardTemplates.length?{cardTemplates}:{}),...(cardTemplate?{cardTemplateId:cardTemplate.id,card:cardTemplate.card}:v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

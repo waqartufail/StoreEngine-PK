@@ -1,4 +1,5 @@
 import React from "react";
+import {CanvasCopy,CanvasTextButton} from "./CanvasInlineCopy";
 import {canvasCartRows} from "../../checkout-service/buildzyCanvas.mjs";
 import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 
@@ -7,7 +8,7 @@ export function CanvasCartSummary({config,fmt,count,subtotal,shipping,tax,discou
  return <aside className="bzCheckoutSummary bzCanvasCartSummary" data-section="checkout-summary" data-canvas-hover={config.hover}
    style={{background:fill,color:ink}}>
   <div className="bzCanvasSummaryContents">
-   <h3 className="bzCanvasEffectTarget">{config.summaryTitle||t("Order summary")}</h3>
+   <h3 className="bzCanvasEffectTarget"><CanvasCopy field="summaryTitle">{config.summaryTitle||t("Order summary")}</CanvasCopy></h3>
    {children}
    <dl className="bzCanvasCartTotals">
     {config.rows.map(k=><div key={k} data-summary-row={k}><dt>{t(canvasCartRows[k])}</dt><dd>{k==="quantity"?count:k==="subtotal"?fmt(subtotal):k==="shipping"?fmt(shipping):k==="tax"?fmt(tax):(discounts>0?"−":"")+fmt(discounts)}</dd></div>)}
@@ -20,12 +21,13 @@ export function CanvasCartSummary({config,fmt,count,subtotal,shipping,tax,discou
  </aside>;
 }
 
-export function CanvasCartPreview({config,flow,money,product,onEdit}){
+export function CanvasCartPreview({config,flow,money,product,onEdit,editCopy}){
  const [qty,setQty]=React.useState(1);
  const placement=config.layout==="default"?(flow.entry==="drawer"&&flow.mode==="one"?"right-drawer":"page"):config.layout;
  const page=placement==="page",subtotal=product.salePrice*qty,shipping=150,tax=50,discounts=100;
  return <section className="bzVisualNative bzVisualCartPreview" data-cart-preview={placement} aria-label="Cart preview">
-   <small>SAMPLE CART · DEMO AMOUNTS</small><h2>{config.title||"Your bag"} ({qty})</h2>
+   <small>SAMPLE CART · DEMO AMOUNTS</small><h2><CanvasCopy field="title">{config.title||"Your bag"}</CanvasCopy> ({qty})</h2>
+   {editCopy&&<CanvasTextButton edit={editCopy} label="Edit cart text"/>}
    {onEdit&&<button type="button" className="secondary" onClick={onEdit}>Edit cart layout & summary</button>}
    <div className="bzCanvasCartGrid" data-cart-summary={page?config.summary:"bottom"}>
     <div className="bzCanvasCartPreviewItem">

@@ -1,3 +1,4 @@
+import {CanvasCopy,CanvasCopyScope} from "./CanvasInlineCopy";
 import {CanvasProductFinder} from "./CanvasProductFinder";
 import {canvasProductBadges} from "../../checkout-service/buildzyCanvas.mjs";
 import React,{useEffect,useId,useRef,useState,useSyncExternalStore} from "react";
@@ -48,9 +49,12 @@ export function CanvasPage({page,children,renderBlock}){
    {render()}{children}
  </div>;
 }
-const isInteractive=target=>target.closest?.("button,a,input,select,textarea,label,video[controls],iframe,[role=button]");
+const isInteractive=target=>target.closest?.("button,a,input,select,textarea,label,video[controls],iframe,[role=button],[data-bz-inline-copy]");
 const revealKeys=["Enter"," "];
-export function CanvasBlock({block:b,preview=false,test=false,children,anchor,finderResolve}){
+export function CanvasBlock({editCopy,...props}){
+ return <CanvasCopyScope edit={editCopy}><CanvasBlockContent {...props}/></CanvasCopyScope>;
+}
+function CanvasBlockContent({block:b,preview=false,test=false,children,anchor,finderResolve}){
  const [choice,C]=useState(0),[active,A]=useState(false),[open,O]=useState(null),[mediaError,M]=useState(false);
  const lightbox=useRef(null),heroHint=useId(),hovered=useRef(false);
  useEffect(()=>{A(false);M(false);},[b.media,b.mediaKind,b.hover,b.trigger]);
@@ -58,9 +62,9 @@ export function CanvasBlock({block:b,preview=false,test=false,children,anchor,fi
  const photos=b.images||[],current=photos[choice%Math.max(photos.length,1)];
  const legacyBg=!b.composition&&!["hero","image"].includes(b.type)?b.image:"";
  const style={...canvasBackground(b.background,b.backgroundImage||legacyBg,b.appearance,b.color),minHeight:b.height,textAlign:b.align};
- const title=b.label&&<h2>{b.label}</h2>;
- const copy=b.text&&(isRichText(b.text)?<RichContent value={b.text}/>:<p>{b.text}</p>);
- const action=b.action&&b.href&&<a href={preview?undefined:b.href} className="cta">{b.action}</a>;
+ const title=b.label&&<h2><CanvasCopy field="label">{b.label}</CanvasCopy></h2>;
+ const copy=b.text&&(isRichText(b.text)?<CanvasCopy field="text" as="div"><RichContent value={b.text}/></CanvasCopy>:<p><CanvasCopy field="text">{b.text}</CanvasCopy></p>);
+ const action=b.action&&b.href&&<a href={preview?undefined:b.href} className="cta"><CanvasCopy field="action">{b.action}</CanvasCopy></a>;
  const body=(cta=action,heading=title)=><>{heading}{copy}{cta}</>;
  const presented=(cta=action,heading=title)=>{
    if(!b.composition||b.composition==="text")return <div className="bzCanvasEffectTarget">{body(cta,heading)}</div>;
@@ -106,7 +110,7 @@ export function CanvasBlock({block:b,preview=false,test=false,children,anchor,fi
       {open&&<dialog ref={lightbox} onClose={()=>O(null)} aria-label="Gallery image"><img src={open.url} alt={open.alt}/><button type="button" onClick={()=>lightbox.current.close()}>Close</button></dialog>}
    </section>;
  }
- if(b.type==="image"&&!b.composition)return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{(b.label||copy)&&<figcaption>{b.label}{copy}</figcaption>}</figure>;
+ if(b.type==="image"&&!b.composition)return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{(b.label||copy)&&<figcaption><CanvasCopy field="label">{b.label}</CanvasCopy>{copy}</figcaption>}</figure>;
  if(b.type==="finder")return <section className="bzCanvasStyledBlock" aria-label={b.label||"Product Finder"} style={style}
    data-canvas-hover={b.hover}><CanvasProductFinder config={b.finder} heading={<>{title}{copy}</>} preview={preview} resolve={finderResolve}/></section>;
  if(["products","shelf","tiles","lookbook","routine"].includes(b.type))return <section className="bzCanvasStyledBlock" id={preview?undefined:anchor??(b.type==="products"?"catalog":undefined)} style={style} data-canvas-hover={b.hover}>{presented()}{children}</section>;
@@ -117,13 +121,13 @@ export function CanvasBlock({block:b,preview=false,test=false,children,anchor,fi
    const label=b.action||b.label||"Button",opts=b.button,href=b.href;
    return <div className="bzCanvasStyledBlock bzCanvasButtonControl" style={style} data-canvas-hover={b.hover}>
     {opts.style==="dropdown"?
-     <CanvasHeaderAction action={{label,subtitle:"",icon:opts.icon,behavior:"dropdown",style:"button",menu:opts.menu}} preview={preview}
+     <CanvasHeaderAction action={{label,subtitle:"",icon:opts.icon,behavior:"dropdown",style:"button",menu:opts.menu}} preview={preview} copyPrefix="button.menu.items." copyFieldName="action"
        hrefFor={item=>item.target==="catalog"?"#catalog":item.href}/>:
-     href?<a className="bzCanvasControlButton" data-variant={opts.style} href={href} onClick={preview?e=>e.preventDefault():undefined}>{opts.icon&&<CanvasIcon name={opts.icon}/>}<span>{label}</span></a>:
-     preview?<span className="bzCanvasControlButton" data-variant={opts.style}>{opts.icon&&<CanvasIcon name={opts.icon}/>}<span>{label}</span></span>:null}
+     href?<a className="bzCanvasControlButton" data-variant={opts.style} href={href} onClick={preview?e=>e.preventDefault():undefined}>{opts.icon&&<CanvasIcon name={opts.icon}/>}<span><CanvasCopy field="action">{label}</CanvasCopy></span></a>:
+     preview?<span className="bzCanvasControlButton" data-variant={opts.style}>{opts.icon&&<CanvasIcon name={opts.icon}/>}<span><CanvasCopy field="action">{label}</CanvasCopy></span></span>:null}
    </div>;
  }
- if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented(action||<span className="bzCanvasFakeButton">{b.action||b.label||"Button"}</span>,b.composition?title:null)}</div>;
+ if(b.type==="button")return <div className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented(action||<span className="bzCanvasFakeButton"><CanvasCopy field="action">{b.action||b.label||"Button"}</CanvasCopy></span>,b.composition?title:null)}</div>;
  const Tag=b.type==="footer"?"footer":"section";
  return <Tag className="bzCanvasStyledBlock" style={style} data-canvas-hover={b.hover}>{presented()}</Tag>;
 }

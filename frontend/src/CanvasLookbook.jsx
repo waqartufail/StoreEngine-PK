@@ -1,6 +1,7 @@
 import React,{useId,useState} from "react";
 import {canvasLink,canvasLookbookLimit} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasLookbook.css";
+import {CanvasCopy} from "./CanvasInlineCopy";
 
 const blankPin={label:"",copy:"",x:50,y:50,product:0,href:"",action:""};
 const position=pin=>({left:pin.x+"%",top:pin.y+"%"});
@@ -27,9 +28,9 @@ export function CanvasLookbook({config,catalog=[],hrefFor,formatAmount,preview})
      </div>
      <div id={result} className="bzCanvasLookbookItem" aria-live="polite" aria-atomic="true">
        {active.product?.imageUrl&&<img src={active.product.imageUrl} alt="" loading="lazy"/>}
-       <div><h3>{active.label}</h3>{active.pin.copy&&<p>{active.pin.copy}</p>}
+       <div><h3><CanvasCopy field={"lookbook.pins."+active.index+".label"}>{active.label}</CanvasCopy></h3>{active.pin.copy&&<p><CanvasCopy field={"lookbook.pins."+active.index+".copy"}>{active.pin.copy}</CanvasCopy></p>}
          {active.product&&formatAmount&&<strong>{formatAmount(active.product.salePrice)}</strong>}
-         {(active.href||preview)&&<a className="bzCanvasControlButton" data-variant="filled" href={preview?undefined:active.href}>{active.pin.action?.trim()||"Shop this item"}</a>}
+         {(active.href||preview)&&<a className="bzCanvasControlButton" data-variant="filled" href={preview?undefined:active.href}><CanvasCopy field={"lookbook.pins."+active.index+".action"}>{active.pin.action?.trim()||"Shop this item"}</CanvasCopy></a>}
        </div>
      </div>
    </div>}

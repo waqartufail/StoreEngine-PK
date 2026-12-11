@@ -2,6 +2,7 @@ import React,{useId,useRef,useState} from "react";
 import {Compass} from "lucide-react";
 import {canvasFinderAnswers,canvasFinderLimit,canvasFinderTargets,canvasLink} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasProductFinder.css";
+import {CanvasCopy} from "./CanvasInlineCopy";
 
 export function CanvasProductFinder({config,heading,preview=false,resolve=()=>null}){
  const id=useId(),[choice,setChoice]=useState(""),first=useRef(null),result=useRef(null);
@@ -14,14 +15,14 @@ export function CanvasProductFinder({config,heading,preview=false,resolve=()=>nu
  }
  return <div className="bzProductFinder">
    {heading}
-   <h3 id={id}><Compass aria-hidden="true" size={21}/> {config.question.trim()}</h3>
+   <h3 id={id}><Compass aria-hidden="true" size={21}/> <CanvasCopy field="finder.question">{config.question.trim()}</CanvasCopy></h3>
    <div className="bzFinderOptions" role="group" aria-labelledby={id}>
-     {answers.map((answer,index)=><button key={answer.id} type="button" ref={index===0?first:null} aria-pressed={choice===answer.id} onClick={()=>choose(answer.id)}>{answer.label.trim()}</button>)}
+     {answers.map((answer,index)=><button key={answer.id} type="button" ref={index===0?first:null} aria-pressed={choice===answer.id} onClick={()=>choose(answer.id)}><CanvasCopy field={"finder.answers."+answer.id+".label"}>{answer.label.trim()}</CanvasCopy></button>)}
    </div>
    {active&&<div className="bzFinderResult" ref={result} tabIndex={-1} aria-label="Finder recommendation">
-     <h4>{active.title.trim()||target?.title||"Your recommendation"}</h4>
-     {active.description.trim()&&<p>{active.description.trim()}</p>}
-     {target?.href&&<a href={target.href} className="cta" onClick={preview?e=>e.preventDefault():undefined}>{active.action.trim()||"View recommendation"}</a>}
+     <h4><CanvasCopy field={"finder.answers."+active.id+".title"}>{active.title.trim()||target?.title||"Your recommendation"}</CanvasCopy></h4>
+     {active.description.trim()&&<p><CanvasCopy field={"finder.answers."+active.id+".description"}>{active.description.trim()}</CanvasCopy></p>}
+     {target?.href&&<a href={target.href} className="cta" onClick={preview?e=>e.preventDefault():undefined}><CanvasCopy field={"finder.answers."+active.id+".action"}>{active.action.trim()||"View recommendation"}</CanvasCopy></a>}
      {!target?.href&&active.target!=="none"&&<p className="bzFinderHint">This recommendation link is not available.</p>}
      <button type="button" className="secondary" onClick={()=>choose("")}>Start over</button>
    </div>}

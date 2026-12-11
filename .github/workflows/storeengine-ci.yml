@@ -123,6 +123,9 @@ jobs:
       - name: Verify Canvas Products progressive loading
         working-directory: frontend
         run: node tests/canvasProductsLazy.mjs
+      - name: Verify direct Canvas text and product card editing
+        working-directory: frontend
+        run: node tests/canvasInlineCopy.mjs && node tests/canvasCardSelection.mjs
       - name: Verify workspace Help guides and bubble
         working-directory: frontend
         run: node --test src/workspaceHelp.test.mjs && node tests/workspaceHelp.mjs
