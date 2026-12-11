@@ -1,7 +1,7 @@
 import React from "react";
 import ChannelIcon from "./ChannelIcon";
 import socialPaths from "./socialIcons.json";
-import {paymentCertificateLogos,paymentCertificateLogo} from "./paymentCertificateLogos.mjs";
+import {paymentCertificateLogos,paymentCertificateLogo,paymentCertificateLogoUrl} from "./paymentCertificateLogos.mjs";
 import {Package,ShoppingBag,Smartphone,Video,Camera,Globe,RefreshCw,Barcode,Truck,ShieldCheck,CreditCard,Wallet,Lock,Building2,Receipt,CheckCircle,Link2,ShoppingCart} from "lucide-react";
 const channels={
 amazon:["Amazon","#ff9900",Package,Truck,"Inventory • Fulfillment"],
@@ -35,9 +35,20 @@ export function providerIdentity(kind,id){
  return catalog&&Object.hasOwn(catalog,id)?catalog[id]:null;
 }
 // Existing local channel marks are brand-inspired, not official licensed assets.
-// Payment identities use readable brand-name typography with original decorative icons.
-export function CertificateProviderMark({kind,id}){
+// Payment marks use uploaded local images, not reconstructed brand artwork.
+function PaymentProviderMark({id,placement="heading"}){
+ const asset=paymentCertificateLogo(id);
+ const [status,setStatus]=React.useState("loading");
+ if(!asset)return null;
+ const src=paymentCertificateLogoUrl(id,window.location.href);
+ return <span className={"bzCertProviderMark bzCertPaymentMark bzCertPaymentMark-"+placement} data-logo-status={status} data-logo-provider={id}>
+  {status!=="error"&&<img src={src} alt={asset.alt} onLoad={()=>setStatus("loaded")} onError={()=>setStatus("error")} />}
+  {status==="error"?<span className="bzCertLogoMissing">{asset.name} — logo unavailable</span>:<span className="bzCertPaymentName">{asset.name}</span>}
+ </span>;
+}
+export function CertificateProviderMark({kind,id,placement="heading"}){
  const identity=providerIdentity(kind,id);if(!identity)return null;
+ if(kind==="payments")return <PaymentProviderMark key={id+":"+placement} id={id} placement={placement}/>;
  const [name,color,Icon]=identity;
  return <span className="bzCertProviderMark" style={{"--provider-color":color}}>{kind==="channels"?(["facebook","instagram"].includes(id)?<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill={color} d={socialPaths[id]}/></svg>:<ChannelIcon channel={id}/>):<Icon size={30} aria-hidden="true"/>}<span>{name}</span></span>;
 }
