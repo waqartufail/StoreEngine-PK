@@ -15,6 +15,7 @@ assert.equal(normalizeManualLanguage(null),"en");
 assert.equal(manualLanguageTag("roman"),"ur-Latn");
 assert.equal(manualDirection("ur"),"rtl");assert.equal(manualDirection("ar"),"rtl");assert.equal(manualDirection("fr"),"ltr");
 for(const lang of langs)assert.deepEqual(Object.keys(checklistLabels(lang)),Object.keys(checklistLabels("en")));
+const coverage=Object.fromEntries(langs.map(lang=>[lang,{slots:0,offline:0,fallback:0}]));
 const cases=manualScreenInventory.map(({screen})=>({screen,provider:""})).concat(certificationProviders.payments.map(provider=>({screen:"payments",provider})),certificationProviders.channels.map(provider=>({screen:"commerceChannels",provider})),[{screen:"commerceChannels",provider:"meta"}]);
 for(const {screen,provider} of cases){
  const details=screen==="products"?fullProductManual:screen==="commerceChannels"?marketplaceManual[provider||"shared"]:screen==="payments"&&provider?paymentCertificationGuides[provider]:[];
@@ -29,6 +30,8 @@ for(const {screen,provider} of cases){
   assert.deepEqual(plan.slots.map(s=>[s.id,s.en]),english.slots.map(s=>[s.id,s.en]));
   assert.equal(new Set(plan.slots.map(s=>s.id)).size,plan.slots.length);
   const fallback=resolveGuideLocale(plan);
+  coverage[lang].slots+=plan.slots.length;coverage[lang].offline+=plan.slots.length-fallback.fallbackCount;coverage[lang].fallback+=fallback.fallbackCount;
+  if(lang==="roman")assert.equal(fallback.fallbackCount,0,"Offline Roman Urdu missing: "+screen+"/"+provider+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   if(screen==="payments"&&provider)assert.equal(fallback.fallbackCount,0,"Offline payment locale missing: "+provider+"/"+lang+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   assert.equal(Object.keys(fallback.text).length,english.slots.length);
   assert.ok(Object.values(fallback.text).every(s=>s.text&&s.language));
@@ -53,4 +56,5 @@ try{
  globalThis.Translator={availability:async()=>"unavailable",create:async()=>{throw Error("must not create")}};
  await assert.rejects(translatePublicSteps(["a"],"ar"),/Language unavailable/);
 }finally{if(previous===undefined)delete globalThis.Translator;else globalThis.Translator=previous;}
+console.log("CERT-09-G authored text coverage: "+JSON.stringify(coverage));
 console.log("CERT-09-G: eight-locale identity and ordered fallback/translation assertions for "+cases.length+" guide scopes passed.");
