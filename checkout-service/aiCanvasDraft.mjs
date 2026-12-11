@@ -1,6 +1,11 @@
-import {canvasUrl,cleanBuildzyCanvas,cleanCanvasBlock} from "./buildzyCanvas.mjs";
+import {canvasUrl,cleanBuildzyCanvas,cleanCanvasBlock,canvasCatalogTags} from "./buildzyCanvas.mjs";
 
 export const AI_CANVAS_PROMPT_LIMIT=3000;
+export const AI_REFERENCE_IMAGE_LIMIT=800_000;
+export function validAIReferenceImage(value){
+ return typeof value==="string"&&value.length<=AI_REFERENCE_IMAGE_LIMIT&&
+   /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*(?:={1,2})?$/.test(value)&&(value.length-"data:image/jpeg;base64,".length)%4===0;
+}
 const identity=x=>x.trim().toLowerCase().replace(/\s+/g," ");
 const palettes={
   editorial:["#ffffff","#191919","#f3eee3","#ffffff"],
@@ -14,7 +19,7 @@ const types=["hero","text","section","shelf","tiles","footer"];
 const sources=["new","offers","all","tag"];
 const text=(v,n)=>typeof v==="string"&&v.trim().length<=n&&!/[<>]/.test(v)&&!/(?:https?:|javascript:|data:|www\.)/i.test(v)?v.trim():"";
 const list=(v,a)=>a.includes(v)?v:undefined;
-export const aiCanvasSchema="Return only JSON: {title:string (100 chars), palette: editorial|warm|modern|natural|bold|minimal, sections:[{type:hero|text|section|shelf|tiles|footer, label:string (85 chars), text?:string (250 chars), cta?:string (40 chars, hero only, opens catalog), layout?:left|right|cover|text (hero only), slider?:boolean (hero only), portrait?:boolean (tiles only), source?:new|offers|all|tag (shelf only), tag?:string (40 chars when source tag), limit?:integer 1 to 12 (shelf), desktop?:integer 2 to 6, mobile?:integer 1 to 3 (shelf/tiles), view?:grid|rail (shelf only), quickView?:boolean (shelf only), tiles?:array of 2–6 category labels (50 chars each, tiles section only)}]}. Choose 3 to 8 sections; first must be hero, and include at least one shelf or tiles section. Match the brief’s section order, category names, responsive column counts, and spacing before using defaults. Editorial means true white, black text and cream accents. Use portrait tiles when requested. Do not add a Footer section when the brief refers to the store-wide footer, which is configured separately. Only real merchant catalog data will populate shelves; do not invent product records, sales, prices, or shipping claims. Text must be plain; no URLs or markup. Never copy brand text or assets from a reference. For unrelated, unsafe or unsupported requests return {sections:[]}.";
+export const aiCanvasSchema="Return only JSON: {title:string (100 chars), palette: editorial|warm|modern|natural|bold|minimal, header?:{sticky:boolean, mega:boolean, departments:[{label:string (48 chars), categories?:array of up to 6 category labels (48 chars each)}] (up to 8), announcement?:string (140 chars; only exact merchant-supplied copy)}, sections:[{type:hero|text|section|shelf|tiles|footer, label:string (85 chars), text?:string (250 chars), cta?:string (40 chars, hero only, opens catalog), layout?:left|right|cover|text (hero only), slider?:boolean (hero only), portrait?:boolean (tiles only), source?:new|offers|all|tag (shelf only), tag?:string (40 chars when source tag), limit?:integer 1 to 12 (shelf), desktop?:integer 2 to 6, mobile?:integer 1 to 3 (shelf/tiles), view?:grid|rail (shelf only), quickView?:boolean (shelf only), tiles?:array of 2–6 category labels (50 chars each, tiles section only)}]}. Choose 3 to 8 sections; first must be hero, and include at least one shelf or tiles section. Match the brief’s section order, category names, responsive column counts, and spacing before using defaults. Editorial means true white, black text and cream accents. Use portrait tiles when requested. Only when the brief asks to redesign navigation/header: include header settings and department labels, and include requested subcategory labels in their departments. Never add links to reference sites. Do not add a Footer section when the brief refers to the store-wide footer, which is configured separately. Only real merchant catalog data will populate shelves; do not invent product records, sales, prices, or shipping claims. Text must be plain; no URLs or markup. Never copy brand text or assets from a reference. For unrelated, unsafe or unsupported requests return {sections:[]}.";
 
 export function validateAICanvasDraft(model){
   if(!model||!Object.hasOwn(palettes,model.palette)||!Array.isArray(model.sections)||model.sections.length<3||model.sections.length>8)return null;
@@ -49,20 +54,66 @@ export function validateAICanvasDraft(model){
     sections.push(item);
   }
   if(sections[0].type!=="hero"||sections.filter(x=>x.type==="hero").length!==1||!sections.some(x=>x.type==="shelf"||x.type==="tiles")||sections.filter(x=>x.type==="footer").length>1||sections.some((x,i)=>x.type==="footer"&&i!==sections.length-1))return null;
-  return {title,palette:model.palette,sections};
+  const header=cleanAIHeader(model.header);
+  return {title,palette:model.palette,sections,...(header?{header}:{}),...(model.freshMedia===true?{freshMedia:true}:{}),
+    ...(model.hideWelcome===true?{hideWelcome:true}:{}),
+    ...(model.productStyle===true?{productStyle:true}:{}),...(model.footerStyle===true?{footerStyle:true}:{}),...(model.catalogStyle===true?{catalogStyle:true}:{})};
+}
+function cleanAIHeader(raw){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))return null;
+  const seen=new Set();
+  const departments=(Array.isArray(raw.departments)?raw.departments:[]).slice(0,8).flatMap(row=>{
+    const label=text(row?.label,48);
+    if(!label||seen.has(identity(label)))return [];
+    seen.add(identity(label));
+    const cats=new Map((Array.isArray(row.categories)?row.categories:[]).slice(0,6).map(x=>text(x,48)).filter(Boolean).map(x=>[identity(x),x]));
+    return [{label,categories:[...cats.values()]}];
+  });
+  return {departments,sticky:raw.sticky===true,mega:raw.mega===true,announcement:text(raw.announcement,140)};
+}
+function catalogNames(products){
+  return new Map((Array.isArray(products)?products:[]).filter(p=>p?.published!==false&&typeof p?.category==="string").flatMap(p=>p.category.split(",").map(x=>x.trim()).filter(Boolean).map(x=>[identity(x),x])));
+}
+export function aiDraftUnmatched(recipe,products){
+  const names=catalogNames(products),tags=new Set(canvasCatalogTags(products).map(identity));
+  const categories=[...new Set([...recipe.sections.flatMap(x=>x.tiles||[]),...(recipe.header?.departments||[]).flatMap(row=>row.categories.length?row.categories:[row.label])])].filter(x=>!names.has(identity(x)));
+  const missingTags=[...new Set(recipe.sections.filter(x=>x.type==="shelf"&&x.source==="tag").map(x=>x.tag))].filter(x=>!tags.has(identity(x)));
+  return {categories,missingTags};
+}
+function merchantHeader(recipe,brand,products,paint,ink){
+  if(!recipe.header)return {};
+  const {sticky,departments,mega,announcement}=recipe.header;
+  const names=catalogNames(products),category=label=>{
+    const value=names.get(identity(label));
+    return value?{kind:"category",label,value}:null;
+  };
+  const items=[{label:"Home",kind:"home",value:""}];
+  for(const row of departments){
+    const children=row.categories.map(category).filter(Boolean);
+    if(children.length)items.push({kind:"group",value:"",label:row.label,children});
+    else {const item=category(row.label);if(item)items.push(item);}
+  }
+  items.push({label:"Shop all",kind:"catalog",value:""});
+  const style={mode:"solid",start:paint,text:ink};
+  return {header:{useCustom:true,sticky,desktop:"center",mobile:"center",logo:recipe.freshMedia?"":canvasUrl(brand.logo),showName:true,appearance:style,background:paint,color:ink, ...(recipe.freshMedia?{textOnly:true}:{})},
+    menu:{enabled:true,style:"bar",placement:"top",row:"two-row",alignment:"center",density:"tight",bagDisplay:"icon",mega,fullCatalog:true,appearance:style,items},
+    search:"center",searchIcon:false,searchPlaceholder:"Search products",headerActions:[],
+    announcement:{enabled:!!announcement,appearance:{mode:"solid",start:ink,text:"#ffffff"},pages:["home","product","collection"],messages:announcement?[{text:announcement}]:[]}};
+
 }
 
-// Compiler can write Home presentation only. No model-provided IDs, paths,
+// Compiler writes presentation only, never stock, checkout or payment. No model-provided IDs, paths,
 // HTML, assets or executable actions are accepted.
-export function compileAICanvasDraft(canvas,brand,proposal,newID){
+export function compileAICanvasDraft(canvas,brand,proposal,newID,products){
   const recipe=validateAICanvasDraft(proposal);
   if(!recipe)throw Error("This design is incomplete. Try a more specific description.");
   const other=Object.entries(canvas.pages).reduce((n,[key,p])=>n+(key==="home"?0:p.blocks.length),0);
   if(other+recipe.sections.length>48)throw Error("There is not enough room for this design. Remove unused blocks from other pages.");
   const [page,ink,tint,white]=palettes[recipe.palette],appearance=(start,text)=>({mode:"solid",start,text});
+  const names=catalogNames(products);
   const artwork=Array.isArray(brand.homepage?.advancedStore?.categories?.items)?brand.homepage.advancedStore.categories.items:[];
   const categoryImage=name=>canvasUrl(artwork.find(x=>typeof x?.category==="string"&&identity(x.category)===identity(name))?.image);
-  const banners=[...new Set([brand.banner,...(Array.isArray(brand.bannerSlides)?brand.bannerSlides:[])].map(canvasUrl).filter(Boolean))].slice(0,10);
+  const banners=recipe.freshMedia?[]:[...new Set([brand.banner,...(Array.isArray(brand.bannerSlides)?brand.bannerSlides:[])].map(canvasUrl).filter(Boolean))].slice(0,10);
   let top=0;
   const blocks=recipe.sections.map((item,i)=>{
     const hero=item.type==="hero",footer=item.type==="footer",position={left:0,width:100,top};
@@ -72,14 +123,22 @@ export function compileAICanvasDraft(canvas,brand,proposal,newID){
       ...(hero?{image:banners[0],alt:item.label,composition:banners.length?item.layout:"text",...(item.slider?{layout:"slider",images:banners.map(url=>({url,alt:item.label}))}:{}),align:item.layout==="cover"?"center":"left",action:item.cta,href:"#catalog"}:{}),
       ...(item.type==="shelf"?{shelf:{source:item.source,tag:item.tag,view:item.view,limit:item.limit,desktop:item.desktop,mobile:item.mobile,quickView:item.quickView}}:{}),
       ...(item.type==="tiles"?{tiles:{desktop:item.desktop,mobile:item.mobile,...(item.portrait?{style:"portrait"}:{}),items:item.tiles.map((label,index)=>({
-        id:"tile-"+(index+1),label,category:label,action:"Shop",image:categoryImage(label),alt:label,appearance:appearance(index%2?tint:page,ink)
+        id:"tile-"+(index+1),label,category:products===undefined?label:names.get(identity(label))||"",action:"Shop",image:recipe.freshMedia?"":categoryImage(label),alt:label,appearance:appearance(index%2?tint:page,ink)
       }))}}:{})
     });
     top+=block.height+16;
     return block;
   });
   // Do not switch global theme, header, checkout, card settings or other pages.
-  return {...canvas,templateId:undefined,pages:{...canvas.pages,home:cleanBuildzyCanvas({
+  const fresh=merchantHeader(recipe,brand,products,page,ink);
+  const shelf=recipe.sections.find(x=>x.type==="shelf");
+  const sanitized=cleanBuildzyCanvas({version:1,pages:{},...fresh,
+    ...(recipe.hideWelcome?{welcome:{enabled:false}}:{}),
+    ...(recipe.footerStyle?{footerAppearance:appearance(ink,white)}:{}),
+    ...(recipe.catalogStyle?{card:{...canvas.card,shape:"square",appearance:appearance(page,ink),frontNameColor:ink,frontPriceColor:ink,desktopColumns:shelf?.desktop??4,mobileColumns:shelf?.mobile??2},cardTemplates:canvas.cardTemplates}:{})});
+  const {version:ignoredVersion,pages:ignoredPages,...overrides}=sanitized;
+  return {...canvas,...overrides,...(recipe.catalogStyle?{cardTemplateId:undefined}:{}),templateId:undefined,pages:{...canvas.pages,
+    ...(recipe.productStyle?{product:{...(canvas.pages.product??{layout:"flow",blocks:[]}),appearance:appearance(page,ink)}}:{}),home:cleanBuildzyCanvas({
     version:1,pages:{home:{layout:"flow",appearance:appearance(page,ink),blocks}}
   }).pages.home}};
 }
@@ -134,6 +193,15 @@ export function applyAICanvasBrief(proposal,question){
    return {...(desktop>=2?{desktop}:{}),...(mobile>=1&&mobile<=3?{mobile}:{})};
  };
  const categories=find("CATEGORIES"),products=find("PRODUCTS"),style=find("DESIGN"),hero=find("HERO");
+ const headerBrief=find("HEADER"),megaBrief=find("MEGA MENU"),navBrief=find("NAVIGATION");
+ const groups=(megaBrief||navBrief).split(".")[0].replace(/,?\s+and\s+/gi,", ").split(",").map(x=>text(x,48)).filter(Boolean);
+ const menuNames=groups.length>=2&&groups.length<=8&&!/\b(dropdowns?|desktop|column|menu with)\b/i.test(groups.join(" "))?groups:null;
+ const base=recipe.header;
+ const header=headerBrief||megaBrief||navBrief?{...base,
+   departments:menuNames?menuNames.map(label=>base?.departments.find(x=>identity(x.label)===identity(label))||{label,categories:[]}):base?.departments||[],
+   sticky:/\bsticky\b/i.test(headerBrief)||base?.sticky===true,mega:!!megaBrief||/\bmega\b/i.test(navBrief)||base?.mega===true,
+   announcement:headerBrief.match(/\bannouncement(?: bar)?(?: text)?\s*[:=]\s*["“]([^"”]+)["”]/i)?.[1]||""
+ }:base;
  const requestTiles=categories.match(/\btiles? for ([^.!?;]+)/i)?.[1].replace(/,?\s+and\s+/gi,", ").split(",").map(x=>text(x,50));
  const tiles=requestTiles?.length>=2&&requestTiles.length<=6&&requestTiles.every(Boolean)&&new Set(requestTiles.map(identity)).size===requestTiles.length?requestTiles:null;
  const portrait=/\bportrait\b/i.test(categories);
@@ -162,5 +230,8 @@ export function applyAICanvasBrief(proposal,question){
  }
  sections=sections.map(x=>x.type==="shelf"?{...x,...columns}:x.type==="hero"&&/\bslider\b/i.test(hero)?{...x,slider:true}:x);
  const palette=/\bwhite background\b/i.test(style)&&/\bblack (?:typography|text)\b/i.test(style)?"editorial":recipe.palette;
- return validateAICanvasDraft({...recipe,palette,sections})||recipe;
+ const footerStyle=!!find("FOOTER")||recipe.footerStyle;
+ if(footerStyle)sections=sections.filter(x=>x.type!=="footer");
+ return validateAICanvasDraft({...recipe,palette,sections,...(header?{header}:{}),footerStyle,
+   productStyle:!!find("PRODUCT DETAILS")||recipe.productStyle,catalogStyle:!!find("CATALOG")||recipe.catalogStyle})||recipe;
 }

@@ -65,3 +65,9 @@ store record or a screenshot. A failed revision leaves the previous preview
 unchanged; **Undo last change** restores an earlier successful preview.
 **Open in Canvas** takes the selected preview into the editable Home working
 draft. Nothing is saved or published by generating, revising or previewing.
+
+### Screenshot reference in Design Store with AI (DEV)
+
+Merchants can attach a screenshot of any public storefront while giving a design brief. This is optional and does not reduce the 3,000-character prompt allowance. The browser downsizes and re-encodes the screenshot, removing file metadata. Buildzy sends the image only when the merchant presses Generate or Update, using the DEV Workers AI visual model. It is not saved into the store design or used as store artwork. The URL pasted into a brief is *not* opened; screenshot evidence and previously reviewed patterns are labeled separately. If screenshot analysis fails, the design is not silently replaced by a starter.
+
+A reference design opens as an unsaved Canvas draft. It can replace navigation, search layout and the announcement bar with native Buildzy controls, while retaining existing store records. Reference logos and imagery are never copied; reuse of the merchant's current logo and photos is opt-in in the reference workflow. Category links are created only for matches in the published catalog, and missing categories, tags and artwork are surfaced in preview. Structured requests can apply product card styling, product page colors and real footer colors without replacing footer links, catalog filters, product behavior, orders, inventory, payments or checkout. Review before Save draft and Publish design.

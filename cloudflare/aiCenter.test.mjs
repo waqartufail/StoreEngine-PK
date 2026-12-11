@@ -180,3 +180,31 @@ test("a complete 3000-character fashion brief reaches the provider and keeps its
    assert.equal(calls,1);
  }finally{db.sql.close();}
 });
+
+test("a screenshot from an unlisted reference goes only to the opted-in vision route",async()=>{
+ const db=new DB();let visionCalls=0;
+ const image="data:image/jpeg;base64,/9j/AA==";
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",
+   WORKSPACE_HELP_VISION_MODEL:"@cf/qwen/qwen3.8-27b",AI:{run:async(model,payload)=>{
+     visionCalls++;
+     assert.equal(model,"@cf/qwen/qwen3.8-27b");
+     assert.equal(payload.messages[1].content[1].image_url.url,image);
+     assert.doesNotMatch(payload.messages[1].content[0].text,/omit-me|private-catalog/);
+     return {choices:[{message:{content:JSON.stringify({title:"Tea design",palette:"editorial",sections:[
+       {type:"hero",label:"Winter teas"},{type:"shelf",label:"New arrivals"},{type:"section",label:"Our story"}
+     ],header:{sticky:true,departments:[{label:"Seasonal",categories:["Black Tea"]}]} })}}]};
+   }}};
+ const b={mode:"design",question:"Design like https://unnamed-reference.example/?secret=omit-me",confirm:true,referenceImage:image,products:["private-catalog"]};
+ try{
+  await assert.rejects(workspaceHelpAI(env,9,"POST",{...b,referenceImage:"https://unnamed-reference.example/photo"}),{status:400});
+  await assert.rejects(workspaceHelpAI(env,9,"POST",{...b,confirm:false}),{status:400});
+  assert.equal((await workspaceHelpAI({...env,WORKSPACE_HELP_VISION_MODEL:undefined},9,"POST",b)).status,"reference-image-unavailable");
+  assert.equal(visionCalls,0);
+  const result=await workspaceHelpAI(env,9,"POST",b);
+  assert.equal(result.status,"design-proposed");
+  assert.equal(result.referenceImageUsed,true);
+  assert.equal(result.proposal.header.departments[0].categories[0],"Black Tea");
+  assert.doesNotMatch(JSON.stringify(result),/data:image|unnamed-reference/);
+  assert.equal(visionCalls,1);
+ }finally{db.sql.close();}
+});

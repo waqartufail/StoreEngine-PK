@@ -9,7 +9,7 @@ const b=await build({
   import {Owner} from "./src/Accounts.jsx";
   import StaffWorkspace from "./src/StaffWorkspace.jsx";
   import "./src/style.css";
-  const brand={slug:"help-test",name:"Help Test",theme:"royal",homepage:{}};
+  const brand={slug:"help-test",name:"Help Test",theme:"royal",banner:"https://cdn.invalid/old-banner.jpg",logo:"https://cdn.invalid/old-logo.jpg",homepage:{}};
   const options={settings:{brand,config:{couriers:[],payments:[]},version:1},refresh:async()=>{},logout:()=>{}};
   const role=location.pathname;
   createRoot(document.getElementById("root")).render(role==="/executive"?<Owner {...options}/>:role==="/staff"?<StaffWorkspace session={{brand,principal:{id:1,name:"Employee",roleName:"Stock",permissions:["inventory.read"]}}} logout={()=>{}}/>:<Admin {...options}/>);
@@ -31,9 +31,15 @@ try{
    if(path==="/help.js")return route.fulfill({contentType:"application/javascript",body:js});
    if(path==="/help.css")return route.fulfill({contentType:"text/css",body:css});
    if(path==="/api/admin/workspace-help"){
-    if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp}});
+    if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp,referenceImageAvailable:providerUp}});
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
+     if(body.referenceImage){
+       assert.match(body.referenceImage,/^data:image\/jpeg;base64,/);
+       return route.fulfill({json:{status:"design-proposed",referenceImageUsed:true,proposal:{title:"Reference-led tea design",palette:"editorial",
+         header:{sticky:true,mega:true,departments:[{label:"Tea",categories:["Black Tea"]},{label:"Unmatched",categories:["Tea gifts"]}]},
+         sections:[{type:"hero",label:"Tea for Winter"},{type:"tiles",label:"Shop tea",tiles:["Black Tea","Tea gifts"],portrait:true},{type:"shelf",label:"Latest tea"}]}}});
+     }
      if(body.mode==="revise-design"){
        if(body.question==="Simulate unavailable revision")return route.fulfill({status:503,json:{message:"Offline"}});
        assert.equal(body.designContext.sections[0].label,"Tea for Quiet Mornings");
@@ -53,7 +59,7 @@ try{
     }
    }
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
-   if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,tags:["Loose Leaf"]}]}});
+   if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,category:"Black Tea",tags:["Loose Leaf"]}]}});
    if(path==="/api/admin/design-recovery")return route.fulfill({json:{revision:0,draft:null,library:[],versions:[]}});
    if(path==="/api/admin/launch-studio")return route.fulfill({status:503,json:{message:"Stubbed guided setup"}});
    return route.fulfill({json:[]});
@@ -201,6 +207,25 @@ try{
   await button("Open in Canvas",studio).click();
   await canvas.getByText(/Editable Home draft loaded/).first().waitFor();
   await canvas.getByText("Tea for Quiet Mornings",{exact:true}).first().waitFor();
+  await page.goto("https://help.test/admin?reference=1#launchStudio");
+  await button("Design Store with AI").click();
+  const upload=studio.getByLabel("Upload a reference screenshot",{exact:true});
+  await upload.setInputFiles({name:"example.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP49e0NHDEQxwEAptAtwW60ukoAAAAASUVORK5CYII=","base64")});
+  await studio.getByAltText("Attached reference screenshot").waitFor();
+  await studio.getByRole("textbox",{name:"Describe your store"}).fill("Build a tea shop like https://any-shop.example/. Use my screenshot.");
+  await form.click();
+  await designPreview.getByRole("heading",{name:"Reference-led tea design"}).waitFor();
+  await designPreview.getByText(/Needs catalog mapping: Tea gifts/).waitFor();
+  const draftNav=designPreview.getByRole("navigation",{name:"Draft navigation"});
+  await draftNav.getByText("Tea ▾",{exact:true}).waitFor();
+  assert.equal(await draftNav.getByText("Unmatched",{exact:false}).count(),0);
+  assert.equal(await designPreview.locator('img[src*="cdn.invalid"]').count(),0);
+  assert.match(requests.at(-1).referenceImage,/^data:image\/jpeg;base64,/);
+  page.once("dialog",dialog=>dialog.accept());
+  await button("Open in Canvas",studio).click();
+  await canvas.getByText(/Header and navigation updated in this draft/).first().waitFor();
+  await canvas.getByText("Tea for Winter",{exact:true}).first().waitFor();
+
   await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();

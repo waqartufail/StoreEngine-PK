@@ -764,7 +764,9 @@ export default function Store({ slug, productId: requestedProduct }) {
             if(b.type==="lookbook"&&!b.lookbook.image&&!window.NW_LOCAL?.preview)return null;
             if((shelfItems&&!shelfItems.length&&!window.NW_LOCAL?.preview)||(b.type==="tiles"&&!b.tiles.items.some(x=>x.label.trim())&&!window.NW_LOCAL?.preview)||(b.type==="routine"&&!b.routine.steps.some(x=>x.label.trim())&&!window.NW_LOCAL?.preview))return null;
             if(b.type==="finder"&&!window.NW_LOCAL?.preview&&(!b.finder.question.trim()||canvasFinderAnswers(b.finder).length<2))return null;
-            return             <CanvasBlock block={b} preview={Boolean(window.NW_LOCAL?.preview)} anchor={b.id===firstShelf?"catalog":b.type==="shelf"?b.id:undefined} test
+            const target=b.type==="hero"&&b.href==="#catalog"&&storeMenu.fullCatalog?storefrontUrl(link("/store/"+slug)):null;
+            if(target){target.searchParams.set("catalog","1");target.hash="catalog";}
+            return <CanvasBlock block={target?{...b,href:target.href}:b} preview={Boolean(window.NW_LOCAL?.preview)} anchor={b.id===firstShelf?"catalog":b.type==="shelf"?b.id:undefined} test
               finderResolve={b.type==="finder"?answer=>{
                 if(answer.target==="link"&&answer.href)return {href:answer.href};
                 if(answer.target==="product"){

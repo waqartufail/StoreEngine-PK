@@ -58,3 +58,38 @@ PRODUCTS: Trending, New Arrivals, Best Sellers and Sale sections. Four columns o
  assert.equal(canvas.pages.home.blocks[1].tiles.items[1].image,"");
  assert.equal(reviewedReferenceDraft("junaidjamshed").sections.filter(x=>x.type==="shelf").length,4);
 });
+
+test("unknown-store brief produces scoped header, catalog, product and footer changes without legacy links",()=>{
+ const brief=`Redesign my shop based on a reference at https://unlisted-store.example/.
+DESIGN: White background and black text.
+HEADER: Sticky header. Announcement: "Explore our winter collection".
+MEGA MENU: Outerwear, Shoes. Multi-column links.
+CATEGORIES: Two portrait tiles for Outerwear and Shoes.
+CATALOG: Four columns.
+PRODUCT DETAILS: Gallery and size choices.
+FOOTER: Our own policy links only.`;
+ const baseline={version:1,header:{logo:"https://legacy.example/logo"},headerActions:[{id:"action-old",href:"https://legacy.example/"}],
+   welcome:{enabled:true},menu:{items:[{label:"Old",kind:"external",value:"https://legacy.example"}]},
+   cart:{placement:"right"},pages:{payment:{blocks:[]},product:{blocks:[{id:"control-detail"}]}}};
+ const draft={...applyAICanvasBrief(reviewedReferenceDraft("ulta"),brief),freshMedia:true,hideWelcome:true};
+ let n=0;
+ const products=[{id:22,category:"Outerwear, Coats",tags:["Featured"]},{id:23,category:"Shoes",published:false}];
+ const result=compileAICanvasDraft(baseline,{banner:"https://legacy.example/hero",logo:"https://legacy.example/logo"},draft,()=>"control-new-"+(++n),products);
+ assert.equal(result.header.textOnly,true);
+ assert.equal(result.header.sticky,true);
+ assert.equal(result.menu.fullCatalog,true);
+ assert.equal(result.menu.mega,true);
+ assert.deepEqual(result.menu.items.map(x=>x.label),["Home","Outerwear","Shop all"]);
+ assert.deepEqual(result.headerActions,[]);
+ assert.equal(result.announcement.messages[0].text,"Explore our winter collection");
+ assert.equal(result.welcome.enabled,false);
+ assert.equal(result.pages.home.blocks[0].image,"");
+ assert.equal(result.pages.home.blocks[1].tiles.items[1].category,"");
+ assert.equal(result.footerAppearance.mode,"solid");
+ assert.equal(result.pages.product.blocks,baseline.pages.product.blocks);
+ assert.equal(result.pages.product.appearance.start,"#ffffff");
+ assert.equal(result.pages.payment,baseline.pages.payment);
+ assert.equal(result.cart,baseline.cart);
+ assert.doesNotMatch(JSON.stringify(result),/legacy\.example|unlisted-store\.example/);
+ assert.equal(baseline.welcome.enabled,true);
+});

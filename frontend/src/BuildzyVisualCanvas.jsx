@@ -66,7 +66,7 @@ function Source({label,value,edit,upload,accept="image/png,image/jpeg,image/webp
 }
 function BrandLogo({h,brand,device}){
  const src=h.logo||brand.logo||engineFavicon;
- return <span className="bzVisualBrandLogo"><img src={src} style={{width:h.useCustom?(device==="mobile"?h.mobileWidth:h.desktopWidth):48,maxHeight:54,objectFit:"contain"}} alt={h.showName?"":brand.name}/>{h.showName&&<b>{brand.name}</b>}</span>;
+ return <span className="bzVisualBrandLogo">{!(h.useCustom&&h.textOnly)&&<img src={src} style={{width:h.useCustom?(device==="mobile"?h.mobileWidth:h.desktopWidth):48,maxHeight:54,objectFit:"contain"}} alt={h.showName?"":brand.name}/>} {(h.showName||h.textOnly)&&<b>{brand.name}</b>}</span>;
 }
 function PreviewHeaderAction({action:a,interactive,selected,pick,onMove}){
  const start=useRef(null);
@@ -122,7 +122,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const {canvas,journey}=state.now;
  const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
  useEffect(()=>{onHelpPage?.(page);},[onHelpPage,page]);
- const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
+ const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]),[catalogReady,setCatalogReady]=useState(false);
  const [quickPreview,setQuickPreview]=useState(null),[welcomePreview,setWelcomePreview]=useState(false);
  const welcome=canvas.welcome||cleanWelcomePopup();
  const [accountMode,setAccountMode]=useState("signin");
@@ -220,17 +220,17 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const lastProposal=useRef(null);
  useEffect(()=>{
    if(!proposal){lastProposal.current=null;return;}
-   if(locked||lastProposal.current===proposal)return;
+   if(locked||lastProposal.current===proposal||proposal.header&&!catalogReady)return;
    lastProposal.current=proposal;
    clearProposal?.();
-   if(canvas.pages.home?.blocks.length&&!window.confirm("Replace the Home layout in this working draft? Other pages, saved drafts and the live store stay unchanged. You can undo this."))return;
+   if((canvas.pages.home?.blocks.length||proposal.header)&&!window.confirm(proposal.header?"Apply this Home and header design to the working draft? This replaces draft navigation and announcement settings. Saved drafts, checkout and the live store stay unchanged. You can undo this.":"Replace the Home layout in this working draft? Other pages, saved drafts and the live store stay unchanged. You can undo this."))return;
    try{
-     const next=compileAICanvasDraft(canvas,brand,proposal,()=>"control-"+crypto.randomUUID().replaceAll("-",""));
+     const next=compileAICanvasDraft(canvas,brand,proposal,()=>"control-"+crypto.randomUUID().replaceAll("-",""),proposal.header?catalog:undefined);
      if(JSON.stringify({...original,canvas:next,journey}).length>48000)throw Error("This design would exceed the store layout limit. Shorten or remove other sections before trying again.");
      updateCanvas(()=>next);pagePick("home");V(false);setDock(null);
-     B("Editable Home draft loaded. Review images, products and category links. Save draft to keep it or use Undo to restore the previous layout. Nothing was published.");
+     B("Editable Home draft loaded. "+(proposal.header?"Header and navigation updated in this draft. ":"")+"Review images, products and category links. Save draft to keep it or use Undo. Nothing was published.");
    }catch(e){B(e.message);}
- },[proposal,locked,clearProposal]);
+ },[proposal,locked,clearProposal,catalogReady,catalog]);
 
  useEffect(()=>{exit.current?.focus();window.scrollTo(0,0);},[]);
  useEffect(()=>{
@@ -263,7 +263,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  useEffect(()=>{
    let active=true;
    api("/admin/design-recovery").then(x=>{if(active)R(x);}).catch(e=>{if(active)B(e.message);});
-   api("/stores/"+brand.slug).then(x=>{if(active)C(Array.isArray(x.products)?x.products:[]);}).catch(()=>{});
+   api("/stores/"+brand.slug).then(x=>{if(active)C(Array.isArray(x.products)?x.products:[]);}).catch(()=>{}).finally(()=>{if(active)setCatalogReady(true);});
    return()=>{active=false;};
  },[brand.slug,savedLayout]);
  useEffect(()=>{
@@ -286,7 +286,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  function pageAt(id,fn){updateCanvas(c=>({...c,pages:{...c.pages,[id]:fn(c.pages[id]||emptyPage)}}));}
  const patchPage=(key,value)=>pageAt(page,o=>({...o,[key]:value}));
  function patchBlock(key,value,id=select,idPage=page){pageAt(idPage,o=>({...o,blocks:o.blocks.map(b=>b.id===id?{...b,[key]:value,...(key==="width"?{left:Math.min(b.left,100-value)}:{})}:b)}));}
- const patchHeader=(key,value)=>updateCanvas(c=>({...c,header:{...cleanCanvasHeader(c.header),useCustom:true,[key]:value}}));
+ const patchHeader=(key,value)=>updateCanvas(c=>({...c,header:{...cleanCanvasHeader(c.header),useCustom:true,[key]:value,...(key==="logo"&&value?{textOnly:false}:{})}}));
  function saveCardTemplate(){
    const name=cardTemplateName.trim();
    if(locked||!name||cardTemplates.length>=canvasCardTemplateLimit)return;
@@ -676,7 +676,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        {(showFooter||storefrontPage&&!preview)&&<div className="bzVisualStoreFooter" data-selected={!preview&&select==="store-footer"} aria-label="Store footer preview">
          {storefrontPage&&!preview&&<button type="button" className="bzVisualStoreFooterLabel" aria-pressed={select==="store-footer"} onClick={()=>pick("store-footer")}>Select store footer</button>}
          {showFooter?<StudioRoot design={original} page={page} typography={advanced.typography}>{storefrontPage?
-           <StorefrontFooter brand={brand} design={original} advanced={advanced.footer} choices={retailCategories} preview/>:
+           <StorefrontFooter brand={brand} design={{...original,canvas}} advanced={advanced.footer} choices={retailCategories} preview/>:
            <JourneyStoreFooter brand={brand}/>}</StudioRoot>:<small>The store footer is hidden in your current store settings.</small>}
        </div>}
        </>}
@@ -690,7 +690,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
        <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="store-footer"?"Store footer":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":select==="account-design"?"Sign In / Sign Up":select==="welcome"?"Welcome Popup":"Logo & placement"}</h2>
-       {select==="store-footer"&&<p className="bzVisualStoreFooterHelp">This is the storefront footer, not a draggable Footer block. Use Exit Studio, then Store Designer → Footer Designer for footer links, contact details, newsletter and colors.</p>}
+       {select==="store-footer"&&<><CanvasAppearanceControls label="Store footer colors" value={canvas.footerAppearance} legacy={{background:advanced.footer.background,color:advanced.footer.color}} edit={value=>updateCanvas(c=>({...c,footerAppearance:value}))}/>
+         <p className="bzVisualStoreFooterHelp">This is the actual storefront footer. Edit its links, contact details and newsletter under Exit Studio → Store Designer → Footer Designer.</p></>}
        {block&&<div className="bzVisualControlPlacement">
          <Select label="Place control inside" value={block.parent||""}
            choices={{"":"Page (top level)",...Object.fromEntries(activePage.blocks.filter(p=>p.type==="panel"&&canvasCanPlace(activePage.blocks,block.id,p.id)).map((p,i)=>[p.id,p.label||"Panel "+(i+1)]))}}
@@ -937,7 +938,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          <button type="button" className="cta" onClick={()=>updateCanvas(c=>({...c,header:{...recommendCanvasLogo(...(ratio||[1,1]),c.header),useCustom:true}}))}>Apply recommendation</button></div>
          <details><summary>Adjust manually</summary><Select label="Desktop placement" value={header.desktop} choices={["left","center","right"]} edit={v=>patchHeader("desktop",v)}/><Select label="Mobile placement" value={header.mobile} choices={["left","center","right"]} edit={v=>patchHeader("mobile",v)}/>
            <Input label="Desktop logo width" type="number" min={24} max={240} value={header.desktopWidth} edit={v=>patchHeader("desktopWidth",v)}/><Input label="Mobile logo width" type="number" min={24} max={160} value={header.mobileWidth} edit={v=>patchHeader("mobileWidth",v)}/>
-           <Check label="Show store name beside logo" value={header.showName} edit={v=>patchHeader("showName",v)}/><Check label="Sticky header" value={header.sticky} edit={v=>patchHeader("sticky",v)}/><CanvasAppearanceControls label="Header colors" value={header.appearance} legacy={header.useCustom?{background:header.background,color:header.color}:undefined} backgroundLabel="Header background" textLabel="Icon and text color" edit={v=>patchHeader("appearance",v)}/><EffectControl value={header.hover} edit={v=>patchHeader("hover",v)}/></details>
+           <Check label="Use store name without an image" value={!!header.textOnly} edit={v=>patchHeader("textOnly",v)}/><Check label="Show store name beside logo" value={header.showName} edit={v=>patchHeader("showName",v)}/><Check label="Sticky header" value={header.sticky} edit={v=>patchHeader("sticky",v)}/><CanvasAppearanceControls label="Header colors" value={header.appearance} legacy={header.useCustom?{background:header.background,color:header.color}:undefined} backgroundLabel="Header background" textLabel="Icon and text color" edit={v=>patchHeader("appearance",v)}/><EffectControl value={header.hover} edit={v=>patchHeader("hover",v)}/></details>
        </>}
      </aside>}
    </div>

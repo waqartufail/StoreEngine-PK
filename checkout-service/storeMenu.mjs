@@ -60,6 +60,7 @@ export function readStoreMenu(raw) {
   const choose = (dictionary, selected, fallback) => Object.hasOwn(dictionary, selected) ? selected : fallback;
   return {
     enabled: saved.enabled === true,
+    ...(saved.fullCatalog===true?{fullCatalog:true}:{}),
     style: choose(menuStyles, saved.style, "bar"),
     placement: choose(menuPlacements, saved.placement, "top"),
     alignment: choose(menuAlignments, saved.alignment, "left"),

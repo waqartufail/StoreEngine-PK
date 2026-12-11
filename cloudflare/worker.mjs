@@ -461,7 +461,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const webhookRequest=method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(path);
   if(webhookRequest&&Number(request.headers.get("Content-Length"))>65536)fail("Request too large.",413);
   const webhookRaw=webhookRequest?await request.clone().text():null;
-  const b = method === "GET" ? {} : await readBody(request,  path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
+  const b = method === "GET" ? {} : await readBody(request,  path==="/api/admin/workspace-help" ? 840_000 : path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);

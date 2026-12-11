@@ -2,6 +2,7 @@ import React from "react";
 import {AdvancedFooter} from "./AdvancedStore";
 import {StudioSection} from "./StudioSurface";
 import SocialIcon from "./SocialIcon";
+import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 
 export function hasStorefrontFooter(brand,advanced,choices=[]){
  const home=brand?.homepage||{};
@@ -17,10 +18,11 @@ export function JourneyStoreFooter({brand}){
 
 export default function StorefrontFooter({brand,design,advanced,slug=brand?.slug,choices=[],footerText=brand?.homepage?.footerText,categoryUrl,catLabel=x=>x,onCategory,onTrack,t=x=>x,preview=false}){
  const home=brand?.homepage||{};
- if(advanced?.enabled)return <AdvancedFooter config={advanced} {...{brand,slug,onTrack,preview}}/>;
+ const {fill,ink}=paletteTokens(design?.canvas?.footerAppearance);
+ if(advanced?.enabled)return <AdvancedFooter config={{...advanced,background:fill||advanced.background,color:ink||advanced.color}} {...{brand,slug,onTrack,preview}}/>;
  if(!hasStorefrontFooter(brand,advanced,choices))return null;
  return <StudioSection design={design} target="footer">
-  <footer className="foot" data-section="footer">
+  <footer className="foot" data-section="footer" style={{background:fill,color:ink}}>
    {home.footerNameVisible!=="off"&&<b className="footName" data-align={design?.nameAlign}>{brand?.name}</b>}
    {home.footerMessageVisible!=="off"&&home.footerText&&<p data-align={design?.messageAlign}>{footerText}</p>}
    {home.footerCategoriesVisible!=="off"&&choices.length>0&&<nav data-align={design?.categoryAlign} aria-label={t("Categories")}>
