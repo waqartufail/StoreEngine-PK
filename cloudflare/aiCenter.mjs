@@ -192,6 +192,7 @@ export async function aiProviderStatus(env,method,b={},now=Date.now()){
        "design-provider-upstream-timeout":"The OpenAI endpoint returned a timeout.",
        "design-provider-network":"Buildzy’s API Worker could not connect to the OpenAI endpoint. No HTTP response was received.",
        "design-provider-http":"The OpenAI endpoint returned an unexpected HTTP error.",
+       "design-provider-redirect":"The OpenAI endpoint redirected the request. Buildzy did not follow it or forward the key.",
        "design-unusable":"OpenAI responded but did not complete the diagnostic.",
        "design-refused":"OpenAI declined the diagnostic prompt."
      };

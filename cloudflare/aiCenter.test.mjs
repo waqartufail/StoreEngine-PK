@@ -221,13 +221,16 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
  const wrap=(content,extra=[])=>({status:"completed",output:[...extra,{type:"message",role:"assistant",content}]});
  t.mock.method(globalThis,"fetch",async(url,opts)=>{
    assert.equal(url,"https://api.openai.com/v1/responses");
-   assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Bearer "+env.BUILDZY_OPENAI_API_KEY);
+   // Match DEV Workers compatibility: redirect:error throws before any HTTP request.
+   if(opts.redirect==="error")throw new TypeError("Unsupported redirect mode");
+   assert.equal(opts.redirect,"manual");assert.equal(opts.headers.Authorization,"Bearer "+env.BUILDZY_OPENAI_API_KEY);
    const request=JSON.parse(opts.body);
    assert.equal(request.store,false);assert.equal(request.model,"gpt-5.4-mini");
    calls.push(request);
    assert.match(opts.headers["X-Client-Request-Id"],/^[0-9a-f-]{36}$/);
    if(transport)throw transport;
    const headers={"x-request-id":"req_786abcde1234"};
+   if(status===307)return new Response(null,{status,headers:{...headers,Location:"https://unexpected.example/path?private=must-not-leak"}});
    if(status!==200)return Response.json({error:{code:errorCode,message:"provider detail that must not leak"}},{status,headers});
    if(request.tools){
      assert.deepEqual(request.tools[0].filters.allowed_domains,["merchantfashion.com"]);
@@ -289,6 +292,11 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
        e.status===503&&message.test(e.message)&&e.message.includes("HTTP "+http)&&
        e.message.includes("OpenAI reference: req_786abcde1234")&&!e.message.includes("must not leak"));
    }
+   status=307;
+   const beforeRedirect=calls.length;
+   await assert.rejects(aiProviderStatus(env,"POST",{operation:"probe-design",confirm:true}),e=>
+     /did not follow it or forward the key.*HTTP 307/.test(e.message)&&!e.message.includes("unexpected.example"));
+   assert.equal(calls.length,beforeRedirect+1,"Do not follow the redirect");
    for(const [failure,message] of [
      [new DOMException("private provider text","TimeoutError"),/Worker timed out/],
      [new TypeError("private provider text"),/No HTTP response/]

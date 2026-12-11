@@ -16,12 +16,15 @@ async function reply(config,body,timeout){
  const trace=crypto.randomUUID();
  try{
   signal=AbortSignal.timeout(timeout);
-  res=await fetch(endpoint,{method:"POST",redirect:"error",signal,
+  // Legacy Workers reject redirect:"error" before making the request.
+  // Manual is supported on every compatibility date and never follows a redirect with the API key.
+  res=await fetch(endpoint,{method:"POST",redirect:"manual",signal,
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key,"X-Client-Request-Id":trace},
     body:JSON.stringify({model:config.model,store:false,...body})});
  }catch(e){
   throw error(signal?.aborted||e?.name==="TimeoutError"?"design-provider-timeout":"design-provider-network",undefined,trace);
  }
+ if(res.status>=300&&res.status<400)throw error("design-provider-redirect",res,trace);
  if(!res.ok){
   if(res.status===401||res.status===403)throw error("design-provider-auth",res,trace);
   if(res.status===404)throw error("design-provider-model",res,trace);
