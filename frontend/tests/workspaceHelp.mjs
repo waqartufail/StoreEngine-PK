@@ -25,7 +25,7 @@ try{
   const ctx=await browser.newContext({viewport:{width,height:880},hasTouch:width<600,isMobile:width<600});
   const page=await ctx.newPage(),errors=[],requests=[];page.setDefaultTimeout(10000);page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
   let providerUp=width>600,openAIKeyReady=true,poolMode=false;
-  let executiveProbes=0;
+  let executiveProbes=0,executiveStatusReads=0;
   await ctx.route("https://help.test/**",async route=>{
    const path=new URL(route.request().url()).pathname,method=route.request().method();
    if(["/admin","/executive","/staff"].includes(path))return route.fulfill({contentType:"text/html",body:html});
@@ -73,9 +73,8 @@ try{
     if(method==="POST"){
      assert.deepEqual(route.request().postDataJSON(),{operation:"probe-design-pool",confirm:true,provider:"gemini"});
      executiveProbes+=1;
-     return route.fulfill({json:{probe:"Passed"}});
-    }
-    return route.fulfill({json:{tenantLimit:10,platformLimit:100,used:executiveProbes,designProvider:"Provider pool",designProviders:[
+    }else executiveStatusReads+=1;
+    return route.fulfill({json:{...(method==="POST"?{probe:"Passed"}:{}),tenantLimit:10,platformLimit:100,used:executiveProbes,designProvider:"Provider pool",designProviders:[
      {id:"qwen",label:"Cloudflare Qwen",vision:true,configured:true},
      {id:"gemini",label:"Google Gemini",vision:true,configured:true,last:{outcome:"Passed"}},
      {id:"groq",label:"Groq",vision:false,secret:"BUILDZY_GROQ_API_KEY"},
@@ -392,7 +391,9 @@ try{
   await gemini.click();
   await providerRows.nth(1).getByRole("status").getByText("Connection: Passed").waitFor();
   assert.equal(await providerRows.nth(0).getByRole("status").count(),0);
+  await page.getByText("Daily tenant quota: 10 · Platform usage: 1/100",{exact:true}).waitFor();
   assert.equal(executiveProbes,1);
+  assert.equal(executiveStatusReads,1,"A successful probe does not make a separate status request");
   await page.goto("https://help.test/staff");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Inventory",exact:true}).waitFor();
   await ask("How do I configure a payment gateway?");await thread.getByText(/couldn’t find a verified guide/).waitFor();

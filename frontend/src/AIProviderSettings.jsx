@@ -14,9 +14,12 @@ export default function AIProviderSettings(){
    setResult({operation:slot,text:"Testing…"});
    try{
     const response=await api(path,"POST",{operation,confirm:true,...(provider?{provider}:{})});
+    D(response);
     setResult({operation:slot,text:"Connection: "+response.probe});
-   }catch(e){setResult({operation:slot,text:"Connection failed: "+e.message});}
-   await load();
+   }catch(e){
+    setResult({operation:slot,text:"Connection failed: "+e.message});
+    await load();
+   }
   });
  };
  const blocked=a.busy||d?.used>=d?.platformLimit;

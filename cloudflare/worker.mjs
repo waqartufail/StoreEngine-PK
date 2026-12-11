@@ -321,14 +321,14 @@ async function deleteSession(db, token) {
   const digest = await tokenHash(token);
   if (digest) await db.prepare("DELETE FROM auth_sessions WHERE token_hash=?").bind(digest).run();
 }
-async function throttle(db, key, max) {
+async function throttle(db, key, max, message = "Try again shortly.") {
   const now = Date.now();
   const result = await db.prepare(
     "INSERT INTO rate_limits(key,count,window_end) VALUES(?,1,?) " +
     "ON CONFLICT(key) DO UPDATE SET count=CASE WHEN window_end<? THEN 1 ELSE count+1 END," +
     "window_end=CASE WHEN window_end<? THEN excluded.window_end ELSE window_end END RETURNING count"
   ).bind(key, now + 60000, now, now).first();
-  if (result.count > max) fail("Try again shortly.", 429);
+  if (result.count > max) fail(message, 429);
 }
 function bySlug(state, slug) {
   const shop = findStoreBySlug(state, slug);
@@ -516,7 +516,16 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
-    if(api==="/owner/ai-provider"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI provider settings require a live connection.",409);await throttle(db,"ai-provider-owner",6);return aiProviderStatus(env,method,b);}
+    if(api==="/owner/ai-provider"&&["GET","POST"].includes(method)){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI provider settings require a live connection.",409);
+      if(method==="GET"){
+        await throttle(db,"ai-provider-owner-read",30,"Buildzy's AI status refresh limit was reached. Wait up to 60 seconds and refresh.");
+      }else{
+        await throttle(db,"ai-provider-owner-test",6,"Buildzy allows 6 provider tests per minute. Wait up to 60 seconds and retry. No provider was called.");
+      }
+      return aiProviderStatus(env,method,b);
+    }
     if(api==="/owner/app-marketplace-subscriptions"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-subscription-owner",20);return marketplaceSubscriptionOwner(env,method,b);}
     if(api==="/owner/app-marketplace-live-payouts"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-live-payouts",12);return marketplaceLivePayouts(env,method,b,Date.now(),fetch,(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn));}
     if(api==="/owner/app-marketplace-payouts"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-test-payouts",12);return marketplaceTestPayouts(env,method,b);}

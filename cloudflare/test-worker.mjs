@@ -1154,6 +1154,34 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await api("/owner/ai-provider","GET",undefined,token)).code,401);
  const provider=await api("/owner/ai-provider","GET",undefined,ownerToken);assert.equal(provider.code,200,JSON.stringify(provider.data));assert.equal(provider.data.configured,false);
  assert.equal((await api("/owner/ai-provider","POST",{operation:"probe",confirm:true},ownerToken)).code,503);
+ // Page-open/refresh traffic cannot block an otherwise allowed Qwen test.
+ let calls=0;
+ env.WORKSPACE_DESIGN_AI_PROVIDER="pool";
+ env.AI={run:async model=>{
+  assert.equal(model,"@cf/qwen/qwen3.8-27b");calls++;
+  return {choices:[{message:{content:'{"ready":true}'}}]};
+ }};
+ try{
+  for(let i=0;i<8;i++)assert.equal((await api("/owner/ai-provider","GET",undefined,ownerToken)).code,200);
+  const test=()=>api("/owner/ai-provider","POST",{operation:"probe-design-pool",provider:"qwen",confirm:true},ownerToken);
+  for(let i=0;i<5;i++){
+   const result=await test();
+   assert.equal(result.code,200,JSON.stringify(result.data));
+   assert.equal(result.data.probe,"Passed");
+   assert.equal(result.data.used,i+1);
+  }
+  const capped=await test();
+  assert.equal(capped.code,429);
+  assert.match(capped.data.message,/6 provider tests per minute.*No provider was called/);
+  assert.equal(calls,5);
+  const refreshed=await api("/owner/ai-provider","GET",undefined,ownerToken);
+  assert.equal(refreshed.code,200);
+  assert.equal(refreshed.data.used,5);
+ }finally{
+  delete env.WORKSPACE_DESIGN_AI_PROVIDER;
+  delete env.AI;
+ }
+
 }
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
