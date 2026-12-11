@@ -21,7 +21,10 @@ and Roman Urdu; English-only fallback guides are labelled.
   AI Center's drafting, shopper or store FAQ features. Without dedicated settings
   an environment uses the existing AI Center provider and merchant opt-in.
 - Merchants turn on **Use AI for this chat** in the bubble. Executive and Staff keep
-  their role-appropriate built-in guides. The assistant can combine workflows and
+  their role-appropriate built-in guides. The bubble shows whether AI is off,
+  connecting, on, or unavailable. A fallback is labelled as a built-in guide,
+  with a separate explanation when the selected AI mode fails or does not return
+  usable design steps. The assistant can combine workflows and
   tailor steps to the Admin screen and the currently selected Canvas page. It
   answers follow-ups using one preceding user question. Clear chat also resets consent.
 - The prompt includes only those inputs and static Buildzy knowledge. URLs are

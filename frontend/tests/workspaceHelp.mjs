@@ -81,8 +81,10 @@ try{
   await ask("I want to make my store like https://example.org/");
   await thread.getByText(/I haven’t inspected this URL/).waitFor();
   if(providerUp){
+   await dialog.getByText(/AI is off/).waitFor();
    await question().fill("Can I load an assortment sheet?");
    await dialog.getByLabel("Use AI for this chat").check();
+   await dialog.getByText("Buildzy AI is on.").waitFor();
    await question().press("Enter");
    await thread.getByText("AI answer · Based on Buildzy guides").waitFor();
    await thread.getByText("Open Inventory tools and choose Upload CSV.").waitFor();
@@ -91,7 +93,10 @@ try{
    assert.equal(await dialog.getByLabel("Use AI for this chat").isChecked(),true);await question().press("Enter");
    await thread.getByText(/AI wasn’t available/).waitFor();
    await thread.getByRole("heading",{name:"Set up a payment method"}).waitFor();
-  }else assert.equal(await dialog.getByLabel("Use AI for this chat").count(),0);
+  }else {
+   await dialog.getByText(/Buildzy AI is unavailable here/).waitFor();
+   assert.equal(await dialog.getByLabel("Use AI for this chat").count(),0);
+  }
   const ultaQuestion=String.raw`Mujhe is jesa Store bnana he https\://www\.ulta.com/ kse bnao`;
   const unknownRoman=ultaQuestion.replace("ulta","unknown-reference");
   await button("Clear chat",dialog).click();
@@ -101,6 +106,7 @@ try{
   const ultaAnswer=thread.locator("article").filter({has:page.getByRole("heading",{name:"Ulta jaisi beauty homepage Buildzy mein"})});
   await ultaAnswer.waitFor();
   assert.equal(await ultaAnswer.locator("li").count(),6);
+  if(providerUp)await ultaAnswer.getByText(/AI ne kaam ke design steps nahi diye/).waitFor();
   await ultaAnswer.getByText(/Usi row ki doosri taraf Button/).waitFor();
   assert.equal(await ultaAnswer.getByRole("link",{name:"Ulta Beauty homepage"}).getAttribute("href"),"https://www.ulta.com/");
   await ask(unknownRoman);
