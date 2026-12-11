@@ -1,3 +1,17 @@
+import "../tests/manualSectionScope.mjs";
+import "../tests/devProductCertificate.mjs";
+import "../tests/certificatePdf.mjs";
+import "../tests/certificateDocument.mjs";
+import "../tests/certificateLocales.mjs";
+import "../tests/manualChecklistLocale.mjs";
+import "../tests/manualLearningProgress.mjs";
+import "../tests/providerGuideProgress.mjs";
+import "../tests/manualProgressPersistence.mjs";
+import "../tests/manualCertificationCoverage.mjs";
+import {assertManualCertificationInventory} from "../src/manualCertificationCoverage.mjs";
+import {publishPaymentCertificateLogos} from "./paymentCertificateLogoAssets.mjs";
+import {publishCertificateArtwork} from "./certificateAssets.mjs";
+import {buildMobileAssets} from "./mobileAssets.mjs";
 import { build } from "esbuild";
 import { writeFile, mkdir, copyFile, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -34,6 +48,10 @@ async function page(entry, role, extra = "", template = "") {
   );
 }
 const root = new URL("../../", import.meta.url);
+const manualInventory=assertManualCertificationInventory();
+console.log("CERT-09-A: "+manualInventory.screens+" screen mappings, "+manualInventory.certificates+" certificate mappings; unresolved guide coverage: "+manualInventory.missingProviderGuides.join(", "));
+await publishCertificateArtwork(fileURLToPath(new URL("frontend/public/certificate-art/",root)),[fileURLToPath(new URL("github-pages/certificate-art/",root)),fileURLToPath(new URL("certificate-art/",root))]);
+await publishPaymentCertificateLogos(fileURLToPath(new URL("frontend/public/certificate-logos/payments/",root)),[fileURLToPath(new URL("github-pages/certificate-logos/payments/",root)),fileURLToPath(new URL("certificate-logos/payments/",root))]);
 const release = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "local";
 // Keep user-specific hosted service URLs and OAuth client IDs when rebuilding
 // generated HTML. The template config is only a default for fresh installs.
@@ -102,6 +120,9 @@ for (const file of ["index.html", "admin.html","executive.html"]) {
     ),
   );
 }
+await buildMobileAssets(root);
+await mkdir(new URL("github-pages/developer-sdk/",root),{recursive:true});
+for(const file of ["buildzy.mjs","buildzy.py","README.md"])await copyFile(new URL("developer-sdk/"+file,root),new URL("github-pages/developer-sdk/"+file,root));
 await writeFile(new URL("github-pages/buildzy-release.json",root),JSON.stringify({commit:release})+"\n");
 // The full-source repository can itself be the Pages publishing root.
 for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {
@@ -138,3 +159,6 @@ if (process.env.NW_REBUILD_NODE_SERVICE === "1") {
     );
   }
 }
+
+// GitHub CI installs Chromium before the frontend build. Do not require browsers on Cloudflare build hosts.
+if(process.env.GITHUB_ACTIONS==="true"&&process.env.CI==="true")await import("../tests/certificatePdfBrowser.mjs");

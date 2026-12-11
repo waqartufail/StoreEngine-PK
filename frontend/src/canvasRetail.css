@@ -1,0 +1,69 @@
+.bzCanvasRetail{--bz-retail-columns:var(--bz-retail-desktop,4);min-width:0;max-width:100%}
+.bzCanvasRetailTrack{display:grid;gap:12px;align-items:stretch;grid-template-columns:repeat(var(--bz-retail-columns),minmax(0,1fr));min-width:0}
+.bzCanvasRetailTrack>*,.bzCanvasShelfItem{min-width:0;max-width:100%}
+.bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--bz-retail-columns) - 1)*12px)/var(--bz-retail-columns));overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:3px 0 8px}
+.bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack::-webkit-scrollbar{display:none}
+.bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack>*{scroll-snap-align:start}
+.bzCanvasRetailArrows{display:flex;justify-content:flex-end;gap:5px;margin-bottom:6px}
+.bzCanvasRetailArrows button{display:inline-grid;place-items:center;min-width:34px;min-height:34px;padding:4px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:50%}
+.bzCanvasRetailArrows button:disabled{opacity:.4}
+.bzCanvasShelfItem{display:flex;flex-direction:column}
+.bzCanvasShelfCardSurface{position:relative;display:flex;flex-direction:column;flex:1;min-width:0}
+.bzCanvasShelfCardSurface>article{flex:1}
+.bzCanvasShelfItem>button{margin:5px auto 0;background:transparent;color:inherit;border:1px solid currentColor;border-radius:6px;padding:6px 12px}
+.bzCanvasRetailTile{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line,#bbb5);border-radius:12px;overflow:hidden;background:var(--surface,#fff);color:var(--ink,#1c1730);text-align:start}
+.bzRetailTileMedia img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;max-height:290px}
+.bzRetailTileMedia:has(svg){padding:14px 14px 0}
+.bzRetailTileBody{padding:12px 14px;display:grid;gap:6px;overflow-wrap:anywhere}
+.bzRetailTileBody h3,.bzRetailTileBody p{margin:0;color:inherit}
+.bzRetailTileBadge{width:fit-content;padding:3px 8px;border:1px solid currentColor;border-radius:20px;font-weight:700}
+.bzRetailTileLinks,.bzRetailTileCode{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bzRetailTileLinks a{color:inherit;text-decoration:underline}
+.bzRetailTilePrimary{font-weight:700}
+.bzRetailTileCode button{display:inline-flex;align-items:center;gap:4px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:5px;padding:3px 6px}
+.bzCanvasRetailTile[data-tile-style=compact] .bzRetailTileMedia img{aspect-ratio:1;object-fit:contain;max-height:104px}
+@media(max-width:650px){.bzCanvasRetail{--bz-retail-columns:var(--bz-retail-mobile,2)}}
+.bzVisualStage[data-device=mobile] .bzCanvasRetail{--bz-retail-columns:var(--bz-retail-mobile,2)}
+.bzVisualRetailPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:7px}
+.bzVisualRetailOrder{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.bzVisualRetailOrder span{flex:1;min-width:0;overflow-wrap:anywhere}
+.bzVisualRetailEditor details{padding:6px;border:1px solid var(--line,#ddd8);border-radius:7px}
+.bzVisualRetailEditor summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.bzCanvasShelfItem{position:relative;isolation:isolate}
+.bzCanvasShelfBadge{
+ position:absolute;z-index:3;display:inline-flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px 5px;max-width:calc(100% - 14px);min-width:0;
+ margin:0;padding:4px 8px;background:var(--bz-promo-fill);color:var(--bz-promo-ink);border-radius:5px;
+ font-size:clamp(.6rem,1.2vw,.82rem);line-height:1.12;font-weight:750;text-align:center;overflow-wrap:anywhere;pointer-events:none;box-sizing:border-box
+}
+.bzCanvasShelfBadge svg{width:14px;height:14px;flex:none}
+.bzCanvasShelfBadge del{opacity:.87;font-weight:500}
+.bzCanvasShelfBadge[data-badge-position^=top]{top:7px}
+.bzCanvasShelfBadge[data-badge-position^=bottom]{bottom:7px}
+.bzCanvasShelfBadge[data-badge-position$=start]{inset-inline-start:7px}
+.bzCanvasShelfBadge[data-badge-position$=end]{inset-inline-end:7px}
+.bzCanvasShelfBadge[data-badge-position=top-center]{left:50%;transform:translateX(-50%);width:max-content}
+.bzCanvasShelfBadge[data-badge-position=below]{position:relative;align-self:center;max-width:100%;margin:4px 0}
+.bzCanvasShelfBadge[data-badge-style=ribbon]{clip-path:polygon(0 0,100% 0,calc(100% - 5px) 50%,100% 100%,0 100%,5px 50%);padding-inline:13px;border-radius:0}
+.bzCanvasShelfBadge[data-badge-style=pill]{border-radius:999px}
+.bzCanvasShelfBadge[data-badge-style=corner]{border-start-start-radius:0;border-start-end-radius:0;border-end-start-radius:11px;border-end-end-radius:11px}
+.bzCanvasShelfBadge[data-badge-style=strip]{inset-inline:0;max-width:100%;width:100%;border-radius:0;left:auto;transform:none}
+.bzCanvasShelfBadge[data-badge-style=outline]{border:2px solid currentColor;background:linear-gradient(#0002,#0002),var(--bz-promo-fill)}
+.bzCanvasShelfBadge[data-badge-style=ticket]{border-radius:1px;outline:1px dashed currentColor;outline-offset:-3px}
+.bzCanvasShelfItem:has(.bzCanvasProduct[data-back=true]) .bzCanvasShelfBadge:not([data-badge-position=below]){visibility:hidden}
+.bzVisualPromoChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.bzVisualPromoChoices button{font-size:.8rem}
+/* Shelf styles use the same silhouettes as the card badges without changing the chosen anchor. */
+.bzCanvasShelfBadge[data-badge-style=tilt]{border-radius:3px;rotate:-7deg;max-width:calc(100% - 24px);margin:2px 3px;box-shadow:0 2px 4px #0003}
+.bzCanvasShelfBadge[data-badge-style=wrapped]{border-radius:0;padding-inline:13px;padding-bottom:7px;background:
+  linear-gradient(142deg,#0005 53%,transparent 54%) left bottom/7px 6px no-repeat,
+  linear-gradient(218deg,#0005 53%,transparent 54%) right bottom/7px 6px no-repeat,
+  linear-gradient(to right,#0003 0 7px,transparent 7px calc(100% - 7px),#0003 calc(100% - 7px)),
+  var(--bz-promo-fill);
+  clip-path:polygon(0 13%,7px 13%,7px 0,calc(100% - 7px) 0,calc(100% - 7px) 13%,100% 13%,100% 100%,calc(100% - 7px) 78%,7px 78%,0 100%)}
+.bzCanvasShelfBadge[data-badge-style=stamp]{border-radius:2px;border:1px dotted currentColor;outline:1px solid var(--bz-promo-fill);outline-offset:-1px;box-shadow:inset 0 0 0 2px #fff2}
+.bzCanvasShelfBadge[data-badge-style=cut]{border-radius:0;padding-inline:12px;clip-path:polygon(5px 0,calc(100% - 5px) 0,100% 5px,100% calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,0 calc(100% - 5px),0 5px)}
+.bzCanvasRetailTile[data-tile-style=portrait]{border-radius:0;box-shadow:none;text-align:center}
+.bzCanvasRetailTile[data-tile-style=portrait] .bzRetailTileMedia{aspect-ratio:3/4;height:auto;border-radius:0;overflow:hidden}
+.bzCanvasRetailTile[data-tile-style=portrait] .bzRetailTileMedia img{width:100%;height:100%;object-fit:cover}
+.bzCanvasRetailTile[data-tile-style=portrait] .bzRetailTileMedia[data-placeholder=true]{background:#e9e4dc}
+.bzCanvasRetailTile[data-tile-style=portrait] .bzRetailTileBody{justify-items:center;padding:.65rem .4rem}

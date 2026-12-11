@@ -34,3 +34,24 @@ export function completeRefund(shop,orderId,id,verified,error){
  if(verified){o.refunds??=[];o.refunds.push({id:a.id,amount:a.amount/100,reference:"Sandbox refund "+a.id,reason:a.reason,createdAt:a.checkedAt,providerVerified:true});}
  return a;
 }
+
+// Match signed provider refund events to the original local reservation by the
+// exact cumulative balance transition, not merely the refund amount.
+export function recordSafepayRefundEvent(shop,session,event,merchant){
+ const d=event?.data,stamp=d?.refunded_at?.seconds,after=d?.balance,amount=d?.refund_amount;
+ if(event?.type!=="payment.refunded"||!/^evt_[A-Za-z0-9-]{1,120}$/.test(event.token||"")||event.merchant_api_key!==merchant||d?.tracker!==session.transactionId||d?.metadata?.order_id!==session.id||d?.currency!==session.currency||!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(after)||after<0||after+amount>session.amount||!Number.isSafeInteger(stamp)||stamp<=0||d.state!==(after===0?"TRACKER_REFUNDED":"TRACKER_PARTIAL_REFUND"))fail("Safepay refund webhook identity mismatch.");
+ const o=shop.orders.find(x=>x.id===session.orderId&&x.gatewayPayment?.tracker===session.transactionId&&x.gatewayPayment?.captureId===session.captureId);
+ if(!o||session.status!=="paid")fail("Refund order identity mismatch.");
+ const attempts=o.gatewayRefundAttempts||[],matches=attempts.filter(a=>["Sending","Verified","Review"].includes(a.status)&&a.amount===amount&&session.amount-a.prior-a.amount===after&&Number.isFinite(Date.parse(a.createdAt))&&stamp*1000>=Date.parse(a.createdAt)-120000);
+ if(matches.length!==1)fail("Refund event cannot be uniquely linked to a local attempt.");
+ const a=matches[0],evidence={id:event.token,tracker:session.transactionId,amount,currency:session.currency,balance:after,refundedAt:stamp};
+ if(attempts.some(x=>x.id!==a.id&&x.providerRefundEvidence?.id===evidence.id)||a.providerRefundEvidence&&JSON.stringify(a.providerRefundEvidence)!==JSON.stringify(evidence))fail("Conflicting refund event identity.");
+ a.providerRefundEvidence=evidence;
+ return {received:true}; // do not mark paid/refunded or send any provider request
+}
+export function safepayRefundEventLedger(order,session){
+ const refunds=order.refunds||[],attempts=order.gatewayRefundAttempts||[],ids=new Set();let prior=0;
+ if(refunds.length!==attempts.length)return false;
+ for(const row of refunds){const a=attempts.find(x=>x.id===row.id),e=a?.providerRefundEvidence,n=cents(row.amount);if(!a||a.status!=="Verified"||row.providerVerified!==true||!Number.isSafeInteger(n)||n<=0||a.prior!==prior||a.amount!==n||!/^evt_[A-Za-z0-9-]{1,120}$/.test(e?.id||"")||ids.has(e.id)||e.tracker!==session.transactionId||e.currency!==session.currency||e.amount!==n||e.balance!==session.amount-prior-n||!Number.isSafeInteger(e.refundedAt)||!Number.isFinite(Date.parse(a.createdAt))||e.refundedAt*1000<Date.parse(a.createdAt)-120000)return false;ids.add(e.id);prior+=n;}
+ return prior<=session.amount;
+}

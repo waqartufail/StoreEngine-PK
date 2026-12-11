@@ -1,0 +1,47 @@
+{
+  "stripe": {
+    "file": "stripe.svg",
+    "sha256": "4448c4b4f954285d2b2aeb6d92391c85fdc290e008c2679d2c006d6d72ae1ae9",
+    "sourceArchive": "Stripe_logo_kit.zip",
+    "sourceMember": "asset-wordmark/Stripe wordmark - Blurple.svg",
+    "bytes": 2139,
+    "usageReview": "pending",
+    "provenance": "user-supplied brand asset"
+  },
+  "adyen": {
+    "file": "adyen.svg",
+    "sha256": "37cf49ba1131b25761c5db55d5636851c73c93c8a2ae13f13a1baa7719d79f99",
+    "sourceArchive": "Assets 2026-12-11.zip",
+    "sourceMember": "20240607-ST-Libraries-Adyen-Main-Logo-RGB-675x349 attachments/logo-adyen-rgb-green.svg",
+    "bytes": 869,
+    "usageReview": "pending",
+    "provenance": "user-supplied brand asset"
+  },
+  "paypal": {
+    "file": "paypal.png",
+    "sha256": "defb3ea3cd1f5ac2548c92ed55d4b6a250691f580eb6583fd6300440d6afeb9e",
+    "sourceArchive": "PayPal-Monogram-Logo-2024.zip",
+    "sourceMember": "Monogram/PayPal-Monogram-FullColor-RGB.png",
+    "bytes": 23332,
+    "usageReview": "pending",
+    "provenance": "user-supplied brand asset"
+  },
+  "paytabs": {
+    "file": "paytabs.png",
+    "sha256": "0720d2b524e8377fe4415b4a94ae2755b8ae8d69b439949f47be1f9736014620",
+    "sourceArchive": "PayTabs-Logos-v2-13072023.zip",
+    "sourceMember": "300dpi/PayTabs-Logos_English.png",
+    "bytes": 59965,
+    "usageReview": "pending",
+    "provenance": "user-supplied brand asset"
+  },
+  "razorpay": {
+    "file": "razorpay.svg",
+    "sha256": "4a44c2c94c7e26ea50b5390c723f9b89ce009e6d0c2f951521608af68e32b5e4",
+    "sourceArchive": "logo-razorpay.svg",
+    "sourceMember": null,
+    "bytes": 4590,
+    "usageReview": "pending",
+    "provenance": "user-supplied brand asset"
+  }
+}

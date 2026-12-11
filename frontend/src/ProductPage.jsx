@@ -36,6 +36,8 @@ export default function ProductPage({
   bag,
   quantity,
   add,
+  renderSuggestedCard,
+  cardGridStyle,
 }) {
   const [selected, choose] = useState(0);
   const [recent, setRecent] = useState([]);
@@ -126,8 +128,8 @@ export default function ProductPage({
       {suggested.length > 0 && (
         <section className="suggestions" aria-label="Suggested products">
           <h2>{t("You may also like")}</h2>
-          <div className="suggestGrid">
-            {suggested.map((x) => (
+          <div className={renderSuggestedCard?"bzCanvasCardGrid":"suggestGrid"} style={cardGridStyle}>
+            {suggested.map(renderSuggestedCard||((x) => (
               <a
                 className="suggestCard"
                 key={x.id}
@@ -149,7 +151,7 @@ export default function ProductPage({
                 <NetSize product={x} />
                 <span>{fmt(x.salePrice)}</span>
               </a>
-            ))}
+            )))}
           </div>
         </section>
       )}

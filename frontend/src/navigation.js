@@ -14,6 +14,11 @@ export function link(path) {
   if (shop && !window.NW_LOCAL.published) return "store.html?store="+encodeURIComponent(shop)+"#"+path;
   return (window.NW_LOCAL.published ? "index.html" : "store.html") + "#" + path;
 }
+// Store Designer renders a read-only sandboxed srcdoc. Its about: URL
+// cannot resolve relative storefront links. Use an inert base in that preview.
+export function storefrontUrl(href) {
+  return new URL(href, window.NW_LOCAL?.preview ? "https://preview.invalid/" : location.href);
+}
 export function currentPath() {
   return (
     local ? location.hash.slice(1).split("#")[0] : location.pathname

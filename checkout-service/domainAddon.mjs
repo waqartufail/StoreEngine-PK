@@ -1,11 +1,12 @@
+import {reservedRegionalHost,regionalHostRoute} from "./regionalDomains.mjs";
 // Paid custom-domain entitlement, separate from the store subscription.
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const feeValid=n=>Number.isFinite(n)&&n>0&&n<=10000000&&Math.round(n*100)/100===n;
-export function normalizeHostname(raw){
+export function normalizeHostname(raw,apex=false){
  if(typeof raw!=="string")return "";
  const host=raw.trim().toLowerCase().replace(/\.$/,"");
  // Initial release supports customer subdomains, not apex proxying or wildcards.
- if(host.length>253||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z][a-z0-9-]{1,62}$/.test(host))return "";
+ if(host.length>253||!/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,}[a-z][a-z0-9-]{1,62}$/.test(host)||(!apex&&host.split(".").length<3))return "";
  if(/\.(localhost|local|internal|test|invalid|example)$/.test(host)||/\.(pages\.dev|workers\.dev|github\.io|cloudflare\.com)$/.test(host))return "";
  return host;
 }
@@ -48,7 +49,7 @@ export function merchantDomain(state,s,method,b,methods=[],selfService=false){
    const host=normalizeHostname(b.hostname);
    if(!host)fail("Enter a valid custom subdomain, such as www.yourshop.com.");
    if(d.domain?.hostname===host)fail("Enter a different hostname.",409);
-   if(state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(shop.id!==s.id&&(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt&&!old.reclaimedAt))))fail("This hostname is reserved by another store or is already active.",409);
+   if(reservedRegionalHost(state,host)||state.stores.some(shop=>record(shop).domain?.hostname===host||record(shop).previousActive?.hostname===host||(shop.id!==s.id&&(record(shop).retiredDomains||[]).some(old=>old.hostname===host&&!old.cleanedAt&&!old.reclaimedAt))))fail("This hostname is reserved by another store or is already active.",409);
    // A merchant can reclaim its own retired hostname. Disable its old redirect
    // while the new ownership challenge and certificate are verified.
    const retiredDomains=(d.retiredDomains||[]).map(old=>old.hostname===host?{...old,redirect:false,reclaimedAt:new Date().toISOString()}:old);
@@ -97,5 +98,5 @@ export function executiveDomain(state,method,b,verified=null){
  return executiveDomain(state,"GET",{});
 }
 export function domainStore(state,hostname,selfService=false){
- return state?.stores?.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
+ return regionalHostRoute(state,hostname,selfService)?.shop||state?.stores?.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
 }

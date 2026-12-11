@@ -4,10 +4,10 @@ import BuildzyLogo from "./BuildzyLogo";
 
 // Shared, always visible identity for both private workspaces. Decorative
 // geometry is CSS and local SVG, not an external image, font or paid asset.
-export function PortalBrand({role,theme,open,onToggle,controls}){
+export function PortalBrand({role,theme,open,onToggle,controls,subtitle="BUILD · CUSTOMIZE · LAUNCH",workspaceLabel}){
  return <div className="bzPortalBrand">
   <div className="bzBrandAura" aria-hidden="true"/>
-  <div className="bzBrandSignature"><BuildzyLogo theme={theme} subtitle="BUILD · CUSTOMIZE · LAUNCH"/><span className="bzWorkspaceLabel">{role==="owner"?"Executive Studio":"Store Workspace"}</span></div>
+  <div className="bzBrandSignature"><BuildzyLogo theme={theme} subtitle={subtitle}/><span className="bzWorkspaceLabel">{workspaceLabel||(role==="owner"?"Executive Studio":"Store Workspace")}</span></div>
   {onToggle&&<button type="button" className="menuToggle bzMenuToggle" onClick={onToggle} aria-expanded={open} aria-controls={controls} aria-label={role==="owner"?"Toggle Executive menu":"Toggle admin menu"}><Menu size={22}/></button>}
  </div>;
 }

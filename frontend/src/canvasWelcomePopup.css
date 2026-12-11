@@ -1,0 +1,23 @@
+.bzWelcomePopup{padding:0;border:1px solid color-mix(in srgb,currentColor 24%,transparent);border-radius:18px;width:min(680px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 36px);overflow:auto;overscroll-behavior:contain;box-shadow:0 24px 90px #2213234d}
+.bzWelcomePopup[data-layout=text],.bzWelcomePopup[data-layout=above]{width:min(490px,calc(100vw - 28px))}
+.bzWelcomePopup::backdrop{background:#150e20a6}
+.bzWelcomePopupFrame{position:relative;display:grid;min-width:0;isolation:isolate}
+.bzWelcomePopup[data-layout=left] .bzWelcomePopupFrame,.bzWelcomePopup[data-layout=right] .bzWelcomePopupFrame{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bzWelcomePopup[data-layout=right] .bzWelcomePopupImage{order:2}
+.bzWelcomePopupImage{width:100%;height:100%;min-height:200px;max-height:420px;object-fit:cover;display:block}
+.bzWelcomePopup[data-layout=above] .bzWelcomePopupImage{max-height:230px}
+.bzWelcomePopupCopy{align-self:center;padding:clamp(20px,5vw,40px);min-width:0;overflow-wrap:anywhere}
+.bzWelcomePopupCopy h2{color:inherit;margin:0 30px 12px 0;line-height:1.13}
+.bzWelcomePopupCopy p{color:inherit;white-space:pre-wrap;margin:0 0 18px}
+.bzWelcomePopupActions{display:flex;flex-wrap:wrap;gap:8px}
+.bzWelcomePopupActions a,.bzWelcomePopupActions button,.bzWelcomePopupClose{border:1px solid currentColor;border-radius:9px;text-decoration:none;font-weight:650}
+.bzWelcomePopupDismiss{background:transparent;color:inherit;padding:7px 12px;min-height:40px}
+.bzWelcomePopupClose{position:absolute;inset:8px 8px auto auto;background:var(--surface,#fff);color:var(--ink,#211626);display:grid;place-items:center;width:38px;height:38px}
+.bzWelcomePopup[data-preview-device=mobile]{width:min(380px,calc(100vw - 28px))}
+.bzWelcomePopup[data-preview-device=mobile] .bzWelcomePopupFrame{grid-template-columns:minmax(0,1fr)}
+.bzWelcomePopup[data-preview-device=mobile] .bzWelcomePopupImage{order:0;max-height:190px;min-height:0}
+@media(max-width:570px){
+ .bzWelcomePopup[data-layout=left] .bzWelcomePopupFrame,.bzWelcomePopup[data-layout=right] .bzWelcomePopupFrame{grid-template-columns:minmax(0,1fr)}
+ .bzWelcomePopup[data-layout=right] .bzWelcomePopupImage{order:0}
+ .bzWelcomePopupImage{max-height:190px;min-height:0}
+}

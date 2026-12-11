@@ -1,3 +1,4 @@
+import {ebayLocalItem} from "./ebayLocalItem.mjs";
 // Opt-in bounded replenishment on existing managed offers. Physical holds are never released automatically.
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 const channels=["amazon","tiktok","ebay","daraz"],qty=n=>Number.isSafeInteger(n)&&n>=0&&n<=999999;
@@ -5,15 +6,17 @@ const rows=s=>s.marketplaceReplenishment??=[];
 const same=(r,p,v)=>r.productId===p&&(r.variantId??null)===(v??null);
 const item=(s,p,v)=>{const x=s.products?.find(x=>x.id===p);if(!x||x.published===false||["bundle","digital"].includes(x.productType))return null;return x.variants?.length?x.variants.find(x=>x.id===v):v==null?x:null;};
 const warehouse=(x,id)=>x?.warehouseStock?.[id]??(id==="main"&&!x?.warehouseStock?x?.stock:null);
-function target(s,channel,id,connection){const r=channel==="ebay"?s.ebayStockPolicies?.find(x=>x.id===id&&x.connection===connection&&x.environment==="production"):s.channelReconciliation?.find(x=>x.id===id&&x.channel===channel&&x.connectionRevision===connection);if(!r)return null;const policy=channel==="ebay"?r:r[{amazon:"amazonDecrease",tiktok:"tiktokDecrease",daraz:"darazStock"}[channel]];const x=item(s,r.productId,r.variantId);if(!x||!policy)return null;return {r,policy,x,sku:channel==="ebay"?"buildzy-"+s.id+"-"+r.productId:r.externalSku};}
+function target(s,channel,id,connection){const r=channel==="ebay"?s.ebayStockPolicies?.find(x=>x.id===id&&x.connection===connection&&x.environment==="production"):s.channelReconciliation?.find(x=>x.id===id&&x.channel===channel&&x.connectionRevision===connection);if(!r)return null;const policy=channel==="ebay"?r:r[{amazon:"amazonDecrease",tiktok:"tiktokDecrease",daraz:"darazStock"}[channel]];const x=item(s,r.productId,r.variantId);if(!x||!policy)return null;return {r,policy,x,sku:channel==="ebay"?ebayLocalItem(s,r)?.sku||"":r.externalSku};}
 function held(s,channel,id,connection,t){return (s.channelReservations||[]).find(r=>r.channel===channel&&r.connection===connection&&r.mappingId===(channel==="ebay"?null:id)&&same(r,t.r.productId,t.r.variantId)&&r.sku===t.sku);}
 function capacity(s,p,t){const h=held(s,p.channel,p.targetId,p.connection,t);if(!h||!qty(h.quantity)||!qty(t.x.stock))return 0;const others=(s.channelReservations||[]).filter(r=>r!==h&&same(r,t.r.productId,t.r.variantId)).reduce((n,r)=>n+r.quantity,0),local=warehouse(t.x,p.warehouse);if(!qty(local)||!qty(others))return 0;
  // Other channel holds are conservatively charged against the selected warehouse first.
  return Math.max(0,Math.min(p.maximum,t.policy.cap,h.quantity,t.x.stock-others,local-others-p.buffer));}
 function ready(s,p,t,now){const c=p.channel,conn=p.connection,policy=s.channelStockPolicy?.[c],sync=c==="amazon"?s.amazonAutoOrders:s.otherOrderSync?.[c];if(!policy?.enabled||policy.connection!==conn||!sync?.enabled||sync.connection!==conn||sync.status!=="Observed"||sync.window||!Number.isFinite(Date.parse(sync.cursor))||now-Date.parse(sync.cursor)>20*60000||Date.parse(sync.cursor)>now)return false;
+ if(c==="ebay"&&(!t.sku||!held(s,c,p.targetId,conn,t)||sync.rows?.length>=150))return false;
  const ledger=s.channelStockLedger||[];if(ledger.some(x=>x.channel===c&&/review/i.test(x.status)))return false;
  const observations=c==="amazon"?(s.amazonOrderObservations||[]).filter(o=>o.connectionRevision===conn):sync.rows||[];
  return observations.every(o=>{if(o.itemsTruncated||!Array.isArray(o.items)||!o.items.length||o.items.some(i=>!i.sku||!qty(i.quantity)||!i.quantity))return false;if(c==="daraz"&&(o.detailStatus!=="Observed"||o.detailObservedUpdate!==o.updatedAt))return false;if(!o.items.some(i=>i.sku===t.sku))return true;
+ if(c==="ebay"&&(o.environment!=="production"||o.paymentStatus!=="PAID"||o.sellerShipping!==true||o.cancelState!=="NONE_REQUESTED"))return false;
  if(["CANCELLED","CANCELED","RETURNED","UNFULFILLABLE"].includes(String(o.status).toUpperCase()))return true;
  if(c==="daraz"&&o.items.every(i=>["cancelled","canceled","returned"].includes(String(i.status).toLowerCase())))return true;
  return ledger.some(r=>r.channel===c&&r.externalId===o.externalId&&r.status==="Deducted"&&!r.restoredAt&&r.fingerprint===JSON.stringify(o.items.map(i=>[i.id,i.sku,i.quantity]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))));});}

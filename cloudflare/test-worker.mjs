@@ -51,6 +51,7 @@ const users = new Map([
   ["exec-1", { email: "executive@example.com", emailVerified: true }],
   ["merchant-1", { email: "merchant@example.com", emailVerified: true }],
   ["new-1", { email: "new@example.com", emailVerified: false }],
+  ["new-dev-1", { email: "new-dev@example.com", emailVerified: false }],
 ]);
 function firebaseToken(uid) {
   const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -209,6 +210,27 @@ const savedMenu = { ...menuConfig, enabled:true,style:"glass",placement:"top",ba
 };
 assert.equal(menuValidationError(savedMenu),"");
 assert.ok(menuValidationError({ ...savedMenu,items:[{label:"Unsafe",kind:"external",value:"javascript:alert(1)"}] }));
+{
+ const bytes=Buffer.from([0,0,0,16,102,116,121,112,105,115,111,109,0,0,0,0]);
+ const payload={name:"test.mp4",promo:"data:video/mp4;base64,"+bytes.toString("base64")};
+ assert.equal((await api("/admin/media","POST",payload)).code,401);
+ assert.equal((await api("/admin/media","POST",{...payload,promo:"data:video/mp4;base64,AAAA"},merchant.data.token)).code,400);
+ const upload=await api("/admin/media","POST",payload,merchant.data.token);
+ assert.equal(upload.code,200);
+ const mediaUrl="https://storeengine-api.test/api/media/"+upload.data.id;
+ const saved=await worker.fetch(new Request(mediaUrl),env);
+ assert.equal(saved.headers.get("Content-Type"),"video/mp4");
+ assert.deepEqual(Buffer.from(await saved.arrayBuffer()),bytes);
+ const partial=await worker.fetch(new Request(mediaUrl,{headers:{Range:"bytes=4-7"}}),env);
+ assert.equal(partial.status,206);
+ assert.equal(partial.headers.get("Content-Range"),"bytes 4-7/16");
+ assert.equal(await partial.text(),"ftyp");
+ const head=await worker.fetch(new Request(mediaUrl,{method:"HEAD"}),env);
+ assert.equal(head.headers.get("Accept-Ranges"),"bytes");assert.equal(head.headers.get("Content-Length"),"16");
+ assert.equal((await worker.fetch(new Request(mediaUrl,{headers:{Range:"bytes=100-"}}),env)).status,416);
+ assert.equal((await api("/admin/media","GET",undefined,merchant.data.token)).data.items.some(x=>x.id===upload.data.id),false);
+}
+
 const menuSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
 assert.equal((await api("/admin/brand","PUT",{
   ...menuSettings.brand,version:menuSettings.version,
@@ -540,7 +562,8 @@ const freshSignup = await withUser("new-1", () => api("/auth/signup", "POST", {
   name: "New Shop", adminName: "New Owner", email: "new@example.com", firebaseIdToken: firebaseToken("new-1"),
 }));
 assert.equal(freshSignup.code, 200);
-assert.equal(freshSignup.data.slug,"new-shop");assert.equal(freshSignup.data.approvalRequired,true);
+assert.equal(freshSignup.data.slug,"new-shop");assert.equal(freshSignup.data.approvalRequired,false);
+assert.equal(freshSignup.data.verificationRequired,true);assert.equal(freshSignup.data.trialActive,false);
 const stores = (await api("/owner/stores", "GET", undefined, owner.data.token)).data;
 assert.equal(stores.find((s) => s.email === "new@example.com").status, "AwaitingVerification");
 assert.equal((await api("/owner/stores/"+stores.find(s=>s.email==="new@example.com").id,"PUT",{action:"Activate",plan:"Trial"},owner.data.token)).code,409);
@@ -553,20 +576,48 @@ const originalAuthEnv={PAGES_ORIGIN:env.PAGES_ORIGIN,FIREBASE_PROJECT_ID:env.FIR
 env.PAGES_ORIGIN="https://storeengine-dev-web.pages.dev";
 env.FIREBASE_PROJECT_ID="buildzy-dev";
 env.FIREBASE_REQUIRE_EMAIL_VERIFICATION="false";
-assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")},undefined,env.PAGES_ORIGIN))).code,403);
+const devSignup=await withUser("new-dev-1",()=>api("/auth/signup","POST",{
+ name:"Dev Trial Test",adminName:"Trial Test",email:"new-dev@example.com",firebaseIdToken:firebaseToken("new-dev-1")
+},undefined,env.PAGES_ORIGIN));
+assert.equal(devSignup.code,200);
+assert.equal(devSignup.data.verificationRequired,false);
+assert.equal(devSignup.data.approvalRequired,false);
+assert.equal(devSignup.data.trialActive,true);
+const devLogin=await withUser("new-dev-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-dev-1")},undefined,env.PAGES_ORIGIN));
+assert.equal(devLogin.code,200);
+assert.equal((await api("/stores/"+devSignup.data.slug,"GET",undefined,undefined,env.PAGES_ORIGIN)).code,200);
 Object.assign(env,originalAuthEnv);
-users.get("new-1").emailVerified=true;
-assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,403);
-const pendingApproval=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop");
-assert.equal(pendingApproval.status,"Pending");assert.equal(pendingApproval.businessCountry,"PK");assert.equal(pendingApproval.plan,"");
+const devTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug===devSignup.data.slug);
+assert.equal(devTrial.status,"Active");assert.equal(devTrial.plan,"Trial");
+assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,200);
 assert.equal((await api("/stores/new-shop","GET")).code,404);
-assert.equal((await api("/owner/stores/"+pendingApproval.id,"PUT",{action:"Activate",plan:"Trial"},owner.data.token)).code,204);
+users.get("new-1").emailVerified=true;
 const newMerchant=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));
 assert.equal(newMerchant.code,200);
 const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop");
 assert.equal(autoTrial.plan,"Trial");
-assert.equal(autoTrial.status,"Active");
+assert.equal(autoTrial.status,"Active");assert.equal(autoTrial.businessCountry,"PK");
+assert.equal((await api("/stores/new-shop","GET")).code,200);
+assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,200);
+assert.equal((await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop").expiresAt,autoTrial.expiresAt);
 assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
+{
+ const {changeTenantMaintenance,acquireTenantOperation,releaseTenantOperation}=await import("./tenantMaintenance.mjs");
+ const list=(await api("/owner/stores","GET",undefined,owner.data.token)).data,storeId=autoTrial.id;
+ const start=await acquireTenantOperation(database,storeId);
+ assert.equal((await api("/owner/tenant-maintenance","GET",undefined,newMerchant.data.token)).code,401);
+ assert.equal((await api("/owner/tenant-maintenance","POST",{action:"enable",storeId,revision:0,reason:"Recovery",confirmation:"MAINTAIN-"+storeId},owner.data.token)).code>=400,true);
+ await changeTenantMaintenance(database,list,"executive@example.com",{action:"enable",storeId,revision:0,reason:"Recovery",confirmation:"MAINTAIN-"+storeId},async()=>{});
+ const view=await api("/owner/tenant-maintenance","GET",undefined,owner.data.token);assert.equal(view.code,200);assert.equal(view.data.stores.find(x=>x.id===storeId).phase,"Draining");
+ for(const [route,method,body,token] of [["/stores/new-shop","GET"],["/stores/new-shop/revision","GET"],["/stores/new-shop/orders","POST",{}],["/stores/new-shop/payment-status","POST",{}],["/stores/new-shop/payment-webhook","POST",{}],["/admin/overview","GET",undefined,newMerchant.data.token],["/admin/products?page=1&pageSize=10","GET",undefined,newMerchant.data.token],["/admin/media","POST",{image:"invalid"},newMerchant.data.token],["/owner/stores/"+storeId,"PUT",{action:"Deactivate"},owner.data.token]]){const blocked=await api(route,method,body,token);assert.equal(blocked.code,503,route);assert.equal(blocked.data.status,"tenant-maintenance",route);}
+ const login=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));assert.equal(login.code,503);
+ const other=await api("/stores/test-store","GET");assert.notEqual(other.code,503); // plan/account status is independent
+ const blockedResume=()=>changeTenantMaintenance(database,list,"executive@example.com",{action:"resume",storeId,revision:1,confirmation:"RESUME-"+storeId},async()=>{});await assert.rejects(blockedResume);
+ await releaseTenantOperation(database,start);assert.equal((await api("/owner/tenant-maintenance","GET",undefined,owner.data.token)).data.stores.find(x=>x.id===storeId).phase,"Ready");
+ await blockedResume();assert.equal((await api("/stores/new-shop","GET")).code,200);assert.equal((await api("/admin/overview","GET",undefined,newMerchant.data.token)).code,200);
+ const offline=await import("../frontend/local/offlineSync.js");assert.equal(offline.transient({status:503,tenantMaintenance:true}),false);
+}
+
 // City delivery: authoritative totals, backward compatibility, one shipment.
 const providerSpec={action:"save",name:"Example gateway",environment:"sandbox",auth:"Bearer Token",requestedEnabled:true,createUrl:"https://gateway.example.com/create",verifyUrl:"https://gateway.example.com/status",refundUrl:"",mapping:{transactionId:"data.id",status:"data.status"}};
 const merchantProvider=await api("/admin/payment-providers","PUT",providerSpec,newMerchant.data.token);
@@ -853,11 +904,28 @@ const digital=await api("/admin/products","POST",{...advancedBase,name:"Digital 
 assert.equal(digital.code,200);
 assert.equal((await api("/stores/new-shop/orders","POST",{...order("0134b060-6a4c-413f-906b-22412ce0e222"),city:"Lahore",items:[{productId:digital.data.id,quantity:1}],expectedTotal:500})).code,400);
 
-const bulkCreate=await api("/admin/products/bulk","POST",{mode:"create",rows:[{name:"Bulk A",category:"General",price:100,stock:2,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-A"},{name:"Bulk B",category:"General",price:200,stock:3,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-B"}]},newMerchant.data.token);
+const bulkCreate=await api("/admin/products/bulk","POST",{mode:"create",rows:[{name:"Bulk A",category:"General",price:100,stock:2,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-A",tags:["CSV Featured"]},{name:"Bulk B",category:"General",price:200,stock:3,weightKg:1,shippingCharge:0,barcode:"BZ-TEST-B"}]},newMerchant.data.token);
 assert.equal(bulkCreate.code,200);
 const bulkA=bulkCreate.data[0],bulkB=bulkCreate.data[1];
+assert.deepEqual(bulkA.tags,["CSV Featured"]);
 assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkA.id,version:bulkA.version,changes:{price:300,published:false}},{id:bulkB.id,version:bulkB.version,changes:{price:400}}]},newMerchant.data.token)).code,200);
 assert.equal((await stockOf(bulkA.id)).price,300);
+const editTagged=await stockOf(bulkB.id);
+const tagged=await api("/admin/products/"+bulkB.id,"PUT",{...editTagged,tags:[" Most  Selling ","most selling","Gifts"]},newMerchant.data.token);
+assert.equal(tagged.code,200,JSON.stringify(tagged.data));
+assert.deepEqual(tagged.data.tags,["Most Selling","Gifts"]);
+assert.deepEqual((await stockOf(bulkB.id)).tags,["Most Selling","Gifts"]);
+assert.deepEqual((await api("/stores/new-shop")).data.products.find(p=>p.id===bulkB.id).tags,["Most Selling","Gifts"]);
+const beforeTagA=await stockOf(bulkA.id),beforeTagB=await stockOf(bulkB.id);
+const addTags=await api("/admin/products/bulk","POST",{mode:"update",rows:[beforeTagA,beforeTagB].map(p=>({id:p.id,version:p.version,changes:{addTags:["MOST SELLING","Summer"]}}))},newMerchant.data.token);
+assert.equal(addTags.code,200,JSON.stringify(addTags.data));
+assert.deepEqual((await stockOf(bulkA.id)).tags,["CSV Featured","MOST SELLING","Summer"]);
+assert.deepEqual((await stockOf(bulkB.id)).tags,["Most Selling","Gifts","Summer"]);
+const removeTag=await stockOf(bulkB.id);
+assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:removeTag.id,version:removeTag.version,changes:{removeTags:[" gifts "]}}]},newMerchant.data.token)).code,200);
+assert.deepEqual((await stockOf(bulkB.id)).tags,["Most Selling","Summer"]);
+assert.equal((await api("/admin/products/"+bulkB.id,"PUT",{...(await stockOf(bulkB.id)),tags:["x".repeat(49)]},newMerchant.data.token)).code,400);
+
 assert.equal((await api("/stores/new-shop")).data.products.some(p=>p.id===bulkA.id),false);
 const priorBulk=await stockOf(bulkB.id);
 assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:priorBulk.version,changes:{price:700}},{id:bulkA.id,version:-1,changes:{price:800}}]},newMerchant.data.token)).code,409);
@@ -865,6 +933,256 @@ assert.equal((await stockOf(bulkB.id)).price,400);
 assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:vid,version:(await stockOf(vid)).version,changes:{stock:5}}]},newMerchant.data.token)).code,400);
 
 
+// DEV-088/089 end-to-end: actual Worker Firebase mock, staff session, authorized
+// stock write, permission denial across direct and cached routes, epoch revocation.
+{
+ const ownerToken=newMerchant.data.token,staffUid="staff-dev-088",staffEmail="staff@example.com";
+ users.set(staffUid,{email:staffEmail,emailVerified:true});
+ const getTeam=()=>api("/admin/staff-access","GET",undefined,ownerToken);
+ const change=async body=>api("/admin/staff-access","PUT",{...body,revision:(await getTeam()).data.revision,confirm:true},ownerToken);
+ const initial=await getTeam();assert.equal(initial.code,200);
+ const role=await change({action:"SaveRole",name:"Inventory test",permissions:["inventory.read","inventory.adjust"]});assert.equal(role.code,200,JSON.stringify(role.data));
+ const roleId=role.data.roles.find(r=>r.name==="Inventory test").id;
+ const invited=await change({action:"Invite",name:"Staff test",email:staffEmail,roleId});assert.equal(invited.code,200,JSON.stringify(invited.data));
+ const code=invited.data.invitation.code,staffId=invited.data.staff.find(r=>r.email===staffEmail).id;
+ assert.equal((await api("/auth/staff/invite","POST",{email:staffEmail,inviteCode:code})).code,200);
+ const login=inviteCode=>withUser(staffUid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(staffUid),inviteCode}));
+ assert.equal((await login("bad")).code,401);
+ const logged=await login(code);assert.equal(logged.code,200,JSON.stringify(logged.data));const token=logged.data.token;
+ const staff=await api("/admin/settings","GET",undefined,token);assert.equal(staff.code,200);assert.equal(staff.data.staff,true);assert.equal(staff.data.config,undefined);assert.equal(staff.data.principal.roleName,"Inventory test");
+ assert.equal((await api("/auth/staff/invite","POST",{email:staffEmail,inviteCode:code})).code,401);
+ for(const path of ["/admin/staff-access","/admin/payment-providers","/admin/products?page=1&pageSize=10","/admin/orders","/admin/custom-domains","/owner/stores"])assert.ok([401,403].includes((await api(path,"GET",undefined,token)).code),path);
+ assert.equal((await api("/admin/media","POST",{image:"invalid"},token)).code,403);
+ assert.equal((await api("/admin/staff-workspace?view=orders","GET",undefined,token)).code,403);
+ const stock=await stockOf(bulkB.id),changed=await api("/admin/staff-workspace","POST",{action:"stock",id:bulkB.id,variantId:null,version:stock.version,stock:stock.stock+1},token);
+ assert.equal(changed.code,200,JSON.stringify(changed.data));assert.equal((await stockOf(bulkB.id)).stock,stock.stock+1);
+ assert.equal((await api("/admin/staff-workspace","POST",{action:"editProduct",id:bulkB.id,version:stock.version,changes:{price:1}},token)).code,403);
+ assert.equal((await change({action:"SaveRole",roleId,name:"Inventory test",permissions:["inventory.read"]})).code,200);
+ assert.equal((await api("/admin/settings","GET",undefined,token)).code,401);
+ const again=await login("");assert.equal(again.code,200,JSON.stringify(again.data));const readOnly=again.data.token;
+ assert.equal((await api("/admin/staff-workspace","POST",{action:"stock",id:bulkB.id,version:(await stockOf(bulkB.id)).version,stock:1},readOnly)).code,403);
+ assert.equal((await change({action:"Revoke",staffId})).code,200);
+ assert.equal((await api("/admin/settings","GET",undefined,readOnly)).code,401);
+ assert.equal((await login("")).code,401);
+ assert.equal((await api("/admin/settings","GET",undefined,ownerToken)).code,200);
+}
+// DEV-094: public checkout, exact blocklist, idempotence, hold enforcement,
+ // stale review rejection and release on the actual Worker.
+{
+ const token=newMerchant.data.token,path="/admin/fraud";
+ const get=()=>api(path+"?status=All","GET",undefined,token);
+ const save=async changes=>api(path,"PUT",{...(await get()).data.policy,...changes},token);
+ const policy=await get();assert.equal(policy.code,200);
+ const phone="03005555555",payload={...order("0134b060-6a4c-413f-906b-22412ce0fa11"),phone,items:[{productId:vid,variantId:"black",quantity:1}],expectedTotal:600};
+ const before=(await stockOf(vid)).stock;
+ assert.equal((await save({enabled:true,mode:"hold",blockPhones:[phone],denyBlocked:true})).code,200);
+ assert.equal((await api("/stores/new-shop/orders","POST",payload)).code,409);
+ assert.equal((await stockOf(vid)).stock,before);
+ assert.equal((await save({denyBlocked:false})).code,200);
+ const placed=await api("/stores/new-shop/orders","POST",{...payload,fraudRisk:{status:"Approved",score:0}});
+ assert.equal(placed.code,200,JSON.stringify(placed.data));assert.equal(placed.data.fraudRisk,undefined);
+ const id=placed.data.id,detail=()=>api("/admin/orders/"+id,"GET",undefined,token);
+ assert.equal((await detail()).data.fraudRisk.status,"Held");
+ const retry=await api("/stores/new-shop/orders","POST",payload);assert.equal(retry.data.id,id);assert.equal((await stockOf(vid)).stock,before-1);
+ assert.equal((await api("/admin/orders/"+id+"/status","PATCH",{status:"Confirmed"},token)).code,409);
+ assert.equal((await api("/admin/orders/bulk","POST",{ids:[id],status:"Shipped"},token)).code,409);
+ assert.equal((await api("/admin/orders/"+id+"/tracking","PATCH",{tracking:"TEST-123"},token)).code,409);
+ assert.equal((await api("/admin/orders/"+id+"/book","POST",{},token)).code,409);
+ assert.equal((await save({enabled:false})).code,200);
+ assert.equal((await api("/admin/orders/"+id+"/status","PATCH",{status:"Confirmed"},token)).code,409);
+ const risk=(await detail()).data.fraudRisk;
+ const review={orderId:id,revision:risk.revision,action:"Approve",reason:"Confirmed customer contact",confirm:true};
+ assert.equal((await api(path,"POST",{...review,revision:0},token)).code,409);
+ assert.equal((await api(path,"POST",review,token)).code,200);
+ assert.equal((await api("/admin/orders/"+id+"/status","PATCH",{status:"Confirmed"},token)).code,204);
+ assert.equal((await detail()).data.fraudRisk.status,"Approved");
+ assert.equal((await cancel(id)).code,204);assert.equal((await stockOf(vid)).stock,before);
+}
+// DEV-104 actual Worker API: guest ticket, private note, reply and
+// platform ticket isolation. A guessed access key never opens a ticket.
+{
+ const token=newMerchant.data.token,admin="/admin/support",pub="/stores/new-shop/support";
+ const settings=(await api(admin,"GET",undefined,token)).data.policy;
+ assert.equal((await api(admin,"PUT",{...settings,enabled:true},token)).code,200);
+ const id=crypto.randomUUID(),key="a".repeat(64),messageId=crypto.randomUUID();
+ const payload={operation:"create",id,key,messageId,name:"Customer",email:"support@example.com",subject:"Support test",category:"Delivery",text:"Please help"};
+ const created=await api(pub,"POST",payload);assert.equal(created.code,200,JSON.stringify(created.data));assert.equal(created.data.status,"Open");
+ assert.equal((await api(pub,"POST",{operation:"read",id,key:"b".repeat(64)})).code,404);
+ assert.equal((await api(pub,"POST",payload)).data.id,id);
+ assert.equal((await api(admin,"POST",{id,revision:1,operation:"note",text:"Private",messageId:crypto.randomUUID()},token)).code,200);
+ assert.equal((await api(admin,"POST",{id,revision:2,operation:"reply",text:"Public reply",messageId:crypto.randomUUID()},token)).code,200);
+ const read=await api(pub,"POST",{operation:"read",id,key});assert.equal(read.data.messages.length,2);assert.ok(!JSON.stringify(read.data).includes("Private"));
+ assert.equal((await api(pub,"POST",{operation:"reply",id,key,revision:3,text:"Thanks",messageId:crypto.randomUUID()})).data.status,"Waiting staff");
+ const merchantId=crypto.randomUUID(),merchant=await api("/admin/platform-support","POST",{...payload,id:merchantId,messageId:crypto.randomUUID(),subject:"Platform issue"},token);
+ assert.equal(merchant.code,200,JSON.stringify(merchant.data));assert.equal((await api(pub,"POST",{operation:"read",id:merchantId,key})).code,404);
+ const stores=await api("/owner/platform-support","GET",undefined,owner.data.token);assert.equal(stores.code,200);
+ const storeId=stores.data.stores.find(s=>s.id===autoTrial.id).id;
+ const executive=await api("/owner/platform-support?storeId="+storeId,"GET",undefined,owner.data.token);
+ assert.equal(executive.code,200);assert.equal(executive.data.rows.some(t=>t.id===id),false);assert.equal(executive.data.rows.some(t=>t.id===merchantId),true);
+ assert.equal((await api("/owner/platform-support","POST",{storeId,id:merchantId,revision:1,operation:"reply",text:"Executive response",messageId:crypto.randomUUID()},owner.data.token)).code,200);
+ assert.equal((await api("/admin/platform-support","POST",{operation:"read",id:merchantId},token)).data.messages.length,2);
+}
+// DEV-096 actual Worker register, quote, inventory, refund and shift reconciliation.
+{
+ const token=newMerchant.data.token,path="/admin/pos",registerId=crypto.randomUUID(),before=await stockOf(bulkB.id);
+ const settings=(await api(path,"GET",undefined,token)).data.settings;
+ const config=await api(path,"PUT",{...settings,enabled:true,taxRate:5,maxDiscount:10,registers:[{id:registerId,name:"Retail counter",warehouseId:"main",enabled:true}],confirm:true},token);assert.equal(config.code,200,JSON.stringify(config.data));
+ const call=b=>api(path,"POST",{requestId:crypto.randomUUID(),...b},token);
+ const opened=await call({operation:"open",registerId,opening:1000});assert.equal(opened.code,200,JSON.stringify(opened.data));const shiftId=opened.data.id;
+ assert.equal((await call({operation:"open",registerId,opening:0})).code,409);
+ const items=[{productId:bulkB.id,quantity:1}],quote=await call({operation:"quote",shiftId,items,discount:0});assert.equal(quote.code,200,JSON.stringify(quote.data));
+ const q=quote.data,requestId=crypto.randomUUID(),body={operation:"sale",requestId,shiftId,items,discount:0,expectedTotal:q.total/100,quoteKey:q.quoteKey,policyRevision:q.policyRevision,tenders:[{method:"Cash",amount:q.total/100,received:q.total/100}],confirm:true};
+ const sale=await call(body);assert.equal(sale.code,200,JSON.stringify(sale.data));const r=sale.data;
+ assert.equal((await call(body)).data.id,r.id);assert.equal((await stockOf(bulkB.id)).stock,before.stock-1);
+ assert.equal((await api("/admin/orders/"+r.id+"/status","PATCH",{status:"Cancelled"},token)).code,409);
+ const back={operation:"return",requestId:crypto.randomUUID(),shiftId,orderId:r.id,revision:r.pos.revision,line:0,quantity:1,restock:true,reason:"Test refund",tenders:[{method:"Cash",amount:q.total/100}],confirm:true};
+ const returned=await call(back);assert.equal(returned.code,200,JSON.stringify(returned.data));assert.equal(returned.data.refunds[0].amount,q.total/100);assert.equal((await call(back)).code,200);assert.equal((await stockOf(bulkB.id)).stock,before.stock);
+ const closed=await call({operation:"close",shiftId,counted:1000,note:""});assert.equal(closed.code,200,JSON.stringify(closed.data));assert.equal(closed.data.difference,0);assert.equal((await api(path+"?view=history","GET",undefined,token)).data.rows[0].id,r.id);
+ assert.ok([401,403].includes((await api(path,"GET",undefined,owner.data.token)).code));
+}
+// DEV-097 actual Worker: private price list, approval, quote conversion and stock.
+{
+ const token=newMerchant.data.token,admin="/admin/wholesale",pub="/stores/new-shop/wholesale",groupId=crypto.randomUUID(),before=await stockOf(bulkB.id);
+ const settings=(await api(admin,"GET",undefined,token)).data.settings;
+ const cfg=await api(admin,"PUT",{...settings,enabled:true,confirm:true,quoteHours:24,groups:[{id:groupId,name:"Trade",enabled:true,minimumOrder:100,products:[{productId:bulkB.id,minimum:2,pack:2,tiers:[{quantity:2,price:125}]}]}]},token);assert.equal(cfg.code,200,JSON.stringify(cfg.data));
+ const call=b=>buyerCall("buyer-1",pub,b),other=b=>buyerCall("buyer-2",pub,b);
+ assert.equal((await call({operation:"catalog"})).code,403);
+ const app=await call({operation:"apply",company:"Test Trade",contact:"Buyer",phone:"03001234567"});assert.equal(app.code,200,JSON.stringify(app.data));
+ const approval=await api(admin,"POST",{operation:"account",uid:"buyer-1",revision:app.data.revision,status:"Approved",groupId,confirm:true},token);assert.equal(approval.code,200,JSON.stringify(approval.data));
+ assert.equal((await other({operation:"catalog"})).code,403);assert.equal((await call({operation:"catalog"})).data.rows[0].tiers[0].price,125);
+ const q=await call({operation:"request",id:crypto.randomUUID(),customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",items:[{productId:bulkB.id,quantity:2}]});assert.equal(q.code,200,JSON.stringify(q.data));assert.equal(q.data.summary.subtotal,250);
+ assert.equal((await stockOf(bulkB.id)).stock,before.stock);
+ assert.equal((await call({operation:"order",id:q.data.id,revision:q.data.revision,confirm:true})).code,409);
+ const approved=await api(admin,"POST",{operation:"quote",id:q.data.id,revision:q.data.revision,status:"Approved",confirm:true},token);assert.equal(approved.code,200,JSON.stringify(approved.data));
+ const input={operation:"order",id:q.data.id,revision:approved.data.revision,confirm:true};
+ assert.equal((await other(input)).code,403);const placed=await call(input);assert.equal(placed.code,200,JSON.stringify(placed.data));assert.equal((await call(input)).data.orderId,placed.data.orderId);
+ const detail=await api("/admin/orders/"+placed.data.orderId,"GET",undefined,token);assert.equal(detail.data.source,"B2B");assert.equal(detail.data.items[0].unitPrice,125);assert.equal((await stockOf(bulkB.id)).stock,before.stock-2);
+ assert.equal((await api("/admin/orders/"+placed.data.orderId+"/status","PATCH",{status:"Cancelled"},token)).code,204);assert.equal((await stockOf(bulkB.id)).stock,before.stock);
+}
+// DEV-098 actual Worker public API keys, isolation, scopes, optimistic updates and retry-safe COD creation.
+{
+ const admin="/admin/public-api",token=newMerchant.data.token,base="/v1",policy=(await api(admin,"GET",undefined,token)).data.policy;
+ assert.equal((await api(base+"/products","GET")).code,401);
+ assert.equal((await api(admin,"POST",{operation:"policy",...policy,enabled:true,rate:120,confirm:true},token)).code,200);
+ const created=await api(admin,"POST",{operation:"create",name:"Integration test",scopes:["products.read","products.write","inventory.read","inventory.write","orders.read","orders.write"],rate:120,days:1,confirm:true},token);assert.equal(created.code,200,JSON.stringify(created.data));
+ const key=created.data.token,call=(path,method="GET",body)=>api(base+path,method,body,key);
+ assert.equal((await api("/admin/settings","GET",undefined,key)).code,401);
+ assert.equal((await call("/products/1")).code,404);
+ assert.equal((await call("/customers")).code,403);
+ const products=await call("/products?limit=1");assert.equal(products.code,200,JSON.stringify(products.data));assert.equal(products.data.data.length,1);assert.equal(products.data.data[0].costPrice,undefined);
+ const before=await stockOf(bulkB.id),updated=await call("/inventory/"+bulkB.id,"PATCH",{version:before.version,stock:before.stock+1});assert.equal(updated.code,200,JSON.stringify(updated.data));assert.equal((await stockOf(bulkB.id)).stock,before.stock+1);assert.equal((await call("/inventory/"+bulkB.id,"PATCH",{version:before.version,stock:before.stock})).code,409);
+ const product={requestId:crypto.randomUUID(),name:"API created test",category:"Tea",price:250,stock:10,weightKg:.1,shippingCharge:0,sku:"API-TEST-"+crypto.randomUUID().slice(0,8),published:true};
+ const added=await call("/products","POST",product);assert.equal(added.code,200,JSON.stringify(added.data));assert.equal((await call("/products","POST",product)).data.id,added.data.id);assert.equal((await call("/products","POST",{...product,price:251})).code,409);
+ const order={requestId:crypto.randomUUID(),customerName:"API Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",items:[{productId:added.data.id,quantity:1}]};
+ const quote=await call("/orders/quote","POST",order);assert.equal(quote.code,200,JSON.stringify(quote.data));assert.equal((await stockOf(added.data.id)).stock,10);
+ const body={...order,quoteKey:quote.data.quoteKey,expectedTotal:quote.data.total};const placed=await call("/orders","POST",body);assert.equal(placed.code,200,JSON.stringify(placed.data));assert.equal(placed.data.source,"API");assert.equal(placed.data.phone,undefined);assert.equal((await call("/orders","POST",body)).data.id,placed.data.id);assert.equal((await stockOf(added.data.id)).stock,9);
+ const read=(await api(admin,"GET",undefined,token)).data;assert.ok(read.logs.length>=8);assert.ok(!JSON.stringify(read).includes(key));
+ const rotate=await api(admin,"POST",{operation:"rotate",id:created.data.id,revision:1,confirm:true},token);assert.equal(rotate.code,200);assert.equal((await call("/products")).code,401);
+ assert.equal((await api(base+"/products","GET",undefined,rotate.data.token)).code,200);
+ assert.equal((await api(admin,"POST",{operation:"revoke",id:created.data.id,revision:2,confirm:true},token)).code,200);
+ assert.equal((await api(base+"/products","GET",undefined,rotate.data.token)).code,401);
+}
+// DEV-099 actual Worker: tenant subscriptions and commerce transaction outbox.
+{
+ const token=newMerchant.data.token,admin="/admin/webhooks",old={sign:env.WEBHOOK_SIGNING_SECRET,origins:env.WEBHOOK_ALLOWED_ORIGINS};
+ env.WEBHOOK_SIGNING_SECRET="test-webhook-signing-master-01234567890123456789";env.WEBHOOK_ALLOWED_ORIGINS="https://receiver.example.com";
+ try{
+  assert.equal((await api(admin,"GET")).code,401);
+  const b={operation:"create",name:"ERP",url:"https://receiver.example.com/hook",topics:["product.updated","inventory.updated"],enabled:true,confirm:true};
+  assert.equal((await api(admin,"POST",{...b,url:"https://unapproved.example.net/hook"},token)).code,403);
+  const created=await api(admin,"POST",b,token);assert.equal(created.code,200,JSON.stringify(created.data));
+  const sub=created.data.subscription;
+  assert.ok(created.data.secret.startsWith("whsec_"));assert.ok(!JSON.stringify((await api(admin,"GET",undefined,token)).data).includes(created.data.secret));
+  assert.equal((await api(admin,"POST",{operation:"test",id:sub.id,revision:1,confirm:true},token)).code,200);
+  const before=await stockOf(bulkB.id);
+  const changed=await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:before.version,changes:{stock:before.stock+1}}]},token);assert.equal(changed.code,200,JSON.stringify(changed.data));
+  const logs=(await api(admin,"GET",undefined,token)).data;assert.deepEqual(new Set(logs.deliveries.map(x=>x.topic)),new Set(["webhook.test","product.updated","inventory.updated"]));
+  const event=logs.deliveries.find(x=>x.topic==="inventory.updated");const inspect=await api(admin,"POST",{operation:"inspectDelivery",deliveryId:event.id,confirm:true},token);assert.equal(inspect.code,200);assert.equal(inspect.data.payload.data.stock,before.stock+1);assert.equal(inspect.data.payload.data.id,bulkB.id);
+  const stale=await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:bulkB.id,version:before.version,changes:{stock:before.stock+2}}]},token);assert.equal(stale.code,409);
+  assert.equal((await api(admin,"GET",undefined,token)).data.deliveries.length,logs.deliveries.length);
+  const disabled=await api(admin,"POST",{...sub,operation:"update",enabled:false,confirm:true},token);assert.equal(disabled.code,200,JSON.stringify(disabled.data));assert.ok((await api(admin,"GET",undefined,token)).data.deliveries.every(x=>x.status==="Cancelled"));
+ }finally{if(old.sign===undefined)delete env.WEBHOOK_SIGNING_SECRET;else env.WEBHOOK_SIGNING_SECRET=old.sign;if(old.origins===undefined)delete env.WEBHOOK_ALLOWED_ORIGINS;else env.WEBHOOK_ALLOWED_ORIGINS=old.origins;}
+}
+// DEV-103 actual Worker: private merchant grant, one-use token, scope and revocation.
+{
+ const admin="/admin/developer-center",token=newMerchant.data.token;
+ assert.equal((await api(admin,"GET")).code,401);
+ const app=await api(admin,"POST",{operation:"create",name:"Private ERP",description:"Integration",enabled:true,scopes:["products.read","inventory.read"],confirm:true},token);assert.equal(app.code,200,JSON.stringify(app.data));
+ const {pkceChallenge}=await import("./developerEcosystem.mjs"),verifier="a".repeat(64),challenge=await pkceChallenge(verifier);
+ const authorize={operation:"authorize",id:app.data.app.id,revision:1,challenge,scopes:["products.read"],confirm:true};
+ assert.equal((await api(admin,"POST",{...authorize,scopes:["orders.write"]},token)).code,400);
+ const grant=await api(admin,"POST",authorize,token);assert.equal(grant.code,200,JSON.stringify(grant.data));
+ const body={grant_type:"authorization_code",client_id:grant.data.clientId,code:grant.data.code,code_verifier:verifier};
+ assert.equal((await api("/developer/token","POST",{...body,code_verifier:"b".repeat(64)})).code,400);
+ const exchanged=await api("/developer/token","POST",body);assert.equal(exchanged.code,200,JSON.stringify(exchanged.data));
+ const access=exchanged.data.access_token;assert.ok(access.startsWith("bza_production_"));
+ assert.equal((await api("/developer/token","POST",body)).code,400);
+ assert.equal((await api("/v1/products","GET",undefined,access)).code,200);
+ assert.equal((await api("/v1/inventory","GET",undefined,access)).code,403);
+ const list=(await api(admin,"GET",undefined,token)).data;assert.equal(list.apps.length,1);assert.ok(!JSON.stringify(list).includes(grant.data.code));assert.ok(!JSON.stringify(list).includes(access));
+ const revoke=await api(admin,"POST",{operation:"revoke",id:app.data.app.id,revision:list.apps[0].revision,confirm:true},token);assert.equal(revoke.code,200,JSON.stringify(revoke.data));
+ assert.equal((await api("/v1/products","GET",undefined,access)).code,401);
+ const browser=await api(admin,"POST",{operation:"create",name:"Browser ERP",description:"Browser consent",enabled:true,scopes:["products.read"],redirectUri:"https://erp.example.com/callback",confirm:true},token);assert.equal(browser.code,200,JSON.stringify(browser.data));const browserGrant=await api(admin,"POST",{operation:"browserAuthorize",id:browser.data.app.id,revision:1,challenge,challengeMethod:"S256",responseType:"code",state:"s".repeat(32),redirectUri:"https://erp.example.com/callback",scopes:["products.read"],confirm:true},token);assert.equal(browserGrant.code,200,JSON.stringify(browserGrant.data));const redirected=new URL(browserGrant.data.redirect);const form=new URLSearchParams({grant_type:"authorization_code",client_id:browser.data.app.id,code:redirected.searchParams.get("code"),code_verifier:verifier,redirect_uri:"https://erp.example.com/callback"});const response=await worker.fetch(new Request("https://storeengine-api.test/api/developer/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form}),env);assert.equal(response.status,200);const browserToken=await response.json();assert.equal((await api("/v1/products","GET",undefined,browserToken.access_token)).code,200);const demo=await api("/developer/sandbox","POST",{operation:"quote",items:[{productId:1,quantity:2}]});assert.equal(demo.code,200);assert.equal(demo.data.synthetic,true);assert.equal(demo.data.total,600);
+}
+// DEV-100 actual Worker: Executive listing moderation and tenant-specific installation.
+{
+ const token=newMerchant.data.token,ownerToken=owner.data.token,route="/admin/app-marketplace",exec="/owner/app-marketplace";
+ assert.equal((await api(route,"GET")).code,401);
+ assert.equal((await api(exec,"GET",undefined,token)).code,401);
+ const draft={operation:"submit",name:"Marketplace ERP",description:"Test connector",version:"1.0.0",category:"Inventory",redirectUri:"https://erp.example.com/callback",scopes:["products.read"],price:0,confirm:true};
+ const sub=await api(route,"POST",draft,token);assert.equal(sub.code,200,JSON.stringify(sub.data));
+ assert.equal((await api(route,"POST",{operation:"install",listingId:sub.data.id,revision:1,scopes:draft.scopes,confirm:true},token)).code,409);
+ const publish=await api(exec,"POST",{operation:"listing",listingId:sub.data.id,revision:1,status:"Published",reason:"Reviewed",confirm:true},ownerToken);assert.equal(publish.code,200,JSON.stringify(publish.data));
+ const install=await api(route,"POST",{operation:"install",listingId:sub.data.id,revision:2,scopes:draft.scopes,confirm:true},token);assert.equal(install.code,200,JSON.stringify(install.data));
+ const center=(await api("/admin/developer-center","GET",undefined,token)).data,app=center.apps.find(x=>x.id===install.data.appId);assert.equal(app.marketplace,true);
+ const grant=await api("/admin/developer-center","POST",{operation:"authorize",id:app.id,revision:app.revision,scopes:draft.scopes,challenge:await (await import("./developerEcosystem.mjs")).pkceChallenge("z".repeat(64)),confirm:true},token);assert.equal(grant.code,200,JSON.stringify(grant.data));
+ const key=await api("/developer/token","POST",{grant_type:"authorization_code",client_id:app.id,code:grant.data.code,code_verifier:"z".repeat(64)});assert.equal(key.code,200,JSON.stringify(key.data));assert.equal((await api("/v1/products","GET",undefined,key.data.access_token)).code,200);
+ const suspend=await api(exec,"POST",{operation:"listing",listingId:sub.data.id,revision:2,status:"Suspended",reason:"Test suspension",confirm:true},ownerToken);assert.equal(suspend.code,200);
+ assert.equal((await api("/v1/products","GET",undefined,key.data.access_token)).code,401);
+ const list=(await api(route,"GET",undefined,token)).data;assert.ok(list.history.some(h=>h.status==="Suspended"));
+ const installed=list.installs.find(x=>x.listingId===sub.data.id);assert.equal((await api(route,"POST",{operation:"uninstall",listingId:sub.data.id,revision:installed.revision,confirm:true},token)).code,200);
+}
+// DEV-101 actual Worker: primary portal authorization and disabled-provider behavior.
+{
+ const token=newMerchant.data.token,ownerToken=owner.data.token;
+ assert.equal((await api("/admin/ai-center","GET")).code,401);
+ const center=await api("/admin/ai-center","GET",undefined,token);assert.equal(center.code,200,JSON.stringify(center.data));assert.equal(center.data.configured,false);
+ const forecast=await api("/admin/ai-center","POST",{operation:"forecast",horizon:14},token);assert.equal(forecast.code,200,JSON.stringify(forecast.data));assert.equal(typeof forecast.data.available,"boolean");
+ assert.equal((await api("/admin/ai-center","POST",{operation:"forecast",horizon:90},token)).code,400);
+ assert.equal((await api("/admin/ai-center","POST",{operation:"supportPolicy",enabled:true,revision:center.data.supportRevision,confirm:true},token)).code,409);
+ assert.equal((await api("/stores/new-shop/ai-support","POST",{question:"Delivery?",confirm:true})).code,404);
+ assert.equal((await api("/owner/ai-provider","GET",undefined,token)).code,401);
+ const provider=await api("/owner/ai-provider","GET",undefined,ownerToken);assert.equal(provider.code,200,JSON.stringify(provider.data));assert.equal(provider.data.configured,false);
+ assert.equal((await api("/owner/ai-provider","POST",{operation:"probe",confirm:true},ownerToken)).code,503);
+ // Page-open/refresh traffic cannot block an otherwise allowed Qwen test.
+ let calls=0;
+ env.WORKSPACE_DESIGN_AI_PROVIDER="pool";
+ env.AI={run:async model=>{
+  assert.equal(model,"@cf/qwen/qwen3.8-27b");calls++;
+  return {choices:[{message:{content:'{"ready":true}'}}]};
+ }};
+ try{
+  for(let i=0;i<8;i++)assert.equal((await api("/owner/ai-provider","GET",undefined,ownerToken)).code,200);
+  const test=()=>api("/owner/ai-provider","POST",{operation:"probe-design-pool",provider:"qwen",confirm:true},ownerToken);
+  for(let i=0;i<5;i++){
+   const result=await test();
+   assert.equal(result.code,200,JSON.stringify(result.data));
+   assert.equal(result.data.probe,"Passed");
+   assert.equal(result.data.used,i+1);
+  }
+  const capped=await test();
+  assert.equal(capped.code,429);
+  assert.match(capped.data.message,/6 provider tests per minute.*No provider was called/);
+  assert.equal(calls,5);
+  const refreshed=await api("/owner/ai-provider","GET",undefined,ownerToken);
+  assert.equal(refreshed.code,200);
+  assert.equal(refreshed.data.used,5);
+ }finally{
+  delete env.WORKSPACE_DESIGN_AI_PROVIDER;
+  delete env.AI;
+ }
+
+}
 const {designs,randomDesign,getDesign}=await import("../frontend/src/promotionDesign.js");
 assert.equal(designs.length,24);
 assert.equal(new Set(designs.map(d=>d.id)).size,24);
@@ -916,7 +1234,7 @@ assert.equal(readAdminBrand(brandStorage,adminBrandKey("https://qa.example.com",
 assert.equal(cleanAdminBrand({...merchantBrand,logo:"javascript:alert(1)"}).logo,"");
 writeAdminBrand(brandStorage,brandKey,null,"session-a");
 assert.equal(readAdminBrand(brandStorage,brandKey,"session-a"),null);
-console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approvals, signup, auto Trial, payments, slugs, store deletion and 200-template studio passed.");
+console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempotence, approval moderation, verified signup, auto Trial, payments, slugs, store deletion and 200-template studio passed.");
 
 {
  const {recoverRead,probeDatabase,monitorService,healthHistory}=await import("./recovery.mjs");
@@ -1045,9 +1363,17 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  const a=await readPartition(db,gen,{slug:"old-alpha"});a.scoped=true;
  assert.deepEqual(a.loadedIds,[1]);assert.equal(a.data.stores[1].products,undefined);
  const stale=await readPartition(db,gen,{id:1});stale.scoped=true;
+ const {manageWebhooks,captureWebhookState,webhookOutboxStatements}=await import("./webhookManagement.mjs");
+ const hookEnv={DB:db,WEBHOOK_SIGNING_SECRET:"partition-test-webhook-master-secret-1234567890",WEBHOOK_ALLOWED_ORIGINS:"https://receiver.example.com"};
+ const hook={operation:"create",confirm:true,name:"Stock",url:"https://receiver.example.com/hook",enabled:true,topics:["inventory.updated"]};
+ await manageWebhooks(hookEnv,a.data.stores[0],"POST",hook);await manageWebhooks(hookEnv,source.stores[1],"POST",hook);
+ const captured=await captureWebhookState(db,a.data,a.loadedIds),staleCaptured=await captureWebhookState(db,stale.data,stale.loadedIds);
  a.data.stores[0].products[0].stock--;a.data.nextOrder++;
- await writePartition(db,a,a.data,split);
- await assert.rejects(()=>writePartition(db,stale,stale.data,split),e=>e.status===409);
+ await writePartition(db,a,a.data,split,webhookOutboxStatements(db,captured,a.data));
+ stale.data.stores[0].products[0].stock=0;
+ await assert.rejects(()=>writePartition(db,stale,stale.data,split,webhookOutboxStatements(db,staleCaptured,stale.data)),e=>e.status===409);
+ assert.equal((await manageWebhooks(hookEnv,a.data.stores[0],"GET")).deliveries.length,1);
+ assert.equal((await manageWebhooks(hookEnv,source.stores[1],"GET")).deliveries.length,0);
  const after=await readPartition(db,gen);assert.equal(after.data.stores[0].products[0].stock,1);assert.equal(after.data.stores[1].products[0].stock,7);assert.equal(after.data.nextOrder,2);
  await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
  assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");

@@ -30,7 +30,7 @@ export function ebayWriteView(s,connection,environment="sandbox"){return {enviro
 export function configureEbayWrite(s,b,connection,environment="sandbox"){
  if(!connection)fail("Connect eBay Sandbox first.",409);
  if(b.action==="queue"){
-  if(b.confirm!==true||environment==="production"&&b.confirmLive!==true||!["create","publish","price","shipment"].includes(b.kind))fail("Confirm sandbox operation.");
+  if(b.confirm!==true||environment==="production"&&b.confirmLive!==true||!["create","publish","withdraw","price","shipment"].includes(b.kind))fail("Confirm sandbox operation.");
   let input;
   if(b.kind==="shipment"){
    const o=shippingOrders(s,connection).find(x=>x.externalId===b.orderId);
@@ -46,7 +46,7 @@ export function configureEbayWrite(s,b,connection,environment="sandbox"){
   }
   const identity=b.kind==="shipment"?input.orderId+":"+input.tracking:input.offerId||input.sku+":"+input.marketplace;
   if(jobs(s).length>=100)fail("Sandbox operation limit reached.",409);
-  if(jobs(s).some(j=>j.connection===connection&&j.kind===b.kind&&j.identity===identity&&(["Queued","Sending","Review"].includes(j.status)||b.kind!=="price"&&j.status==="Accepted")))fail("Operation already queued or accepted.",409);
+  if(jobs(s).some(j=>j.connection===connection&&j.kind===b.kind&&j.identity===identity&&(["Queued","Sending","Review"].includes(j.status)||["create","shipment"].includes(b.kind)&&j.status==="Accepted")))fail("Operation already queued or accepted.",409);
   jobs(s).push({id:crypto.randomUUID(),connection,kind:b.kind,identity,input,environment,status:"Queued",createdAt:new Date().toISOString()});
  }else if(b.action==="cancel"||b.action==="review"){const j=jobs(s).find(x=>x.id===b.id&&x.connection===connection);if(!j|| (b.action==="cancel"?j.status!=="Queued":b.confirm!==true||!(j.status==="Review"||j.status==="Sending"&&Date.now()-Date.parse(j.attemptAt)>15*60000)))fail("Operation unavailable.",409);j.status=b.action==="cancel"?"Cancelled":"Reviewed";}
  else fail("Unknown sandbox action.");
@@ -66,7 +66,8 @@ export async function executeEbayWrite(c,a,guard,fetcher=fetch){
   const r=await post(c,path+"/shipping_fulfillment",{lineItems:x.lines,shippingCarrierCode:x.carrier,trackingNumber:x.tracking,shippedDate:x.shipDate},fetcher);const location=r.headers.get("Location")||"";return r.status===201&&location?{status:"Accepted",reference:location.split("/").pop().slice(0,120)}:{status:"Review"};
  }
  const path="/sell/inventory/v1/offer/"+encodeURIComponent(x.offerId),o=await read(c,path,fetcher);if(o.offerId!==x.offerId||o.sku!==x.sku)return {status:"Review"};
- if(a.kind==="publish"){if(o.status!=="UNPUBLISHED"||!await guard())return {status:"Review"};const r=await post(c,path+"/publish",{},fetcher);if(!r.ok)return {status:"Review"};const data=await r.json();return id(data.listingId)?{status:"Accepted",reference:data.listingId}:{status:"Review"};}
- if(a.kind==="price"){const p=o.pricingSummary?.price;if(o.status!=="PUBLISHED"||p?.currency!==x.currency||Number(p.value)!==Number(x.expectedPrice)||!await guard())return {status:"Review"};const r=await post(c,"/sell/inventory/v1/bulk_update_price_quantity",{requests:[{sku:x.sku,offers:[{offerId:x.offerId,price:{value:x.price,currency:x.currency}}]}]},fetcher);if(!r.ok)return {status:"Review"};const d=await r.json(),row=d.responses?.[0];return d.responses?.length===1&&row.sku===x.sku&&row.offerId===x.offerId&&row.statusCode===200?{status:"Accepted",reference:x.offerId}:{status:"Review"};}
+ if(a.kind==="withdraw"){if(o.status==="UNPUBLISHED")return {status:"Accepted",reference:x.offerId};if(o.status!=="PUBLISHED"||!await guard())return {status:"Review"};const r=await post(c,path+"/withdraw",{},fetcher);if(!r.ok)return {status:"Review"};const after=await read(c,path,fetcher);return after.offerId===x.offerId&&after.sku===x.sku&&after.status==="UNPUBLISHED"?{status:"Accepted",reference:x.offerId}:{status:"Review"};}
+ if(a.kind==="publish"){if(o.status==="PUBLISHED"&&id(o.listing?.listingId))return {status:"Accepted",reference:o.listing.listingId};if(o.status!=="UNPUBLISHED"||!await guard())return {status:"Review"};const r=await post(c,path+"/publish",{},fetcher);if(!r.ok)return {status:"Review"};const data=await r.json();return id(data.listingId)?{status:"Accepted",reference:data.listingId}:{status:"Review"};}
+ if(a.kind==="price"){const p=o.pricingSummary?.price;if(o.status==="PUBLISHED"&&p?.currency===x.currency&&Number(p.value)===Number(x.price))return {status:"Accepted",reference:x.offerId};if(o.status!=="PUBLISHED"||p?.currency!==x.currency||Number(p.value)!==Number(x.expectedPrice)||!await guard())return {status:"Review"};const r=await post(c,"/sell/inventory/v1/bulk_update_price_quantity",{requests:[{sku:x.sku,offers:[{offerId:x.offerId,price:{value:x.price,currency:x.currency}}]}]},fetcher);if(!r.ok)return {status:"Review"};const d=await r.json(),row=d.responses?.[0];return d.responses?.length===1&&row.sku===x.sku&&row.offerId===x.offerId&&row.statusCode===200?{status:"Accepted",reference:x.offerId}:{status:"Review"};}
  return {status:"Review"};
 }

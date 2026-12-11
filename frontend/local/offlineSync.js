@@ -1,6 +1,6 @@
 // Only versioned, non-financial edits are supported. Never persist credentials.
 export const offlineEdit=(path,method,body)=>method==="PUT"&&/^\/admin\/(brand|seo\/(store|\d+))$/.test(path)&&Number.isSafeInteger(body?.version);
-export const transient=e=>e?.network===true||[502,503,504].includes(e?.status);
+export const transient=e=>!e?.tenantMaintenance&&(e?.network===true||[502,503,504].includes(e?.status));
 const pendingError=()=>Object.assign(Error("Saved on this device. Changes will sync automatically when the connection returns."),{localPending:true});
 const dbName="buildzy-offline-edits-v1";
 function open(){

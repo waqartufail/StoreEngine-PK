@@ -31,6 +31,7 @@ export function snapshot(view, revision) {
         "id",
         "name",
         "category",
+        "tags",
         "description",
         "stock",
         "price",

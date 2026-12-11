@@ -2111,3 +2111,17 @@ code {
 @keyframes merchantLogoVertical{0%,18%{transform:perspective(520px) rotateX(0deg)}82%,100%{transform:perspective(520px) rotateX(360deg)}}
 @keyframes merchantLogoHorizontal{0%,18%{transform:perspective(520px) rotateY(0deg)}82%,100%{transform:perspective(520px) rotateY(360deg)}}
 @media(prefers-reduced-motion:reduce){.loadingLogoFlip{animation:none!important}}
+
+/* Mobile installation controls: touch friendly without obscuring Canvas or checkout. */
+.bzMobileControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;position:relative}.bzMobileControl>button{min-height:44px;white-space:nowrap}.bzMobileHelp{position:fixed;z-index:10000;inset:auto 12px max(12px,env(safe-area-inset-bottom)) 12px;max-width:480px;margin:auto;padding:16px;border:1px solid #94a3b8;border-radius:12px;background:#fff;color:#172554;box-shadow:0 10px 32px #0004}.bzMobileHelp button{min-height:44px}.bzMobileControl>span{font-size:12px;color:inherit}@media(display-mode:standalone){body{padding-bottom:env(safe-area-inset-bottom)}}
+
+.bzMobileQuickNavigation{display:none}@media (max-width:680px) and (display-mode:standalone){.merchantMain{padding-bottom:calc(80px + env(safe-area-inset-bottom))}.bzMobileQuickNavigation{position:fixed;bottom:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:#172554;color:white;box-shadow:0 -3px 15px #0003}.bzMobileQuickNavigation button{min-width:0;min-height:44px;padding:4px 2px;font-size:12px;white-space:normal;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px}.bzMobileQuickNavigation button[aria-current=page]{background:#ffffff24;border-color:#ffffff66;font-weight:700}}
+
+/* Shared CSV control fits the narrow Canvas inspector as well as Product Addition. */
+.bzProductCsv{min-width:0;overflow-wrap:anywhere}
+.bzProductCsv input[type=file]{display:block;width:100%;min-width:0;max-width:100%}
+.bzVisualPanel .bzProductCsv .inventoryCsvRow{display:grid;gap:8px;min-width:0}
+.bzProductCsv .actions{display:flex;flex-wrap:wrap;gap:8px}
+.bzProductCsv details{max-height:16rem;overflow:auto}
+.bzProductCsv summary{cursor:pointer;font-weight:600}
+.bzProductCsv [role=alert]{color:var(--ink,#23132e);border-inline-start:3px solid #bf3749;padding-inline-start:8px}

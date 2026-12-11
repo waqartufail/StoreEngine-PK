@@ -1,0 +1,17 @@
+.bzCanvasLookbook{display:grid;min-width:0;gap:clamp(12px,3vw,28px);align-items:center;text-align:start}
+@media(min-width:651px){.bzCanvasLookbook[data-layout=side]:has(.bzCanvasLookbookDetail){grid-template-columns:minmax(0,6fr) minmax(0,4fr)}}
+.bzVisualStage[data-device=mobile] .bzCanvasLookbook[data-layout=side]{grid-template-columns:minmax(0,1fr)}
+.bzCanvasLookbookPhoto{position:relative;border-radius:15px;isolation:isolate;min-width:0}
+.bzCanvasLookbookPhoto>img{display:block;width:100%;height:auto;border-radius:inherit}
+.bzCanvasLookbookPhoto>.bzCanvasLookbookPin,.bzCanvasLookbookPlace>i{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;border-radius:50%;background:#fff;color:#241629;border:1px solid #241629;box-shadow:0 2px 8px #25173250;min-width:36px;min-height:36px;padding:2px;font-weight:700}
+.bzCanvasLookbookPhoto>.bzCanvasLookbookPin[aria-pressed=true],.bzCanvasLookbookChoices button[aria-pressed=true]{background:var(--accent,#6d2bb7);color:var(--on-accent,#fff);border-color:transparent}
+.bzCanvasLookbookChoices{display:flex;flex-wrap:wrap;gap:6px}
+.bzCanvasLookbookChoices button{min-height:34px;max-width:100%;border-radius:999px;padding:5px 10px;overflow-wrap:anywhere}
+.bzCanvasLookbookDetail{display:grid;gap:10px;min-width:0}
+.bzCanvasLookbookItem{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line,#ddd);border-radius:12px;padding:clamp(8px,2vw,18px);overflow-wrap:anywhere}
+.bzCanvasLookbookItem img{width:min(24%,75px);aspect-ratio:1;object-fit:cover;border-radius:6px}
+.bzCanvasLookbookItem h3{margin:0}
+.bzCanvasLookbookItem p{margin-block:5px}
+.bzCanvasLookbookItem .bzCanvasControlButton{display:table;margin-top:8px}
+.bzCanvasLookbookPlace{cursor:crosshair}
+.bzCanvasLookbookEditor .bzCanvasLookbookPlace i{pointer-events:none}

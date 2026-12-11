@@ -1,6 +1,13 @@
+import WorkspaceHelp from "./WorkspaceHelp";
+import {ManualGuideMenu} from "./ManualGuide";
+import AIProviderSettings from "./AIProviderSettings";
+import {ExecutiveAppMarketplace} from "./AppMarketplace";
+import {ExecutivePlatformSupport} from "./PlatformSupport";
+import DatabaseBackups from "./DatabaseBackups";
+import PortalMfaChallenge from "./PortalMfaChallenge";
 import SystemHealth from "./SystemHealth";
 import GlobalMarkets from "./GlobalMarkets";
-import {requiresEmailVerification} from "../local/checkoutClient";
+import {requiresEmailVerification,firebasePassword,sendVerificationEmail} from "../local/checkoutClient";
 import PaymentGateway from "./PaymentGateway";
 import Profile,{PortalActions,useProfile} from "./Profile";
 import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from "./ExecutiveTools";
@@ -23,7 +30,7 @@ import { api, Header, Field, Select, Message, useAction } from "./ui";
 export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
-  const [register,setRegister]=useState(false);
+  const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState("");
   const [registrationMarkets,setRegistrationMarkets]=useState(null),[marketError,setMarketError]=useState("");
   const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
@@ -37,6 +44,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
       a.setMessage(result.message);
     });
   }
+  async function createStaffLogin(e){const form=e.currentTarget.closest("form"),body=Object.fromEntries(new FormData(form));await a.run(async()=>{await api("/auth/staff/invite","POST",{email:body.email,inviteCode:body.inviteCode});const token=await firebasePassword("signUp",body.email,body.password);await sendVerificationEmail(token);a.setMessage(requiresEmailVerification()?"Verify your email, then sign in with your invitation code.":"Staff sign-in created. Sign in with your invitation code.");});}
   async function submit(e, signup) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -46,12 +54,17 @@ export function LoginPage({ role, onLogin, reason , theme}) {
         const registration=await api("/auth/signup", "POST", body);
         form.reset();
         setRegister(false);
-        a.setMessage(
-          firebase ? (registration?.verificationRequired===false?"Registration received. Your store is pending Executive approval.":"Registration received. Verify your email, then sign in once to request Executive approval.") :
-            "Registration received. Your store is pending owner approval.",
-        );
+        const days=Number.isSafeInteger(registration?.trialDays)?registration.trialDays:14;
+        const message=firebase&&registration?.approvalRequired===false
+          ?registration.verificationRequired
+            ?"Verify your email, then sign in to start your "+days+"-day free trial."
+            :"Your "+days+"-day free trial is active. Sign in to manage your store."
+          :firebase&&registration?.verificationRequired
+            ?"Verify your email, then sign in once to request Executive approval."
+            :"Registration received. Your store is pending approval.";
+        a.setMessage(message);
       } else {
-        await api("/auth/" + role + "/login", "POST", body);
+        const result=await api("/auth/" + role + "/login", "POST", body);if(result?.mfaRequired){setChallenge(result);form.reset();return;}
         await onLogin();
       }
     });
@@ -73,7 +86,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
           <Message text={a.message || reason} />
           {(!admin || !register) && <section className="panel authFormCard">
             <div className="authFormKicker">{admin?"STORE MANAGEMENT":"EXECUTIVE ACCESS"}</div>
-            <h2>{admin ? "Welcome back" : "Executive sign in"}</h2>
+            <h2>{admin ? "Welcome back" : "Executive sign in"}</h2>{admin&&firebase&&<a href="/admin.html?publisher=1#/admin">Independent developer portal</a>}
             <p className="muted">{admin?"Sign in to manage your online store.":"Sign in to manage your platform."}</p>
             {demo && (
               <p className="muted">
@@ -81,7 +94,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 dashboard.
               </p>
             )}
-            <form className="form" onSubmit={(e) => submit(e, false)}>
+            {challenge?<PortalMfaChallenge role={role} challenge={challenge} onSuccess={onLogin} onCancel={()=>setChallenge(null)}/>:<form className="form" onSubmit={(e) => submit(e, false)}>
               <Field
                 label="Email"
                 name="email"
@@ -100,13 +113,14 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 autoComplete="current-password"
                 required
               />
+              {admin&&firebase&&<><Field label="Staff invitation code (first sign-in only)" name="inviteCode" maxLength="64" autoComplete="off"/><button type="button" className="secondary" disabled={a.busy} onClick={createStaffLogin}>Create invited staff sign-in</button></>}
               <button disabled={a.busy} className="cta">
                 Sign in
               </button>
               {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={resetPassword}>
                 Forgot password? Send reset email
               </button>}
-            </form>
+            </form>}
             <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
             {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New here? Create your store →</button>}
           </section>}
@@ -115,7 +129,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               <div className="authFormKicker">STORE REGISTRATION</div>
               <h2>Create your store</h2>
               <p className="muted">
-                {firebase&&requiresEmailVerification()?"Verify your email and sign in once. The Executive will review your registration before your trial begins.":"The Executive reviews registrations before your store opens."}
+                {firebase?(requiresEmailVerification()?"Verify your email and sign in to start your 14-day free trial.":"Your 14-day free trial starts as soon as you register."):"The Executive reviews registrations before your store opens."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/></>}
@@ -217,15 +231,18 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   }
   const executiveSections = [
     {key:"Approvals",label:"Stores & approvals",Icon:LayoutDashboard},
-    {key:"Global Markets",label:"Global markets",Icon:Settings2},
+    {key:"Global Markets",label:"Global markets",Icon:Settings2},{key:"Platform Support",label:"Merchant support",Icon:Users},
     {key:"Channel Requests",label:"Channel requests",Icon:Settings2},
     {key:"Plans & fees",label:"Plans & fees",Icon:CreditCard},
     {key:"Payment gateway",label:"Payment gateways",Icon:CreditCard},
     {key:"Custom domains",label:"Custom domains",Icon:Settings2},
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
+    {key:"Application Marketplace",label:"Application marketplace",Icon:Settings2},
+    {key:"AI Provider",label:"AI provider",Icon:Settings2},
     {key:"Executive accounts",label:"Executive team",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
     {key:"System Health",label:"System health & recovery",Icon:Settings2},
+    {key:"Database Backups",label:"Database backup & recovery",Icon:Settings2},
 
   ];
   return (
@@ -242,24 +259,28 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
       </aside>
       <main className="executiveContent wrap">
         <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>{setStoreId(null);setPage("My profile");}} logout={logout}/></div>
-        <div className="head">
+        <div className="head bzManualHeadingRow bzManualHeadingWithRefresh">
           <h1>{page==="Approvals"?(selectedStore!==null?"Store details":"Store approvals"):page}</h1>
-          <button className="secondary" onClick={() => a.run(load)}>
+          <button className="secondary bzManualHeadingRefresh" onClick={() => a.run(load)}>
             Refresh
           </button>
+          <ManualGuideMenu role="owner" screen={page} title={page}/>
         </div>
         <Message text={a.message} />
+        <WorkspaceHelp role="owner" screen={page} title={page}
+          labels={Object.fromEntries(executiveSections.map(x=>[x.key,x.label]))}
+          onNavigate={screen=>{if(screen==="My profile"||executiveSections.some(item=>item.key===screen)){setPage(screen);setStoreId(null);setMenuOpen(false);}}}/>
         {page==="My profile" && <Profile account={account}/>}
-        {page==="Global Markets"&&<GlobalMarkets/>}
+        {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
         {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
-        {page==="Business Templates" && <ExecutiveBusinessTemplates/>}
+        {page==="Business Templates" && <ExecutiveBusinessTemplates/>}{page==="Application Marketplace"&&<ExecutiveAppMarketplace/>}{page==="AI Provider"&&<AIProviderSettings/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
-        {page==="System Health" && <SystemHealth/>}
+        {page==="System Health" && <SystemHealth/>}{page==="Database Backups" && <DatabaseBackups/>}
         {page==="Themes & Appearance" && <section className="panel executiveThemeGallery">
           <div className="businessTemplateStudioHeading"><div><h2>Executive theme gallery</h2><p className="muted">Choose any of the 25 gradient and frosted-glass themes. This changes only your Executive workspace and is remembered in this browser.</p></div>
           <button type="button" className="secondary" onClick={()=>chooseExecutiveTheme(defaultExecutiveTheme)}>Reset to default</button></div>

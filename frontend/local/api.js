@@ -75,10 +75,10 @@ function product(s, state, id, b, method, query) {
       b.netQuantity <= 0 ||
       b.netQuantity > 10000000 ||
       Number(b.netQuantity.toFixed(3)) !== b.netQuantity ||
-      !["g", "ml"].includes(b.netUnit)
+      !["g", "ml", "pcs"].includes(b.netUnit) || (b.netUnit === "pcs" && !Number.isSafeInteger(b.netQuantity))
     )
       fail(
-        "Enter a positive net quantity in grams or millilitres, with up to three decimal places.",
+        "Enter a positive net quantity: grams or millilitres (up to three decimals), or whole pieces.",
       );
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");

@@ -12,7 +12,7 @@ const domains = {
   "t.me": "telegram",
   "discord.gg": "discord",
 };
-export default function SocialIcon({ item }) {
+export default function SocialIcon({ item, preview = false }) {
   let domain;
   try {
     domain = new URL(item.url).hostname.toLowerCase().replace(/^www\./, "");
@@ -34,7 +34,7 @@ export default function SocialIcon({ item }) {
   return (
     <a
       className="socialIcon"
-      href={item.url}
+      href={preview ? undefined : item.url}
       title={item.url}
       aria-label={item.label}
       target="_blank"

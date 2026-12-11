@@ -1,3 +1,4 @@
+import {fraudHeld} from "../../checkout-service/fraudRisk.mjs";
 import {orderSourceLabel,socialOrderTotals} from "../../checkout-service/socialAttribution.mjs";
 import NetSize from "./NetSize";
 import ManualOrders from "./ManualOrders";
@@ -156,8 +157,8 @@ export function Detail({ id, settings }) {
       <Message text={a.message} />
       {o && (
         <>
-          <h1>Order #{o.id}</h1>
-          <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand,settings.config))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,false,settings.config))}>Print invoice</button>{o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true,settings.config))}>Print shipping label</button>}</div></section>
+          <h1>Order #{o.id}</h1>{o.pos&&<p role="status">Retail POS receipt — use Point of Sale for returns and payment reconciliation.</p>}{o.fraudRisk&&<section className="panel" role="status"><h3>Fraud screening: {o.fraudRisk.level} · {o.fraudRisk.status}</h3><p>Risk score {o.fraudRisk.score}/100. {fraudHeld(o)?"Fulfillment blocked — review in Order Management → Fraud Detection & Review.":"Risk screening is not proof of fraud."}</p></section>}
+          <section className="panel"><h3>Order documents</h3><div className="orderDocumentActions"><button className="cta" onClick={()=>a.run(async()=>downloadInvoice(o,settings.brand,settings.config))}>Download invoice PDF</button><button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,false,settings.config))}>Print invoice</button>{!fraudHeld(o)&&o.status!=="Cancelled"&&o.items.some(i=>i.productType!=="digital")&&<button className="secondary" onClick={()=>a.run(async()=>printOrderDocument(o,settings.brand,true,settings.config))}>Print shipping label</button>}</div></section>
           <div className="authGrid">
             <section className="panel">
               <h3>Delivery</h3>
@@ -249,7 +250,7 @@ export function Detail({ id, settings }) {
           </section>
           {["Pending","Confirmed","Processing"].includes(o.status)&&!o.paymentVerified&&!o.refunds?.length&&!o.returns?.length&&["Unbooked","Not required"].includes(o.booking)&&!o.digitalFulfilled&&<section className="panel form"><h3>Edit order</h3><form className="form orderReturnGrid" key={o.updatedAt||o.createdAt} onSubmit={e=>{e.preventDefault();action("edit",{...Object.fromEntries(new FormData(e.currentTarget)),city:o.city,revision:o.updatedAt||o.createdAt},"PATCH");}}>{["customerName","phone","address"].map((k,i)=><Field key={k} name={k} label={["Customer name","Phone","Delivery address"][i]} defaultValue={o[k]} required/>)}<button className="cta" disabled={a.busy}>Save delivery details</button></form>{o.isCod&&!o.couponDiscount&&!o.newsletterDiscount&&<><button className="secondary" onClick={()=>setEditing(!editing)}>{editing?"Close item editor":"Edit items and shipping"}</button>{editing&&<ManualOrders settings={settings} order={o} onSaved={async()=>{setEditing(false);await load();}}/>}</>}</section>}
           <OrderReturns key={o.id} order={o} reload={load}/>
-          {o.items.some(i=>i.productType==="digital")&&<section className="panel form"><h3>Digital fulfillment</h3><p>{o.digitalFulfilled?"Delivered manually":o.paymentVerified?"Payment verified — send the digital file or access to the customer.":"Verify payment before delivering digital items."}</p><button className="cta" disabled={a.busy||!o.paymentVerified||o.digitalFulfilled||o.status==="Cancelled"} onClick={()=>confirm("Confirm digital items have been sent to the customer?")&&action("digital-fulfilled",{},"PATCH")}>Mark digital items delivered</button></section>}
+          {o.items.some(i=>i.productType==="digital")&&<section className="panel form"><h3>Digital fulfillment</h3><p>{o.digitalFulfilled?"Delivered manually":o.paymentVerified?"Payment verified — send the digital file or access to the customer.":"Verify payment before delivering digital items."}</p><button className="cta" disabled={a.busy||fraudHeld(o)||!o.paymentVerified||o.digitalFulfilled||o.status==="Cancelled"} onClick={()=>confirm("Confirm digital items have been sent to the customer?")&&action("digital-fulfilled",{},"PATCH")}>Mark digital items delivered</button></section>}
           {o.items.some(i=>i.productType!=="digital")&&<section className="panel form">
             <h3>Shipment</h3>
             <p>

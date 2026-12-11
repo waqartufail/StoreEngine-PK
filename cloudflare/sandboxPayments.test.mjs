@@ -70,3 +70,6 @@ test("embedded recovery is limited to a matching unstarted tracker, never a subm
  assert.equal(canResumeEmbedded(session,{...started,client:"other"},"merchant"),false);
  assert.equal(canResumeEmbedded(session,{...started,purchase_totals:{quote_amount:{amount:1,currency:"PKR"}}},"merchant"),false);
 });
+
+import {assessOrderRisk,riskPolicy,saveRiskPolicy,fraudHeld} from "../checkout-service/fraudRisk.mjs";
+test("DEV-094 capture stays paid when risk changes after hosted checkout starts",()=>{const {shop,state}=setup();const phone="03001234567",b={...input,phone};const screened=(s,d,i)=>{const o=checkout(s,d,i);o.phone=i.phone;o.isCod=false;o.status="Pending";o.booking="Unbooked";o.fraudRisk=assessOrderRisk(s,o);return o;};const {session}=beginSandboxPayment(shop,state,b,provider,access,screened);session.status="pending";session.transactionId="track_123";saveRiskPolicy(shop,{...riskPolicy(shop),enabled:true,blockPhones:[phone],denyBlocked:true});const done=finishSandboxPayment(shop,state,session,provider,data,screened);assert.equal(done.status,"paid");assert.equal(state.stores[0].orders[0].paymentVerified,true);assert.equal(fraudHeld(state.stores[0].orders[0]),true);assert.equal(sandboxStatus(state.stores[0],done,true).order.fraudRisk,undefined);});

@@ -1,3 +1,4 @@
+import {cleanBuildzyCanvas} from "../../checkout-service/buildzyCanvas.mjs";
 import {readJourney} from "./checkoutJourney.js";
 import {cleanStudio,cleanPages,cleanSectionContent,cleanPageSection,cleanDesignTokens,cleanStylePresets} from "./universalDesign.js";
 export const sectionNames = {
@@ -207,5 +208,6 @@ export function readDesign(raw) {
   output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
   output.tokens=cleanDesignTokens(data?.tokens);output.stylePresets=cleanStylePresets(data?.stylePresets);
   output.journey=readJourney(data?.journey);
+  const canvas=cleanBuildzyCanvas(data?.canvas);if(canvas)output.canvas=canvas;
   return output;
 }

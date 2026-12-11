@@ -187,3 +187,21 @@ assert.equal(offlineEdit("/auth/admin/login","POST",{version:1}),false);
  assert.equal(embeddedErrorCategory({errorMessage:"request is not authorized to perform this action"}),"Authorization rejected");
  assert.equal(embeddedErrorCategory({errorMessage:"private token"}),"No recognized provider error code");
 }
+
+// Retry only a transient GET transport failure; Google discovery never sends a stale owner token.
+{globalThis.location=new URL("https://storeengine-dev-web.pages.dev/admin.html");const origin=serviceOrigin();sessions.set("storeengine.session./."+origin+".owner","stale-owner");let attempts=0;globalThis.fetch=async(url,options)=>{attempts++;assert.equal(options.headers.Authorization,undefined);if(attempts===1)throw new TypeError("connection reset");return Response.json({clientId:"test"});};assert.equal((await serviceClient(origin,true)("/auth/owner/google")).clientId,"test");assert.equal(attempts,2);globalThis.location=legacyLocation;}
+
+// A bounded design failover/probe must not be cut short by the ordinary 25-second deadline.
+const timeouts=[],nativeTimeout=AbortSignal.timeout,priorFetch=globalThis.fetch;
+globalThis.fetch=async()=>Response.json({status:"ok"});
+AbortSignal.timeout=ms=>{timeouts.push(ms);return nativeTimeout(ms);};
+try{
+ const probeClient=serviceClient("https://storeengine-api.test",true);
+ await probeClient("/owner/ai-provider","POST",{operation:"probe-design-pool",provider:"qwen",confirm:true});
+ await probeClient("/owner/ai-provider","POST",{operation:"probe-design",confirm:true});
+ await probeClient("/admin/workspace-help","POST",{mode:"design",question:"Synthetic design"});
+ await probeClient("/admin/workspace-help","POST",{mode:"revise-design",question:"Synthetic revision"});
+ await probeClient("/owner/ai-provider","GET");
+ await probeClient("/admin/workspace-help","POST",{question:"Synthetic guidance"});
+ assert.deepEqual(timeouts,[45_000,45_000,65_000,65_000,25_000,25_000]);
+}finally{AbortSignal.timeout=nativeTimeout;globalThis.fetch=priorFetch;}

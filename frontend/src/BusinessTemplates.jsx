@@ -156,7 +156,7 @@ return { html: fillTemplate(previewTemplate, {
   </div>, document.body);
 }
 
-export function MerchantBusinessTemplates({ settings, refresh }) {
+export function MerchantBusinessTemplates({ settings, refresh, onUseInCanvas, selectedTemplate }) {
   const [data, setData] = useState(null);
   const [previewId, setPreviewId] = useState("");
   const [tier,setTier]=useState("essential"),[category,setCategory]=useState(""),[search,setSearch]=useState("");
@@ -180,8 +180,9 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
       "Template request sent to Executive for approval.");
   });
   return <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs bzTemplateTierTabs" role="tablist" aria-label="Template type">{templateTiers.map(([id,label])=><button key={id} type="button" role="tab" aria-selected={tier===id} onClick={()=>{setTier(id);setCategory("");}}>{label} ({rows.filter(x=>(x.collection||"essential")===id).length})</button>)}</div><section className="panel adminDesignerLayout" role="tabpanel" aria-label={templateTierLabel(tier)+" templates"}>
-    <p>Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock.</p>
+    <p>{onUseInCanvas?"Pick a starting design for Home. Edit it in Canvas before publishing. Products, orders and checkout stay unchanged.":"Choose the look for your business. Preview first; applying a template never deletes your products, orders or stock."}</p>
     <Message text={a.message}/>
+    {!data&&a.message&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(read)}>Retry loading templates</button>}
     {!data && !a.message && <p>Loading templates…</p>}
     <p>{rows.length} designs available · Basic is free. Silver and Gold are free until Executive publishes their price.</p><div className="bzTemplateFilters"><TemplateSearchField value={search} onChange={setSearch} placeholder="Search design or business"/><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
     <div className="businessTemplateGrid">
@@ -196,10 +197,10 @@ export function MerchantBusinessTemplates({ settings, refresh }) {
             </div>
             <small className="businessTemplateStyle">{templateTierLabel(item.collection)+" · "}{item.experience?.style || "Classic"} design{item.published === false ? " · Retired" : ""}</small>
             {item.status && <small className="businessTemplateStatus">{item.status}{item.status === "Pending" ? " · Awaiting Executive" : ""}</small>}
-            {data.last === item.id && <small className="businessTemplateStatus">Currently applied</small>}
+            {(onUseInCanvas?selectedTemplate===item.id:data.last===item.id)&&<small className="businessTemplateStatus">{onUseInCanvas?"Selected in Canvas":"Currently applied"}</small>}
             <div className="businessTemplateActions">
-              <button type="button" className="secondary" onClick={() => setPreviewId(item.id)}>Preview</button>
-              {unlocked ? <button type="button" className="cta" disabled={a.busy} onClick={() => perform(item, "Apply")}>Apply</button>
+              {!onUseInCanvas&&<button type="button" className="secondary" onClick={() => setPreviewId(item.id)}>Preview</button>}
+              {unlocked ? <button type="button" className="cta" disabled={a.busy} onClick={() => onUseInCanvas?onUseInCanvas(item):perform(item,"Apply")}>{onUseInCanvas?"Use in Canvas":"Apply"}</button>
                 : item.status === "Pending" ? <button type="button" disabled>Request pending</button>
                 : item.fee != null ? <button type="button" className="cta" disabled={a.busy} onClick={() => perform(item, "Request")}>Request · {price(item.fee)}</button>
                 : <span className="businessTemplateNote">Price will be published by Executive</span>}

@@ -1,10 +1,17 @@
+import {normalizeProductTags,productTagKey} from "./productTags.mjs";
+import {publicMobile} from "./mobileApp.mjs";
+import {supportPublic} from "./supportDesk.mjs";
+import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
+import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
+import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
 import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
-import {businessCountry,requireStoreActivation} from "./globalMarkets.mjs";
+import {businessCountry,requireStoreActivation,deliveryMarketAllowed,deliveryMarketOptions} from "./globalMarkets.mjs";
+import {marketCommerce,marketProductAllowed,marketPrice,marketPaymentAllowed,marketOrderReport,marketStock} from "./marketCommerce.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, expandedBusinessTemplates, templateCollections, catalogDirections, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
 import { applyTemplateArtwork, isTemplatePattern } from "./templateArtwork.mjs";
@@ -205,7 +212,7 @@ var stale = () => fail("Data changed. Refresh and review before saving.", 409);
 function warehouseList(s){return [{id:"main",name:"Main warehouse"},...(s.warehouses||[])];}
 function allocation(row){return row.warehouseStock||{main:row.stock};}
 function reconcileAllocation(row,old){const map={...allocation(old||{stock:0})};const sum=Object.values(map).reduce((a,b)=>a+b,0);const delta=row.stock-sum;if(delta>=0)map.main=(map.main||0)+delta;else{let left=-delta;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){const take=Math.min(left,map[id]||0);map[id]=(map[id]||0)-take;left-=take;}}row.warehouseStock=map;}
-function takeWarehouse(row,qty){const map={...allocation(row)},used=[];let left=qty;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){const take=Math.min(left,map[id]||0);if(take){map[id]-=take;used.push({warehouseId:id,quantity:take});left-=take;}}if(left)fail("Warehouse stock changed.",409);row.warehouseStock=map;return used;}
+function takeWarehouse(row,qty,allowed=[]){const map={...allocation(row)},used=[];let left=qty;for(const id of ["main",...Object.keys(map).filter(k=>k!=="main").sort()]){if(allowed.length&&!allowed.includes(id))continue;const take=Math.min(left,map[id]||0);if(take){map[id]-=take;used.push({warehouseId:id,quantity:take});left-=take;}}if(left)fail("Warehouse stock changed.",409);row.warehouseStock=map;return used;}
 function restoreWarehouse(row,qty,used){const map={...allocation(row)};for(const i of used||[{warehouseId:"main",quantity:qty}])map[i.warehouseId]=(map[i.warehouseId]||0)+i.quantity;row.warehouseStock=map;}
 function visibleProduct(p) {
   return p.published !== false && (!p.publishAt || Date.parse(p.publishAt) <= Date.now());
@@ -217,6 +224,12 @@ export function availableStock(s,p,v=null) {
     const child=s.products.find(x=>x.id===i.productId);
     return child && child.productType!=="bundle" && child.productType!=="digital" && !child.variants?.length ? Math.floor(unreservedStock(s,child)/i.quantity) : 0;
   }),10000000);
+}
+function availableMarketStock(s,rule,p,v=null){
+ if(!marketProductAllowed(rule,p.id))return 0;
+ if(p.productType==="bundle")return Math.min(availableStock(s,p),...(p.bundleItems||[]).map(i=>{const child=s.products.find(x=>x.id===i.productId);return child&&marketProductAllowed(rule,child.id)?Math.floor(marketStock(rule,child,null,availableStock(s,child))/i.quantity):0;}));
+ if(!v&&p.variants?.length)return p.variants.reduce((sum,row)=>sum+marketStock(rule,p,row,availableStock(s,p,row)),0);
+ return marketStock(rule,p,v,availableStock(s,p,v));
 }
 function refreshBundles(s) {
   for(const p of s.products.filter(p=>p.productType==="bundle")){
@@ -275,13 +288,15 @@ function manualOrderInput(b){
   const items=b.items.map(i=>{if(!i||!Number.isSafeInteger(i.productId)||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Check order items.");return {productId:i.productId,variantId:typeof i.variantId==="string"?i.variantId:undefined,quantity:i.quantity};});
   return {requestId:b.requestId,customerName:b.customerName.trim(),phone:b.phone.trim(),city:b.city.trim(),address:b.address.trim(),paymentMethod:b.paymentMethod,paymentReference:typeof b.paymentReference==="string"?b.paymentReference.slice(0,120):"",expectedTotal:b.expectedTotal,items};
 }
-function checkout(s, state, b) {
+function checkout(s, state, b, wholesale=null, internalPreview=false) {
   const receipt = s.orders.find((o2) => o2.requestId === b.requestId);
   if (receipt) return receipt;
   if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
     fail("Complete your delivery details.");
+  const country=b.country||"PK",fulfillment=b.fulfillment||"delivery",rule=markets(s).find(r=>r.country===country&&r.enabled),commerce=marketCommerce(rule),priceAt=Date.now();
+  if(!deliveryMarketAllowed(state,s,country,{existing:true}))fail("Delivery market is not enabled by Executive.",409);
   const payment = s.config.payments.find(
-    (p) => p.enabled && p.name === b.paymentMethod
+    (p) => p.enabled && p.name === b.paymentMethod && marketPaymentAllowed(rule,p.name,p.marketGateway===true?"gateway":p.kind)
   );
   if (!payment || payment.kind !== "cod" && !text(b.paymentReference) && !b.giftCardCode)
     fail("Select an enabled method and enter the payment reference.");
@@ -292,10 +307,10 @@ function checkout(s, state, b) {
   const seen = /* @__PURE__ */ new Set();
   const items = b.items.map(({ productId, variantId, quantity }) => {
     const p = s.products.find((x) => x.id === productId);
-    if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
+    if (!p || !visibleProduct(p)||!marketProductAllowed(rule,p.id)) fail("Product unavailable in this market. Review your bag.", 409);
     const v = variantFor(p, variantId);
     const key = productId + ":" + (variantId || "");
-    if (!Number.isSafeInteger(quantity) || quantity < 1 || availableStock(s,p,v) < quantity || seen.has(key))
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || availableMarketStock(s,rule,p,v) < quantity || seen.has(key))
       fail("Stock changed. Review your bag.", 409);
     seen.add(key);
     const bundleComponents = p.productType==="bundle" ? p.bundleItems.map(i=>({productId:i.productId,quantity:i.quantity*quantity})) : null;
@@ -303,20 +318,20 @@ function checkout(s, state, b) {
     if(bundleComponents){
       for(const i of bundleComponents){
         const child=s.products.find(x=>x.id===i.productId);
-        if(!child||availableStock(s,child)<i.quantity) fail("Bundle stock changed.",409);
+        if(!child||!marketProductAllowed(rule,child.id)||marketStock(rule,child,null,availableStock(s,child))<i.quantity) fail("Bundle market stock changed.",409);
         inventoryMovement(child,child.stock,child.stock-i.quantity,"Bundle sale",b.requestId);
-        i.warehouses=takeWarehouse(child,i.quantity);
+        i.warehouses=takeWarehouse(child,i.quantity,commerce.warehouseIds);
         child.stock-=i.quantity;child.version++;
       }
     }else{
       inventoryMovement(p,p.stock,p.stock-quantity,"Sale",b.requestId+(v?" / "+v.label:""));
-      warehouses=takeWarehouse(v||p,quantity);
+      warehouses=takeWarehouse(v||p,quantity,p.productType==="digital"?[]:commerce.warehouseIds);
       if(v)v.stock-=quantity;
       p.stock-=quantity;p.version++;
     }
     refreshBundles(s);
     if(p.productType!=="digital"){physical=true;grams+=Math.round(p.weightKg*1e3)*quantity;highest=Math.max(highest,cents(p.shippingCharge));}
-    subtotal += cents(p.salePrice) * quantity;
+    const unitPrice=wholesale?wholesale.price(p.id,v?.id||null,quantity):marketPrice(rule,p,priceAt);subtotal += cents(unitPrice) * quantity;
     return {
       id: p.id,
       productId: p.id,
@@ -324,8 +339,8 @@ function checkout(s, state, b) {
       ...(v ? {variantId: v.id, variantLabel: v.label, sku: v.sku} : {}),
       productType: p.productType || "physical",
       ...(bundleComponents ? {bundleComponents} : {warehouses}),
-      unitPrice: p.salePrice,
-      listPrice: p.price,
+      unitPrice,
+      listPrice: Math.max(p.price,unitPrice),
       promoLabel: p.promoLabel,
       netQuantity: p.netQuantity ?? null,
       netUnit: p.netUnit || "",
@@ -337,8 +352,9 @@ function checkout(s, state, b) {
   const rate = s.config.shipping;
   const legacyShipping = physical ? shippingCents(rate, grams, highest, b.city) : 0;
   let discount = 0;
+  let redeemedSubscriber = null;
   let couponCents = 0;
-  if(!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
+  if(!wholesale&&!b.couponCode&&!b.newsletterCode&&b.source!=="Manual"){
     const best=automaticCoupon(s,subtotal,b.customerUid,lines);if(best)b={...b,couponCode:best.code};
   }
   if (b.couponCode) {
@@ -356,10 +372,10 @@ function checkout(s, state, b) {
       fail("Newsletter offer unavailable for this order.");
     discount = Math.round(subtotal * rule.percent / 100);
     sub.used = true;
+    redeemedSubscriber = sub;
   }
   const discounts=discountAmounts(subtotal,couponCents,discount,s.config.discountPolicy);couponCents=discounts.coupon;discount=discounts.newsletter;
   const ledger=s.growth?.ledger||[];const balance=ledger.filter(x=>x.uid===b.customerUid).reduce((n,x)=>n+x.points,0);const redemption=rewardAmount({subtotal,coupon:couponCents,newsletter:discount,balance,requested:b.redeemPoints||0,policy:s.config.discountPolicy,redemption:s.growth?.config});if(b.redeemPoints&&(!b.customerUid||!s.growth?.config?.enabled||redemption.points!==b.redeemPoints))fail("Reward balance or discount rules changed. Review checkout.",409);
-  const country=b.country||"PK",fulfillment=b.fulfillment||"delivery";
   const {shipping,tax}=marketTotals(markets(s),country,fulfillment,physical,grams,subtotal-discount-couponCents-redemption.cents,legacyShipping);
   let giftCardCents=0,giftCard=null;
   const gross=subtotal-discount-couponCents-redemption.cents+shipping+tax;
@@ -368,11 +384,12 @@ function checkout(s, state, b) {
     if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
-  if (cents(b.expectedTotal) !== gross-giftCardCents) stale();
-  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, ...delivery } = b;
+  if (!internalPreview && !wholesale?.preview && cents(b.expectedTotal) !== gross-giftCardCents) stale();
+  const { newsletterCode, couponCode, giftCardCode, redeemPoints, affiliateCode, socialAttribution, fraudRisk:ignoredRisk, pos:ignoredPos, b2b:ignoredB2B, ...delivery } = b;
   const o = {
     ...delivery,
-    socialAttribution:b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
+    ...(wholesale?{source:"B2B",b2b:wholesale.metadata}:{}),
+    socialAttribution:wholesale||b.source==="Manual"||!metaCheckoutSettings(s).enabled?null:normalizeSocialAttribution(socialAttribution),
     newsletterDiscount: discount / 100,
     loyaltyDiscount:redemption.cents/100,loyaltyPoints:redemption.points,
     couponDiscount: couponCents / 100,
@@ -401,7 +418,9 @@ function checkout(s, state, b) {
   o.orderNumber=formatOrderNumber(o.id,o.createdAt,readJourney(journey).number);
   if(redemption.points)s.growth.ledger.push({key:"redeem:"+o.id,uid:b.customerUid,points:-redemption.points,reason:"Checkout redemption",at:o.createdAt});
   const affiliate=s.growth?.affiliates?.find(x=>x.code===affiliateCode&&x.status==="Active"&&x.uid!==b.customerUid);if(s.growth?.config?.affiliateEnabled&&affiliate){o.affiliateCode=affiliate.code;o.affiliateCommission=Math.round(Math.max(0,subtotal-discount-couponCents-redemption.cents)*(affiliate.kind==="fixed"?0:affiliate.rate)/100)/100;if(affiliate.kind==="fixed")o.affiliateCommission=Math.min((subtotal-discount-couponCents-redemption.cents)/100,affiliate.rate);}
+  if(redeemedSubscriber){redeemedSubscriber.usedByOrder=o.id;redeemedSubscriber.usedDiscount=discount/100;}
   (s.reportCosts??={})[String(o.id)]=snapshotCost(s,items);
+  const assessment=assessOrderRisk(s,o);if(assessment)o.fraudRisk=assessment;
   s.orders.unshift(o);
   return o;
 }
@@ -433,7 +452,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
   if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
-  if(action==="seo"&&method==="GET")return {brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,languages:s.brand.languages,seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{blog:Object.fromEntries((s.brand.seo?.blog||[]).filter(x=>x.published).map(x=>[x.slug,{title:x.title,description:x.body.slice(0,320),seo:x.seo}])),category:Object.fromEntries([...new Set(s.products.filter(visibleProduct).flatMap(p=>categories(p.category)))].map(name=>[name,{title:name,seo:s.brand.seo?.contentSeo?.category?.[name]}])),collection:Object.fromEntries(cleanAdvancedStore(s.brand.homepage?.advancedStore).collections.filter(x=>x.enabled).map(x=>[x.title,{title:x.title,description:x.description,seo:s.brand.seo?.contentSeo?.collection?.[x.title]}])),page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
+  if(action==="seo"&&method==="GET")return {mobileApp:publicMobile(s),brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,languages:s.brand.languages,seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{blog:Object.fromEntries((s.brand.seo?.blog||[]).filter(x=>x.published).map(x=>[x.slug,{title:x.title,description:x.body.slice(0,320),seo:x.seo}])),category:Object.fromEntries([...new Set(s.products.filter(visibleProduct).flatMap(p=>categories(p.category)))].map(name=>[name,{title:name,seo:s.brand.seo?.contentSeo?.category?.[name]}])),collection:Object.fromEntries(cleanAdvancedStore(s.brand.homepage?.advancedStore).collections.filter(x=>x.enabled).map(x=>[x.title,{title:x.title,description:x.description,seo:s.brand.seo?.contentSeo?.collection?.[x.title]}])),page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
   if (action === "traffic" && method === "POST") return s.brand.homepage?.advancedStore?.consent?.enabled&&body.analyticsConsent!==true?{recorded:false}:recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
@@ -490,19 +509,20 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   if (action === "coupon" && method === "POST") {
     if (!Array.isArray(body.items) || !body.items.length || body.items.length > 100 ||
         (body.automatic!==true&&(typeof body.code !== "string" || body.code.length > 64))) fail("Check your coupon and bag.");
+    const country=body.country||"PK",rule=markets(s).find(r=>r.country===country&&r.enabled),priceAt=Date.now();if(!deliveryMarketAllowed(state,s,country,{existing:true})||markets(s).length&&!rule)fail("Delivery country unavailable.",409);
     let subtotal = 0;
     const lines=[];
     const seen = new Set();
     for (const item of body.items) {
       const p = s.products.find(p=>p.id === item?.productId);
-      if (!p || !visibleProduct(p)) fail("Stock changed. Review your bag.", 409);
+      if (!p || !visibleProduct(p)||!marketProductAllowed(rule,p.id)) fail("Product unavailable in this market. Review your bag.", 409);
       const v = variantFor(p, item.variantId);
       const key = p.id + ":" + (item.variantId || "");
-      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > availableStock(s,p,v))
+      if (seen.has(key) || !Number.isSafeInteger(item.quantity) || item.quantity < 1 || item.quantity > availableMarketStock(s,rule,p,v))
         fail("Stock changed. Review your bag.", 409);
       seen.add(key);
-      subtotal += Math.round(p.salePrice*100)*item.quantity;
-      lines.push({productId:p.id,category:p.category,quantity:item.quantity,unitCents:Math.round(p.salePrice*100)});
+      const unitCents=Math.round(marketPrice(rule,p,priceAt)*100);subtotal += unitCents*item.quantity;
+      lines.push({productId:p.id,category:p.category,quantity:item.quantity,unitCents});
     }
     if(body.automatic===true){const best=automaticCoupon(s,subtotal,body.customerUid,lines);return best?{code:best.code,discount:best.discount/100,subtotal:subtotal/100}:null;}
     const discount = couponDiscount(s.config.coupons, body.code, subtotal,Date.now(),s.orders,body.customerUid,lines);
@@ -510,7 +530,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     return { code: normalizeCoupon(body.code), discount: discount/100, subtotal: subtotal/100 };
   }
   if (action === "orders" && method === "POST") return checkout(s, state, body);
-  const revision = String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
+  const revision = JSON.stringify(deliveryMarketOptions(state,s))+"."+Math.floor(Date.now()/60000)+"."+String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
   if (action === "revision" && method === "GET") return revision;
   if (action || method !== "GET") fail("Page unavailable.", 404);
   return {
@@ -521,9 +541,9 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     automaticCouponsAvailable:(s.config.coupons||[]).some(c=>c.enabled&&c.automatic),
     couponsAvailable: (s.config.coupons || []).some(c=>c.enabled),
     shipping: s.config.shipping,
-    marketRules:markets(s),
+    mobileApp:publicMobile(s),wholesaleAvailable:s.wholesaleSettings?.enabled===true&&businessCountry(s)==="PK",support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct)}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -1330,6 +1350,7 @@ const studioTargets={
 };
 const studioContainers=new Set(["website","home","product","receipt","header","hero","collections","featured","catalog","story","newsletter","footer","filters","card","gallery","details","suggestions","bag","checkout"]);
 const studioFields=[
+ ["canvasLayout","Custom content layout","choice",["flow","grid","free"]],["canvasHeight","Free canvas height (px)","number",120,1600],["canvasX","Horizontal position (%)","number",0,100],["canvasY","Vertical position (%)","number",0,100],["canvasW","Element width (%)","number",5,100],["canvasH","Element height (%)","number",5,100],["canvasLayer","Element layer","number",0,30],["gridColumn","Grid start column (1–12)","number",1,12],["gridSpan","Grid width (columns)","number",1,12],["gridRow","Grid start row","number",1,60],["gridRows","Grid height (rows)","number",1,12],
  ["minHeight","Minimum height (px)","number",0,900],["paddingX","Horizontal padding (px)","number",0,100],["paddingY","Vertical padding (px)","number",0,100],["lineHeight","Line height (%)","number",100,250],["letterSpacing","Letter spacing (px)","number",0,8],
  ["flexDirection","Content direction","choice",["row","column"]],["justify","Content distribution","choice",["start","center","end","space-between"]],["itemsAlign","Cross-axis alignment","choice",["start","center","end","stretch"]],["wrap","Wrap content","choice",["wrap","nowrap"]],
  ["colorToken","Background color token","choice",["primary","surface","accent"]],["textToken","Text color token","choice",["primary","text","accent"]],["radiusToken","Use global radius","choice",["on"]],["spacingToken","Use global padding","choice",["on"]],
@@ -1362,6 +1383,9 @@ function studioTargetFields(k){
  const container=studioContainers.has(k)||k.startsWith("journey-")||["customer-portal","customer-order","receipt-content"].includes(k)||/^(block-|page-)/.test(k);
  return studioFields.filter(([key])=>{
   
+  if(["canvasLayout","canvasHeight"].includes(key))return k.startsWith("block-");
+  if(["canvasX","canvasY","canvasW","canvasH","canvasLayer"].includes(key))return k.startsWith("element-");
+  if(["gridColumn","gridSpan","gridRow","gridRows"].includes(key))return k.startsWith("element-");
   if(key==="background")return true;
   if(key.startsWith("banner"))return studioBannerTargets.has(k)||k.startsWith("journey-")||/^(block-|page-)/.test(k);
   if(key==="order")return studioCanOrder(k)||k.startsWith("element-");
@@ -1388,7 +1412,7 @@ function cleanSectionContent(raw){
   if(!v||!/^element-[a-z0-9-]{1,80}$/.test(v.id)||ids.has(v.id)||!["text","image","video","button","products"].includes(v.kind))return [];
   ids.add(v.id);
   const out={id:v.id,kind:v.kind};
-  if(v.kind==="text")out.text=typeof v.text==="string"?v.text.slice(0,4000):"";
+  if(v.kind==="text")out.text=sanitizeDesignRich(v.text);
   if(v.kind==="image"||v.kind==="video"){out.url=cleanStudioUrl(v.url);out.alt=typeof v.alt==="string"?v.alt.slice(0,150):"";}
   if(v.kind==="button"){out.label=typeof v.label==="string"?v.label.slice(0,80):"";out.url=cleanStudioUrl(v.url);}
   if(v.kind==="products")out.ids=(typeof v.ids==="string"?v.ids:"").split(",").map(x=>x.trim()).filter(x=>/^\d{1,12}$/.test(x)).slice(0,30).join(",");
@@ -1452,7 +1476,7 @@ function readDesign(raw) {
       continue;
     output.blocks[id] = {
       title: typeof block.title === "string" ? block.title : "",
-      text: typeof block.text === "string" ? block.text : "",
+      text: sanitizeDesignRich(block.text,16000),
       image: typeof block.image === "string" && /^https:\/\//i.test(block.image) ? block.image : "",
       layout: block.layout === "horizontal" ? "horizontal" : "vertical",
       galleryLayout:["stack","side","grid","slider","mosaic-left","mosaic-right"].includes(block.galleryLayout)?block.galleryLayout:"stack",
@@ -1479,6 +1503,7 @@ function readDesign(raw) {
   output.studio=cleanStudio(data?.studio,output.blocks,output.pages);
   output.tokens=cleanDesignTokens(data?.tokens);output.stylePresets=cleanStylePresets(data?.stylePresets);
   output.journey=readJourney(data?.journey);
+  const canvas=cleanBuildzyCanvas(data?.canvas);if(canvas)output.canvas=canvas;
   return output;
 }
 
@@ -2175,7 +2200,7 @@ function cleanSeo(value){
  return {title:title.trim(),description:description.trim(),noindex,canonical,urlSlug,imageAlt,...(googleVerification?{googleVerification}:{}),...(socialImage?{socialImage}:{}),...(socialTitle?{socialTitle:socialTitle.trim()}:{}),...(socialDescription?{socialDescription:socialDescription.trim()}: {})};
 }
 function product(s, state, id, b, method, query) {
-  if (!id && method === "GET") return s.products;
+  if (!id && method === "GET") return s.products.map(p=>({...p,tags:p.tags || []}));
   const index = s.products.findIndex((p2) => p2.id === id);
   if (id && index < 0) fail("Product unavailable.", 404);
   if (id && s.products[index].version !== Number(method === "DELETE" ? query.get("version") : b.version))
@@ -2190,13 +2215,14 @@ function product(s, state, id, b, method, query) {
   if (!["None", "Percent", "Fixed"].includes(b.promoKind) || !amount(b.promoValue) || b.promoKind !== "None" && (!text(b.promoLabel, 100) || b.promoValue <= 0) || b.promoKind === "Percent" && b.promoValue > 100 || b.promoKind === "Fixed" && b.promoValue > b.price)
     fail("Check the promotion amount.");
   if (b.netQuantity != null) {
-    if (!Number.isFinite(b.netQuantity) || b.netQuantity <= 0 || b.netQuantity > 1e7 || Number(b.netQuantity.toFixed(3)) !== b.netQuantity || !["g", "ml"].includes(b.netUnit))
+    if (!Number.isFinite(b.netQuantity) || b.netQuantity <= 0 || b.netQuantity > 1e7 || Number(b.netQuantity.toFixed(3)) !== b.netQuantity || !["g", "ml", "pcs"].includes(b.netUnit) || (b.netUnit === "pcs" && !Number.isSafeInteger(b.netQuantity)))
       fail(
-        "Enter a positive net quantity in grams or millilitres, with up to three decimal places."
+        "Enter a positive net quantity: grams or millilitres (up to three decimals), or whole pieces."
       );
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");
   const previous = s.products[index];
+  const tags = normalizeProductTags(Object.hasOwn(b,"tags") ? b.tags : previous?.tags || []);
   const productType=b.productType??previous?.productType??"physical";
   const publishAt=b.publishAt??previous?.publishAt??"";
   const customFields=b.customFields??previous?.customFields??[];
@@ -2256,6 +2282,7 @@ function product(s, state, id, b, method, query) {
     seo:{...cleanSeo(b.seo??previous?.seo),urlSlug:previous?.seo?.urlSlug||"",slugHistory:previous?.seo?.slugHistory||[]},
     name: b.name.trim(),
     category: categories(b.category).join(", "),
+    tags,
     salePrice: sale / 100,
     sku: normalizedSku,
     barcode, published, productType, publishAt, customFields:customFields.map(f=>({label:f.label.trim(),value:f.value.trim()})), bundleItems:bundleItems.map(i=>({productId:i.productId,quantity:i.quantity})),
@@ -2408,7 +2435,8 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (section === "settings" && method === "GET" && !active(s))
     return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
   if(section==="market-rules"&&method==="GET")return markets(s);
-  if(section==="market-rules"&&method==="PUT")return saveMarket(s,b);
+  if(section==="market-rules"&&method==="PUT"){if(b.enabled&&!deliveryMarketAllowed(state,s,b.country,{existing:true}))fail("Executive has not enabled this destination.",409);return saveMarket(s,b);}
+  if(section==="market-commerce"&&method==="GET")return {allowedCountries:deliveryMarketOptions(state,s),products:s.products.map(({id,name,salePrice})=>({id,name,salePrice})),warehouses:warehouseList(s),payments:s.config.payments.map(({name,kind})=>({name,kind})),report:marketOrderReport(s),businessCountry:businessCountry(s)};
   if (section === "overview" && method === "GET") {
     const report = trafficReport(s);
     return { totalOrders: s.orders.length, products: s.products.map(({ id, name, stock }) => ({ id, name, stock })), current: report.current, maximum: report.maximum };
@@ -2481,14 +2509,23 @@ function route(state, parts, query, method, b, authorizedShop) {
       const homepage={...(b.homepage??s.brand.homepage)};
       if(homepage.advancedStore!==undefined)homepage.advancedStore=cleanAdvancedStore(homepage.advancedStore);
       if(homepage.customerAuth!==undefined)homepage.customerAuth=cleanCustomerAuth(homepage.customerAuth);
-      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.tokens=normalized.tokens;layout.stylePresets=normalized.stylePresets;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"blocks")||Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")||Object.hasOwn(layout,"canvas")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.tokens=normalized.tokens;layout.stylePresets=normalized.stylePresets;layout.journey=normalized.journey;if(normalized.canvas)layout.canvas=normalized.canvas;else delete layout.canvas;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
       const oldLayout=s.brand.homepage?.layout||"{}";
-      if(homepage.layout!==undefined&&JSON.stringify(readDesign(oldLayout))!==JSON.stringify(readDesign(homepage.layout))){
+      const nextDesign=readDesign(homepage.layout),oldDesign=readDesign(oldLayout);
+      const canvasTemplate=nextDesign.canvas?.templateId;
+      if(canvasTemplate&&canvasTemplate!==oldDesign.canvas?.templateId){
+        const item=templateFor(state,canvasTemplate),fee=feeFor(state,item),license=s.templateLicenses?.[item.id];
+        const existing=s.lastTemplate===item.id||license?.status==="Approved";
+        if(item.published===false&&!existing)fail("This template is not published.",409);
+        if(fee>0&&!existing)fail("Executive approval is required for this template.",409);
+        if(fee===0&&!existing)(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
+      }
+      if(homepage.layout!==undefined&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
         const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
-        const versions=[{at:new Date().toISOString(),layout:readDesign(oldLayout)},...(recovery.versions||[])].slice(0,10);
+        const versions=[{at:new Date().toISOString(),layout:oldDesign},...(recovery.versions||[])].slice(0,10);
         while(JSON.stringify(versions).length>300000&&versions.length>1)versions.pop();
         s.designRecovery={...recovery,revision:recovery.revision+1,versions};
       }
@@ -2546,7 +2583,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       try {
         if (!row || typeof row !== "object") fail("Invalid product.");
         if (b.mode === "create") {
-          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published"];
+          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published","tags"];
           const data = Object.fromEntries(allowed.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
           return product(s,state,0,{...data,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:""},"POST",query);
         }
@@ -2555,10 +2592,18 @@ function route(state, parts, query, method, b, authorizedShop) {
         const current=s.products.find(p=>p.id===row.id);
         if (!current) fail("Product unavailable.",404);
         if (!row.changes || typeof row.changes !== "object") fail("Missing changes.");
-        const allowed=["price","costPrice","stock","category","lowStockThreshold","published","barcode"];
+        const allowed=["price","costPrice","stock","category","lowStockThreshold","published","barcode","tags","addTags","removeTags"];
         if (!Object.keys(row.changes).length || Object.keys(row.changes).some(k=>!allowed.includes(k))) fail("Unsupported bulk field.");
         if (current.variants?.length && Object.hasOwn(row.changes,"stock")) fail("Edit variant stock individually.");
-        return product(s,state,row.id,{...current,...row.changes,version:row.version},"PUT",query);
+        const {addTags,removeTags,...changes}=row.changes;
+        if (Object.hasOwn(row.changes,"addTags") || Object.hasOwn(row.changes,"removeTags")) {
+          if (Object.hasOwn(changes,"tags")) fail("Choose a tag operation or replace tags, not both.");
+          const added = Object.hasOwn(row.changes,"addTags") ? normalizeProductTags(addTags) : [];
+          const removed = new Set((Object.hasOwn(row.changes,"removeTags") ? normalizeProductTags(removeTags) : []).map(productTagKey));
+          if (!added.length && !removed.size) fail("Enter at least one product tag.");
+          changes.tags = normalizeProductTags([...(current.tags || []),...added].filter(tag=>!removed.has(productTagKey(tag))));
+        }
+        return product(s,state,row.id,{...current,...changes,version:row.version},"PUT",query);
       } catch(e) { fail("Row "+(i+1)+": "+e.message,e.status||400); }
     });
   }
@@ -2645,7 +2690,8 @@ function route(state, parts, query, method, b, authorizedShop) {
     if(arg==="bulk"&&method==="POST"){
       if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>50||new Set(b.ids).size!==b.ids.length||!["Confirmed","Processing","Shipped","Delivered"].includes(b.status))fail("Check bulk order selection.");
       const rows=b.ids.map(id=>s.orders.find(o=>o.id===id));
-      if(rows.some(o=>!o||o.status==="Cancelled"||o.returns?.some(r=>r.status!=="Rejected")))fail("Bulk update contains unavailable orders.",409);
+      if(rows.some(o=>!o||o.pos||o.status==="Cancelled"||o.returns?.some(r=>r.status!=="Rejected")))fail("Bulk update contains unavailable orders.",409);
+      for(const o of rows)requireFraudRelease(o);
       const sequence=["Pending","Confirmed","Processing","Shipped","Delivered"];
       if(rows.some(o=>sequence.indexOf(o.status)>sequence.indexOf(b.status)))fail("Bulk updates cannot move orders backwards.",409);
       for(const o of rows){o.status=b.status;o.updatedAt=new Date().toISOString();}
@@ -2655,14 +2701,17 @@ function route(state, parts, query, method, b, authorizedShop) {
     const o = s.orders.find((x) => x.id === Number(arg));
     if (!o) fail("Order unavailable.", 404);
     if (method === "GET") return o;
+    if(o.pos)fail("Manage this retail order in Point of Sale.",409);
+    if((action==="status"&&b.status!=="Cancelled")||["tracking","digital-fulfilled"].includes(action))requireFraudRelease(o);
     if(action==="edit"&&method==="PATCH"){
+      if(o.b2b)fail("Wholesale quote orders cannot be edited. Cancel and request a replacement quotation.",409);
       if(!["Pending","Confirmed","Processing"].includes(o.status)||o.paymentVerified||o.refunds?.length||o.returns?.length||!["Unbooked","Not required"].includes(o.booking)||o.digitalFulfilled)fail("Order cannot be edited after payment verification, shipment or return activity.",409);
       if((o.updatedAt||o.createdAt)!==b.revision)stale();
       if(!text(b.customerName,160)||!text(b.phone,32)||!text(b.address,600)||!text(b.city,160))fail("Check delivery details.");
       if(Array.isArray(b.items)){
         if(!o.isCod||o.couponDiscount||o.newsletterDiscount)fail("Item editing is available for undiscounted COD orders only; use replacement orders otherwise.",409);
         if(!Number.isFinite(b.expectedTotal)||b.expectedTotal<0)fail("Review updated total.");
-        const input=manualOrderInput({...b,requestId:freshId(),paymentMethod:o.paymentMethod,paymentReference:o.paymentReference});
+        const input=manualOrderInput({...b,requestId:freshId(),paymentMethod:o.paymentMethod,paymentReference:o.paymentReference});input.country=o.country||"PK";input.fulfillment=o.fulfillment||"delivery";
         // Restore original reservations, then run the same authoritative checkout.
         // Any failure rolls back the entire workspace transaction.
         for(const item of o.items){
@@ -2679,11 +2728,11 @@ function route(state, parts, query, method, b, authorizedShop) {
         const replacement=checkout(s,state,{...input,source:o.source||"Manual",socialAttribution:o.socialAttribution});
         s.orders=s.orders.filter(row=>row!==replacement);
         if(s.reportCosts){s.reportCosts[String(o.id)]=s.reportCosts[String(replacement.id)];delete s.reportCosts[String(replacement.id)];}
-        for(const k of ["items","subtotal","shipping","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
+        for(const k of ["items","subtotal","shipping","tax","total","weightKg","courier","booking","expectedTotal"])o[k]=replacement[k];
         o.city=input.city;
       }else if(String(b.city).trim().toLowerCase()!==String(o.city).trim().toLowerCase())fail("Use item editing to recalculate shipping or create a replacement order.",409);
       o.customerName=b.customerName.trim();o.phone=b.phone.trim();o.address=b.address.trim();
-      o.updatedAt=new Date().toISOString();return o;
+      rescreenOrder(s,o);o.updatedAt=new Date().toISOString();return o;
     }
     if(action==="returns"&&method==="POST"){
       if(!text(b.requestId,80)||!text(b.reason,500)||!["Shipped","Delivered"].includes(o.status))fail("Returns require a shipped or delivered order and a reason.");
@@ -2814,3 +2863,33 @@ export {
   seed,
   store
 };
+// Trusted authenticated POS only. Uses the same inventory allocation,
+// reservations, bundle refresh and cost snapshot as the commerce engine.
+export function posStock(s,p,v,warehouse){
+ if(!p||p.productType==="digital")return 0;
+ if(p.productType==="bundle")return Math.min(availableStock(s,p),...(p.bundleItems||[]).map(i=>{const child=s.products.find(x=>x.id===i.productId);return child&&!child.variants?.length&&child.productType!=="bundle"&&child.productType!=="digital"?Math.floor(posStock(s,child,null,warehouse)/i.quantity):0;}));
+ return Math.max(0,Math.min(availableStock(s,p,v),allocation(v||p)[warehouse]||0));
+}
+export function posItems(s,requested,warehouse,commit=false,reference=""){
+ const seen=new Set();if(!Array.isArray(requested)||!requested.length||requested.length>100)fail("Add between 1 and 100 retail lines.");
+ // Check aggregate demand, including overlapping bundle components, before writing.
+ const demand=new Map(),add=(p,v,qty)=>{const key=JSON.stringify([p.id,v?.id||null]),old=demand.get(key);demand.set(key,{p,v,qty:(old?.qty||0)+qty});};
+ const items=requested.map(i=>{
+  const p=s.products.find(x=>x.id===i.productId);if(!p||p.productType==="digital"||!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>10000)fail("Invalid retail item.",409);
+  const v=variantFor(p,i.variantId),key=JSON.stringify([p.id,v?.id||null]);if(seen.has(key))fail("Combine duplicate retail lines.");seen.add(key);
+  if(posStock(s,p,v,warehouse)<i.quantity)fail("Retail warehouse stock changed.",409);
+  const bundleComponents=p.productType==="bundle"?p.bundleItems.map(x=>{const child=s.products.find(y=>y.id===x.productId),quantity=x.quantity*i.quantity;if(!child||child.variants?.length||child.productType==="digital"||child.productType==="bundle")fail("Invalid bundle.",409);add(child,null,quantity);return {productId:child.id,quantity,warehouses:[{warehouseId:warehouse,quantity}]};}):null;
+  if(!bundleComponents)add(p,v,i.quantity);
+  if(!Number.isFinite(p.salePrice)||p.salePrice<0)fail("Invalid retail price.");
+  return {id:p.id,productId:p.id,productName:p.name+(v?" / "+v.label:""),productType:p.productType||"physical",...(v?{variantId:v.id,variantLabel:v.label,sku:v.sku}:{}),quantity:i.quantity,unitPrice:p.salePrice,listPrice:Math.max(p.price||0,p.salePrice),weightKg:p.weightKg||0,...(bundleComponents?{bundleComponents}:{warehouses:[{warehouseId:warehouse,quantity:i.quantity}]})};
+ });
+ for(const {p,v,qty} of demand.values())if(posStock(s,p,v,warehouse)<qty)fail("Combined retail demand exceeds warehouse stock.",409);
+ if(commit){for(const {p,v,qty} of demand.values()){takeWarehouse(v||p,qty,[warehouse]);if(v)v.stock-=qty;inventoryMovement(p,p.stock,p.stock-qty,"POS sale",reference);p.stock-=qty;p.version=(p.version||0)+1;}refreshBundles(s);}
+ return items;
+}
+export function posRestore(s,item,quantity,warehouse,reference){
+ const parts=item.bundleComponents?item.bundleComponents.map(x=>({productId:x.productId,quantity:x.quantity/item.quantity*quantity})): [{productId:item.productId,variantId:item.variantId,quantity}];
+ for(const x of parts){const p=s.products.find(y=>y.id===x.productId);if(!p||p.productType==="bundle"||p.productType==="digital"||!Number.isSafeInteger(x.quantity)||x.quantity<1||!Number.isSafeInteger(p.stock+x.quantity))fail("Original retail inventory requires manual review.",409);const v=variantFor(p,x.variantId);restoreWarehouse(v||p,x.quantity,[{warehouseId:warehouse,quantity:x.quantity}]);if(v)v.stock+=x.quantity;inventoryMovement(p,p.stock,p.stock+x.quantity,"POS return",reference);p.stock+=x.quantity;p.version=(p.version||0)+1;}
+ refreshBundles(s);
+}
+export function posOrderNumber(s,id,at){let journey;try{journey=JSON.parse(s.brand.homepage?.layout||"{}").journey;}catch{}return formatOrderNumber(id,at,readJourney(journey).number);}

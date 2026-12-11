@@ -9,6 +9,7 @@ import { GalleryEditor } from "./ProductMedia";
 import StoreLanguages from "./StoreLanguages";
 import StoreBrandFields from "./StoreBrandFields";
 import PostExToken from "./PostExToken";
+import {regionalCourierId} from "../../checkout-service/globalMarkets.mjs";
 import { pagesLocation, pagesStoreUrl } from "./pagesLocation";
 import { link, local } from "./navigation";
 import React, { useState } from "react";
@@ -21,6 +22,7 @@ export default function Settings({ tab, settings, reload, products = [], guided=
   const [slideBusy, setSlideBusy] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
   const a = useAction();
+  const allowed=settings.region?.allowedCouriers;const canCourier=name=>!allowed||allowed.some(c=>c.id===regionalCourierId(name));
   const target = local && pagesLocation();
   const patchBrand = (key, value) => setBrand((b) => ({ ...b, [key]: value }));
   const patch = (key, value) => setCfg((c) => ({ ...c, [key]: value }));
@@ -47,6 +49,7 @@ export default function Settings({ tab, settings, reload, products = [], guided=
   }
   function add(list) {
     const name = custom.trim();
+    if(list==="couriers"&&!canCourier(name)){a.setMessage("Courier not enabled by Executive for this country.");return;}
     if (
       !name ||
       cfg[list].some((x) => x.name.toLowerCase() === name.toLowerCase())
@@ -251,16 +254,16 @@ export default function Settings({ tab, settings, reload, products = [], guided=
               ))}
             </section>
             <section className="panel form">
-              <h3>Courier providers</h3>
+              <h3>Courier providers</h3>{settings.region&&<p>Business region: {settings.region.businessCountryName} · Courier availability managed by Executive.</p>}{allowed?.filter(c=>c.id!=="custom"&&!cfg.couriers.some(x=>regionalCourierId(x.name)===c.id)).map(c=><button key={c.id} type="button" className="secondary" onClick={()=>patch("couriers",[...cfg.couriers,{name:c.name,enabled:false,pickupCode:"",notes:"",apiUrl:""}])}>+ {c.name}</button>)}
               <Select
                 label="Default shipper"
                 values={cfg.couriers
-                  .filter((x) => x.enabled)
+                  .filter((x) => x.enabled&&canCourier(x.name))
                   .map((x) => x.name)}
                 value={cfg.defaultShipper}
                 onChange={(e) => patch("defaultShipper", e.target.value)}
               />
-              {cfg.couriers.map((c, i) => (
+              {cfg.couriers.map((c, i) => canCourier(c.name)&&(
                 <fieldset key={i}>
                   <legend>{c.name}</legend>
                   <label className="check">
@@ -275,10 +278,10 @@ export default function Settings({ tab, settings, reload, products = [], guided=
                           ...cfg,
                           couriers,
                           defaultShipper: couriers.some(
-                            (x) => x.name === cfg.defaultShipper && x.enabled,
+                            (x) => x.name === cfg.defaultShipper && x.enabled&&canCourier(x.name),
                           )
                             ? cfg.defaultShipper
-                            : couriers.find((x) => x.enabled)?.name || "",
+                            : couriers.find((x) => x.enabled&&canCourier(x.name))?.name || "",
                         });
                       }}
                     />
@@ -310,7 +313,7 @@ export default function Settings({ tab, settings, reload, products = [], guided=
                   /></>}
                 </fieldset>
               ))}
-              <div className="actions">
+              {canCourier("custom")&&<div className="actions">
                 <Field
                   label="Custom courier name"
                   value={custom}
@@ -323,7 +326,7 @@ export default function Settings({ tab, settings, reload, products = [], guided=
                 >
                   Add courier
                 </button>
-              </div>
+              </div>}
             </section>
             <section className="panel form">
               <h3>WhatsApp confirmation</h3>
@@ -359,7 +362,7 @@ export default function Settings({ tab, settings, reload, products = [], guided=
               Save shipping &amp; couriers
             </button>
           </form>
-          {guided&&<PostExToken settings={settings} guided selected={cfg.couriers.filter(c=>c.enabled).map(c=>c.name)}/>}
+          {guided&&<PostExToken settings={settings} guided selected={cfg.couriers.filter(c=>c.enabled&&canCourier(c.name)).map(c=>c.name)}/>}
         </>
       ) : (
         <section className="panel">

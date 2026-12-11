@@ -3,11 +3,18 @@
   "main": "./worker.mjs",
   "compatibility_date": "2026-11-30",
   "workers_dev": true,
+  "ai": { "binding": "AI" },
   "keep_vars": true,
   "triggers": { "crons": ["*/5 * * * *"] },
 
   "vars": {
     "CUSTOM_DOMAIN_SELF_SERVICE": "false",
+    "WORKSPACE_HELP_AI_ENABLED": "true",
+    "WORKSPACE_DESIGN_AI_PROVIDER": "pool",
+    "WORKSPACE_DESIGN_OPENAI_WEB_SEARCH": "false",
+    "WORKSPACE_DESIGN_ALLOW_PAID_OPENAI": "false",
+    "WORKSPACE_HELP_VISION_MODEL": "@cf/qwen/qwen3.8-27b",
+    "WORKSPACE_HELP_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "PAGES_ORIGIN": "https://storeengine-dev-web.pages.dev",
     "FIREBASE_PROJECT_ID": "buildzy-dev",
     "FIREBASE_API_KEY": "AIzaSyBIjP8X-lth8USuMXf6bNDRpEo-RSln5k4",

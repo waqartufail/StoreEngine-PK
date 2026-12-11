@@ -1,3 +1,4 @@
+import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import { link, engineFavicon, local } from "./navigation";
 import React, { useEffect, useState } from "react";
 import { themes } from "./themes";
@@ -55,7 +56,7 @@ export async function api(path, method = "GET", body) {
         }[res.status] ||
         "The request failed. Please try again.",
     );
-    err.status = res.status;
+    err.status = res.status;err.tenantMaintenance=result?.status==="tenant-maintenance";
     if ([401, 403].includes(res.status) && !path.startsWith("/auth/"))
       window.dispatchEvent(
         new CustomEvent("access-lost", { detail: err.message }),
@@ -102,13 +103,19 @@ export function useTheme(brand,role) {
     if (!favicon.parentNode) document.head.appendChild(favicon);
   }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug,role]);
 }
-export function Header({ brand, children, design, menuRow }) {
+export function Header({ brand, children, design, menuRow, canvasSearch, canvasTools }) {
+  const h=design?.canvas?.header,use=!!h?.useCustom;
+  const colors=headerTokens(h);
+  const hideName=use?!h.textOnly&&!h.showName:design?.logoText==="hidden";
   return (
-    <header className="top" data-section={design && "header"} data-logo-align={design?.logoAlign}>
-      <div className="brand" data-logo-text={design?.logoText}>
-        <img className="logo" src={brand?.logo || engineFavicon} data-shape={design?.logoShape} data-size={design?.logoSize} alt={design?.logoText==="hidden" ? brand?.name : ""} />
-        <span>{brand?.name || "E-Com Store Engine"}</span>
+    <header className={"top"+(use?" bzCanvasLogoApplied":"")+(canvasTools?" bzCanvasSearchHeader":"")} data-search-slot={canvasTools&&canvasSearch?design.canvas.search:undefined} data-section={design && "header"}
+      data-canvas-hover={use?h.hover:undefined} data-logo-align={use?undefined:design?.logoAlign} data-desktop={use?h.desktop:undefined} data-mobile={use?h.mobile:undefined}
+      style={use?{"--bz-logo-width":h.desktopWidth+"px","--bz-logo-mobile":h.mobileWidth+"px","--bz-logo-bg":colors.fill,"--bz-logo-color":colors.ink}:undefined}>
+      <div className="brand bzCanvasEffectTarget" data-logo-text={use?(hideName?"hidden":"beside"):design?.logoText}>
+        {!(use&&h.textOnly)&&<img className="logo" src={(use&&h.logo)||brand?.logo||engineFavicon} data-shape={use?h.fit:design?.logoShape} data-size={use?undefined:design?.logoSize} alt={hideName?brand?.name:""}/>}
+        {!hideName&&<span>{brand?.name || "E-Com Store Engine"}</span>}
       </div>
+      {canvasTools&&<div className="bzCanvasHeaderSearch">{canvasTools}</div>}
       <nav className="nav">{children}</nav>{menuRow}
     </header>
   );
