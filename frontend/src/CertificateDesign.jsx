@@ -1,3 +1,4 @@
+import {certificateQrMatrix} from "../../checkout-service/certificateQr.mjs";
 import {certificateLocale,issuedCertificateLocale,defaultCertificateLanguage} from "../../checkout-service/certificateLocales.mjs";
 import React from "react";
 import {CertificateFrame,CertificateMedal,CertificateRibbon} from "./CertificateArtwork";
@@ -24,6 +25,7 @@ const styles={
 // Preview only. The certificate registry must authorize issuance independently.
 export default function CertificateDesign({policy,provider="",recipient="Sample recipient",store="Sample store",environment="DEV",language=defaultCertificateLanguage,documentRecord=null}){
  const issued=!!documentRecord;
+ const qr=issued&&documentRecord.verificationUrl?certificateQrMatrix(documentRecord.verificationUrl):null;
  const locale=issued?issuedCertificateLocale(language):certificateLocale(language);
  if(issued&&(documentRecord.language!==language||documentRecord.policyId!==policy.id||documentRecord.provider!==provider||documentRecord.recipient!==recipient||documentRecord.store!==store||documentRecord.environment!==environment||!documentRecord.id||!documentRecord.issuedAt))throw Error("Invalid certificate document record");
  const [Symbol]=styles[policy.id]||[Award];
@@ -46,7 +48,7 @@ export default function CertificateDesign({policy,provider="",recipient="Sample 
   <CertificateRibbon>{localizedTitle}</CertificateRibbon>
   {!side&&scene}
   <p className="bzCertStore">{locale.store}: <bdi>{store}</bdi></p>
-  {issued&&<div className="bzCertIssuedDetails"><p>{locale.issuedBy}</p><p>{locale.certificateId}: <bdi dir="ltr">{documentRecord.id}</bdi></p><p>{locale.issueDate}: <bdi>{new Intl.DateTimeFormat(language,{dateStyle:"long",timeZone:"UTC"}).format(new Date(documentRecord.issuedAt))}</bdi></p><small>{locale.endorsementNotice}</small></div>}
+  {issued&&<div className="bzCertIssuedDetails"><p>{locale.issuedBy}</p><p>{locale.certificateId}: <bdi dir="ltr">{documentRecord.id}</bdi></p><p>{locale.issueDate}: <bdi>{new Intl.DateTimeFormat(language,{dateStyle:"long",timeZone:"UTC"}).format(new Date(documentRecord.issuedAt))}</bdi></p><small>{locale.endorsementNotice}</small>{qr&&<a className="bzCertVerificationQr" href={documentRecord.verificationUrl} target="_blank" rel="noopener noreferrer" aria-label="Verify certificate ID"><svg viewBox="0 0 49 49" role="img" aria-label="Certificate verification QR code" shapeRendering="crispEdges"><rect width="49" height="49" fill="white"/><path fill="#111" d={qr.flatMap((row,y)=>row.map((v,x)=>v?"M"+(x+4)+" "+(y+4)+"h1v1h-1z":"")).join("")}/></svg><span>Verify ID</span></a>}</div>}
   <footer>{issued?(env!=="PROD"?locale.testNotice:locale.issuedBy):locale.previewNotice}{env!=="PROD"&&<> · <bdi>{env}</bdi> {locale.environment}</>}</footer>
  </article>;
 }
