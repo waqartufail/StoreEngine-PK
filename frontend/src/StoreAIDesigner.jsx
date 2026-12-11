@@ -13,6 +13,8 @@ const maxPrompt=AI_CANVAS_PROMPT_LIMIT;
 const failures={
  "design-openai-not-configured":"OpenAI isn’t configured by the platform owner. Your prompt is still here.",
  "design-provider-auth":"OpenAI rejected the connection. Ask the platform owner to check its API credentials and model access.",
+ "design-provider-model":"The OpenAI project does not have access to the design model. Ask the platform owner to check model access.",
+ "design-provider-billing":"The OpenAI project has insufficient API quota. Ask the platform owner to check API billing and limits.",
  "design-provider-quota":"OpenAI’s rate or billing limit was reached. Your draft hasn’t changed.",
  "design-provider-unavailable":"The AI provider couldn’t complete this request. No starter was substituted.",
  "design-unusable":"AI answered, but didn’t return a usable Buildzy design. No starter was substituted.",

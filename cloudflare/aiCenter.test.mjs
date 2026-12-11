@@ -217,7 +217,7 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
  const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",
    WORKSPACE_DESIGN_AI_PROVIDER:"openai",WORKSPACE_DESIGN_OPENAI_WEB_SEARCH:"true",
    AI:{run:async()=>assert.fail("A Design request must not call Meta")}};
- let status=200,invalid=false;
+ let status=200,invalid=false,errorCode=null;
  const wrap=(content,extra=[])=>({status:"completed",output:[...extra,{type:"message",role:"assistant",content}]});
  t.mock.method(globalThis,"fetch",async(url,opts)=>{
    assert.equal(url,"https://api.openai.com/v1/responses");
@@ -225,7 +225,7 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
    const request=JSON.parse(opts.body);
    assert.equal(request.store,false);assert.equal(request.model,"gpt-5.4-mini");
    calls.push(request);
-   if(status!==200)return new Response("provider detail that must not leak",{status});
+   if(status!==200)return Response.json({error:{code:errorCode,message:"provider detail that must not leak"}},{status});
    if(request.tools){
      assert.deepEqual(request.tools[0].filters.allowed_domains,["merchantfashion.com"]);
      assert.doesNotMatch(request.input,/not-for-model|private-catalog/);
@@ -234,7 +234,10 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
        {type:"url_citation",url:"https://unrelated.example/"}
      ]}],[{type:"web_search_call",status:"completed"}]));
    }
-   if(request.input==="Synthetic Buildzy OpenAI connection test.")return Response.json(wrap([{type:"output_text",text:"OK"}]));
+   if(request.input==="Synthetic Buildzy OpenAI connection test."){
+     assert.equal(request.reasoning.effort,"none");
+     return Response.json(wrap([{type:"output_text",text:"OK."}]));
+   }
    assert.equal(request.text.format.type,"json_object");
    assert.doesNotMatch(request.input[0].content[0].text,/not-for-model|private-catalog/);
    return Response.json(wrap([{type:"output_text",text:JSON.stringify(invalid?{sections:[]}:proposal)}]));
@@ -268,5 +271,17 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
    assert.equal((await workspaceHelpAI(env,16,"POST",{...request,question:"A fashion store"})).status,"design-unusable");
    const test=await aiProviderStatus(env,"POST",{operation:"probe-design",confirm:true});
    assert.equal(test.probe,"Passed");assert.equal(test.designConfigured,true);
+   assert.equal(test.enabled,false);
+   for(const [http,code,message] of [
+     [401,null,/API key or permissions/],
+     [404,"model_not_found",/did not find the design model/],
+     [429,"insufficient_quota",/insufficient API quota/],
+     [429,"rate_limit_exceeded",/rate or quota limit/],
+     [400,"invalid_request_error",/invalid API request/]
+   ]){
+     status=http;errorCode=code;
+     await assert.rejects(aiProviderStatus(env,"POST",{operation:"probe-design",confirm:true}),e=>
+       e.status===503&&message.test(e.message)&&!e.message.includes("must not leak"));
+   }
  }finally{db.sql.close();}
 });

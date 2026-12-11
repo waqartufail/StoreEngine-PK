@@ -16,7 +16,12 @@ async function reply(config,body,timeout){
  }catch{throw error("design-provider-unavailable");}
  if(!res.ok){
   if(res.status===401||res.status===403)throw error("design-provider-auth");
-  if(res.status===429)throw error("design-provider-quota");
+  if(res.status===404)throw error("design-provider-model");
+  if(res.status===429){
+   let code;try{code=(await res.json())?.error?.code;}catch{}
+   throw error(code==="insufficient_quota"?"design-provider-billing":"design-provider-quota");
+  }
+  if(res.status===400||res.status===422)throw error("design-provider-request");
   throw error("design-provider-unavailable");
  }
  let result;try{result=await res.json();}catch{throw error("design-unusable");}
@@ -52,6 +57,6 @@ export async function researchOpenAIDesign(config,host){
  }catch{return null;}
 }
 export async function probeOpenAIDesign(config){
- const result=await reply(config,{instructions:"Return exactly the word OK.",input:"Synthetic Buildzy OpenAI connection test.",reasoning:{effort:"low"},max_output_tokens:160},12_000);
- return result.text==="OK";
+ const result=await reply(config,{instructions:"Return exactly the word OK.",input:"Synthetic Buildzy OpenAI connection test.",reasoning:{effort:"none"},max_output_tokens:64},12_000);
+ return !!result.text;
 }

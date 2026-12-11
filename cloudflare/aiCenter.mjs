@@ -144,7 +144,7 @@ export async function workspaceHelpAI(env,storeId,method,b={},now=Date.now()){
        ],temperature:0.2,max_tokens:2800,...(referenceImage?{reasoning_effort:"low"}:{})});
        body=result?.response??result?.choices?.[0]?.message?.content;
      }
-   }catch(e){return noHelp(forceOpenAI&&["design-provider-auth","design-provider-quota","design-unusable","design-refused"].includes(e?.code)?e.code:"design-provider-unavailable");}
+   }catch(e){return noHelp(forceOpenAI&&["design-provider-auth","design-provider-model","design-provider-billing","design-provider-quota","design-unusable","design-refused"].includes(e?.code)?e.code:"design-provider-unavailable");}
    try{proposal=validateAICanvasDraft(typeof body==="string"&&body.length<=12000?JSON.parse(body.trim().replace(/^\`\`\`(?:json)?\s*|\s*\`\`\`$/gi,"")):body);}
    catch{return noHelp("design-unusable");}
    if(!proposal)return noHelp("design-unusable");
@@ -178,11 +178,20 @@ export async function aiProviderStatus(env,method,b={},now=Date.now()){
  if(!["probe","probe-help","probe-design"].includes(b.operation)||b.confirm!==true)fail("Confirm a synthetic provider connection test.",400);
  const design=b.operation==="probe-design";
  const selected=design?designOpenAI:b.operation==="probe-help"?modelHelp:provider(env)?env.AI_CENTER_MODEL:null;
- if(!selected)fail("AI provider disabled or not configured.",503);
+ if(!selected)fail(design?"OpenAI Design is not configured on this API Worker. Verify the secret is deployed on the same environment.":"AI provider disabled or not configured.",503);
  const z=await db.prepare("INSERT INTO ai_center_usage(store_id,day,count) VALUES(0,?,1) ON CONFLICT(store_id,day) DO UPDATE SET count=count+1 WHERE count<?").bind(day,limit).run();if(z.meta?.changes!==1)fail("Platform AI quota exhausted.",429);
  if(design){
    let ok=false;try{ok=await probeOpenAIDesign(selected);}catch(e){
-     fail(e?.code==="design-provider-auth"?"OpenAI rejected its credentials or model permission.":e?.code==="design-provider-quota"?"OpenAI rate or billing quota was reached.":"OpenAI Design connection failed.",503);
+     const issues={
+       "design-provider-auth":"OpenAI rejected the API key or permissions. Check the key’s project and Responses API write access.",
+       "design-provider-model":"OpenAI did not find the design model. Check that the key’s project has access to "+selected.model+".",
+       "design-provider-billing":"OpenAI reports insufficient API quota. Check API billing, available credits, and limits on the key’s project.",
+       "design-provider-quota":"OpenAI rate or quota limit reached. Check project usage and limits before retrying.",
+       "design-provider-request":"OpenAI rejected Buildzy’s diagnostic request (invalid API request).",
+       "design-unusable":"OpenAI responded but did not complete the diagnostic.",
+       "design-refused":"OpenAI declined the diagnostic prompt."
+     };
+     fail(issues[e?.code]||"OpenAI Design did not receive a usable response from OpenAI. Check provider status and retry once.",503);
    }
    if(!ok)fail("OpenAI did not return the expected diagnostic response.",502);
    return {...await view(),probe:"Passed"};
