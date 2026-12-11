@@ -19,11 +19,19 @@ zh:["注册 Safepay 商户账户并完成入驻。","从官方商户后台获取
 };
 // Browser-native translation processes only public guide text, never merchant data.
 export async function translatePublicSteps(steps,lang){
- if(lang==="en")return steps;
- if(lang==="roman")throw Error("Roman Urdu requires authored translations");
+ if(!Array.isArray(steps)||steps.some(s=>typeof s!=="string"||!s.trim()))throw Error("Invalid public guide text");
+ if(lang==="en")return [...steps];
+ if(!["ur","ar","hi","fr","es","zh"].includes(lang))throw Error("Language requires authored translations");
+ if(!steps.length)return [];
  const T=globalThis.Translator;if(!T?.create)throw Error("Translator unavailable");
- const opts={sourceLanguage:"en",targetLanguage:lang==="zh"?"zh":lang};
+ const opts={sourceLanguage:"en",targetLanguage:lang};
  if(T.availability&&await T.availability(opts)==="unavailable")throw Error("Language unavailable");
  const translator=await T.create(opts);
- try{return await Promise.all(steps.map(s=>translator.translate(s)))}finally{translator.destroy?.()}
+ try{
+  // Bound concurrency for long product and marketplace guides; retain slot order.
+  const result=[];
+  for(let i=0;i<steps.length;i+=4)result.push(...await Promise.all(steps.slice(i,i+4).map(s=>translator.translate(s))));
+  if(result.length!==steps.length||result.some(s=>typeof s!=="string"||!s.trim()))throw Error("Incomplete guide translation");
+  return result;
+ }finally{translator.destroy?.()}
 }
