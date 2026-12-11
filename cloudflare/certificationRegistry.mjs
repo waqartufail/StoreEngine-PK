@@ -63,5 +63,25 @@ export async function certificateDocument(db,env,shop,id,language=defaultCertifi
  if(!row||row.environment!==environment||row.id!==id||!row.id.startsWith("BZ-"+environment+"-"))fail("Certificate unavailable.",404);
  const policy=certificationCatalog.find(p=>p.key===row.policy_key);
  if(!policy||policy.provider!==row.provider||!row.recipient||!row.store_name||!Number.isFinite(Date.parse(row.issued_at)))fail("Certificate record requires review.",409);
- return {id:row.id,policyKey:policy.key,policyId:policy.id,provider:row.provider,recipient:row.recipient,store:row.store_name,issuedAt:row.issued_at,environment,language:locale.language,dir:locale.dir,title:locale.titles[policy.id],testOnly:environment!=="PROD",issuer:"Buildzy"};
+ return {id:row.id,policyKey:policy.key,policyId:policy.id,provider:row.provider,recipient:row.recipient,store:row.store_name,issuedAt:row.issued_at,environment,language:locale.language,dir:locale.dir,title:locale.titles[policy.id],testOnly:environment!=="PROD",issuer:"Buildzy",verificationUrl:certificateVerificationUrl(env,row.id)};
+}
+
+export function certificateVerificationUrl(env,id){
+ const url=new URL("/api/cert",env.PAGES_ORIGIN);
+ if(url.protocol!=="https:"||url.username||url.password)throw Object.assign(Error("Certificate verification origin unavailable."),{status:409});
+ url.searchParams.set("id",id);
+ return url.href;
+}
+// Public ID lookup deliberately omits merchant names, email and store identifiers.
+// It confirms record status, not possession of a PDF or third-party endorsement.
+export async function verifyCertificateId(db,env,id){
+ const environment=certificateEnvironment(env);
+ if(environment==="UNVERIFIED")throw Object.assign(Error("Certificate verification unavailable."),{status:503});
+ if(typeof id!=="string"||!/^BZ-(DEV|QA|PROD)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)||!id.startsWith("BZ-"+environment+"-"))return {status:"not-found"};
+ await initCertificates(db);
+ const row=await db.prepare("SELECT id,policy_key,environment,provider,issued_at,revoked_at FROM certification_registry WHERE id=? AND environment=?").bind(id,environment).first();
+ if(!row)return {status:"not-found"};
+ const policy=certificationCatalog.find(p=>p.key===row.policy_key&&p.provider===row.provider);
+ if(!policy||!Number.isFinite(Date.parse(row.issued_at)))return {status:"unavailable"};
+ return {status:row.revoked_at?"revoked":environment==="PROD"?"issued":"test-only",id:row.id,title:policy.title,provider:row.provider,issuedAt:row.issued_at,environment,issuer:"Buildzy",testOnly:environment!=="PROD"};
 }
