@@ -1,6 +1,7 @@
 import React from "react";
 import ChannelIcon from "./ChannelIcon";
 import socialPaths from "./socialIcons.json";
+import {paymentCertificateLogos,paymentCertificateLogo} from "./paymentCertificateLogos.mjs";
 import {Package,ShoppingBag,Smartphone,Video,Camera,Globe,RefreshCw,Barcode,Truck,ShieldCheck,CreditCard,Wallet,Lock,Building2,Receipt,CheckCircle,Link2,ShoppingCart} from "lucide-react";
 const channels={
 amazon:["Amazon","#ff9900",Package,Truck,"Inventory • Fulfillment"],
@@ -26,7 +27,9 @@ telr:["Telr","#008b80",CreditCard,Globe,"Payment gateway"],
 hyperpay:["HyperPay","#6235a5",CreditCard,ShieldCheck,"Payment gateway"],
 moyasar:["Moyasar","#286cb4",CreditCard,Receipt,"Online payments"]
 };
-export const certificateProviderIds={channels:Object.keys(channels),payments:Object.keys(payments)};
+export const certificateProviderIds={channels:Object.keys(channels),payments:Object.keys(paymentCertificateLogos)};
+if(certificateProviderIds.payments.some(id=>!Object.hasOwn(payments,id))||Object.keys(payments).length!==certificateProviderIds.payments.length)throw Error("CERT-08: provider identity and logo mapping mismatch.");
+export function certificateProviderLogo(kind,id){return kind==="payments"?paymentCertificateLogo(id):null;}
 export function providerIdentity(kind,id){
  const catalog=kind==="channels"?channels:kind==="payments"?payments:null;
  return catalog&&Object.hasOwn(catalog,id)?catalog[id]:null;
