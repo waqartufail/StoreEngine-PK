@@ -205,10 +205,10 @@ try{
     await launcher.click();
     if(width>600){
       const transfer=await page.evaluateHandle(()=>new DataTransfer());
-      await toolbox.getByRole("button",{name:"Hero banner",exact:true}).dispatchEvent("dragstart",{dataTransfer:transfer});
+      await toolbox.locator('.bzVisualTools button[data-canvas-block-type="hero"]').dispatchEvent("dragstart",{dataTransfer:transfer});
       await stage.locator(".bzVisualEmpty").dispatchEvent("drop",{dataTransfer:transfer,clientX:240});
       await transfer.dispose();
-    }else await toolbox.getByRole("button",{name:"Hero banner",exact:true}).click();
+    }else await toolbox.locator('.bzVisualTools button[data-canvas-block-type="hero"]').click();
     await props.getByRole("heading",{name:"Hero banner",exact:true}).waitFor();
     await props.getByLabel("Title",{exact:true}).fill("Canvas test hero");
     await props.getByRole("button",{name:"Image left · Text right",exact:true}).click();
