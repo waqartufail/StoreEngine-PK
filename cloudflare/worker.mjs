@@ -1,4 +1,5 @@
 import {certificationStatus,issueEligibleCertificates} from "./certificationRegistry.mjs";
+import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
 import {marketplaceLivePayouts,runMarketplaceLivePayouts} from "./marketplaceLivePayouts.mjs";
 import {marketplaceSubscriptionOwner,marketplaceSubscriptionMerchant,processMarketplaceSubscriptionEvent} from "./marketplaceSubscriptions.mjs";
 import {marketplaceTestPayouts,runMarketplaceTestPayouts} from "./marketplaceTestPayouts.mjs";
@@ -658,16 +659,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Guide progress requires a live connection.",409);
       await throttle(db,"manual-progress:"+accessShop.id,120);
-      await db.prepare("CREATE TABLE IF NOT EXISTS manual_guide_progress (store_id INTEGER NOT NULL, step_key TEXT NOT NULL, PRIMARY KEY(store_id,step_key))").run();
-      if(method==="PUT"){
-        if(typeof b.key!=="string"||!(/^[A-Za-z0-9_-]{1,80}(?::[A-Za-z0-9_-]{1,80})?:[0-9]{1,2}$/).test(b.key)||typeof b.completed!=="boolean")fail("Invalid guide step.",400);
-        if(b.completed){const n=await db.prepare("SELECT COUNT(*) AS n FROM manual_guide_progress WHERE store_id=?").bind(accessShop.id).first();if(Number(n?.n)>=1000)fail("Guide progress limit reached.",409);await db.prepare("INSERT OR IGNORE INTO manual_guide_progress(store_id,step_key) VALUES (?,?)").bind(accessShop.id,b.key).run();}
-        else await db.prepare("DELETE FROM manual_guide_progress WHERE store_id=? AND step_key=?").bind(accessShop.id,b.key).run();
-      }
-      const rows=await db.prepare("SELECT step_key FROM manual_guide_progress WHERE store_id=?").bind(accessShop.id).all();
-      const steps=Object.fromEntries((rows.results||[]).map(r=>[r.step_key,true]));
+      const steps=method==="PUT"?await updateManualProgress(db,accessShop,b):await readManualProgress(db,accessShop);
       if(method==="PUT"&&b.completed)await issueEligibleCertificates(db,env,accessShop,steps);
-      return {country:accessShop.businessCountry||"PK",steps};
+      return manualProgressResponse(accessShop,steps);
     }
     if(api==="/admin/workspace-help"&&["GET","POST"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
