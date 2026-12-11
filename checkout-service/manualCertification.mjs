@@ -17,6 +17,14 @@ export const certificatePolicies=Object.freeze([
 // No module has passed the exhaustive screen/locale audit yet. Do not infer
 // readiness from the existence of a short guide or from arbitrary client keys.
 export const approvedCertificationCoverage=Object.freeze({});
+// Explicit DEV-only pilot for the existing Product Master learning checklist.
+// This is not an exhaustive control/locale audit and must never authorize PROD.
+export const devProductChecklist=Object.freeze({testPilot:true,requiredSteps:Object.freeze([
+ ...Array.from({length:11},(_,i)=>"cert09-v1-products:"+i),"details:0","details:1","warehouses:0"
+])});
+export function certificationCoverageFor(policy,environment){
+ return approvedCertificationCoverage[policy.key]||(environment==="DEV"&&policy.key==="products"&&policy.gate==="manual"?devProductChecklist:null);
+}
 export function certificationEnvironment(value){
  const env=String(value||"").trim().toLowerCase();
  return ({dev:"DEV",development:"DEV",qa:"QA",prod:"PROD",production:"PROD"})[env]||"UNVERIFIED";
@@ -24,8 +32,9 @@ export function certificationEnvironment(value){
 export function evaluateCertification({policy,coverage,steps,verification,environment}){
  const env=certificationEnvironment(environment);
  const required=coverage?.requiredSteps;
- const coverageReady=coverage?.audited===true&&Array.isArray(required)&&required.length>0&&new Set(required).size===required.length;
- const completed=coverageReady?required.filter(k=>steps?.[k]===true).length:0;
+ const pilot=env==="DEV"&&policy.key==="products"&&policy.gate==="manual"&&coverage===devProductChecklist;
+ const coverageReady=(coverage?.audited===true||pilot)&&Array.isArray(required)&&required.length>0&&new Set(required).size===required.length;
+ const completed=coverageReady?required.filter(k=>steps&&Object.hasOwn(steps,k)&&steps[k]===true).length:0;
  const checklistReady=coverageReady&&completed===required.length;
  const verificationReady=policy.gate==="manual"||(
  verification?.authoritative===true&&verification?.passed===true&&
@@ -38,7 +47,7 @@ export function evaluateCertification({policy,coverage,steps,verification,enviro
  if(!coverageReady)blockers.push("Full manual coverage audit pending");
  else if(!checklistReady)blockers.push("Required checklist incomplete");
  if(!verificationReady)blockers.push("Actual connectivity verification pending");
- return {eligible:!blockers.length,environment:env,completed,total:coverageReady?required.length:null,blockers};
+ return {eligible:!blockers.length,environment:env,completed,total:coverageReady?required.length:null,blockers,testPilot:pilot};
 }
 
 export const certificationProviders=Object.freeze({channels:Object.freeze(["amazon","tiktok","facebook","instagram","google","ebay","daraz"]),payments:Object.freeze(["safepay","jazzcash","easypaisa","stripe","paypal","adyen","razorpay","paytabs","payu","cashfree","telr","hyperpay","moyasar"])});
