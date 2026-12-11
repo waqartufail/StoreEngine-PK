@@ -46,9 +46,16 @@ try{
   const button=(name,within=page)=>within.getByRole("button",{name,exact:true});
   const bubble=button("Buildzy Help"),dialog=page.getByRole("dialog",{name:"Buildzy Help Assistant"}),thread=dialog.getByRole("log");
   const question=()=>dialog.getByRole("textbox");
+  const logo=async container=>{
+    const mark=container.locator("svg.buildzyMark.bzHelpBrandLogo");
+    await mark.waitFor();
+    assert.equal(await mark.getAttribute("aria-hidden"),"true");
+    const measured=await mark.boundingBox();
+    assert.ok(measured.width>=24&&Math.abs(measured.width-measured.height)<1,"Logo must remain visible and square");
+  };
   const ask=async text=>{await question().fill(text);await question().press("Enter");};
   await page.goto("https://help.test/admin#dashboard");
-  await bubble.click();await dialog.waitFor();
+  await logo(bubble);await bubble.click();await dialog.waitFor();await logo(dialog);
   assert.equal(await question().evaluate(el=>el.ownerDocument.activeElement===el),true);
   const dims=await dialog.boundingBox();assert.ok(dims.x>=0&&dims.y>=0&&dims.x+dims.width<=width+1);
   await button("Guide me on this screen",dialog).click();await thread.getByRole("heading",{name:"Read your dashboard"}).waitFor();
@@ -76,17 +83,17 @@ try{
   await button("Clear chat",dialog).click();await ask("How do I drag controls onto a blank page in Canvas?");
   await thread.getByRole("heading",{name:"Build and publish a page in Canvas"}).waitFor();
   await button("Open this screen",dialog).click();
-  await page.getByRole("main",{name:"Buildzy Canvas"}).waitFor();assert.equal(await bubble.count(),1);
+  await page.getByRole("main",{name:"Buildzy Canvas"}).waitFor();assert.equal(await bubble.count(),1);await logo(bubble);
   await bubble.click();await dialog.getByText("Buildzy Canvas",{exact:true}).waitFor();
   await ask("How do I add alternative text?");
   await thread.getByText(/use Exit Studio before switching/).waitFor();
   await question().press("Escape");await dialog.waitFor({state:"hidden"});
   assert.equal(await bubble.evaluate(el=>el===document.activeElement),true);
-  await page.goto("https://help.test/executive");await bubble.click();await button("Guide me on this screen",dialog).click();
+  await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();
   await page.getByRole("heading",{name:"Global Markets",exact:true}).first().waitFor();
-  await page.goto("https://help.test/staff");await bubble.click();await button("Guide me on this screen",dialog).click();
+  await page.goto("https://help.test/staff");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Inventory",exact:true}).waitFor();
   await ask("How do I configure a payment gateway?");await thread.getByText(/couldn’t find a verified guide/).waitFor();
   assert.equal(await dialog.getByLabel("Use AI matching for this question").count(),0);

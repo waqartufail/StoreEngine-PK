@@ -1,6 +1,7 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
-import {ArrowUp, CircleHelp, Sparkles, X} from "lucide-react";
+import {ArrowUp, X} from "lucide-react";
+import {BuildzyMark} from "./BuildzyLogo";
 import {api} from "./ui";
 import {isPrivateHelpQuestion,matchWorkspaceGuide,workspaceGuides} from "./workspaceHelp.mjs";
 import "./workspaceHelp.css";
@@ -54,10 +55,10 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
  }
  return createPortal(<div className="bzHelp" data-canvas={insideCanvas||undefined}>
   <button ref={launcher} type="button" className="bzHelpLaunch" aria-expanded={open} aria-controls={open?panel:undefined} aria-label="Buildzy Help" onClick={()=>open?close():setOpen(true)}>
-   <CircleHelp size={22} aria-hidden="true"/><span>Help</span>
+   <span className="bzHelpMark"><BuildzyMark theme="royal" className="bzHelpBrandLogo"/></span><span className="bzHelpLabel">Help</span>
   </button>
   {open&&<section id={panel} className="bzHelpPanel" role="dialog" aria-labelledby={heading} onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();close();}}}>
-   <header className="bzHelpHeader"><div className="bzHelpMark"><Sparkles size={19} aria-hidden="true"/></div><div><h2 id={heading}>Buildzy Help Assistant</h2><p>{title||"Buildzy Workspace"}</p></div><button type="button" aria-label={t.close} title={t.close} onClick={close}><X size={20}/></button></header>
+   <header className="bzHelpHeader"><div className="bzHelpMark"><BuildzyMark theme="royal" className="bzHelpBrandLogo"/></div><div><h2 id={heading}>Buildzy Help Assistant</h2><p>{title||"Buildzy Workspace"}</p></div><button type="button" aria-label={t.close} title={t.close} onClick={close}><X size={20}/></button></header>
    <div className="bzHelpTools"><label>Language <select value={language} onChange={e=>setLanguage(e.target.value)}><option value="en">English</option><option value="roman">Roman Urdu</option></select></label><button type="button" onClick={clear}>{t.reset}</button></div>
    <div ref={thread} role="log" aria-label="Help conversation" className="bzHelpThread" aria-live="polite">
     {!messages.length&&<div className="bzHelpWelcome"><strong>{language==="roman"?"Aaj kya karna hai?":"What would you like to do?"}</strong>
