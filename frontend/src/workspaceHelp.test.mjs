@@ -51,3 +51,25 @@ test("design links produce a Canvas plan instead of generic store branding and u
  assert.equal(referenceForProvider("see https://www.sephora.com/private?token=secret"),"see [reference: www.sephora.com]");
  assert.equal(referenceForProvider("see http://127.0.0.1/private?token=secret"),"see [reference omitted]");
 });
+
+test("Roman Urdu design intent is recognized for both researched and unknown public references",async()=>{
+ const {helpReference,localDesignPlan,hasActionableReferenceSteps}=await import("./workspaceReferences.mjs");
+ const exact=String.raw`Mujhe is jesa Store bnana he https\://www\.ulta.com/ kse bnao`;
+ const unknown=exact.replace("ulta","unknown-store");
+ assert.equal(helpReference(exact).known?.id,"ulta");
+ assert.equal(helpReference(unknown).design,true);
+ for(const locale of ["en","roman"])for(const q of [exact,unknown]){
+  const plan=localDesignPlan(q,locale);
+  assert.ok(hasActionableReferenceSteps(plan));
+  assert.ok(plan.steps.some(step=>step.includes("Shopping tiles")));
+  assert.ok(plan.steps.some(step=>step.includes("Product Shelf")));
+  assert.ok(plan.steps.some(step=>step.includes("Publish design")));
+ }
+ const plan=localDesignPlan(exact,"roman");
+ assert.match(plan.title,/Ulta/);
+ assert.ok(plan.steps.some(step=>step.includes("Shop deals")&&step.includes("row")));
+ assert.equal(plan.links[0].url,"https://www.ulta.com/");
+ assert.equal(localDesignPlan("How do I update shipping https://unknown-store.com/","en"),null);
+ assert.equal(hasActionableReferenceSteps({steps:[]}),false);
+ assert.equal(hasActionableReferenceSteps({steps:["Choose a store layout.","Review the products.","Check the design.","Refine the store."]}),false);
+});

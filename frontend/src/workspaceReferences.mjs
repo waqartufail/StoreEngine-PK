@@ -1,6 +1,6 @@
 // Public, manually reviewed design patterns. No merchant URL is fetched by Help.
 const sephora={
- id:"sephora",name:"Sephora-inspired beauty storefront",
+ id:"sephora",name:"Sephora-inspired beauty storefront",romanName:"Sephora jaisi storefront Buildzy mein",
  hosts:["sephora.com","www.sephora.com"],
  sources:[
   {title:"Sephora storefront",url:"https://www.sephora.com/"},
@@ -23,7 +23,28 @@ const sephora={
   ["Preview aur publish","Desktop aur Mobile par Search, categories aur Quick Look test karein. Baad mein edit karna ho to Save draft; store live update karna ho to Publish design."],
  ],
 };
-const refs=[sephora];
+const ulta={
+ id:"ulta",name:"Build an Ulta-inspired beauty homepage",romanName:"Ulta jaisi beauty homepage Buildzy mein",
+ hosts:["ulta.com","www.ulta.com"],
+ sources:[{title:"Ulta Beauty homepage",url:"https://www.ulta.com/"}],
+ guidance:[
+  ["Start the Home layout","Open Launch Studio → Buildzy Canvas → Launch Studio, choose Home, and add or select your Header. Use your own logo. Put Search beside it, with Sign In and Bag on the other side."],
+  ["Build the split announcement row","Add an Announcement bar at the top and enable it for Home. Keep a short offer on one side, then place a Button in the same row on the other side. Label it Shop deals and point it to your offers section."],
+  ["Add a campaign hero","Add Hero banner below the header. In Section layout choose image on one side and text on the other, or use Full cover. Add a heading and a Shop now button linking to your campaign or category."],
+  ["Build Shop by Category","Drop Shopping tiles below the hero. Create tiles for Makeup, Skin Care, Hair Care and Fragrance or your actual categories. Upload images you own and link each tile to its category."],
+  ["Add shelves for arrivals and deals","Add Product Shelf twice: set the first to New Arrivals and the second to Sale. If you want a separate Best Sellers shelf, tag those products in Product Addition and use Products to show → Product tag. Set Maximum products and Desktop/Mobile columns."],
+  ["Finish the cards and test","Select a product card → Quick Look design to enable a quick preview; use Product Shelf → Promotion for a consistent ribbon if needed. Test Search, offers links and shelves on Desktop and Mobile, then Save draft or Publish design when ready."],
+ ],
+ roman:[
+  ["Home layout shuru karein","Launch Studio → Buildzy Canvas → Launch Studio mein Home select karein. Header mein apna logo lagayein, Search uske saath aur Sign In aur Bag doosri taraf rakhein."],
+  ["Announcement row split karein","Top par Announcement bar add karein aur Home ke liye enable karein. Ek taraf offer text rakhein. Usi row ki doosri taraf Button rakh kar Shop deals naam dein aur offers section link karein."],
+  ["Campaign hero banayein","Hero banner add karein. Section layout mein image ek side aur text doosri side rakh sakte hain, ya Full cover choose karein. Heading aur Shop now button add karke campaign ya category se link karein."],
+  ["Shop by Category banayein","Hero ke neeche Shopping tiles daalein. Makeup, Skin Care, Hair Care aur Fragrance ya apni categories ke liye alag tile banayein. Apni images upload karke sahi category link karein."],
+  ["New Arrivals aur Deals shelves add karein","Do Product Shelf add karein: pehle mein New Arrivals, doosre mein Sale choose karein. Best Sellers ke liye products tag karke Products to show → Product tag select karein. Maximum products aur Desktop/Mobile columns set karein."],
+  ["Cards aur mobile preview check karein","Product card → Quick Look design se quick preview enable karein. Ek jesa ribbon chahiye to Product Shelf → Promotion use karein. Desktop aur Mobile par Search, links aur shelves test karke Save draft ya Publish design karein."],
+ ],
+};
+const refs=[sephora,ulta];
 export const cleanReferenceInput=s=>String(s).replace(/\\([.:/])/g,"$1");
 const urlTokens=/\bhttps?:\/\/[^\s<>"')\]]+/gi;
 function publicHost(raw){
@@ -35,8 +56,13 @@ function publicHost(raw){
 export function helpReference(input){
  const question=cleanReferenceInput(input),urls=question.match(urlTokens)||[];
  const hosts=urls.map(publicHost).filter(Boolean);
- const design=/(?:store|website|storefront|shop|homepage|design|layout|canvas|dukan).{0,90}(?:like|inspired|look|similar|jaisa|jaisi|jesa|waisa|wesa|banan|banana)|(?:like|similar|inspired|copy|recreate|same).{0,90}(?:store|website|shop|design|site|layout|https?:)|(?:sephora).{0,45}(?:style|layout|store|look)/i.test(question);
- const known=refs.find(r=>hosts.some(h=>r.hosts.includes(h)))||(!urls.length&&design?refs.find(r=>r.hosts.some(h=>question.toLowerCase().includes(h.split(".").at(-2)))):null);
+ const intent=question.replace(urlTokens," ").toLowerCase();
+ const subject=/\b(?:store|website|site|storefront|shop|homepage|page|design|layout|canvas|dukan)\b/i;
+ const approach=/\b(?:like|inspired|look|similar|copy|clone|recreate|replicate|same|jaisa|jaisi|jaise|jesa|jesi|jese|jsa|waisa|waisi|wesa|wesi|bana(?:na|o|un|yein)?|bna(?:na|o|un|ein)?)\b/i;
+ const design=(subject.test(intent)&&approach.test(intent))||
+   (!!urls.length&&/\b(?:recreate|replicate|clone|copy|inspired|like this|aisa|aisi|is jesa|is jaisi|is jese)\b/i.test(intent));
+ const known=refs.find(r=>hosts.some(h=>r.hosts.includes(h)))||
+   (!urls.length&&design?refs.find(r=>new RegExp("\\b"+r.id+"\\b","i").test(intent)):null);
  return {question,hasUrl:urls.length>0,design,known,hosts:[...new Set(hosts)].slice(0,2)};
 }
 export function referenceForProvider(input){
@@ -46,7 +72,7 @@ export function referenceForProvider(input){
 export function localDesignPlan(input,language){
  const ref=helpReference(input),roman=language==="roman";
  if(ref.known)return {
-  title:roman?"Sephora jaisi storefront Buildzy mein":ref.known.name,
+  title:roman?ref.known.romanName:ref.known.name,
   intro:roman?"Yeh verified design patterns hain, live site scan nahi. Apna logo, photos aur copy use karein.":"Use these published reference patterns as inspiration, not a live site scan or an exact copy. Keep your own branding, photos and copy.",
   steps:(roman?ref.known.roman:ref.known.guidance).map(([label,step])=>label+": "+step),
   links:ref.known.sources,guideIds:["canvas","header","tagShelf","card"],
@@ -54,16 +80,34 @@ export function localDesignPlan(input,language){
  if(!ref.design||!ref.hasUrl)return null;
  return {
   title:roman?"Reference design Canvas mein banayein":"Plan a Buildzy Canvas layout from your reference",
-  intro:roman?"Main is link ko open karke inspect nahi kar saka. Screenshot ki details, ya header, hero aur products mein se kis hissa ko match karna hai, batayein.":"I haven’t inspected this URL. Describe the header, hero or product grid you want to recreate, and I can tailor the steps to that part.",
+  intro:roman?"Is URL ko inspect nahi kiya. Neeche ek starting layout hai jo Buildzy mein abhi bana sakte hain.":"I haven’t inspected this URL. Here’s a starting layout you can build now and then adapt to your reference.",
   steps:roman?[
    "Launch Studio → Buildzy Canvas → Launch Studio mein Home select karein.",
-   "Toolbox se Header, Hero banner, Shopping tiles aur Product Shelf add karein. Properties se layout aur styling set karein.",
-   "Desktop aur Mobile preview check karein aur ready hon to Publish design karein."
+   "Header mein logo, Search aur Bag rakhein. Store menu mein apni main categories link karein.",
+   "Announcement bar mein ek offer rakhein. Hero banner → Section layout mein image aur text side by side choose karein aur Shop now button link karein.",
+   "Hero ke neeche Shopping tiles lagayein. Har tile ko ek category ya collection se link karein.",
+   "Product Shelf mein New Arrivals ya Sale choose karein. Desktop/Mobile columns set karein; product card par Quick Look enable kar sakte hain.",
+   "Desktop aur Mobile par links, search aur products test karein. Save draft karein, phir ready hon to Publish design."
   ]:[
    "Open Launch Studio → Buildzy Canvas → Launch Studio, then choose Home.",
-   "Start with Header, Hero banner, Shopping tiles and Product Shelf. Use the selected control’s Properties to match your preferred layout and style.",
-   "Preview on Desktop and Mobile. Save draft until you are ready to publish."
+   "In Header, place the logo, Search and Bag. Add links to your main categories in Store menu.",
+   "Add an Announcement bar for one offer. In Hero banner → Section layout, choose an image-and-text layout and link a Shop now button.",
+   "Add Shopping tiles below the hero. Link each tile to one category or collection.",
+   "Add Product Shelf and choose New Arrivals or Sale. Set Desktop/Mobile columns and enable Quick Look on product cards if needed.",
+   "Test links, search and products on Desktop and Mobile. Save draft, then Publish design when ready."
   ],
+  next:roman?"Agar koi specific hissa match karna ho, uska naam ya screenshot mein kya nazar aa raha hai bata dein.":"If you want a closer match, tell me which part of the reference matters most after you’ve tried these steps.",
   links:[],guideIds:["canvas","header","tagShelf","card"],
  };
+}
+
+// A design comparison requires numbered implementation steps, not a request for
+// more details. Also reject long but generic replies that omit actual controls.
+// Shared by the server and browser so an older/cached server cannot mask a plan.
+export function hasActionableReferenceSteps(answer){
+ if(!Array.isArray(answer?.steps)||answer.steps.length<4||answer.steps.some(step=>typeof step!=="string"||step.trim().length<12))return false;
+ const steps=answer.steps.join(" ");
+ return [/\b(?:buildzy canvas|launch studio|toolbox|properties)\b/i,/\b(?:header|search|store menu|dropdown|bag)\b/i,
+  /\b(?:hero banner|section layout|announcement bar)\b/i,/\b(?:shopping tiles|category tiles|product shelf|product shelves|quick look|product-card badges)\b/i,
+  /\b(?:desktop|mobile|preview|save draft|publish design)\b/i].filter(pattern=>pattern.test(steps)).length>=3;
 }

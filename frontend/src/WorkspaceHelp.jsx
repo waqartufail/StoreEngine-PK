@@ -4,7 +4,7 @@ import {ArrowUp, X} from "lucide-react";
 import {BuildzyMark} from "./BuildzyLogo";
 import {api} from "./ui";
 import {isPrivateHelpQuestion,matchWorkspaceGuide,workspaceGuides} from "./workspaceHelp.mjs";
-import {localDesignPlan,referenceForProvider} from "./workspaceReferences.mjs";
+import {hasActionableReferenceSteps,localDesignPlan,referenceForProvider} from "./workspaceReferences.mjs";
 import "./workspaceHelp.css";
 
 const actionCopy={
@@ -49,8 +49,11 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
   let answer=null,fallback=false;
   try{
    const result=await api("/admin/workspace-help","POST",{question:text,previous,screen,page:insideCanvas?canvasPage:undefined,language,confirm:true});
-   answer=result?.status==="answered"&&result.answer;
-   fallback=!answer;
+   const generated=result?.status==="answered"?result.answer:null;
+   answer=generated&&(!plan||hasActionableReferenceSteps(generated))?generated:null;
+   if(answer&&plan?.links.length)answer={...answer,links:plan.links};
+   // A valid but clarification-only response is replaced without showing an AI outage.
+   fallback=!answer&&result?.status!=="reference-fallback"&&!generated;
   }catch{fallback=true;}
   if(token!==request.current)return;
   setPending(false);
@@ -83,6 +86,7 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
        {insideCanvas&&m.doc.screen!=="canvas"&&<p>{copy.exit}</p>}</>}
       {m.answer&&<><small>{m.aiMatched?copy.aiSource:copy.source}</small><h3>{m.answer.title}</h3><p>{m.answer.intro}</p>
        {m.answer.steps.length>0&&<ol>{m.answer.steps.map((step,i)=><li key={i}>{step}</li>)}</ol>}
+       {m.answer.next&&<p>{m.answer.next}</p>}
        {!!m.answer.links.length&&<div className="bzHelpTopics" aria-label="Design references">{m.answer.links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title}</a>)}</div>}
        {canOpenNext&&<button type="button" onClick={()=>{onNavigate(next.screen);close();}}>{copy.onPage} · {next.screen==="canvas"?"Buildzy Canvas":labels[next.screen]||name(next)}</button>}
        {!!related.length&&<div className="bzHelpTopics" aria-label="Related Buildzy guides">{related.map(d=><button key={d.id} type="button" onClick={()=>show(d)}>{name(d)}</button>)}</div>}

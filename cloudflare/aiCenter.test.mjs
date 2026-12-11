@@ -9,7 +9,7 @@ test("AI support only returns approved public FAQs, isolates tenants and routes 
 
 test("workspace AI writes contextual steps with approved sources and shares no store records",async()=>{
  const db=new DB(),shop={id:5},now=Date.UTC(2026,11,11);
- const generated={title:"Build a beauty storefront",intro:"Start from your Home canvas.",steps:["Put Search beside your logo.","Add Shopping tiles and a Product Shelf.","Set Quick Look and check Mobile preview."],guideIds:["header","canvas","card"]};
+ const generated={title:"Build a beauty storefront",intro:"Start from your Home canvas.",steps:["Open Buildzy Canvas and select Home.","Put Search beside your logo.","Add Shopping tiles and a Product Shelf.","Set Quick Look and check Mobile preview."],guideIds:["header","canvas","card"]};
  let output=JSON.stringify(generated),calls=0;
  const linked=String.raw`I want to make my store like this https\://www\.sephora.com/somepage?foo=do-not-share#secret`;
  const env={DB:db,AI_CENTER_ENABLED:"true",AI_CENTER_MODEL:"@cf/test/model",AI_CENTER_DAILY_LIMIT:"3",AI_CENTER_PLATFORM_DAILY_LIMIT:"3",AI:{run:async(model,input)=>{
@@ -75,4 +75,25 @@ test("Executive can diagnose the independent Help provider without any merchant 
  assert.equal(calls,0);
  const result=await aiProviderStatus(env,"POST",{operation:"probe-help",confirm:true},now);
  assert.equal(result.probe,"Passed");assert.equal(result.used,1);assert.equal(calls,1);
+});
+
+test("linked storefront requests never return a clarification-only or generic AI reply",async()=>{
+ const prompt=String.raw`Mujhe is jesa Store bnana he https\://www\.ulta.com/ kse bnao`;
+ let response={title:"Create a store like the link",intro:"Which elements would you like to match?",steps:[],guideIds:[]};
+ const env={DB:new DB(),WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",AI:{run:async(_,input)=>{
+  const context=JSON.parse(input.messages[1].content);
+  if(context.question.includes("ulta.com"))assert.match(context.reference.name,/Ulta/);
+  else assert.match(context.reference.scope,/not inspected/);
+  return {response};
+ }}};
+ const payload={question:prompt,screen:"canvas",language:"roman",confirm:true};
+ const now=Date.UTC(2026,11,11);
+ assert.deepEqual(await workspaceHelpAI(env,4,"POST",payload,now),{status:"reference-fallback",answer:null});
+ assert.deepEqual(await workspaceHelpAI(env,4,"POST",{...payload,question:prompt.replace("ulta","unknown-store")},now),{status:"reference-fallback",answer:null});
+ response={...response,steps:["Choose a store layout.","Review the products.","Check the design.","Refine the store."],guideIds:["canvas"]};
+ assert.deepEqual(await workspaceHelpAI(env,4,"POST",payload,now),{status:"reference-fallback",answer:null});
+ response={...response,steps:["Launch Buildzy Canvas and choose Home.","Put Search and Bag in Header.","Add Hero banner and Shopping tiles.","Preview on Mobile and use Save draft."],guideIds:["canvas","header"]};
+ const solved=await workspaceHelpAI(env,4,"POST",payload,now);
+ assert.equal(solved.status,"answered");
+ assert.equal(solved.answer.links[0].url,"https://www.ulta.com/");
 });

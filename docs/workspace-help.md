@@ -8,10 +8,11 @@ when allowed. It never leaves Canvas in a way that could discard design edits.
 
 Built-in guides run in the browser without a provider. They cover regular Admin
 tabs as well as common tasks including CSV imports, product cards, announcements
-and checkout. A question asking for a Sephora-inspired store gets a Canvas plan
+and checkout. A question asking for a Sephora- or Ulta-inspired store gets a Canvas plan
 even without AI, with links to the reviewed public references. Such references
-are patterns to adapt, not live scans. Unknown sites aren't fetched. Help asks
-for the layout or features to recreate. Common guides are available in English
+are patterns to adapt, not live scans. Unknown sites aren't fetched. Help still gives
+a concrete starting layout, then asks what to refine. The app replaces clarification-only
+AI replies with a usable layout plan, even if the Worker has not yet been updated. Common guides are available in English
 and Roman Urdu; English-only fallback guides are labelled.
 
 ## Contextual AI for Merchant Admin

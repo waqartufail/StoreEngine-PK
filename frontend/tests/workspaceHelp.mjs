@@ -36,6 +36,7 @@ try{
      const body=route.request().postDataJSON();requests.push(body);
      if(body.question==="Can I load an assortment sheet?")return route.fulfill({json:{status:"answered",answer:{title:"Import your assortment sheet",intro:"Use Product Addition to import your catalog.",steps:["Open Inventory tools and choose Upload CSV."],guideIds:["csv"],links:[]}}});
      if(body.question==="Which setting gets desktop hover?")return route.fulfill({json:{status:"answered",answer:{title:"Turn on hover for Quick Look",intro:"Use the selected card’s own settings.",steps:["Under Quick Look design, choose On hover on desktop."],guideIds:["card"],links:[]}}});
+     if(body.question.includes("ulta.com")||body.question.includes("unknown-reference.com"))return route.fulfill({json:{status:"answered",answer:{title:"Please clarify only",intro:"Which part do you want to match?",steps:[],guideIds:[],links:[]}}});
      return route.fulfill({json:{answer:null,status:"unavailable"}});
     }
    }
@@ -91,6 +92,24 @@ try{
    await thread.getByText(/AI wasn’t available/).waitFor();
    await thread.getByRole("heading",{name:"Set up a payment method"}).waitFor();
   }else assert.equal(await dialog.getByLabel("Use AI for this chat").count(),0);
+  const ultaQuestion=String.raw`Mujhe is jesa Store bnana he https\://www\.ulta.com/ kse bnao`;
+  const unknownRoman=ultaQuestion.replace("ulta","unknown-reference");
+  await button("Clear chat",dialog).click();
+  await dialog.getByLabel("Language").selectOption("roman");
+  if(providerUp)await dialog.getByLabel("Is chat ke liye AI use karein").check();
+  await ask(ultaQuestion);
+  const ultaAnswer=thread.locator("article").filter({has:page.getByRole("heading",{name:"Ulta jaisi beauty homepage Buildzy mein"})});
+  await ultaAnswer.waitFor();
+  assert.equal(await ultaAnswer.locator("li").count(),6);
+  await ultaAnswer.getByText(/Usi row ki doosri taraf Button/).waitFor();
+  assert.equal(await ultaAnswer.getByRole("link",{name:"Ulta Beauty homepage"}).getAttribute("href"),"https://www.ulta.com/");
+  await ask(unknownRoman);
+  const generic=thread.locator("article").filter({has:page.getByRole("heading",{name:"Reference design Canvas mein banayein"})});
+  await generic.waitFor();
+  assert.equal(await generic.locator("li").count(),6);
+  await generic.getByText(/Is URL ko inspect nahi kiya/).waitFor();
+  assert.equal(await thread.getByText("Please clarify only").count(),0);
+  await dialog.getByLabel("Language").selectOption("en");
   await button("Clear chat",dialog).click();await ask("How do I drag controls onto a blank page in Canvas?");
   await thread.getByRole("heading",{name:"Build and publish a page in Canvas"}).waitFor();
   await button("Open this screen",dialog).click();
