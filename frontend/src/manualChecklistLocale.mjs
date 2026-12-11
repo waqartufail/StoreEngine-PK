@@ -1,3 +1,5 @@
+import {urduScreenText} from "./manualUrduScreenLocale.mjs";
+import {urduMarketplaceFieldText} from "./manualUrduMarketplaceLocale.mjs";
 import {marketplaceGuideLocale} from "./manualMarketplaceLocale.mjs";
 import {baseGuideLocale} from "./manualBaseGuideLocale.mjs";
 import {productModuleLocale} from "./manualProductModuleLocale.mjs";
@@ -17,7 +19,7 @@ export function buildGuideLocalePlan({steps,details=[],mapping=null,lang="en"}){
  const slots=[];
  const add=(id,en,authored)=>{
   if(!nonempty(en))return;
-  const offline=marketplaceGuideLocale(en,lang)||baseGuideLocale(en,lang)||productModuleLocale(en,lang)||productFieldLocale(en,lang)||paymentAuthoredText(en,lang)||productRuleLocale(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null)||(id.startsWith("step:")?authoredHeading(en,lang):null);
+  const offline=(lang==='ur'?(urduScreenText(en)||urduMarketplaceFieldText(en)):null)||marketplaceGuideLocale(en,lang)||baseGuideLocale(en,lang)||productModuleLocale(en,lang)||productFieldLocale(en,lang)||paymentAuthoredText(en,lang)||productRuleLocale(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null)||(id.startsWith("step:")?authoredHeading(en,lang):null);
   const native=lang==="en"?en:nonempty(offline)?offline:nonempty(authored)&&authored!==en?authored:null;
   slots.push({id,en,native});
  };
