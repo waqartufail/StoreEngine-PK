@@ -918,3 +918,24 @@ const text=new Map([
  ]
 ]);
 export const romanGuideText=en=>text.get(en)||null;
+
+for(const [en,roman] of Object.entries({
+ "Marketplace OAuth authorization": "Marketplace OAuth ki authorization",
+ "Product feed and channel selection": "Product feed aur channel selection",
+ "Suppliers and automatic replenishment": "Suppliers aur automatic replenishment",
+ "Direct supplier API integration": "Direct supplier API ki integration",
+ "Channel operations": "Channel ke operations",
+ "Create and verify Merchant Center account": "Merchant Center account banayein aur verify karein",
+ "Google Cloud and service account credentials": "Google Cloud aur service account ki credentials",
+ "Buildzy Google Merchant Center direct API": "Buildzy Google Merchant Center ki direct API",
+ "Meta catalog and credentials": "Meta catalog aur credentials",
+ "Meta website checkout": "Meta website ka checkout",
+ "Amazon seller credentials": "Amazon seller ki credentials",
+ "TikTok Shop authorization": "TikTok Shop ki authorization",
+ "eBay seller app and credentials": "eBay seller app aur credentials",
+ "Daraz seller authorization": "Daraz seller ki authorization",
+ "Inventory reconciliation and supported operations": "Inventory reconciliation aur supported operations",
+ "Facebook channel-specific verification": "Facebook channel ki alag verification",
+ "Instagram channel-specific verification": "Instagram channel ki alag verification",
+ "Barcode": "Barcode"
+}))text.set(en,roman);
