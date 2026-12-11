@@ -1,3 +1,4 @@
+import {paymentAuthoredText} from "./manualPaymentLocale.mjs";
 // CERT-09-G: locale changes affect presentation only, never checklist identity.
 export const manualLanguages=Object.freeze({en:"English",ur:"اردو",roman:"Roman Urdu",ar:"العربية",hi:"हिन्दी",fr:"Français",es:"Español",zh:"中文"});
 export const normalizeManualLanguage=value=>Object.hasOwn(manualLanguages,value)?value:"en";
@@ -9,7 +10,8 @@ export function buildGuideLocalePlan({steps,details=[],mapping=null,lang="en"}){
  const slots=[];
  const add=(id,en,authored)=>{
   if(!nonempty(en))return;
-  const native=lang==="en"?en:nonempty(authored)&&authored!==en?authored:null;
+  const offline=paymentAuthoredText(en,lang);
+  const native=lang==="en"?en:nonempty(offline)?offline:nonempty(authored)&&authored!==en?authored:null;
   slots.push({id,en,native});
  };
  const identity=steps.map((step,i)=>{
