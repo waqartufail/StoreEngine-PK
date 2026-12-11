@@ -88,6 +88,8 @@ try{
    }
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
    if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,category:"Black Tea",tags:["Loose Leaf"]}]}});
+   if(path==="/api/admin/google-merchant")return route.fulfill({json:{configured:false}});
+   if(path==="/api/admin/google-catalog-sync")return route.fulfill({json:{connected:false,enabled:false,entries:[],eligible:[],revision:0}});
    if(path==="/api/admin/design-recovery")return route.fulfill({json:{revision:0,draft:null,library:[],versions:[]}});
    if(path==="/api/admin/launch-studio")return route.fulfill({json:{revision:0,status:"draft",products:[],existingCount:1,
      draft:{step:"business",identity:{name:"Help Test",title:"Help Test",industry:"Retail",intro:"",logo:""},flow:{},confirmation:{},auth:{},template:"current"}}});
@@ -418,6 +420,30 @@ try{
   await thread.getByRole("heading",{name:"Inventory",exact:true}).waitFor();
   await ask("How do I configure a payment gateway?");await thread.getByText(/couldn’t find a verified guide/).waitFor();
   assert.equal(await dialog.getByLabel("Use AI for this chat").count(),0);
+  providerUp=true;
+  await page.goto("https://help.test/admin?merchant-help=1#dashboard");
+  await bubble.click();
+  await dialog.getByLabel("Language").selectOption("roman");
+  await ask("Step by step btao me apni application se Google Merchent kese connect karu");
+  const verifiedFeed=thread.getByRole("heading",{name:"Google Merchant Center: upload your product feed",exact:true}).locator("..");
+  await verifiedFeed.waitFor();
+  assert.equal(await verifiedFeed.getByRole("listitem").count(),5);
+  await verifiedFeed.getByText(/Download product feed dabayein/).waitFor();
+  await verifiedFeed.getByText(/Add products from a file/).waitFor();
+  assert.equal(await verifiedFeed.getByRole("link",{name:"Open Google Merchant Center"}).getAttribute("href"),"https://merchants.google.com/");
+  const requestsBeforeGuide=requests.length;
+  await dialog.getByLabel("Language").selectOption("en");
+  await dialog.getByLabel("Use AI for this chat").check();
+  await ask("API se connect karun?");
+  const verifiedApi=thread.getByRole("heading",{name:"Google Merchant Center: connect for automatic updates",exact:true}).locator("..");
+  await verifiedApi.getByText(/Save connection/).waitFor();
+  await verifiedApi.getByText(/Sync selected products/).waitFor();
+  await verifiedApi.getByText(/Enable scheduled updates/).waitFor();
+  assert.equal(requests.length,requestsBeforeGuide,"Verified setup steps are not replaced with model guesses");
+  await verifiedApi.getByRole("button",{name:"Open this screen"}).click();
+  await page.getByRole("heading",{name:"Google Merchant Center direct API",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Save connection",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Automatic Google catalog updates",exact:true}).waitFor();
   assert.deepEqual(errors,[]);assert.ok(!requests.some(r=>r.unexpected));
   console.log(`Buildzy Help Admin, Canvas, Executive and Staff at ${width}px passed`);
   await ctx.close();

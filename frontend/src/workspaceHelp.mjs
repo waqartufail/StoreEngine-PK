@@ -1,6 +1,7 @@
 import {helpReference} from "./workspaceReferences.mjs";
 import {extraGuides} from "./manualGuideContent.mjs";
 import {pagePermissions} from "./adminModules.js";
+import {channelTab} from "./commerceNavigation.mjs";
 
 const guide=(id,screen,title,terms,en,roman)=>({id,screen,title,terms,en,roman});
 const tasks=[
@@ -24,6 +25,32 @@ const tasks=[
   "Authorize the correct seller account through the screen. Use the provider's sign-in page and never share credentials in Help.",
   "Verify the connection and check a test catalog or product mapping before relying on synchronization."
  ],["Commerce Channels mein channel choose karein aur country availability check karein.","Screen se sahi seller account authorize karein. Credentials chat mein na bhejein.","Connection aur product mapping test kar ke sync verify karein."]),
+ {...guide("googleMerchantFeed","commerceChannels","Google Merchant Center: upload your product feed","google merchant, google merchent, merchant center, gmc, google shopping, google merchant feed",[
+  "In Google Merchant Center, open Settings → Business info. Verify your public store website and claim it if Google asks.",
+  "In Buildzy Admin, open Commerce Channels → Marketplace & Product Feeds. Under Commerce channel product feed, click Download product feed to get the TSV file.",
+  "In Merchant Center, go to Settings → Data sources → Add product source → Add products from a file. Choose the option to upload from your computer, select the downloaded TSV, and finish setup.",
+  "Check the import results and fix any flagged products in Buildzy before exporting again. A successful import is not Google Shopping approval.",
+  "A file upload is manual, not a live connection. For automatic updates, ask: ‘How do I connect Google Merchant Center by API?’"
+ ],[
+  "Google Merchant Center mein Settings → Business info kholein. Apne public store ka URL verify karein aur agar Google kahe to claim karein.",
+  "Buildzy Admin mein Commerce Channels → Marketplace & Product Feeds kholein. Commerce channel product feed ke neeche Download product feed dabayein. TSV file download hogi.",
+  "Google Merchant Center mein Settings → Data sources → Add product source → Add products from a file kholein. Computer se upload ka option chun kar TSV file dein aur setup complete karein.",
+  "Import ka result dekhein. Kisi product par issue ho to Buildzy mein sahi kar ke file dobara export karein. Import ka matlab Google Shopping approval nahi.",
+  "File upload manual hai, live sync nahi. Automatic updates ke liye poochein: ‘Google Merchant Center API se kaise connect karun?’"
+ ]),links:[{title:"Open Google Merchant Center",url:"https://merchants.google.com/"},{title:"Google’s product upload guide",url:"https://support.google.com/merchants/answer/11586438?hl=en"}]},
+ {...guide("googleMerchantApi",channelTab("google"),"Google Merchant Center: connect for automatic updates","google merchant api, google merchant auto sync, google catalog updates, primary api data source",[
+  "Verify your store website in Merchant Center. In Google Cloud, enable Merchant API, register the developer project with Merchant Center, and give your service account access to that merchant account.",
+  "Set up a dedicated primary API data source. Keep its ID separate from your Merchant account ID, and use the source’s matching Content language and Feed label.",
+  "In Buildzy Admin, open Commerce Channels → Google Merchant Center. Enter those fields, paste your Service account JSON only into its secure settings field, and press Save connection. Never paste the JSON into Help.",
+  "Select one eligible product and press Sync selected products. Confirm only if ready to submit it to Google. Check the result and product processing in Merchant Center; saving credentials alone does not verify live access.",
+  "After the test succeeds, open Automatic Google catalog updates, turn on Enable scheduled updates, select the products, and choose Save preferences."
+ ],[
+  "Merchant Center mein store website verify karein. Google Cloud mein Merchant API enable karein, developer project Merchant Center ke sath register karein, aur service account ko merchant account ka access dein.",
+  "Dedicated primary API data source banayein. Source ID aur Merchant account ID alag hain. Source ke mutabiq Content language aur Feed label note karein.",
+  "Buildzy Admin mein Commerce Channels → Google Merchant Center kholein. Fields fill karein, Service account JSON sirf usi secure settings field mein paste karein, phir Save connection dabayein. JSON Help chat mein na bhejein.",
+  "Pehle ek eligible product select karke Sync selected products dabayein. Google ko bhejne ke liye tayyar hon to confirm karein. Result aur product processing Merchant Center mein check karein. Sirf Save connection se live access verify nahi hota.",
+  "Test pass ho to Automatic Google catalog updates mein Enable scheduled updates on karein, products select karein aur Save preferences dabayein."
+ ]),links:[{title:"Google’s Merchant API setup",url:"https://developers.google.com/merchant/api/guides/quickstart/overview"}]},
  guide("analytics","analyticsSeo","Connect Google Analytics","ga4, google analytics, measurement id, analytics integration",[
   "Open SEO → Analytics Integration.",
   "In Google Analytics, copy the Measurement ID from your web data stream. Enter it in Buildzy and save.",
@@ -180,6 +207,18 @@ export function workspaceGuides(role="admin", allowed){
 const words=s=>s.toLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+/gu)||[];
 const normalize=s=>words(s).join(" ");
 const stop=new Set("how saya do i to a the can my is it in on for what me please kar karo kr karna ka k ki he hai ke se mujhe batao btao kese kaise hoga par pe show tell want".split(" "));
+export function verifiedWorkspaceGuide(question,docs,previous=""){
+ const text=normalize(question),earlier=normalize(previous);
+ if(/\b(?:error|failed|rejected|disapproved|suspended|not working|nahi chal|nahi aa|401|403|404|429)\b/.test(text))return null;
+ const google=/\b(?:google merch[ae]nt(?: center)?|merchant center|gmc)\b/;
+ const file=/\b(?:file|feed|tsv|upload|manual|download)\b/.test(text);
+ const api=/\b(?:api|auto|automatic|automatically|automated|automate|scheduled|sync|service account|live connect(?:ion)?)\b/.test(text);
+ const setup=/\b(?:connect|setup|set up|integration|integrate|add products|link|steps|btao|batao|kaise|kese|kaisay)\b/.test(text);
+ if(google.test(text)&&!(api||file||setup)||!google.test(text)&&!(google.test(earlier)&&(api||file)&&words(text).length<=7))return null;
+ // File language takes precedence only for requests that explicitly ask for the manual path.
+ const manual=/\b(?:manual(?:ly)?|without api|api ke baghair|api k baghair|tsv|from a file|file se)\b/.test(text);
+ return docs.find(d=>d.id===(api&&!manual?"googleMerchantApi":"googleMerchantFeed"))||null;
+}
 export function matchWorkspaceGuide(question,screen,docs,labels={}){
  if(helpReference(question).design&&helpReference(question).hasUrl)return null;
  const value=normalize(question),tokens=[...new Set(words(question).filter(w=>w.length>1&&!stop.has(w)))];

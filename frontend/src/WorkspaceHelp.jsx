@@ -3,7 +3,7 @@ import {createPortal} from "react-dom";
 import {ArrowUp, X} from "lucide-react";
 import {BuildzyMark} from "./BuildzyLogo";
 import {api} from "./ui";
-import {isPrivateHelpQuestion,matchWorkspaceGuide,workspaceGuides} from "./workspaceHelp.mjs";
+import {isPrivateHelpQuestion,matchWorkspaceGuide,verifiedWorkspaceGuide,workspaceGuides} from "./workspaceHelp.mjs";
 import {hasActionableReferenceSteps,localDesignPlan,referenceForProvider,helpReference} from "./workspaceReferences.mjs";
 import {aiCanvasSteps,labels as draftControls,reviewedReferenceDraft,validateAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
 import "./workspaceHelp.css";
@@ -78,6 +78,8 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
   if(isPrivateHelpQuestion(referenceForProvider(text))){push(t.blocked,"answer");return;}
   const previous=[...messages].reverse().find(m=>m.kind==="question")?.text;
   push(text,"question");
+  const verified=verifiedWorkspaceGuide(text,docs,previous);
+  if(verified){push("","answer",verified);return;}
   const plan=role==="admin"?localDesignPlan(text,language):null;
   const local=plan?null:matchWorkspaceGuide(text,screen,docs,labels);
   if(!(consent&&ai==="ready")){push(plan||local?"":t.unmatched,"answer",local,plan,false,false,!(plan||local));return;}
@@ -117,6 +119,7 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
       {m.fallback&&<p>{aiModeCopy[m.language][m.fallback]||copy.providerFallback}</p>}
       {m.doc&&<><small>{m.aiMatched?copy.aiSource:copy.source}</small><h3>{name(m.doc)}</h3>{m.language==="roman"&&!m.doc.roman&&<p>{copy.english}</p>}
        <ol>{steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
+       {!!m.doc.links?.length&&<div className="bzHelpTopics" aria-label="Setup resources">{m.doc.links.map(link=><a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer">{link.title}</a>)}</div>}
        {canNavigate&&<button type="button" onClick={()=>{onNavigate(m.doc.screen);close();}}>{copy.onPage}</button>}
        {insideCanvas&&m.doc.screen!=="canvas"&&<p>{copy.exit}</p>}</>}
       {m.answer&&<><small>{m.aiMatched?copy.aiSource:copy.source}</small><h3>{m.answer.title}</h3><p>{m.answer.intro}</p>
