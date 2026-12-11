@@ -1,8 +1,12 @@
 import PortalSecurity from "./PortalSecurity";
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useState,useRef} from "react";
 import {UserRound,LogOut,Download} from "lucide-react";
 import {api,Field,Message,useAction} from "./ui";
 import {themes} from "./themes";
+import CertificateDesign from "./CertificateDesign";
+import {certificationCatalog} from "../../checkout-service/manualCertification.mjs";
+import {renderCertificatePdf,downloadCertificatePdf} from "./certificatePdfRenderer.mjs";
+import "./certificateDocument.css";
 export function useProfile(role){
  const [profile,setProfile]=useState(null),[error,setError]=useState("");
  const path=role==="owner"?"/owner/profile":"/admin/profile";
@@ -26,13 +30,17 @@ export function PortalActions({theme,onTheme,profile,onProfile,logout}){
  </div>;
 }
 function IssuedCertificates(){
- const [rows,setRows]=useState(null),[error,setError]=useState("");
- useEffect(()=>{let active=true;const lost=()=>{active=false;setRows([]);setError("Sign in again.");};window.addEventListener("access-lost",lost);api("/admin/certification-status").then(data=>{if(active)setRows((data.issued||[]).filter(r=>!r.revoked_at));}).catch(e=>{if(active)setError(e.message)});return()=>{active=false;window.removeEventListener("access-lost",lost)}},[]);
- return <section role="tabpanel" aria-label="Certificates"><Message text={error}/>{!rows&&!error&&<p>Loading certificates…</p>}{rows?.length===0&&<p>No certificates achieved yet.</p>}{rows?.map(r=><div key={r.id} className="profileCertificateRow"><span>{r.title}{r.provider?" — "+r.provider:""}</span><a className="secondary" href={location.pathname+"?"+new URLSearchParams({certificateDocument:"1",id:r.id,fromProfile:"1"})}><Download size={16}/> Download</a></div>)}</section>;
+ const [rows,setRows]=useState(null),[error,setError]=useState(""),[record,setRecord]=useState(null),[busy,setBusy]=useState("");
+ const paper=useRef(null),epoch=useRef(0);
+ const documentPath=id=>"/admin/certificate-document?"+new URLSearchParams({id});
+ async function start(id){const run=++epoch.current;setBusy(id);setError("");try{const data=await api(documentPath(id));if(run!==epoch.current)return;if(data.id!==id||!certificationCatalog.some(p=>p.key===data.policyKey))throw Error("Invalid certificate.");setRecord(data);}catch(e){if(run===epoch.current){setError(e.message);setBusy("");}}}
+ useEffect(()=>{if(!record)return;const run=epoch.current; (async()=>{try{const latest=await api(documentPath(record.id));if(JSON.stringify(latest)!==JSON.stringify(record))throw Error("Certificate changed.");if(run!==epoch.current)return;const pdf=await renderCertificatePdf(latest,paper.current);const confirmed=await api(documentPath(record.id));if(run!==epoch.current)return;if(JSON.stringify(confirmed)!==JSON.stringify(latest))throw Error("Certificate changed.");downloadCertificatePdf(pdf,confirmed);}catch(e){if(run===epoch.current)setError(e.message);}finally{if(run===epoch.current){setRecord(null);setBusy("");}}})();},[record]);
+ useEffect(()=>{let active=true;const lost=()=>{active=false;++epoch.current;setRecord(null);setBusy("");setRows([]);setError("Sign in again.");};window.addEventListener("access-lost",lost);api("/admin/certification-status").then(data=>{if(active)setRows((data.issued||[]).filter(r=>!r.revoked_at));}).catch(e=>{if(active)setError(e.message)});return()=>{active=false;++epoch.current;window.removeEventListener("access-lost",lost)}},[]);
+ return <section role="tabpanel" aria-label="Certificates"><Message text={error}/>{!rows&&!error&&<p>Loading certificates…</p>}{rows?.length===0&&<p>No certificates achieved yet.</p>}{rows?.map(r=><div key={r.id} className="profileCertificateRow"><span>{r.title}{r.provider?" — "+r.provider:""}</span><button type="button" className="secondary" disabled={!!busy} onClick={()=>start(r.id)}><Download size={16}/> {busy===r.id?"Downloading…":"Download"}</button></div>)}{record&&<div ref={paper} aria-hidden="true" className="profileCertificateRender"><CertificateDesign policy={certificationCatalog.find(p=>p.key===record.policyKey)} provider={record.provider} recipient={record.recipient} store={record.store} environment={record.environment} language={record.language} documentRecord={record}/></div>}</section>;
 }
-export default function Profile({account}){
+export default function Profile({account,certificateAccess=false}){
  const a=useAction(),[name,setName]=useState(""),[tab,setTab]=useState("details");
- const admin=account.path.startsWith("/admin/");
+ const admin=account.path.startsWith("/admin/")&&certificateAccess;
  useEffect(()=>setName(account.profile?.name||""),[account.profile]);
  return <section className="panel form"><div className="bzAttachedTabs" role="tablist" aria-label="My profile"><button type="button" role="tab" aria-selected={tab==="details"} onClick={()=>setTab("details")}>Profile Details</button>{admin&&<button type="button" role="tab" aria-selected={tab==="certificates"} onClick={()=>setTab("certificates")}>Certificates</button>}</div>{admin&&tab==="certificates"?<IssuedCertificates/>:<><Message text={account.error||a.message}/>{account.profile&&<><form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{account.setProfile(await api(account.path,"PUT",{name}));a.setMessage("User name updated.");});}}><Field label="User name" value={name} onChange={e=>setName(e.target.value)} required maxLength={100}/><Field label="Sign-in email" value={account.profile.email} readOnly/><button className="cta" disabled={a.busy}>Save user name</button></form><hr/><h3>Update password</h3><p>For security, use the password reset link sent to your registered email. Google-only accounts manage their Google password separately.</p><button className="secondary" disabled={a.busy} onClick={()=>a.run(async()=>{const r=await api("/auth/password-reset","POST",{email:account.profile.email});a.setMessage(r.message);})}>Send password update link</button><PortalSecurity role={account.path.startsWith("/owner/")?"owner":"admin"}/></>}</>}</section>;
 }
