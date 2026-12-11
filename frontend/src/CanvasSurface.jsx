@@ -1,9 +1,11 @@
+import {canvasProductBadges} from "../../checkout-service/buildzyCanvas.mjs";
 import React,{useEffect,useId,useRef,useState,useSyncExternalStore} from "react";
 import {Link2} from "lucide-react";
 import icons from "./socialIcons.json";
 import {canvasSocial,canvasPromo,canvasChildren} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasSurface.css";
 import "./canvasControls.css";
+import {CanvasQuickLook} from "./CanvasQuickLook";
 import {useCanvasAutoSize} from "./useCanvasAutoSize";
 import {CanvasIcon} from "./CanvasIcon";
 import {CanvasHeaderAction} from "./CanvasHeaderRow";
@@ -161,7 +163,7 @@ export const canvasGridStyle=config=>config?{"--bz-card-desktop":config.desktopC
 export function canvasAddText(config,t=s=>s){
  return config.addFormat==="plus"?"+":config.addLabel?.trim()||t("Add to bag");
 }
-export function CanvasProductCard({config,product,url,price,add,variantControl,wishlist,preview=false,test=false,showBack=false}){
+export function CanvasProductCard({config,product,url,price,add,variantControl,wishlist,quick,onQuick,preview=false,test=false,showBack=false}){
  const [pointer,P]=useState(false),[manual,M]=useState(null);
  const hint=useId(),hasBack=config.hover!=="none",back=hasBack&&(showBack||(manual??pointer));
  const frontColors=paletteTokens(config.appearance,{fill:config.appearance?"var(--surface)":config.background,ink:config.appearance?"var(--ink)":config.color});
@@ -176,6 +178,7 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
  const canInteract=hasBack&&(!preview||test);
  const frontActions=config.actionSide!=="hidden"&&(!hasBack||config.actionSide==="front"||config.actionSide==="both");
  const backActions=config.actionSide==="back"||config.actionSide==="both";
+ const badges=canvasProductBadges(config,product);
  const backInfo=config.backTitle||config.backDescription&&product.description||config.price==="back";
  return <article className="bzCanvasProduct" data-shape={config.shape} data-back={back} data-interactive={canInteract}
    style={{color:frontColors.ink,"--bz-canvas-card-bg":frontColors.fill,"--bz-canvas-card-tint":config.appearance?.mode==="gradient"?config.appearance.start:frontColors.fill,"--bz-canvas-back-bg":backColors.fill,"--bz-canvas-back-tint":config.backAppearance?.mode==="gradient"?config.backAppearance.start:backColors.fill,"--bz-canvas-back-ink":backColors.ink,"--bz-canvas-name":config.frontNameColor||frontColors.ink,"--bz-canvas-price":config.frontPriceColor||frontColors.ink,"--bz-canvas-image-position":config.imagePosition}}
@@ -216,6 +219,7 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
      <div className="bzCanvasCardFront" inert={back?"":undefined} data-photo={!!picture} data-contrast={config.frontContrast}>
        {picture&&<img className="bzCanvasCardFrontPhoto" src={picture} alt={product.name} loading="lazy"/>}
        <div className="bzCanvasCardFrame">
+         {!!badges.length&&<div className="bzCanvasProductBadges">{badges.map((badge,i)=><span className="bzCanvasProductBadge" key={i} data-shape={badge.shape} title={badge.label} style={{"--bz-product-badge-bg":badge.background,"--bz-product-badge-color":badge.color}}>{badge.label}</span>)}</div>}
          <div className="bzCanvasCardFaceScroll">
            <div className="bzCanvasCardFrontContent">
              {(config.frontTitle||frontPrice)&&<div className="bzCanvasCardFrontText">
@@ -232,7 +236,9 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
          {!back&&shareOnFront&&share()}
        </div>
      </div>
+     {quick&&quick.placement!=="below"&&<div className="bzCanvasQuickLookLayer"><CanvasQuickLook quick={quick} product={product} onOpen={onQuick}/></div>}
    </div>
+   {quick?.placement==="below"&&<CanvasQuickLook quick={quick} product={product} onOpen={onQuick}/>}
    {wishlist&&<div className="bzCanvasCardExtras">{wishlist}</div>}
  </article>;
 }

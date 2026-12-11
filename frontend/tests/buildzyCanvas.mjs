@@ -14,7 +14,7 @@ function Fixture(){
   const [settings,setSettings]=useState({brand:window.__canvasFixtureBrand||{slug:"canvas-test",name:"Canvas Test",theme:"royal",homepage:{}},config:{},version:1});
   return <Admin settings={settings} refresh={async()=>setSettings(await api("/admin/settings"))} logout={()=>{}}/>;
 }
-createRoot(document.querySelector("#root")).render(location.pathname.startsWith("/store/")?<Store slug="canvas-test"/>:<Fixture/>);
+createRoot(document.querySelector("#root")).render(location.pathname.startsWith("/store/")?<Store slug="canvas-test" productId={new URLSearchParams(location.search).get("fixtureProduct")}/>:<Fixture/>);
 `;
 const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"canvas.js",
   loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
@@ -56,7 +56,7 @@ try{
         csvImports++;
         return route.fulfill({json:rows});
       }
-      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9+csvImports},(_,i)=>({id:i+1,name:i===9?"Imported Assam":i?"Tea "+i:"Karak Chai Blend",category:"Tea",tags:i===0||i===5?["Most Selling"]:i===1?[" most   selling "]:i===2?["In Demand"]:i===3?["Most Selling Plus"]:[],salePrice:i===2?600:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
+      if(pathname==="/api/stores/canvas-test")return route.fulfill({json:{brand,shipping:{includedWeight:5,baseCharge:150,extraPerKg:50},payments:[{name:"Cash on Delivery",kind:"cod",enabled:true}],products:Array.from({length:9+csvImports},(_,i)=>({id:i+1,name:i===9?"Imported Assam":i?"Tea "+i:"Karak Chai Blend",category:"Tea",tags:i===0?["Most Selling","Limited Edition"]:i===5?["Most Selling"]:i===1?[" most   selling "]:i===2?["In Demand"]:i===3?["Most Selling Plus"]:[],salePrice:i===2?600:850,price:850,description:"Sample blend",weightKg:.2,stock:10,imageUrl:"https://canvas.example/assets/cover.svg",variantOptionName:"Size",variants:i?[]:[{id:"small",label:"Small",stock:0},{id:"large",label:"Large",stock:5}],gallery:[]}))}});
       if(pathname==="/api/admin/templates"){
         if(method==="PUT"){
           assert.deepEqual(route.request().postDataJSON(),{id:"jewel",action:"Request",fee:1200});templateRequested=true;
@@ -73,6 +73,14 @@ try{
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
+        if(publishes===5){
+          const selected=layout.canvas.cardTemplates.find(x=>x.id===layout.canvas.cardTemplateId);
+          assert.equal(selected?.name,"Round tea cards");
+          assert.equal(layout.canvas.card.shape,"circle");
+          assert.equal(layout.canvas.card.rules,undefined);
+          brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
+          return route.fulfill({json:{}});
+        }
         if(publishes===4){
           const home=layout.canvas.pages.home;
           assert.equal(home.layout,"free");
@@ -101,6 +109,7 @@ try{
         if(publishes===2){
           const [shelf,tiles]=layout.canvas.pages.home.blocks.filter(b=>["shelf","tiles"].includes(b.type));
           assert.equal(shelf.shelf.source,"category");assert.equal(shelf.shelf.category,"Tea");assert.equal(shelf.shelf.limit,5);assert.equal(shelf.shelf.quickView,true);
+          assert.deepEqual(shelf.shelf.quickLook,{visibility:"hover",style:"glass",placement:"image",label:"Peek inside"});
           assert.equal(tiles.tiles.items[0].category,"Tea");assert.equal(tiles.tiles.items[0].code,"TEA10");
           assert.equal(layout.canvas.menu.mega,true);
           assert.equal(layout.canvas.accountAppearance.signin.presentation,"page");
@@ -222,6 +231,13 @@ try{
     const previewFaces=stage.locator(".bzVisualCards .bzCanvasCardFaceScroll");
     await previewFaces.first().waitFor({state:"attached"});
     assert.ok(await previewFaces.evaluateAll(faces=>faces.length>0&&faces.every(el=>getComputedStyle(el).scrollbarWidth==="none")));
+    await props.getByLabel("Show badge 1",{exact:true}).check();
+    await props.getByLabel("Show badge 2",{exact:true}).check();
+    const badgeLabel=props.getByLabel("Badge 2 label",{exact:true});
+    await badgeLabel.pressSequentially("Staff Pick");
+    assert.equal(await badgeLabel.inputValue(),"Staff Pick");
+    await props.getByLabel("Badge 2 shows on",{exact:true}).selectOption("all");
+    await props.getByLabel("Badge 2 shape",{exact:true}).selectOption("outline");
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
     await props.getByLabel("Add button format").selectOption(width>600?"plus":"text");
@@ -470,6 +486,13 @@ try{
     await canvas.getByText("Store design published.",{exact:true}).waitFor();assert.equal(publishes,1);
     const shop=await ctx.newPage();shop.setDefaultTimeout(8500);shop.on("pageerror",e=>errors.push(e.message));
     await load(shop,"/store/canvas-test");
+    const limitedCard=shop.getByRole("article",{name:"Karak Chai Blend",exact:true}).first();
+    const otherCard=shop.getByRole("article",{name:"Tea 1",exact:true}).first();
+    await limitedCard.getByText("Limited Edition",{exact:true}).waitFor();
+    await limitedCard.getByText("Staff Pick",{exact:true}).waitFor();
+    await otherCard.getByText("Staff Pick",{exact:true}).waitFor();
+    assert.equal(await otherCard.getByText("Limited Edition",{exact:true}).count(),0);
+
     await shop.getByRole("heading",{name:"Canvas test hero"}).waitFor();
     await shop.getByRole("region",{name:"Announcement",exact:true}).waitFor();
     const publishedTop=shop.getByRole("region",{name:"Announcement",exact:true});
@@ -751,6 +774,11 @@ try{
     await props.getByLabel("Desktop columns",{exact:true}).fill("3");
     await props.getByLabel("Maximum products",{exact:true}).fill("5");
     await props.getByLabel("Quick look button on product cards",{exact:true}).check();
+    await props.getByLabel("Customize Quick Look for this shelf",{exact:true}).check();
+    await props.getByLabel("Shelf Quick Look visibility",{exact:true}).selectOption("hover");
+    await props.getByLabel("Shelf Quick Look style",{exact:true}).selectOption("glass");
+    await props.getByLabel("Shelf Quick Look placement",{exact:true}).selectOption("image");
+    await props.getByLabel("Shelf Quick Look button text",{exact:true}).pressSequentially("Peek inside");
     const shelf=stage.getByRole("region",{name:"Featured teas",exact:true});
     await shelf.getByRole("article").first().waitFor();assert.equal(await shelf.getByRole("article").count(),5);
     await toolbox.getByRole("button",{name:"Shopping tiles",exact:true}).click();
@@ -771,7 +799,9 @@ try{
     await sub.locator("select").nth(1).selectOption("Tea");
 
     await canvas.getByRole("button",{name:"Preview",exact:true}).click();
-    await shelf.getByRole("button",{name:"Quick look",exact:true}).first().click();
+    const previewQuick=shelf.getByRole("button",{name:/^Peek inside at /}).first();
+    if(width>650)await shelf.getByRole("article").first().hover();
+    await previewQuick.click();
     const pq=canvas.getByRole("dialog");
     await pq.getByText("Preview only. No product is added to a real cart.").waitFor();
     await pq.getByRole("button",{name:"Close",exact:true}).click();
@@ -798,7 +828,20 @@ try{
     await rail.getByRole("article").first().waitFor();assert.equal(await rail.getByRole("article").count(),5);
     await retail.getByRole("button",{name:"Next in Featured teas",exact:true}).click();
     await rail.evaluate(el=>new Promise((resolve,reject)=>{const wait=()=>{if(el.scrollLeft>1)resolve();else requestAnimationFrame(wait);};wait();setTimeout(()=>reject(Error("Rail did not scroll")),3500);}));
-    await rail.getByRole("button",{name:/Quick look at/}).nth(2).click();
+    const styledQuick=rail.getByRole("button",{name:/^Peek inside at /}).nth(2);
+    const styledCard=rail.getByRole("article").nth(2);
+    assert.equal(await styledQuick.evaluate(el=>getComputedStyle(el).opacity),width>650?"0":"1");
+    if(width>650){
+      await styledCard.hover();
+      assert.equal(await styledQuick.evaluate(el=>getComputedStyle(el).opacity),"1");
+      await retail.mouse.move(0,0);
+      await styledQuick.focus();
+      assert.equal(await styledQuick.evaluate(el=>getComputedStyle(el).opacity),"1");
+      await styledCard.hover();
+    }
+    assert.match(await styledQuick.evaluate(el=>getComputedStyle(el).backdropFilter),/blur\(9px\)/);
+    assert.equal(await styledQuick.getAttribute("data-placement"),"image");
+    await styledQuick.click();
     const quick=retail.getByRole("dialog");
     await quick.getByRole("button",{name:"Close",exact:true}).click();
     const tile=retail.locator(".bzCanvasRetailTile").filter({has:retail.getByRole("heading",{name:"Tea",exact:true})});
@@ -995,6 +1038,43 @@ try{
       await verifySizing(livePage,true);
     }
     await sizeLive.close();
+
+    // Save a named card snapshot, change the editor, then apply the original
+    // snapshot from the Toolbox and verify storefront-wide card rendering.
+    brand.homepage.advancedStore={...brand.homepage.advancedStore,wishlist:{enabled:true,page:true}};
+    const cardEditor=await ctx.newPage();cardEditor.setDefaultTimeout(8500);cardEditor.on("pageerror",e=>errors.push(e.message));cardEditor.on("dialog",d=>d.accept());
+    await cardEditor.addInitScript(data=>{window.__canvasFixtureBrand=data;},brand);
+    await load(cardEditor,"/admin#launchStudio");
+    await cardEditor.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true}).click();
+    const cardStudio=cardEditor.getByRole("main",{name:"Buildzy Canvas"});
+    const savedToolbox=cardStudio.getByRole("complementary",{name:"Toolbox",exact:true}),cardProps=cardStudio.getByRole("complementary",{name:"Properties"});
+    await savedToolbox.getByRole("button",{name:"Product card",exact:true}).click();
+    await cardProps.getByLabel("Shape",{exact:true}).selectOption("circle");
+    await cardProps.getByLabel("Card template name",{exact:true}).fill("Round tea cards");
+    await cardProps.getByRole("button",{name:"Save card template",exact:true}).click();
+    const savedCard=savedToolbox.getByRole("button",{name:"Apply Round tea cards to all product cards",exact:true});
+    await savedCard.waitFor();
+    await cardProps.getByLabel("Shape",{exact:true}).selectOption("square");
+    await savedCard.click();
+    assert.equal(await cardProps.getByLabel("Shape",{exact:true}).inputValue(),"circle");
+    assert.equal(await savedCard.getAttribute("aria-pressed"),"true");
+    await cardStudio.getByRole("button",{name:"Publish design",exact:true}).click();
+    await cardEditor.waitForFunction(()=>document.body.textContent.includes("Store design published."));
+    assert.equal(publishes,6);
+    await cardEditor.close();
+    const templateLive=await ctx.newPage();templateLive.setDefaultTimeout(8500);templateLive.on("pageerror",e=>errors.push(e.message));
+    await templateLive.addInitScript(()=>{localStorage.setItem("buildzy.wishlist."+location.origin+".canvas-test","[1]");});
+    await load(templateLive,"/store/canvas-test");
+    const storeCards=templateLive.getByRole("region",{name:"Auto-size shelf"}).getByRole("article");
+    await storeCards.first().waitFor();
+    assert.ok((await storeCards.evaluateAll(cards=>cards.map(c=>c.dataset.shape))).every(s=>s==="circle"));
+    await load(templateLive,"/store/canvas-test?fixtureProduct=1");
+    await templateLive.getByRole("region",{name:"Suggested products"}).locator("article[data-shape=circle]").first().waitFor();
+    await load(templateLive,"/store/canvas-test?wishlist=1");
+    await templateLive.getByRole("heading",{name:"My wishlist",exact:true}).waitFor();
+    await templateLive.getByRole("article",{name:"Karak Chai Blend",exact:true}).waitFor();
+    assert.equal(await templateLive.getByRole("article",{name:"Karak Chai Blend",exact:true}).getAttribute("data-shape"),"circle");
+    await templateLive.close();
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");

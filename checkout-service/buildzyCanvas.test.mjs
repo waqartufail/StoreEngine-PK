@@ -1,3 +1,4 @@
+import {canvasProductBadges} from "./buildzyCanvas.mjs";
 import {customerAuthAppearance,cleanCustomerAuth} from "./customerAuthDesign.mjs";
 import {exportCsv,prepareProductCsv,productCsvTemplate} from "../frontend/src/inventoryCsv.js";
 import {menuAppearanceStyle} from "./storeMenu.mjs";
@@ -392,4 +393,46 @@ test("tagged shelves use exact case-insensitive tag keys and independent promo s
  assert.deepEqual(canvasShelfPromotion(products[1],{...shelf.promo,label:"custom",text:"Featured"},n=>"PKR "+n),{text:"Featured",was:""});
  assert.equal(canvasShelfPromotion(products[1],{...shelf.promo,label:"custom",text:"Featured",show:"sale"},n=>"PKR "+n),null);
  assert.equal(cleanCanvasShelf({source:"constructor",promo:{style:"__proto__",position:[],label:"unknown"}}).promo.style,"none");
+});
+
+test("Quick Look design persists on card styles, row overrides and individual shelves",()=>{
+ const c=cleanBuildzyCanvas({version:1,card:{quickLook:{visibility:"hover",style:"glass",placement:"image",label:"Peek inside"},
+   rules:{even:{quickLook:{visibility:"off",style:"unknown",placement:"unknown",label:"x".repeat(50)}}}},
+   pages:{home:{blocks:[{id:"control-quick-shelf",type:"shelf",shelf:{quickView:true,quickLook:{visibility:"always",placement:"top",style:"solid"}}}]}}});
+ assert.deepEqual(c.card.quickLook,{visibility:"hover",style:"glass",placement:"image",label:"Peek inside"});
+ assert.deepEqual(c.card.rules.even.quickLook,{visibility:"off",style:"outline",placement:"below",label:"x".repeat(28)});
+ assert.deepEqual(c.pages.home.blocks[0].shelf.quickLook,{visibility:"always",style:"solid",placement:"top",label:""});
+});
+
+test("two independent product badges match exact tags and inherit or override by row",()=>{
+ const card=cleanBuildzyCanvas({version:1,card:{
+   badgeOne:{enabled:true,label:" Limited Edition ",tag:" LIMITED   Edition ",background:"url(bad)"},
+   badgeTwo:{enabled:true,label:"Staff Pick",audience:"all",shape:"outline",background:"#224466"},
+   rules:{"row:2":{badgeOne:{enabled:false}}}
+ }}).card;
+ assert.deepEqual(canvasProductBadges(card,{tags:["LIMITED EDITION"]}).map(x=>x.label),["Limited Edition","Staff Pick"]);
+ assert.deepEqual(canvasProductBadges(card,{tags:["Limited Edition Plus"]}).map(x=>x.label),["Staff Pick"]);
+ assert.deepEqual(canvasProductBadges(canvasCardForSlot(card,4,4),{tags:["Limited Edition"]}).map(x=>x.label),["Staff Pick"]);
+ assert.equal(card.badgeOne.background,"#4a2264");
+ assert.equal(card.badgeTwo.shape,"outline");
+ assert.deepEqual(cleanBuildzyCanvas({version:1,card}).card,card);
+});
+
+test("named product card templates are sanitized, reusable, and applied as the default across slots",()=>{
+ const id="card-test";
+ const first=cleanBuildzyCanvas({version:1,card:{shape:"square"},cardTemplateId:id,cardTemplates:[
+  {id,name:"Round teal",card:{shape:"circle",hover:"flip",quickLook:{visibility:"hover",style:"glass",placement:"image"},badgeOne:{enabled:true,label:"Limited Edition",tag:"Limited Edition"},share:["whatsapp","nonsense"],backImage:"javascript:alert(1)",rules:{odd:{shape:"square"}}}},
+  {id:"card-duplicate-name",name:"round teal",card:{shape:"square"}},{id:"bad-id",name:"Discard",card:{}},
+ ]});
+ assert.equal(first.cardTemplates.length,1);
+ assert.equal(first.cardTemplateId,id);
+ assert.deepEqual(first.card,first.cardTemplates[0].card);
+ assert.equal(first.card.shape,"circle");
+ assert.equal(first.card.quickLook.style,"glass");
+ assert.equal(first.card.badgeOne.label,"Limited Edition");
+ assert.equal(first.card.rules,undefined);
+ assert.equal(first.card.backImage,"");
+ assert.deepEqual(first.card.share,["whatsapp"]);
+ assert.equal(cleanBuildzyCanvas({...first,cardTemplateId:"card-missing"}).cardTemplateId,undefined);
+ assert.deepEqual(cleanBuildzyCanvas(first),first);
 });

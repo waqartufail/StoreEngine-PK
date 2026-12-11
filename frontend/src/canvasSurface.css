@@ -264,3 +264,9 @@
  .top.bzCanvasSearchHeader>.bzCanvasHeaderSearch{width:100%;flex-basis:100%}
  .top.bzCanvasSearchHeader .bzCanvasHeaderField{flex-basis:100%}
 }
+.bzCanvasProductBadges{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;flex:none;min-width:0;padding-block-end:3px}
+.bzCanvasProductBadge{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(.625rem,1vw,.75rem);font-weight:700;line-height:1.25;padding:2px 6px;border:1px solid transparent;border-radius:999px;background:var(--bz-product-badge-bg);color:var(--bz-product-badge-color)}
+.bzCanvasProductBadge[data-shape=square]{border-radius:3px}
+.bzCanvasProductBadge[data-shape=outline]{border-color:var(--bz-product-badge-color)}
+.bzVisualCardBadges,.bzVisualCardBadge{min-width:0;display:grid;gap:7px}
+.bzVisualCardBadges p{margin:0}

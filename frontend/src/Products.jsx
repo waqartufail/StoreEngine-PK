@@ -144,7 +144,12 @@ export default function Products({ products, reload }) {
     {field("tagText","Product tags",{maxLength:1000,placeholder:"Most Selling, Summer Picks"})}
     {availableTags.length>0&&<label>Reuse a tag<select value="" onChange={e=>{const tag=e.target.value;if(tag)set(old=>{const parts=old.tagText.split(",").map(x=>x.trim()).filter(Boolean);return parts.some(x=>productTagKey(x)===productTagKey(tag))?old:{...old,tagText:[...parts,tag].join(", ")};});}}><option value="">Choose an existing tag</option>{availableTags.map(tag=><option key={tag} value={tag}>{tag}</option>)}</select></label>}
   </div>
-  <small>Separate tags with commas. Use the same tag on several products to group them in Canvas.</small>
+  <button type="button" className="secondary" aria-pressed={p.tagText.split(",").some(t=>productTagKey(t)==="limited edition")} onClick={()=>set(old=>{
+    const tags=old.tagText.split(",").map(t=>t.trim()).filter(Boolean);
+    const marked=tags.some(t=>productTagKey(t)==="limited edition");
+    return {...old,tagText:(marked?tags.filter(t=>productTagKey(t)!=="limited edition"):[...tags,"Limited Edition"]).join(", ")};
+  })}>Limited Edition tag</button>
+  <small>Separate tags with commas. Use the same tag on several products to group them or show a matching product-card badge in Canvas.</small>
 </fieldset>
 <fieldset className="productAdditionWide productAdvancedSettings"><legend>Advanced product settings</legend>
   <div className="productTwoColumns"><label>Product type<select value={p.productType} onChange={e=>set(old=>({...old,productType:e.target.value,bundleItems:[],variants:e.target.value==="bundle"?[]:old.variants}))}><option value="physical">Physical product</option><option value="bundle">Product bundle</option><option value="digital">Digital product</option></select></label>

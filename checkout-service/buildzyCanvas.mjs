@@ -1,3 +1,4 @@
+import {productTagKey} from "./productTags.mjs";
 import {cleanCanvasAccountAppearance} from "./customerAuthDesign.mjs";
 import {cleanWelcomePopup} from "./canvasWelcome.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
@@ -124,6 +125,24 @@ export function cleanCanvasHeader(h={}){
     useCustom:!!h?.useCustom,sticky:!!h?.sticky,icons,custom,hover:cleanEffect(h?.hover),...palette(h),
   };
 }
+export function cleanCanvasQuickLook(raw={}){
+ return {
+  visibility:one(raw?.visibility,["inherit","always","hover","off"],"inherit"),
+  style:one(raw?.style,["glass","solid","outline"],"outline"),
+  placement:one(raw?.placement,["image","top","below"],"below"),
+  label:s(raw?.label,28),
+ };
+}
+export function cleanCanvasCardBadge(raw={}){
+  return {enabled:raw?.enabled===true,label:s(raw?.label,36).trim(),
+    audience:one(raw?.audience,["tag","all"],"tag"),tag:s(raw?.tag,48).trim().replace(/\s+/g," "),
+    shape:one(raw?.shape,["pill","square","outline"],"pill"),
+    background:canvasColor(raw?.background,"#4a2264"),color:canvasColor(raw?.color,"#ffffff")};
+}
+export function canvasProductBadges(card,product){
+  const tags=new Set((Array.isArray(product?.tags)?product.tags:[]).filter(t=>typeof t==="string").map(productTagKey));
+  return [card?.badgeOne,card?.badgeTwo].filter(b=>b?.enabled&&b.label&&(b.audience==="all"||b.tag&&tags.has(productTagKey(b.tag))));
+}
 function cleanCanvasCardStyle(raw={}){
   return {shape:one(raw?.shape,["circle","rounded","square"],"rounded"),
     hover:one(raw?.hover,Object.keys(canvasCardEffects),"none"),price:one(raw?.price,["above","below","overlay","back","hidden"],"below"),
@@ -133,6 +152,7 @@ function cleanCanvasCardStyle(raw={}){
     frontContrast:one(raw?.frontContrast,["soft","dark","none"],"soft"),
     imagePosition:one(raw?.imagePosition,["top","center","bottom"],"center"),
     action:one(raw?.action,["add","plus","details","both"],"both"),
+    ...(raw?.quickLook&&typeof raw.quickLook==="object"&&!Array.isArray(raw.quickLook)?{quickLook:cleanCanvasQuickLook(raw.quickLook)}:{}),
     share:Array.isArray(raw?.share)?[...new Set(raw.share.filter(x=>typeof x==="string"&&Object.hasOwn(canvasSocial,x)))]:[],
     desktopColumns:num(raw?.desktopColumns,1,6,4),mobileColumns:num(raw?.mobileColumns,1,3,2),
     backImage:canvasUrl(raw?.backImage),backImageMode:one(raw?.backImageMode,["none","alternate","custom"],raw?.backImage?"custom":"none"),
@@ -147,6 +167,7 @@ function cleanCanvasCardStyle(raw={}){
     shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
     color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
     ...palette(raw),...palette(raw,"backAppearance"),
+    ...(raw?.badgeOne?{badgeOne:cleanCanvasCardBadge(raw.badgeOne)}:{}),...(raw?.badgeTwo?{badgeTwo:cleanCanvasCardBadge(raw.badgeTwo)}:{}),
   };
 }
 export const canvasRuleLimit=32;
@@ -163,6 +184,17 @@ export function cleanCanvasCard(raw={}){
     if(fields.length)rules[key]=Object.fromEntries(fields.map(k=>[k,normalized[k]]));
   }
   return Object.keys(rules).length?{...base,rules}:base;
+}
+export const canvasCardTemplateLimit=8;
+export function cleanCanvasCardTemplates(raw){
+ const ids=new Set(),names=new Set();
+ return Array.isArray(raw)?raw.slice(0,canvasCardTemplateLimit).flatMap(x=>{
+  if(!x||typeof x.id!=="string"||!/^card-[a-z0-9-]{1,32}$/.test(x.id)||ids.has(x.id)||!x.card||typeof x.card!=="object"||Array.isArray(x.card))return [];
+  const name=s(x.name,48).trim(),key=name.toLowerCase();
+  if(!name||names.has(key))return [];
+  ids.add(x.id);names.add(key);
+  return [{id:x.id,name,card:cleanCanvasCardStyle(x.card)}];
+ }):[];
 }
 export function canvasCardSlot(index,columns){
   const count=num(columns,1,6,4),i=Number.isSafeInteger(index)&&index>=0?index:0;
@@ -221,6 +253,7 @@ export function cleanCanvasShelf(raw={}){
    source:typeof raw?.source==="string"&&Object.hasOwn(canvasShelfSources,raw.source)?raw.source:"new",
    category:s(raw?.category,120),products:Array.isArray(raw?.products)?[...new Set(raw.products.filter(id=>Number.isSafeInteger(id)&&id>0))].slice(0,24):[],
    limit:num(raw?.limit,1,24,12),quickView:raw?.quickView===true,
+   ...(raw?.quickLook&&typeof raw.quickLook==="object"&&!Array.isArray(raw.quickLook)?{quickLook:cleanCanvasQuickLook(raw.quickLook)}:{}),
    ...(typeof raw?.tag==="string"&&raw.tag.trim()?{tag:s(raw.tag.trim().replace(/\s+/g," "),60)}:{}),
    ...(typeof raw?.sort==="string"&&Object.hasOwn(canvasShelfSorts,raw.sort)?{sort:raw.sort}:{}),
    ...(raw?.promo&&typeof raw.promo==="object"&&!Array.isArray(raw.promo)?{promo:cleanCanvasShelfPromo(raw.promo)}:{})};
@@ -329,7 +362,10 @@ export function cleanBuildzyCanvas(v){
     pages[key]={blocks:cleanCanvasParents(blocks),layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};
   }
   const menu=v.menu?readStoreMenu(v.menu):null;
-  return {version:1,pages,...(v.welcome?{welcome:cleanWelcomePopup(v.welcome,{imageUrl:canvasUrl,link:canvasLink})}:{}),...(v.accountAppearance?{accountAppearance:cleanCanvasAccountAppearance(v.accountAppearance)}:{}),...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(v.card?{card:cleanCanvasCard(v.card)}:{})};
+  const cardTemplates=cleanCanvasCardTemplates(v.cardTemplates);
+  const cardTemplate=cardTemplates.find(x=>x.id===v.cardTemplateId);
+
+  return {version:1,pages,...(v.welcome?{welcome:cleanWelcomePopup(v.welcome,{imageUrl:canvasUrl,link:canvasLink})}:{}),...(v.accountAppearance?{accountAppearance:cleanCanvasAccountAppearance(v.accountAppearance)}:{}),...(v.announcement?{announcement:cleanCanvasAnnouncement(v.announcement)}:{}),...(typeof v.search==="string"&&(Object.hasOwn(canvasSearchSlots,v.search)||v.search==="hidden")?{search:v.search}:{}),...(typeof v.searchPlaceholder==="string"?{searchPlaceholder:s(v.searchPlaceholder,80)}:{}),...(typeof v.searchIcon==="boolean"?{searchIcon:v.searchIcon}:{}),...(Array.isArray(v.headerActions)?{headerActions:cleanCanvasHeaderActions(v.headerActions)}:{}),...(typeof v.templateId==="string"&&/^[a-z0-9][a-z0-9_-]{0,79}$/.test(v.templateId)?{templateId:v.templateId}:{}),...(v.cart?{cart:cleanCanvasCart(v.cart)}:{}),...(menu&&!menuValidationError(menu)?{menu:{...menu,row:v.menu.row==="two-row"?"two-row":"inline",...(typeof v.menu.mega==="boolean"?{mega:v.menu.mega}:{})}}:{}),...(v.header?{header:cleanCanvasHeader(v.header)}:{}),...(cardTemplates.length?{cardTemplates}:{}),...(cardTemplate?{cardTemplateId:cardTemplate.id,card:cardTemplate.card}:v.card?{card:cleanCanvasCard(v.card)}:{})};
 }
 export function moveCanvasBlock(blocks,id,index,left){
   const from=blocks.findIndex(x=>x.id===id);

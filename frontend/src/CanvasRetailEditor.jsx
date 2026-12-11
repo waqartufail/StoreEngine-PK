@@ -3,6 +3,7 @@ import {ArrowDown,ArrowUp} from "lucide-react";
 import {canvasRetailIcons,canvasRetailTileLimit,canvasShelfSources,canvasShelfSorts,canvasCatalogTags,canvasProductTagKey,cleanCanvasShelfPromo,canvasShelfPromoStyles,canvasShelfPromoPositions,canvasShelfPromoLabels} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasShelfBadge,canvasShelfProducts} from "./CanvasRetail";
 import {money} from "./ui";
+import {CanvasQuickLookEditor} from "./CanvasQuickLook";
 import CanvasAppearanceControls from "./CanvasAppearanceControls";
 
 const viewChoices={grid:"Grid",rail:"Swipeable carousel"};
@@ -50,6 +51,7 @@ export function CanvasShelfEditor({block,patch,catalog,categories,Input,Select,C
    <Input label="Maximum products" type="number" min={1} max={24} value={cfg.limit} edit={v=>edit({limit:Math.min(24,Math.max(1,v))})}/>
    <small role="status">{resultCount} matching {resultCount===1?"product":"products"} · showing {Math.min(cfg.limit,resultCount)}</small>
    <Check label="Quick look button on product cards" value={cfg.quickView} edit={v=>edit({quickView:v})}/>
+   <CanvasQuickLookEditor shelf value={cfg.quickLook} edit={v=>edit({quickLook:v})} {...{Input,Select}}/>
    <fieldset className="bzCanvasAppearanceControls bzVisualShelfPromo">
      <legend>Promotion on cards in this section</legend>
      <div className="bzVisualPromoChoices">{Object.entries(canvasShelfPromoStyles).map(([id,label])=><button key={id} type="button" aria-pressed={promo.style===id} onClick={()=>patchPromo({style:id})}>{label}</button>)}</div>
