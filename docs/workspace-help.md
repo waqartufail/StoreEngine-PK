@@ -36,3 +36,20 @@ and Roman Urdu; English-only fallback guides are labelled.
 - Executive → **AI provider → Test Help AI connection** tests the configured
   model with a fixed synthetic message; no store records are sent. The test
   charges one shared platform quota slot.
+
+## Generate an editable Home draft
+
+In signed-in Merchant Admin or Canvas, open Buildzy Help, describe the business,
+colors and desired Home sections, turn on **Use AI for this chat**, and select
+**Generate Home draft**. Review the proposed controls or expand **Build it
+yourself · Steps**. **Open editable draft in Canvas** loads actual Canvas controls
+into working Home edits, with confirmation before replacing any existing Home
+layout. Undo restores the previous working layout. It does not write a saved
+draft, publish a live store or change other pages, products, checkout or payment.
+Use the normal **Save draft** and **Publish design** controls separately.
+
+AI receives no merchant records or media. Existing banner artwork can be reused
+in the browser; review the images, category destinations, selected tags and
+promotion wording before publishing. An unavailable provider gives a separately
+labelled starter only for the reviewed Ulta and Sephora references, not an
+AI-generated design. Arbitrary external sites are not fetched.

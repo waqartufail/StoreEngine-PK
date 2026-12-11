@@ -36,6 +36,7 @@ import {cleanWelcomePopup,canvasWelcomePages} from "../../checkout-service/canva
 import {AnnouncementBar,StoreModal} from "./AdvancedStore";
 import RichTextEditor from "./RichTextEditor";
 import {MerchantBusinessTemplates} from "./BusinessTemplates";
+import {compileAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
 import {canvasFromTemplate} from "./canvasBusinessTemplate";
 
 const blank=()=>({version:1,pages:{}});
@@ -112,7 +113,7 @@ function PreviewProductCard({config,product,test=false,showBack=false,shelf,onQu
 }
 const savedKey=x=>JSON.stringify(x||blank());
 const trimPages=(canvas)=>cleanBuildzyCanvas(canvas)||blank();
-export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasExit,canvasMessage,onHelpPage}){
+export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasExit,canvasMessage,onHelpPage,proposal,clearProposal}){
  const original=readDesign(savedLayout);
  const baseline={canvas:original.canvas||blank(),journey:original.journey};
  const [state,S]=useState(()=>({past:[],next:[],now:baseline}));
@@ -214,6 +215,21 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const menu=canvas.menu||startingMenu;
  const changed=savedKey(state.now)!==savedKey(baseline),pending=changed&&savedKey(state.now)!==savedKey(loaded);
  const locked=busy||draftBusy||imageBusy;
+ const lastProposal=useRef(null);
+ useEffect(()=>{
+   if(!proposal){lastProposal.current=null;return;}
+   if(locked||lastProposal.current===proposal)return;
+   lastProposal.current=proposal;
+   clearProposal?.();
+   if(canvas.pages.home?.blocks.length&&!window.confirm("Replace the Home layout in this working draft? Other pages, saved drafts and the live store stay unchanged. You can undo this."))return;
+   try{
+     const next=compileAICanvasDraft(canvas,brand,proposal,()=>"control-"+crypto.randomUUID().replaceAll("-",""));
+     if(JSON.stringify({...original,canvas:next,journey}).length>48000)throw Error("This design would exceed the store layout limit. Shorten or remove other sections before trying again.");
+     updateCanvas(()=>next);pagePick("home");V(false);setDock(null);
+     B("Editable Home draft loaded. Review images, products and category links. Save draft to keep it or use Undo to restore the previous layout. Nothing was published.");
+   }catch(e){B(e.message);}
+ },[proposal,locked,clearProposal]);
+
  useEffect(()=>{exit.current?.focus();window.scrollTo(0,0);},[]);
  useEffect(()=>{
    const top=toolbar.current,bar=controlsBar.current,root=studio.current;

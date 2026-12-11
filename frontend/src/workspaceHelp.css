@@ -33,3 +33,7 @@
 @media(max-width:700px){.bzHelp[data-canvas=true]{bottom:calc(62px + env(safe-area-inset-bottom))}.bzHelp[data-canvas=true] .bzHelpPanel{height:min(560px,calc(100dvh - 144px - env(safe-area-inset-bottom)))}.bzHelp .bzHelpLaunch{padding:0;width:48px}.bzHelpLaunch .bzHelpLabel{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}}
 
 .bzHelpTopics a{font-size:.78rem;color:#4b2885;text-decoration:underline;overflow-wrap:anywhere}
+
+.bzHelpGenerate{justify-self:start;border:1px solid #9c79d8;border-radius:9px;padding:.45rem .75rem;background:#f4edff;color:#452475;font:inherit;font-weight:650}
+.bzHelpGenerate:disabled{opacity:.6;cursor:not-allowed}
+.bzHelpMsg[data-kind="answer"] details{margin-top:.6rem}.bzHelpMsg[data-kind="answer"] summary{cursor:pointer;font-weight:600}

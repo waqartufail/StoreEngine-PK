@@ -34,6 +34,11 @@ try{
     if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp}});
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
+     if(body.mode==="design")return route.fulfill({json:{status:"design-proposed",proposal:{title:"Warm botanical tea store",palette:"natural",sections:[
+       {type:"hero",label:"Tea for Quiet Mornings",text:"Make the first sip count."},
+       {type:"shelf",label:"Loose Leaf Favourites",source:"tag",tag:"Loose Leaf",desktop:3,mobile:1,quickView:true},
+       {type:"section",label:"Our Tea Ritual",text:"Brew one pot at a time."}
+     ]}}});
      if(body.question==="Can I load an assortment sheet?")return route.fulfill({json:{status:"answered",answer:{title:"Import your assortment sheet",intro:"Use Product Addition to import your catalog.",steps:["Open Inventory tools and choose Upload CSV."],guideIds:["csv"],links:[]}}});
      if(body.question==="Which setting gets desktop hover?")return route.fulfill({json:{status:"answered",answer:{title:"Turn on hover for Quick Look",intro:"Use the selected card’s own settings.",steps:["Under Quick Look design, choose On hover on desktop."],guideIds:["card"],links:[]}}});
      if(body.question.includes("ulta.com")||body.question.includes("unknown-reference.com"))return route.fulfill({json:{status:"answered",answer:{title:"Please clarify only",intro:"Which part do you want to match?",steps:[],guideIds:[],links:[]}}});
@@ -134,6 +139,26 @@ try{
   await thread.getByText(/use Exit Studio before switching/).waitFor();
   await question().press("Escape");await dialog.waitFor({state:"hidden"});
   assert.equal(await bubble.evaluate(el=>el===document.activeElement),true);
+  // From signed-in Admin, request a plan, preview its manual steps, then load real editable controls.
+  await page.goto("https://help.test/admin#dashboard");
+  await bubble.click();
+  if(providerUp)await dialog.getByLabel("Use AI for this chat").check();
+  const designPrompt=providerUp?"Build a warm tea store with a hero and Loose Leaf shelf":ultaQuestion;
+  const expectedHero=providerUp?"Tea for Quiet Mornings":"Discover your next beauty favourite";
+  await question().fill(designPrompt);await button("Generate Home draft",dialog).click();
+  await thread.getByText(providerUp?"AI-generated Home proposal":"Reviewed Home starter · Not AI-generated",{exact:true}).waitFor();
+  await thread.getByText("Build it yourself · Steps",{exact:true}).click();
+  await thread.getByText(/Check Desktop and Mobile preview/).waitFor();
+  if(providerUp)assert.equal(requests.at(-1).mode,"design");
+  await button("Open editable draft in Canvas",dialog).click();
+  const canvas=page.getByRole("main",{name:"Buildzy Canvas"});
+  await canvas.getByText(/Editable Home draft loaded/).first().waitFor();
+  await canvas.getByText(expectedHero,{exact:true}).first().waitFor();
+  await button("Undo",canvas).click();
+  await canvas.getByText(expectedHero,{exact:true}).first().waitFor({state:"hidden"});
+  await button("Redo",canvas).click();
+  await canvas.getByText(expectedHero,{exact:true}).first().waitFor();
+  assert.equal(await button("Save draft",canvas).isEnabled(),true);
   await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();

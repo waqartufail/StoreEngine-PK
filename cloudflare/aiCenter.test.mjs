@@ -97,3 +97,33 @@ test("linked storefront requests never return a clarification-only or generic AI
  assert.equal(solved.status,"answered");
  assert.equal(solved.answer.links[0].url,"https://www.ulta.com/");
 });
+
+test("workspace design mode returns a constrained editable Home proposal without writing store records",async()=>{
+ const db=new DB(),now=Date.UTC(2026,11,11);
+ let calls=0,answer={title:"Evening tea",palette:"natural",sections:[
+   {type:"hero",label:"Slow down over tea",image:"https://untrusted.example/banner",href:"https://untrusted.example"},
+   {type:"shelf",label:"Tea on sale",source:"offers",desktop:3,mobile:1},
+   {type:"section",label:"Our tea ritual",text:"Pick a blend for evenings."}
+ ],checkout:{payment:"changed"}};
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",AI:{run:async(_,input)=>{
+   calls++;
+   const prompt=JSON.parse(input.messages[1].content);
+   assert.match(prompt.question,/ulta\.com/);assert.match(prompt.reference.name,/Ulta/);
+   assert.doesNotMatch(JSON.stringify(prompt),/do-not-share|private-records/);
+   return {response:'```json\n'+JSON.stringify(answer)+'\n```'};
+ }}};
+ const request={mode:"design",question:"Beauty store like https://www.ulta.com/?do-not-share=1",confirm:true,customers:["private-records"]};
+ try{
+   await assert.rejects(workspaceHelpAI(env,1,"POST",{...request,confirm:false},now),{status:400});
+   assert.equal(calls,0);
+   const v=await workspaceHelpAI(env,1,"POST",request,now);
+   assert.equal(v.status,"design-proposed");
+   assert.equal(v.proposal.sections[0].label,"Slow down over tea");
+   assert.equal(v.proposal.sections[1].source,"offers");
+   assert.equal(v.proposal.sections[0].image,undefined);
+   assert.equal(v.proposal.checkout,undefined);
+   answer={...answer,sections:[{...answer.sections[0],text:"<script>run()</script>"},...answer.sections.slice(1)]};
+   assert.equal((await workspaceHelpAI(env,1,"POST",request,now)).status,"design-unusable");
+   assert.equal(calls,2);
+ }finally{db.sql.close();}
+});
