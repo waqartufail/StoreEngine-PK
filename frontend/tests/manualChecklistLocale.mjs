@@ -29,6 +29,7 @@ for(const {screen,provider} of cases){
   assert.deepEqual(plan.slots.map(s=>[s.id,s.en]),english.slots.map(s=>[s.id,s.en]));
   assert.equal(new Set(plan.slots.map(s=>s.id)).size,plan.slots.length);
   const fallback=resolveGuideLocale(plan);
+  if(screen==="payments"&&provider)assert.equal(fallback.fallbackCount,0,"Offline payment locale missing: "+provider+"/"+lang+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   assert.equal(Object.keys(fallback.text).length,english.slots.length);
   assert.ok(Object.values(fallback.text).every(s=>s.text&&s.language));
   const result=acceptGuideTranslations(plan,plan.requests.map(r=>"TEST:"+r.id));
