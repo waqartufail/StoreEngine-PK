@@ -899,6 +899,926 @@ const rows=new Map([
  [
   "Select the available report dimensions and metrics.",
   "选择可用的报告维度及指标。"
+ ],
+ [
+  "Apply date and other filters, then preview results.",
+  "应用日期及其他筛选条件，然后预览结果。"
+ ],
+ [
+  "Export only the records you are authorized to access.",
+  "仅导出您有权访问的记录。"
+ ],
+ [
+  "Select supported dimensions and metrics.",
+  "选择受支持的维度及指标。"
+ ],
+ [
+  "Apply filters and preview.",
+  "应用筛选条件并预览。"
+ ],
+ [
+  "Export only authorized records.",
+  "仅导出获授权的记录。"
+ ],
+ [
+  "Review visitor and traffic counts.",
+  "检查访客数量及流量统计。"
+ ],
+ [
+  "Verify the tracking setup if data is unavailable.",
+  "若数据不可用，核实跟踪设置。"
+ ],
+ [
+  "Review tracking when data is unavailable.",
+  "数据不可用时检查跟踪设置。"
+ ],
+ [
+  "Review your active plan and expiry date.",
+  "检查当前有效套餐及到期日期。"
+ ],
+ [
+  "Choose an available renewal plan if needed.",
+  "如有需要，选择可用的续订套餐。"
+ ],
+ [
+  "Follow payment instructions and wait for confirmed activation.",
+  "按付款说明操作，并等待激活确认。"
+ ],
+ [
+  "Identify current plan, expiry and entitlement.",
+  "确定当前套餐、到期时间及使用权益。"
+ ],
+ [
+  "Identify available renewal options; purchase is not required.",
+  "确定可用续订选项；无需购买。"
+ ],
+ [
+  "Review payment and approval status without initiating a payment solely for certification.",
+  "检查付款及审批状态，不要仅为获得证书而付款。"
+ ],
+ [
+  "Filter templates by business category and tier.",
+  "按业务类别和等级筛选模板。"
+ ],
+ [
+  "Preview desktop and mobile layouts.",
+  "预览桌面端及移动端布局。"
+ ],
+ [
+  "Apply an available template and review the store before publishing.",
+  "应用可用模板并在发布前检查店铺。"
+ ],
+ [
+  "Filter by category and tier.",
+  "按类别及等级筛选。"
+ ],
+ [
+  "Compare mobile and desktop preview.",
+  "比较移动端与桌面端预览。"
+ ],
+ [
+  "Review application of an entitled template; no purchase required.",
+  "检查有权使用的模板的应用流程；无需购买。"
+ ],
+ [
+  "Select an Executive-enabled market.",
+  "选择由 Executive 启用的市场。"
+ ],
+ [
+  "Configure supported shipping, currency and tax options.",
+  "配置受支持的配送、货币及税费选项。"
+ ],
+ [
+  "Test checkout for the destination before enabling sales.",
+  "启用销售前测试目标地区的结账。"
+ ],
+ [
+  "Identify Executive-enabled market.",
+  "确定由 Executive 启用的市场。"
+ ],
+ [
+  "Review shipping, currency and tax options.",
+  "检查配送、货币及税费选项。"
+ ],
+ [
+  "Test destination checkout before activation.",
+  "激活前测试目标地区的结账。"
+ ],
+ [
+  "Review your account details and update the allowed profile fields.",
+  "检查账户资料并更新允许修改的个人资料字段。"
+ ],
+ [
+  "Use the official password reset flow to change your password.",
+  "使用官方密码重置流程更改密码。"
+ ],
+ [
+  "Review security settings and sign out from shared devices.",
+  "检查安全设置并退出共享设备上的登录。"
+ ],
+ [
+  "Review editable profile fields.",
+  "检查可编辑的个人资料字段。"
+ ],
+ [
+  "Review password reset; do not reset solely for guide completion.",
+  "检查密码重置流程；不要仅为完成指南而重置密码。"
+ ],
+ [
+  "Review account security and shared-device sign-out.",
+  "检查账户安全及共享设备退出登录流程。"
+ ],
+ [
+  "Create a staff invitation and assign only necessary permissions.",
+  "创建员工邀请，仅分配必要权限。"
+ ],
+ [
+  "Ask the staff member to complete their own sign-in setup.",
+  "请员工自行完成登录设置。"
+ ],
+ [
+  "Review access and revoke permissions when no longer needed.",
+  "检查访问权限，不再需要时撤销权限。"
+ ],
+ [
+  "Review invitation and minimum permissions.",
+  "检查邀请及最小权限。"
+ ],
+ [
+  "Review staff sign-in setup without creating unnecessary accounts.",
+  "检查员工登录设置，不要创建不必要的账户。"
+ ],
+ [
+  "Review revocation; only revoke when authorized.",
+  "检查撤销流程；仅在获得授权时撤销权限。"
+ ],
+ [
+  "Create a ticket describing the issue without passwords or API keys.",
+  "创建描述问题的工单，不包含密码或 API 密钥。"
+ ],
+ [
+  "Include relevant error messages and safe screenshots.",
+  "提供相关错误消息及不含敏感信息的截图。"
+ ],
+ [
+  "Review responses and close the ticket when resolved.",
+  "查看回复，问题解决后关闭工单。"
+ ],
+ [
+  "Review ticket creation without secrets.",
+  "检查工单创建流程，不披露秘密信息。"
+ ],
+ [
+  "Review safe diagnostics and screenshots.",
+  "检查不含敏感信息的诊断数据和截图。"
+ ],
+ [
+  "Review response and resolution; no false support requests.",
+  "检查回复及解决情况；不要提交虚假的客服请求。"
+ ],
+ [
+  "Review the mobile app configuration and available installation options.",
+  "检查移动应用配置和可用安装选项。"
+ ],
+ [
+  "Save permitted branding and settings.",
+  "保存允许设置的品牌信息及配置。"
+ ],
+ [
+  "Install from a supported browser and test navigation and offline behavior.",
+  "通过受支持的浏览器安装，测试导航和离线行为。"
+ ],
+ [
+  "Review installation and configuration options.",
+  "检查安装及配置选项。"
+ ],
+ [
+  "Review permitted branding settings.",
+  "检查允许设置的品牌信息。"
+ ],
+ [
+  "Review supported installation and navigation/offline behavior.",
+  "检查受支持的安装、导航及离线行为。"
+ ],
+ [
+  "Review API permissions and supported endpoints.",
+  "检查 API 权限及受支持的端点。"
+ ],
+ [
+  "Create a scoped credential and store it securely outside public code.",
+  "创建限定权限范围的凭据，并在公开代码之外安全存储。"
+ ],
+ [
+  "Test an authorized request and revoke credentials no longer needed.",
+  "测试获授权的请求，撤销不再需要的凭据。"
+ ],
+ [
+  "Review permissions and endpoints.",
+  "检查权限及端点。"
+ ],
+ [
+  "Review scoped credential creation and storage.",
+  "检查限定权限范围的凭据创建及存储流程。"
+ ],
+ [
+  "Test authorized request and review revocation; do not revoke required live keys.",
+  "测试获授权的请求并检查撤销流程；不要撤销必要的生产密钥。"
+ ],
+ [
+  "Select supported events and configure an HTTPS destination.",
+  "选择受支持的事件并配置 HTTPS 目标地址。"
+ ],
+ [
+  "Store signing secrets securely and validate incoming signatures.",
+  "安全存储签名密钥，并验证传入的签名。"
+ ],
+ [
+  "Send a test event and review delivery status and retries.",
+  "发送测试事件并检查投递状态及重试情况。"
+ ],
+ [
+  "Review supported events and HTTPS destination.",
+  "检查受支持的事件及 HTTPS 目标地址。"
+ ],
+ [
+  "Review secret storage and signature validation.",
+  "检查密钥存储及签名验证。"
+ ],
+ [
+  "Review test delivery and retries; actual evidence separate.",
+  "检查测试投递及重试；实际验证证据需单独提供。"
+ ],
+ [
+  "Review the API reference, SDK and authorization flow.",
+  "检查 API 参考文档、SDK 及授权流程。"
+ ],
+ [
+  "Register or authorize an application with minimum scopes.",
+  "以最小权限范围注册应用或进行授权。"
+ ],
+ [
+  "Test in the sandbox before connecting real merchant data.",
+  "连接真实商户数据前在沙盒中测试。"
+ ],
+ [
+  "Review API reference, SDK and authentication.",
+  "检查 API 参考文档、SDK 及身份验证。"
+ ],
+ [
+  "Review least-privilege app registration.",
+  "检查遵循最小权限原则的应用注册流程。"
+ ],
+ [
+  "Test supported sandbox requests.",
+  "测试受支持的沙盒请求。"
+ ],
+ [
+  "Browse available applications and review requested permissions.",
+  "浏览可用应用并检查请求的权限。"
+ ],
+ [
+  "Approve only trusted applications and applicable fees.",
+  "仅批准可信应用及适用费用。"
+ ],
+ [
+  "Test the application and revoke access when no longer required.",
+  "测试应用，不再需要时撤销访问权限。"
+ ],
+ [
+  "Review applications and permissions.",
+  "检查应用及权限。"
+ ],
+ [
+  "Review fees and trust before approval; purchase optional.",
+  "批准前检查费用及可信度；购买是可选的。"
+ ],
+ [
+  "Review test and access revocation procedures.",
+  "检查测试及访问权限撤销流程。"
+ ],
+ [
+  "Enter the store name, logo and browser title.",
+  "输入店铺名称、标志及浏览器标题。"
+ ],
+ [
+  "Review branding and public store address.",
+  "检查品牌信息及公开店铺地址。"
+ ],
+ [
+  "Save and preview the storefront.",
+  "保存并预览店铺。"
+ ],
+ [
+  "Review store name, logo and browser title.",
+  "检查店铺名称、标志及浏览器标题。"
+ ],
+ [
+  "Identify correct public store URL and branding.",
+  "确定正确的公开店铺 URL 及品牌信息。"
+ ],
+ [
+  "Preview and save authorized branding.",
+  "预览并保存获授权的品牌设置。"
+ ],
+ [
+  "Choose single-page or sequential checkout where available.",
+  "在可用时选择单页结账或分步结账。"
+ ],
+ [
+  "Configure visible cart, shipping, payment and thank-you elements.",
+  "配置可见的购物车、配送、付款及感谢页元素。"
+ ],
+ [
+  "Test a complete checkout on desktop and mobile.",
+  "在桌面端及移动端测试完整结账流程。"
+ ],
+ [
+  "Identify supported checkout modes.",
+  "确定受支持的结账模式。"
+ ],
+ [
+  "Review cart, shipping, payment and confirmation controls.",
+  "检查购物车、配送、付款及确认控件。"
+ ],
+ [
+  "Test checkout using supported sandbox or preview, not a real charge.",
+  "使用受支持的沙盒或预览测试结账，不进行真实扣款。"
+ ],
+ [
+  "Configure the available customer sign-in and registration layout.",
+  "配置可用的客户登录及注册布局。"
+ ],
+ [
+  "Choose required or optional sign-in according to your store policy.",
+  "根据店铺政策选择必须登录或可选登录。"
+ ],
+ [
+  "Test both guest and authenticated customer flows.",
+  "测试访客及已登录客户的流程。"
+ ],
+ [
+  "Review sign-in and registration design.",
+  "检查登录及注册设计。"
+ ],
+ [
+  "Identify guest versus required authentication behavior.",
+  "区分访客模式与强制身份验证的行为。"
+ ],
+ [
+  "Test allowed guest and signed-in flows with test accounts.",
+  "使用测试账户检查允许的访客及登录流程。"
+ ],
+ [
+  "Enter announcement text and select the intended pages.",
+  "输入公告文本并选择目标页面。"
+ ],
+ [
+  "Set appearance and visibility, then save.",
+  "设置外观及可见性，然后保存。"
+ ],
+ [
+  "Preview each selected page on desktop and mobile.",
+  "在桌面端及移动端预览每个所选页面。"
+ ],
+ [
+  "Review text and target pages.",
+  "检查文本及目标页面。"
+ ],
+ [
+  "Review appearance and visibility.",
+  "检查外观及可见性。"
+ ],
+ [
+  "Preview selected pages on desktop/mobile.",
+  "在桌面端及移动端预览所选页面。"
+ ],
+ [
+  "Select header elements and configure their order, size and colors.",
+  "选择页眉元素并配置其顺序、大小及颜色。"
+ ],
+ [
+  "Review navigation, search and cart controls.",
+  "检查导航、搜索及购物车控件。"
+ ],
+ [
+  "Save and test desktop and mobile header behavior.",
+  "保存并测试桌面端和移动端的页眉行为。"
+ ],
+ [
+  "Review header elements, order and styling.",
+  "检查页眉元素、顺序及样式。"
+ ],
+ [
+  "Verify navigation, search and cart placement.",
+  "核实导航、搜索及购物车的位置。"
+ ],
+ [
+  "Preview desktop/mobile and save only intended changes.",
+  "在桌面端和移动端预览，仅保存预期的更改。"
+ ],
+ [
+  "Select category artwork and configure images and labels.",
+  "选择分类视觉素材并配置图片及标签。"
+ ],
+ [
+  "Review alignment and links.",
+  "检查对齐方式及链接。"
+ ],
+ [
+  "Save and check category navigation.",
+  "保存并检查分类导航。"
+ ],
+ [
+  "Review category images and labels.",
+  "检查分类图片及标签。"
+ ],
+ [
+  "Check alignment and target links.",
+  "检查对齐方式及目标链接。"
+ ],
+ [
+  "Verify category navigation in preview.",
+  "在预览中核实分类导航。"
+ ],
+ [
+  "Select collection content and layout.",
+  "选择商品合集的内容及布局。"
+ ],
+ [
+  "Configure images and product selection.",
+  "配置图片及商品选择。"
+ ],
+ [
+  "Save and preview collection links and cards.",
+  "保存并预览合集链接及卡片。"
+ ],
+ [
+  "Review collection content and layout.",
+  "检查合集内容及布局。"
+ ],
+ [
+  "Review media and product selection.",
+  "检查媒体及商品选择。"
+ ],
+ [
+  "Verify collection cards and links.",
+  "核实合集卡片及链接。"
+ ],
+ [
+  "Configure banner images and layout for supported screen sizes.",
+  "为受支持的屏幕尺寸配置横幅图片及布局。"
+ ],
+ [
+  "Review cropping, text readability and links.",
+  "检查裁剪、文本可读性及链接。"
+ ],
+ [
+  "Save and test on mobile and desktop.",
+  "保存并在移动端和桌面端测试。"
+ ],
+ [
+  "Review images and responsive layout.",
+  "检查图片及响应式布局。"
+ ],
+ [
+  "Check crop, readability and links.",
+  "检查裁剪、可读性及链接。"
+ ],
+ [
+  "Test both mobile and desktop.",
+  "在移动端和桌面端均进行测试。"
+ ],
+ [
+  "Configure supported search, sorting and filter options.",
+  "配置受支持的搜索、排序及筛选选项。"
+ ],
+ [
+  "Review product visibility and catalog layout.",
+  "检查商品可见性及商品目录布局。"
+ ],
+ [
+  "Test searches and filters with existing products.",
+  "使用现有商品测试搜索及筛选。"
+ ],
+ [
+  "Review search, sorting and filter settings.",
+  "检查搜索、排序及筛选设置。"
+ ],
+ [
+  "Check catalog visibility and layout.",
+  "检查商品目录可见性及布局。"
+ ],
+ [
+  "Test search and filters with sample products.",
+  "使用示例商品测试搜索及筛选。"
+ ],
+ [
+  "Configure wishlist appearance and supported visibility options.",
+  "配置心愿单外观及受支持的可见性选项。"
+ ],
+ [
+  "Save the design.",
+  "保存设计。"
+ ],
+ [
+  "Test adding and removing an item from the storefront.",
+  "测试从店铺添加及移除商品的操作。"
+ ],
+ [
+  "Review wishlist appearance and visibility.",
+  "检查心愿单外观及可见性。"
+ ],
+ [
+  "Save an approved draft.",
+  "保存获批准的草稿。"
+ ],
+ [
+  "Test add/remove wishlist with test data.",
+  "使用测试数据检查心愿单的添加及移除操作。"
+ ],
+ [
+  "Choose typography and error-page settings.",
+  "选择字体排版及错误页面设置。"
+ ],
+ [
+  "Preview text readability and fallback pages.",
+  "预览文本可读性及备用页面。"
+ ],
+ [
+  "Save and test across screen sizes.",
+  "保存并在不同屏幕尺寸下测试。"
+ ],
+ [
+  "Review typography and error page settings.",
+  "检查字体排版及错误页面设置。"
+ ],
+ [
+  "Check readability and fallback page.",
+  "检查可读性及备用页面。"
+ ],
+ [
+  "Preview desktop/mobile and save intended design.",
+  "在桌面端及移动端预览并保存预期设计。"
+ ],
+ [
+  "Choose a section and available animation settings.",
+  "选择区块及可用的动画设置。"
+ ],
+ [
+  "Avoid distracting movement and check mobile behavior.",
+  "避免分散注意力的动画，并检查移动端行为。"
+ ],
+ [
+  "Preview and save the intended effect.",
+  "预览并保存预期效果。"
+ ],
+ [
+  "Review supported animation and target section.",
+  "检查受支持的动画及目标区块。"
+ ],
+ [
+  "Check motion and mobile usability.",
+  "检查动态效果及移动端易用性。"
+ ],
+ [
+  "Preview an intended effect; activation is optional.",
+  "预览预期效果；是否启用由您决定。"
+ ],
+ [
+  "Select the design to publish and the intended schedule.",
+  "选择要发布的设计及预定时间。"
+ ],
+ [
+  "Confirm time zone and publication time.",
+  "确认时区及发布时间。"
+ ],
+ [
+  "Review scheduled status and verify after publication.",
+  "检查定时发布状态，并在发布后核实。"
+ ],
+ [
+  "Review design selection and schedule.",
+  "检查所选设计及时间安排。"
+ ],
+ [
+  "Check time zone and intended publication time.",
+  "检查时区及预定发布时间。"
+ ],
+ [
+  "Review scheduled status; do not publish solely for certification.",
+  "检查定时发布状态；不要仅为获得证书而发布。"
+ ],
+ [
+  "Select the page or design to test.",
+  "选择要测试的页面或设计。"
+ ],
+ [
+  "Run available mobile checks and inspect reported issues.",
+  "运行可用的移动端检查并查看报告的问题。"
+ ],
+ [
+  "Fix layout problems and repeat the test.",
+  "修复布局问题并重复测试。"
+ ],
+ [
+  "Select a test design or page.",
+  "选择测试设计或页面。"
+ ],
+ [
+  "Run available mobile checks and identify results.",
+  "运行可用的移动端检查并确定结果。"
+ ],
+ [
+  "Review findings and retest after approved corrections.",
+  "检查发现的问题，在获批准的修复后重新测试。"
+ ],
+ [
+  "Configure footer sections, links and colors.",
+  "配置页脚区块、链接及颜色。"
+ ],
+ [
+  "Review social and policy links.",
+  "检查社交媒体及政策链接。"
+ ],
+ [
+  "Save and test links on desktop and mobile.",
+  "保存并在桌面端和移动端测试链接。"
+ ],
+ [
+  "Review sections, links and colors.",
+  "检查区块、链接及颜色。"
+ ],
+ [
+  "Check social and policy destinations.",
+  "检查社交媒体及政策链接的目标地址。"
+ ],
+ [
+  "Test footer at both breakpoints.",
+  "在两个响应式断点下测试页脚。"
+ ],
+ [
+  "Add or edit navigation items and their destinations.",
+  "添加或编辑导航项目及其目标地址。"
+ ],
+ [
+  "Arrange items and configure available dropdown behavior.",
+  "排列项目并配置可用的下拉菜单行为。"
+ ],
+ [
+  "Save and test each link on the storefront.",
+  "保存并测试店铺中的每个链接。"
+ ],
+ [
+  "Review navigation items and destinations.",
+  "检查导航项目及目标地址。"
+ ],
+ [
+  "Review ordering and dropdown behavior.",
+  "检查排序及下拉菜单行为。"
+ ],
+ [
+  "Verify links in preview.",
+  "在预览中核实链接。"
+ ],
+ [
+  "Upload banner media and configure text and layout.",
+  "上传横幅媒体并配置文本及布局。"
+ ],
+ [
+  "Set slide timing or video options where supported.",
+  "在受支持时设置轮播时间或视频选项。"
+ ],
+ [
+  "Save and test media playback and mobile cropping.",
+  "保存并测试媒体播放及移动端裁剪。"
+ ],
+ [
+  "Review banner media, copy and layout.",
+  "检查横幅媒体、文案及布局。"
+ ],
+ [
+  "Review timing or video settings when supported.",
+  "在受支持时检查时间或视频设置。"
+ ],
+ [
+  "Preview media and mobile cropping.",
+  "预览媒体及移动端裁剪。"
+ ],
+ [
+  "Choose category showcase layout and content.",
+  "选择分类展示的布局及内容。"
+ ],
+ [
+  "Set labels, images and links.",
+  "设置标签、图片及链接。"
+ ],
+ [
+  "Save and verify category tiles.",
+  "保存并核实分类展示卡片。"
+ ],
+ [
+  "Review category showcase structure.",
+  "检查分类展示结构。"
+ ],
+ [
+  "Review labels, media and target links.",
+  "检查标签、媒体及目标链接。"
+ ],
+ [
+  "Verify category tiles in preview.",
+  "在预览中核实分类展示卡片。"
+ ],
+ [
+  "Select featured products and card layout.",
+  "选择精选商品及卡片布局。"
+ ],
+ [
+  "Review stock, prices and product images.",
+  "检查库存、价格及商品图片。"
+ ],
+ [
+  "Save and verify the featured section.",
+  "保存并核实精选商品区块。"
+ ],
+ [
+  "Review selection and card layout.",
+  "检查所选商品及卡片布局。"
+ ],
+ [
+  "Check stock, price and imagery consistency.",
+  "检查库存、价格及图片的一致性。"
+ ],
+ [
+  "Verify featured section preview.",
+  "核实精选商品区块预览。"
+ ],
+ [
+  "Configure product grid, sorting and filter placement.",
+  "配置商品网格、排序及筛选控件位置。"
+ ],
+ [
+  "Review product cards and pagination or lazy loading settings.",
+  "检查商品卡片及分页或延迟加载设置。"
+ ],
+ [
+  "Save and test catalog navigation.",
+  "保存并测试商品目录导航。"
+ ],
+ [
+  "Review grid, sorting and filter placement.",
+  "检查网格、排序及筛选控件位置。"
+ ],
+ [
+  "Review product cards and paging/lazy loading.",
+  "检查商品卡片及分页或延迟加载。"
+ ],
+ [
+  "Test catalog navigation in preview.",
+  "在预览中测试商品目录导航。"
+ ],
+ [
+  "Enter store story text and optional imagery.",
+  "输入店铺故事文案及可选图片。"
+ ],
+ [
+  "Choose layout and review readability.",
+  "选择布局并检查可读性。"
+ ],
+ [
+  "Save and preview the story section.",
+  "保存并预览店铺故事区块。"
+ ],
+ [
+  "Review copy and optional images.",
+  "检查文案及可选图片。"
+ ],
+ [
+  "Check layout and readability.",
+  "检查布局及可读性。"
+ ],
+ [
+  "Preview and save approved draft.",
+  "预览并保存获批准的草稿。"
+ ],
+ [
+  "Enter footer copy and valid social links.",
+  "输入页脚文案及有效的社交媒体链接。"
+ ],
+ [
+  "Review visibility and alignment.",
+  "检查可见性及对齐方式。"
+ ],
+ [
+  "Save and test the public footer.",
+  "保存并测试公开页脚。"
+ ],
+ [
+  "Review footer copy and valid social links.",
+  "检查页脚文案及有效的社交媒体链接。"
+ ],
+ [
+  "Check visibility and alignment.",
+  "检查可见性及对齐方式。"
+ ],
+ [
+  "Test footer links in preview.",
+  "在预览中测试页脚链接。"
+ ],
+ [
+  "Enable the languages your store supports and select a default.",
+  "启用店铺支持的语言并选择默认语言。"
+ ],
+ [
+  "Enter translations for applicable store content.",
+  "输入适用店铺内容的翻译。"
+ ],
+ [
+  "Save and test switching languages on the storefront.",
+  "保存并测试店铺的语言切换。"
+ ],
+ [
+  "Review supported languages and default language.",
+  "检查受支持的语言及默认语言。"
+ ],
+ [
+  "Review translations for enabled languages.",
+  "检查已启用语言的翻译。"
+ ],
+ [
+  "Test language switching when enabled.",
+  "在启用后测试语言切换。"
+ ],
+ [
+  "Review store branding, published products and public URL.",
+  "检查店铺品牌信息、已发布商品及公开 URL。"
+ ],
+ [
+  "Complete required payment and shipping setup.",
+  "完成必要的付款及配送设置。"
+ ],
+ [
+  "Open the public store and test an order before sharing the link.",
+  "分享链接前打开公开店铺并测试订单。"
+ ],
+ [
+  "Review branding, published products and store URL.",
+  "检查品牌信息、已发布商品及店铺 URL。"
+ ],
+ [
+  "Review required payment and shipping setup.",
+  "检查必要的付款及配送设置。"
+ ],
+ [
+  "Review test order and public readiness; no forced publication.",
+  "检查测试订单及公开上线准备情况；不强制发布。"
+ ],
+ [
+  "Review custom-domain entitlement and applicable fee.",
+  "检查自定义域名使用权益及适用费用。"
+ ],
+ [
+  "Submit payment using the approved method if required.",
+  "如有需要，使用获批准的方式提交付款。"
+ ],
+ [
+  "Wait for Executive approval before configuring the domain.",
+  "配置域名前等待 Executive 批准。"
+ ],
+ [
+  "Review entitlement and fee.",
+  "检查使用权益及费用。"
+ ],
+ [
+  "Review payment workflow; do not pay solely for certification.",
+  "检查付款流程；不要仅为获得证书而付款。"
+ ],
+ [
+  "Review Executive approval status before configuration.",
+  "配置前检查 Executive 的审批状态。"
+ ],
+ [
+  "Enter a domain you control and copy the exact DNS instructions shown.",
+  "输入由您控制的域名，并准确复制显示的 DNS 指引。"
+ ],
+ [
+  "Apply the records at your DNS provider and wait for verification.",
+  "在 DNS 服务商处应用记录并等待验证。"
+ ],
+ [
+  "Confirm DNS, TLS and routing readiness before directing customers to it.",
+  "将客户引导至该域名前，确认 DNS、TLS 及路由已就绪。"
+ ],
+ [
+  "Review owned domain and exact DNS instructions.",
+  "检查自有域名及准确的 DNS 指引。"
+ ],
+ [
+  "Review provider DNS record and verification status.",
+  "检查服务商的 DNS 记录及验证状态。"
+ ],
+ [
+  "Review DNS, TLS and routing evidence before use.",
+  "使用前检查 DNS、TLS 及路由验证证据。"
  ]
 ]);
 export const chineseScreenText=en=>rows.get(en)||null;
