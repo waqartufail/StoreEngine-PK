@@ -44,3 +44,29 @@ assert.equal(resolveManualGuideMapping("unknown"),null);
 assert.equal(manualGuideProgressKey("payments","__proto__",0,"provider-a"),null);
 assert.equal(manualGuideProgressKey("products","",99),null);
 console.log("CERT-09-B: all screen mappings resolve to valid persisted keys; provider instances isolated; expanded product progress versioned.");
+
+const modes=new Set(["review","practice","conditional","external"]);
+for(const row of manualScreenInventory){
+ const mapped=resolveManualGuideMapping(row.screen);
+ for(const step of mapped.steps){
+  const rule=step.mandatoryRule;
+  assert.equal(rule.required,true);
+  assert.equal(rule.liveActionRequired,false);
+  assert.ok(modes.has(rule.actionMode));
+  assert.equal(rule.externalEvidenceRequired,rule.actionMode==="external");
+  assert.ok(rule.acceptance.length>10);
+  assert.equal(step.completionRule,rule.acceptance);
+  assert.equal(step.mandatoryCandidate,Boolean(row.certificatePolicy));
+ }
+}
+for(const c of Object.values(candidateCertificationCoverage)){
+ for(const screen of c.screens)for(const step of screen.steps){
+  assert.ok(step.mandatoryRule.required&&step.mandatoryCandidate);
+  assert.equal(step.mandatoryRule.liveActionRequired,false);
+ }
+}
+assert.equal(resolveManualGuideMapping("domainPayment").steps[1].mandatoryRule.actionMode,"conditional");
+assert.equal(resolveManualGuideMapping("plan").steps[1].mandatoryRule.actionMode,"conditional");
+assert.equal(resolveManualGuideMapping("payments","stripe","provider-a").steps[4].mandatoryRule.actionMode,"external");
+assert.equal(resolveManualGuideMapping("commerceChannels","facebook").steps.at(-1).mandatoryRule.actionMode,"external");
+console.log("CERT-09-C: required learning criteria validated for all mapped screens and providers; live actions not required; issuance remains gated.");
