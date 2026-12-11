@@ -53,6 +53,7 @@ try{
     }
    }
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
+   if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,tags:["Loose Leaf"]}]}});
    if(path==="/api/admin/design-recovery")return route.fulfill({json:{revision:0,draft:null,library:[],versions:[]}});
    if(path==="/api/admin/launch-studio")return route.fulfill({status:503,json:{message:"Stubbed guided setup"}});
    return route.fulfill({json:[]});
@@ -177,6 +178,7 @@ try{
   await form.click();
   const designPreview=studio.getByRole("region",{name:"Design preview",exact:true});
   await designPreview.getByRole("heading",{name:"Tea for Quiet Mornings",exact:true}).waitFor();
+  await designPreview.getByText("Morning Blend",{exact:true}).waitFor();
   assert.ok(requests.at(-1).question.length>500);
   await button("Mobile",designPreview).click();
   const mobileFrame=designPreview.getByLabel("Mobile storefront preview", {exact:true});

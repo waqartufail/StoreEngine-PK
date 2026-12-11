@@ -42,6 +42,7 @@ function StoreVisual({brand,products,recipe,device}){
 }
 export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas}){
  const titleId=useId(),promptId=useId(),noteId=useId(),headline=useRef(null),input=useRef(null),mounted=useRef(true),working=useRef(false);
+ const [publicProducts,setPublicProducts]=useState(null);
  const [prompt,setPrompt]=useState(""),[language,setLanguage]=useState("en"),[device,setDevice]=useState("desktop"),
    [versions,setVersions]=useState([]),[available,setAvailable]=useState(null),[busy,setBusy]=useState(false),
    [message,setMessage]=useState("");
@@ -51,6 +52,13 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
    api("/admin/workspace-help").then(value=>{if(mounted.current)setAvailable(value?.aiAvailable===true);}).catch(()=>{if(mounted.current)setAvailable(false);});
    return()=>{mounted.current=false;};
  },[]);
+ useEffect(()=>{
+   let active=true;setPublicProducts(null);
+   if(brand.slug)api("/stores/"+encodeURIComponent(brand.slug)).then(result=>{
+     if(active&&Array.isArray(result?.products))setPublicProducts(result.products);
+   }).catch(()=>{});
+   return()=>{active=false;};
+ },[brand.slug]);
  async function submit(e){
    e.preventDefault();
    const question=prompt.trim();
@@ -110,7 +118,7 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
      <div className="bzAIDevices" role="group" aria-label="Preview device"><button type="button" aria-pressed={device==="desktop"} onClick={()=>setDevice("desktop")}><Monitor size={17}/> Desktop</button><button type="button" aria-pressed={device==="mobile"} onClick={()=>setDevice("mobile")}><Smartphone size={17}/> Mobile</button></div>
     </header>
     {current?<><div className="bzAIPreviewNote"><span>{current.generated?"AI design":"Reviewed starter · Not AI-generated"}</span>{current.unknown&&<small>Reference URL wasn’t inspected. The design uses your prompt.</small>}</div>
-      <StoreVisual brand={brand} products={products} recipe={current.proposal} device={device}/>
+      <StoreVisual brand={brand} products={publicProducts||products} recipe={current.proposal} device={device}/>
       <footer><div>
        {versions.length>1&&<button type="button" className="bzAIBack" disabled={busy} onClick={()=>{setVersions(old=>old.slice(0,-1));setMessage("Previous preview restored.");}}><Undo2 size={17}/> Undo last change</button>}
        <button type="button" className="bzAIBack" disabled={busy} onClick={startOver}>Start over</button></div>
