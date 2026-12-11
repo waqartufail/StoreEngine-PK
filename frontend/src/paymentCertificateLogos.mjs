@@ -1,13 +1,14 @@
 // Canonical payment certificate logo mapping. Paths are local, never tenant-supplied.
 // A mapped asset is not a claim that official artwork has been collected or licensed.
 import {certificationProviders} from "../../checkout-service/manualCertification.mjs";
+const uploadedFiles=Object.freeze({"safepay":"Safepay.svg","jazzcash":"Jazzcash.svg","easypaisa":"Easypaisa.svg","stripe":"stripe.svg","paypal":"paypal.png","adyen":"adyen.svg","razorpay":"razorpay.svg","paytabs":"paytabs.png","payu":"PayU.png","cashfree":"Cashfree.svg","telr":"Telr.png","hyperpay":"HyperPay.svg","moyasar":"Moyasar.png"});
 const rows=[
  ["safepay","Safepay"],["jazzcash","JazzCash"],["easypaisa","Easypaisa"],
  ["stripe","Stripe"],["paypal","PayPal"],["adyen","Adyen"],["razorpay","Razorpay"],
  ["paytabs","PayTabs"],["payu","PayU"],["cashfree","Cashfree"],["telr","Telr"],
  ["hyperpay","HyperPay"],["moyasar","Moyasar"]
 ];
-export const paymentCertificateLogos=Object.freeze(Object.fromEntries(rows.map(([id,name])=>[id,Object.freeze({id,name,file:id+(["paypal","paytabs"].includes(id)?".png":".svg"),directory:"certificate-logos/payments",alt:name+" logo"})])));
+export const paymentCertificateLogos=Object.freeze(Object.fromEntries(rows.map(([id,name])=>[id,Object.freeze({id,name,file:uploadedFiles[id],directory:"certificate-logos/payments",alt:name+" logo"})])));
 export function paymentCertificateLogo(id){
  return typeof id==="string"&&Object.hasOwn(paymentCertificateLogos,id)?paymentCertificateLogos[id]:null;
 }
