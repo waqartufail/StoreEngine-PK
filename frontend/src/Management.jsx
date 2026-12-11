@@ -1,3 +1,4 @@
+import WorkspaceHelp from "./WorkspaceHelp";
 import {ManualGuideMenu} from "./ManualGuide";
 import AICenter from "./AICenter";
 import {AppMarketplace} from "./AppMarketplace";
@@ -364,6 +365,9 @@ export function Admin({ settings, refresh, logout }) {
     {canvasOpen&&<BuildzyVisualCanvas key={settings.brand.slug} brand={settings.brand}
       savedLayout={settings.brand.homepage?.layout} busy={canvasAction.busy}
       save={publishCanvas} canvasExit={closeCanvas} canvasMessage={canvasAction.message}/>}
+    <WorkspaceHelp key={settings.brand.slug} screen={canvasOpen?"canvas":id?"orders":tab} insideCanvas={canvasOpen}
+      title={canvasOpen?"Buildzy Canvas":id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]}
+      labels={tabs} onNavigate={screen=>{if(canvasOpen)return;if(screen==="canvas")openCanvas();else if(Object.hasOwn(tabs,screen))go(screen);}}/>
     </>
   );
 }

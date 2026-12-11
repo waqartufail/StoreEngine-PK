@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+import {chromium} from "playwright-core";
+const b=await build({
+ stdin:{contents:`
+  import React from "react";
+  import {createRoot} from "react-dom/client";
+  import {Admin} from "./src/Management.jsx";
+  import {Owner} from "./src/Accounts.jsx";
+  import StaffWorkspace from "./src/StaffWorkspace.jsx";
+  import "./src/style.css";
+  const brand={slug:"help-test",name:"Help Test",theme:"royal",homepage:{}};
+  const options={settings:{brand,config:{couriers:[],payments:[]},version:1},refresh:async()=>{},logout:()=>{}};
+  const role=location.pathname;
+  createRoot(document.getElementById("root")).render(role==="/executive"?<Owner {...options}/>:role==="/staff"?<StaffWorkspace session={{brand,principal:{id:1,name:"Employee",roleName:"Stock",permissions:["inventory.read"]}}} logout={()=>{}}/>:<Admin {...options}/>);
+ `,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"help.js",
+ loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},
+ define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}
+});
+const js=b.outputFiles.find(x=>x.path.endsWith(".js")).text,css=b.outputFiles.find(x=>x.path.endsWith(".css")).text;
+const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><link rel="stylesheet" href="/help.css"><script src="/help.js"></script>';
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});
+try{
+ for(const width of [1360,390]){
+  const ctx=await browser.newContext({viewport:{width,height:880},hasTouch:width<600,isMobile:width<600});
+  const page=await ctx.newPage(),errors=[],requests=[];page.setDefaultTimeout(10000);page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
+  let providerUp=width>600;
+  await ctx.route("https://help.test/**",async route=>{
+   const path=new URL(route.request().url()).pathname,method=route.request().method();
+   if(["/admin","/executive","/staff"].includes(path))return route.fulfill({contentType:"text/html",body:html});
+   if(path==="/help.js")return route.fulfill({contentType:"application/javascript",body:js});
+   if(path==="/help.css")return route.fulfill({contentType:"text/css",body:css});
+   if(path==="/api/admin/workspace-help"){
+    if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp}});
+    if(method==="POST"){
+     const body=route.request().postDataJSON();requests.push(body);
+     if(body.question==="Can I load an assortment sheet?")return route.fulfill({json:{guideId:"csv",status:"matched"}});
+     return route.fulfill({json:{guideId:null,status:"unavailable"}});
+    }
+   }
+   if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
+   if(path==="/api/admin/design-recovery")return route.fulfill({json:{revision:0,draft:null,library:[],versions:[]}});
+   if(path==="/api/admin/launch-studio")return route.fulfill({status:503,json:{message:"Stubbed guided setup"}});
+   return route.fulfill({json:[]});
+  });
+  const button=(name,within=page)=>within.getByRole("button",{name,exact:true});
+  const bubble=button("Buildzy Help"),dialog=page.getByRole("dialog",{name:"Buildzy Help Assistant"}),thread=dialog.getByRole("log");
+  const question=()=>dialog.getByRole("textbox");
+  const ask=async text=>{await question().fill(text);await question().press("Enter");};
+  await page.goto("https://help.test/admin#dashboard");
+  await bubble.click();await dialog.waitFor();
+  assert.equal(await question().evaluate(el=>el.ownerDocument.activeElement===el),true);
+  const dims=await dialog.boundingBox();assert.ok(dims.x>=0&&dims.y>=0&&dims.x+dims.width<=width+1);
+  await button("Guide me on this screen",dialog).click();await thread.getByRole("heading",{name:"Read your dashboard"}).waitFor();
+  await dialog.getByLabel("Language").selectOption("roman");
+  await ask("CSV se bulk upload kaise karun?");
+  await thread.getByText(/Choose product CSV ke baad Upload CSV/).waitFor();
+  assert.equal(requests.length,0,"Matching without consent stays local");
+  await ask("password: customer-secret");
+  await thread.getByText(/Private details hata kar/).waitFor();
+  assert.equal(await thread.getByText(/customer-secret/).count(),0);
+  await ask("How do I knit socks?");
+  await thread.getByText(/verified guide nahi mili/).waitFor();
+  await dialog.getByLabel("Language").selectOption("en");
+  if(providerUp){
+   await question().fill("Can I load an assortment sheet?");
+   await dialog.getByLabel("Use AI matching for this question").check();
+   await question().press("Enter");
+   await thread.getByText("AI matched · Buildzy guide").waitFor();
+   assert.deepEqual(requests,[{question:"Can I load an assortment sheet?",screen:"dashboard",confirm:true}]);
+   await question().fill("How do I set up payments?");
+   await dialog.getByLabel("Use AI matching for this question").check();await question().press("Enter");
+   await thread.getByText(/AI matching wasn’t available/).waitFor();
+   await thread.getByRole("heading",{name:"Set up a payment method"}).waitFor();
+  }else assert.equal(await dialog.getByLabel("Use AI matching for this question").count(),0);
+  await button("Clear chat",dialog).click();await ask("How do I drag controls onto a blank page in Canvas?");
+  await thread.getByRole("heading",{name:"Build and publish a page in Canvas"}).waitFor();
+  await button("Open this screen",dialog).click();
+  await page.getByRole("main",{name:"Buildzy Canvas"}).waitFor();assert.equal(await bubble.count(),1);
+  await bubble.click();await dialog.getByText("Buildzy Canvas",{exact:true}).waitFor();
+  await ask("How do I add alternative text?");
+  await thread.getByText(/use Exit Studio before switching/).waitFor();
+  await question().press("Escape");await dialog.waitFor({state:"hidden"});
+  assert.equal(await bubble.evaluate(el=>el===document.activeElement),true);
+  await page.goto("https://help.test/executive");await bubble.click();await button("Guide me on this screen",dialog).click();
+  await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
+  await ask("Where are global markets?");await button("Open this screen",dialog).click();
+  await page.getByRole("heading",{name:"Global Markets",exact:true}).first().waitFor();
+  await page.goto("https://help.test/staff");await bubble.click();await button("Guide me on this screen",dialog).click();
+  await thread.getByRole("heading",{name:"Inventory",exact:true}).waitFor();
+  await ask("How do I configure a payment gateway?");await thread.getByText(/couldn’t find a verified guide/).waitFor();
+  assert.equal(await dialog.getByLabel("Use AI matching for this question").count(),0);
+  assert.deepEqual(errors,[]);assert.ok(!requests.some(r=>r.unexpected));
+  console.log(`Buildzy Help Admin, Canvas, Executive and Staff at ${width}px passed`);
+  await ctx.close();
+ }
+}finally{await browser.close();}

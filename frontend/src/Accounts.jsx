@@ -1,3 +1,4 @@
+import WorkspaceHelp from "./WorkspaceHelp";
 import {ManualGuideMenu} from "./ManualGuide";
 import AIProviderSettings from "./AIProviderSettings";
 import {ExecutiveAppMarketplace} from "./AppMarketplace";
@@ -266,6 +267,9 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         </div>
         <Message text={a.message} />
         <ManualGuideMenu role="owner" screen={page} title={page}/>
+        <WorkspaceHelp role="owner" screen={page} title={page}
+          labels={Object.fromEntries(executiveSections.map(x=>[x.key,x.label]))}
+          onNavigate={screen=>{if(screen==="My profile"||executiveSections.some(item=>item.key===screen)){setPage(screen);setStoreId(null);setMenuOpen(false);}}}/>
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
