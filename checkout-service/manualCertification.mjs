@@ -33,12 +33,13 @@ export function evaluateCertification({policy,coverage,steps,verification,enviro
  const env=certificationEnvironment(environment);
  const required=coverage?.requiredSteps;
  const pilot=env==="DEV"&&policy.key==="products"&&policy.gate==="manual"&&coverage===devProductChecklist;
- const coverageReady=(coverage?.audited===true||pilot)&&Array.isArray(required)&&required.length>0&&new Set(required).size===required.length;
+ const coverageReady=(coverage?.audited===true||pilot)&&Array.isArray(required)&&required.length>0&&new Set(required).size===required.length&&required.every(k=>typeof k==="string"&&k.trim()===k&&k.length>0);
  const completed=coverageReady?required.filter(k=>steps&&Object.hasOwn(steps,k)&&steps[k]===true).length:0;
  const checklistReady=coverageReady&&completed===required.length;
  const verificationReady=policy.gate==="manual"||(
  verification?.authoritative===true&&verification?.passed===true&&
  verification?.gate===policy.gate&&verification?.environment===env&&
+ verification?.policyKey===policy.key&&(!policy.perProvider||verification?.provider===policy.provider)&&
  typeof verification?.checkedAt==="string"&&Number.isFinite(Date.parse(verification.checkedAt))&&
  Date.parse(verification.checkedAt)<=Date.now()
  );
@@ -47,7 +48,7 @@ export function evaluateCertification({policy,coverage,steps,verification,enviro
  if(!coverageReady)blockers.push("Full manual coverage audit pending");
  else if(!checklistReady)blockers.push("Required checklist incomplete");
  if(!verificationReady)blockers.push("Actual connectivity verification pending");
- return {eligible:!blockers.length,environment:env,completed,total:coverageReady?required.length:null,blockers,testPilot:pilot};
+ return {eligible:!blockers.length,environment:env,completed,total:coverageReady?required.length:null,percent:coverageReady?Math.floor(completed*100/required.length):null,remaining:coverageReady?required.length-completed:null,coverageReady,checklistReady,verificationReady,missingSteps:coverageReady?required.filter(k=>!(steps&&Object.hasOwn(steps,k)&&steps[k]===true)):[],blockers,testPilot:pilot};
 }
 
 export const certificationProviders=Object.freeze({channels:Object.freeze(["amazon","tiktok","facebook","instagram","google","ebay","daraz"]),payments:Object.freeze(["safepay","jazzcash","easypaisa","stripe","paypal","adyen","razorpay","paytabs","payu","cashfree","telr","hyperpay","moyasar"])});
