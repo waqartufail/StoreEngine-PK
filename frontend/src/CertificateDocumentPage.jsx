@@ -2,6 +2,8 @@ import {manualSectionScope} from "./manualSectionScope.mjs";
 import {renderCertificatePdf,downloadCertificatePdf} from "./certificatePdfRenderer.mjs";
 import React,{useEffect,useRef,useState} from "react";
 import {api,useTheme} from "./ui";
+import {CertificateMedal} from "./CertificateArtwork";
+import BuildzyLogo from "./BuildzyLogo";
 import {PortalBrand} from "./PortalBrand";
 import {Award,Download,ClipboardList,Target,Lock} from "lucide-react";
 import CertificateDesign from "./CertificateDesign";
@@ -9,7 +11,7 @@ import {certificationCatalog} from "../../checkout-service/manualCertification.m
 import {certificateLanguages,defaultCertificateLanguage,requireCertificateLanguage,issuedCertificateLocale} from "../../checkout-service/certificateLocales.mjs";
 import "./certificateDocument.css";
 const path=id=>"/admin/certificate-document?"+new URLSearchParams({id});
-export default function CertificateDocumentPage(){
+export default function CertificateDocumentPage({embedded=false}){
  const params=new URLSearchParams(location.search),guideScreen=params.get("guideScreen"),guideProvider=params.get("guideProvider")||"";
  const guideScope=guideScreen?manualSectionScope(guideScreen,guideProvider):null;
  const allowedKey=key=>!guideScreen||!!guideScope?.certificateKeys.includes(key);
@@ -88,13 +90,13 @@ export default function CertificateDocumentPage(){
   }catch(e){if(run===epoch.current){setRecord(null);setMessage(e.message||"Certificate could not be exported.");}}
   finally{if(run===epoch.current)setBusy(false)}
  }
- return <main className="bzManualPage bzCertificateDocumentPage bzCertificateDetailPage">
- <header><PortalBrand role="admin" theme={brand?.theme||"royal"}/><a href={fromProfile?location.pathname+"#profile":back}>{fromProfile?"Back to My Profile":"Back to Manual Guide"}</a></header>
- <div className="bzManualHeadingRow"><h1>Certificate Details</h1></div>
- <div className="bzDesignerTabFrame bzHasAttachedTabs"><div className="bzAttachedTabs" role="tablist"><a href={location.pathname+"#profile"}>Profile</a><button type="button" role="tab" aria-selected="true">Certificate</button></div></div>
+ return <main className={"bzCertificateDocumentPage bzCertificateDetailPage"+(embedded?" bzCertificateEmbedded":" bzManualPage")}>
+ {!embedded&&<header><PortalBrand role="admin" theme={brand?.theme||"royal"}/><a href={fromProfile?location.pathname+"#profile":back}>{fromProfile?"Back to My Profile":"Back to Manual Guide"}</a></header>}
+ {!embedded&&<div className="bzManualHeadingRow"><h1>Certificate Details</h1></div>}
+ {embedded&&<a className="bzCertificateBack" href={fromProfile?location.pathname+"?certificateList=1#profile":back}>{fromProfile?"Back to certificates":"Back to Manual Guide"}</a>}
  {rows===null&&!message&&<p role="status">Loading certificate details…</p>}{rows!==null&&!activePolicy&&<p>No certificate available in this scope.</p>}
  {!fromProfile&&policies.length>1&&<label>Certificate <select value={policyKey} onChange={e=>{const key=e.target.value;setPolicyKey(key);chooseRecord(rows?.find(r=>r.policy_key===key)?.id||"");}}>{policies.map(p=><option key={p.key} value={p.key}>{p.title}{p.provider?" — "+p.provider:""}</option>)}</select></label>}
- {activePolicy&&<><section className="panel bzCertificateHero"><div className="bzCertificateHeroBadge" aria-hidden="true"><Award size={88}/></div><div><h2>{record?.title||activePolicy.title}{activePolicy.provider?" — "+activePolicy.provider:""}</h2><p>Buildzy certificate of achievement</p><strong>{percent===null?"Coverage verification pending":percent+"% Complete"}</strong></div><div className="bzCertificateHeroAction">{record?<button type="button" disabled={busy||rechecking} onClick={()=>exportDocument("download")}><Download size={18}/> Download PDF</button>:!issuedRow&&!fromProfile?<><label>Issue language<select aria-label="New certificate language" value={language} disabled={busy||rechecking} onChange={e=>chooseLanguage(e.target.value)}>{Object.entries(certificateLanguages).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><small>Language is permanently locked after issuance.</small><button type="button" disabled={!activePolicy.eligible||busy||rechecking} onClick={recheck}>{rechecking?"Generating…":"Generate Certificate"}</button></>:null}</div></section>
+ {activePolicy&&<><section className="panel bzCertificateHero"><div className="bzCertificateHeroBadge" aria-hidden="true"><CertificateMedal><BuildzyLogo theme="royal"/></CertificateMedal></div><div><h2>{record?.title||activePolicy.title}{activePolicy.provider?" — "+activePolicy.provider:""}</h2><p>Buildzy certificate of achievement</p><strong>{percent===null?"Coverage verification pending":percent+"% Complete"}</strong></div><div className="bzCertificateHeroAction">{record?<button type="button" disabled={busy||rechecking} onClick={()=>exportDocument("download")}><Download size={18}/> Download PDF</button>:!issuedRow&&!fromProfile?<><label>Issue language<select aria-label="New certificate language" value={language} disabled={busy||rechecking} onChange={e=>chooseLanguage(e.target.value)}>{Object.entries(certificateLanguages).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><small>Language is permanently locked after issuance.</small><button type="button" disabled={!activePolicy.eligible||busy||rechecking} onClick={recheck}>{rechecking?"Generating…":"Generate Certificate"}</button></>:null}</div></section>
  <div className="bzCertificateDetailGrid"><section className="panel"><h2><ClipboardList size={20}/> Certificate Details</h2><dl>{[["Certificate name",record?.title||activePolicy.title],["Recipient",record?.recipient||identity.recipient],["Recipient role","Store Admin"],["Store",record?.store||identity.store],["Completion",percent===null?"Not verified":percent+"%"],["Certificate ID",record?.id||"Assigned on issuance"],["Issue language",record?certificateLanguages[record.language]+" (Locked)":certificateLanguages[language]],["Status",issuedRow?"Issued":activePolicy.eligible?"Ready to issue":"Not eligible yet"]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||"—"}</dd></div>)}</dl></section>
  <section className="panel"><h2><Target size={20}/> Achievement Progress</h2><div className="bzCertificatePercent">{percent===null?"—":percent+"%"}</div><p>{total===null?"Required coverage not approved":completed+" of "+total+" steps completed"}</p>{total>0&&<progress value={completed} max={total}/>}<div className="bzCertificateStats">{[["Total steps",total],["Completed",total===null?null:completed],["Remaining",total===null?null:total-completed]].map(([k,v])=><div key={k}><strong>{v??"—"}</strong><span>{k}</span></div>)}</div>{activePolicy.blockers?.map(b=><p key={b}>{b}</p>)}{identity.environment!=="PROD"&&<p>Test certificate · {identity.environment}</p>}</section></div></>}
  {busy&&<p role="status">Loading or validating certificate…</p>}{message&&<p role="alert">{message}</p>}{selected&&!record&&!busy&&!rechecking&&<button type="button" onClick={()=>setReload(n=>n+1)}>Reload certificate</button>}
