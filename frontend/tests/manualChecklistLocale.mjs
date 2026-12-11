@@ -30,6 +30,7 @@ for(const {screen,provider} of cases){
   assert.deepEqual(plan.slots.map(s=>[s.id,s.en]),english.slots.map(s=>[s.id,s.en]));
   assert.equal(new Set(plan.slots.map(s=>s.id)).size,plan.slots.length);
   const fallback=resolveGuideLocale(plan);
+  if(screen==="products")assert.ok(Object.entries(fallback.text).filter(([id])=>id.startsWith("rule:")).every(([,t])=>t.source==="authored"),"Missing offline product mandatory criteria: "+lang);
   coverage[lang].slots+=plan.slots.length;coverage[lang].offline+=plan.slots.length-fallback.fallbackCount;coverage[lang].fallback+=fallback.fallbackCount;
   if(lang==="roman")assert.equal(fallback.fallbackCount,0,"Offline Roman Urdu missing: "+screen+"/"+provider+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   if(screen==="payments"&&provider)assert.equal(fallback.fallbackCount,0,"Offline payment locale missing: "+provider+"/"+lang+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
