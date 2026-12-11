@@ -16,3 +16,5 @@
  .bzCertificateDocumentPaper .bzCertMedal{max-width:120px}
  .bzCertificateDocumentPaper .bzCertIssuedDetails{font-size:11px}
 }
+
+.bzCertVerificationQr{display:inline-flex;flex-direction:column;align-items:center;gap:3px;margin:4px auto;color:#43125d;font-weight:700;text-decoration:none}.bzCertVerificationQr svg{display:block;width:105px;height:105px}.bzCertificateDocumentPaper .bzCertIssuedDetails:has(.bzCertVerificationQr){padding-inline:125px}.bzCertificateDocumentPaper .bzCertVerificationQr{position:absolute;inset-inline-end:0;top:0}@media(max-width:600px){.bzCertificateDocumentPaper .bzCertIssuedDetails:has(.bzCertVerificationQr){padding-inline:0}.bzCertificateDocumentPaper .bzCertVerificationQr{position:static}}@media print{.bzCertificateDocumentPaper .bzCertVerificationQr svg{width:83px;height:83px}}
