@@ -899,6 +899,926 @@ const rows=new Map([
  [
   "Select the available report dimensions and metrics.",
   "Selecciona las dimensiones y métricas de informe disponibles."
+ ],
+ [
+  "Apply date and other filters, then preview results.",
+  "Aplica los filtros de fecha y otros filtros, y previsualiza los resultados."
+ ],
+ [
+  "Export only the records you are authorized to access.",
+  "Exporta únicamente los registros a los que tienes acceso autorizado."
+ ],
+ [
+  "Select supported dimensions and metrics.",
+  "Selecciona las dimensiones y métricas compatibles."
+ ],
+ [
+  "Apply filters and preview.",
+  "Aplica los filtros y previsualiza los resultados."
+ ],
+ [
+  "Export only authorized records.",
+  "Exporta únicamente registros autorizados."
+ ],
+ [
+  "Review visitor and traffic counts.",
+  "Revisa los recuentos de visitantes y tráfico."
+ ],
+ [
+  "Verify the tracking setup if data is unavailable.",
+  "Verifica la configuración de seguimiento si los datos no están disponibles."
+ ],
+ [
+  "Review tracking when data is unavailable.",
+  "Revisa el seguimiento cuando los datos no estén disponibles."
+ ],
+ [
+  "Review your active plan and expiry date.",
+  "Revisa tu plan activo y su fecha de vencimiento."
+ ],
+ [
+  "Choose an available renewal plan if needed.",
+  "Elige un plan de renovación disponible si es necesario."
+ ],
+ [
+  "Follow payment instructions and wait for confirmed activation.",
+  "Sigue las instrucciones de pago y espera la confirmación de la activación."
+ ],
+ [
+  "Identify current plan, expiry and entitlement.",
+  "Identifica el plan actual, su vencimiento y los derechos asociados."
+ ],
+ [
+  "Identify available renewal options; purchase is not required.",
+  "Identifica las opciones de renovación disponibles; no se requiere comprar."
+ ],
+ [
+  "Review payment and approval status without initiating a payment solely for certification.",
+  "Revisa el estado del pago y la aprobación sin iniciar un pago únicamente para obtener el certificado."
+ ],
+ [
+  "Filter templates by business category and tier.",
+  "Filtra las plantillas por categoría de negocio y nivel."
+ ],
+ [
+  "Preview desktop and mobile layouts.",
+  "Previsualiza los diseños en ordenador y móvil."
+ ],
+ [
+  "Apply an available template and review the store before publishing.",
+  "Aplica una plantilla disponible y revisa la tienda antes de publicarla."
+ ],
+ [
+  "Filter by category and tier.",
+  "Filtra por categoría y nivel."
+ ],
+ [
+  "Compare mobile and desktop preview.",
+  "Compara la vista previa en móvil y ordenador."
+ ],
+ [
+  "Review application of an entitled template; no purchase required.",
+  "Revisa la aplicación de una plantilla que tengas derecho a utilizar; no se requiere comprar."
+ ],
+ [
+  "Select an Executive-enabled market.",
+  "Selecciona un mercado habilitado por Executive."
+ ],
+ [
+  "Configure supported shipping, currency and tax options.",
+  "Configura las opciones compatibles de envío, moneda e impuestos."
+ ],
+ [
+  "Test checkout for the destination before enabling sales.",
+  "Prueba el checkout para el destino antes de habilitar las ventas."
+ ],
+ [
+  "Identify Executive-enabled market.",
+  "Identifica un mercado habilitado por Executive."
+ ],
+ [
+  "Review shipping, currency and tax options.",
+  "Revisa las opciones de envío, moneda e impuestos."
+ ],
+ [
+  "Test destination checkout before activation.",
+  "Prueba el checkout para el destino antes de la activación."
+ ],
+ [
+  "Review your account details and update the allowed profile fields.",
+  "Revisa los datos de tu cuenta y actualiza los campos de perfil permitidos."
+ ],
+ [
+  "Use the official password reset flow to change your password.",
+  "Utiliza el proceso oficial de restablecimiento para cambiar tu contraseña."
+ ],
+ [
+  "Review security settings and sign out from shared devices.",
+  "Revisa la configuración de seguridad y cierra sesión en los dispositivos compartidos."
+ ],
+ [
+  "Review editable profile fields.",
+  "Revisa los campos editables del perfil."
+ ],
+ [
+  "Review password reset; do not reset solely for guide completion.",
+  "Revisa el restablecimiento de contraseña; no la restablezcas únicamente para completar la guía."
+ ],
+ [
+  "Review account security and shared-device sign-out.",
+  "Revisa la seguridad de la cuenta y el cierre de sesión en dispositivos compartidos."
+ ],
+ [
+  "Create a staff invitation and assign only necessary permissions.",
+  "Crea una invitación para un miembro del personal y asigna únicamente los permisos necesarios."
+ ],
+ [
+  "Ask the staff member to complete their own sign-in setup.",
+  "Pide al miembro del personal que complete su propia configuración de inicio de sesión."
+ ],
+ [
+  "Review access and revoke permissions when no longer needed.",
+  "Revisa los accesos y revoca los permisos cuando ya no sean necesarios."
+ ],
+ [
+  "Review invitation and minimum permissions.",
+  "Revisa la invitación y los permisos mínimos."
+ ],
+ [
+  "Review staff sign-in setup without creating unnecessary accounts.",
+  "Revisa la configuración de inicio de sesión del personal sin crear cuentas innecesarias."
+ ],
+ [
+  "Review revocation; only revoke when authorized.",
+  "Revisa la revocación; revoca únicamente cuando tengas autorización."
+ ],
+ [
+  "Create a ticket describing the issue without passwords or API keys.",
+  "Crea un ticket que describa el problema sin incluir contraseñas ni claves API."
+ ],
+ [
+  "Include relevant error messages and safe screenshots.",
+  "Incluye mensajes de error relevantes y capturas de pantalla sin datos sensibles."
+ ],
+ [
+  "Review responses and close the ticket when resolved.",
+  "Revisa las respuestas y cierra el ticket cuando se resuelva."
+ ],
+ [
+  "Review ticket creation without secrets.",
+  "Revisa la creación de tickets sin revelar secretos."
+ ],
+ [
+  "Review safe diagnostics and screenshots.",
+  "Revisa los diagnósticos y las capturas de pantalla sin datos sensibles."
+ ],
+ [
+  "Review response and resolution; no false support requests.",
+  "Revisa la respuesta y la resolución; no crees solicitudes de soporte falsas."
+ ],
+ [
+  "Review the mobile app configuration and available installation options.",
+  "Revisa la configuración de la aplicación móvil y las opciones de instalación disponibles."
+ ],
+ [
+  "Save permitted branding and settings.",
+  "Guarda la identidad visual y la configuración permitidas."
+ ],
+ [
+  "Install from a supported browser and test navigation and offline behavior.",
+  "Instala desde un navegador compatible y prueba la navegación y el funcionamiento sin conexión."
+ ],
+ [
+  "Review installation and configuration options.",
+  "Revisa las opciones de instalación y configuración."
+ ],
+ [
+  "Review permitted branding settings.",
+  "Revisa la configuración de identidad visual permitida."
+ ],
+ [
+  "Review supported installation and navigation/offline behavior.",
+  "Revisa la instalación compatible, la navegación y el funcionamiento sin conexión."
+ ],
+ [
+  "Review API permissions and supported endpoints.",
+  "Revisa los permisos de API y los endpoints compatibles."
+ ],
+ [
+  "Create a scoped credential and store it securely outside public code.",
+  "Crea una credencial de alcance limitado y guárdala de forma segura fuera del código público."
+ ],
+ [
+  "Test an authorized request and revoke credentials no longer needed.",
+  "Prueba una solicitud autorizada y revoca las credenciales que ya no necesites."
+ ],
+ [
+  "Review permissions and endpoints.",
+  "Revisa los permisos y los endpoints."
+ ],
+ [
+  "Review scoped credential creation and storage.",
+  "Revisa la creación y el almacenamiento de credenciales de alcance limitado."
+ ],
+ [
+  "Test authorized request and review revocation; do not revoke required live keys.",
+  "Prueba una solicitud autorizada y revisa la revocación; no revoques claves de producción necesarias."
+ ],
+ [
+  "Select supported events and configure an HTTPS destination.",
+  "Selecciona eventos compatibles y configura un destino HTTPS."
+ ],
+ [
+  "Store signing secrets securely and validate incoming signatures.",
+  "Guarda los secretos de firma de forma segura y valida las firmas entrantes."
+ ],
+ [
+  "Send a test event and review delivery status and retries.",
+  "Envía un evento de prueba y revisa el estado de entrega y los reintentos."
+ ],
+ [
+  "Review supported events and HTTPS destination.",
+  "Revisa los eventos compatibles y el destino HTTPS."
+ ],
+ [
+  "Review secret storage and signature validation.",
+  "Revisa el almacenamiento de secretos y la validación de firmas."
+ ],
+ [
+  "Review test delivery and retries; actual evidence separate.",
+  "Revisa la entrega de prueba y los reintentos; las pruebas reales son independientes."
+ ],
+ [
+  "Review the API reference, SDK and authorization flow.",
+  "Revisa la referencia de API, el SDK y el flujo de autorización."
+ ],
+ [
+  "Register or authorize an application with minimum scopes.",
+  "Registra o autoriza una aplicación con los ámbitos de acceso mínimos."
+ ],
+ [
+  "Test in the sandbox before connecting real merchant data.",
+  "Realiza pruebas en sandbox antes de conectar datos reales del comercio."
+ ],
+ [
+  "Review API reference, SDK and authentication.",
+  "Revisa la referencia de API, el SDK y la autenticación."
+ ],
+ [
+  "Review least-privilege app registration.",
+  "Revisa el registro de aplicaciones con el principio de mínimo privilegio."
+ ],
+ [
+  "Test supported sandbox requests.",
+  "Prueba las solicitudes de sandbox compatibles."
+ ],
+ [
+  "Browse available applications and review requested permissions.",
+  "Explora las aplicaciones disponibles y revisa los permisos solicitados."
+ ],
+ [
+  "Approve only trusted applications and applicable fees.",
+  "Aprueba únicamente las aplicaciones de confianza y los cargos aplicables."
+ ],
+ [
+  "Test the application and revoke access when no longer required.",
+  "Prueba la aplicación y revoca el acceso cuando ya no sea necesario."
+ ],
+ [
+  "Review applications and permissions.",
+  "Revisa las aplicaciones y los permisos."
+ ],
+ [
+  "Review fees and trust before approval; purchase optional.",
+  "Revisa los cargos y la fiabilidad antes de aprobar; la compra es opcional."
+ ],
+ [
+  "Review test and access revocation procedures.",
+  "Revisa los procedimientos de prueba y revocación de acceso."
+ ],
+ [
+  "Enter the store name, logo and browser title.",
+  "Introduce el nombre de la tienda, el logotipo y el título del navegador."
+ ],
+ [
+  "Review branding and public store address.",
+  "Revisa la identidad visual y la dirección pública de la tienda."
+ ],
+ [
+  "Save and preview the storefront.",
+  "Guarda y previsualiza la tienda."
+ ],
+ [
+  "Review store name, logo and browser title.",
+  "Revisa el nombre de la tienda, el logotipo y el título del navegador."
+ ],
+ [
+  "Identify correct public store URL and branding.",
+  "Identifica la URL pública correcta de la tienda y su identidad visual."
+ ],
+ [
+  "Preview and save authorized branding.",
+  "Previsualiza y guarda la identidad visual autorizada."
+ ],
+ [
+  "Choose single-page or sequential checkout where available.",
+  "Elige un checkout de una página o por etapas cuando esté disponible."
+ ],
+ [
+  "Configure visible cart, shipping, payment and thank-you elements.",
+  "Configura los elementos visibles del carrito, envío, pago y página de agradecimiento."
+ ],
+ [
+  "Test a complete checkout on desktop and mobile.",
+  "Prueba un checkout completo en ordenador y móvil."
+ ],
+ [
+  "Identify supported checkout modes.",
+  "Identifica los modos de checkout compatibles."
+ ],
+ [
+  "Review cart, shipping, payment and confirmation controls.",
+  "Revisa los controles de carrito, envío, pago y confirmación."
+ ],
+ [
+  "Test checkout using supported sandbox or preview, not a real charge.",
+  "Prueba el checkout mediante un sandbox compatible o una vista previa, sin efectuar un cargo real."
+ ],
+ [
+  "Configure the available customer sign-in and registration layout.",
+  "Configura el diseño disponible para el inicio de sesión y registro de clientes."
+ ],
+ [
+  "Choose required or optional sign-in according to your store policy.",
+  "Elige un inicio de sesión obligatorio u opcional según la política de tu tienda."
+ ],
+ [
+  "Test both guest and authenticated customer flows.",
+  "Prueba los flujos de clientes invitados y autenticados."
+ ],
+ [
+  "Review sign-in and registration design.",
+  "Revisa el diseño de inicio de sesión y registro."
+ ],
+ [
+  "Identify guest versus required authentication behavior.",
+  "Identifica la diferencia entre el comportamiento de invitados y la autenticación obligatoria."
+ ],
+ [
+  "Test allowed guest and signed-in flows with test accounts.",
+  "Prueba los flujos permitidos de invitados y usuarios autenticados con cuentas de prueba."
+ ],
+ [
+  "Enter announcement text and select the intended pages.",
+  "Introduce el texto del anuncio y selecciona las páginas previstas."
+ ],
+ [
+  "Set appearance and visibility, then save.",
+  "Define la apariencia y la visibilidad, y guarda."
+ ],
+ [
+  "Preview each selected page on desktop and mobile.",
+  "Previsualiza cada página seleccionada en ordenador y móvil."
+ ],
+ [
+  "Review text and target pages.",
+  "Revisa el texto y las páginas de destino."
+ ],
+ [
+  "Review appearance and visibility.",
+  "Revisa la apariencia y la visibilidad."
+ ],
+ [
+  "Preview selected pages on desktop/mobile.",
+  "Previsualiza las páginas seleccionadas en ordenador y móvil."
+ ],
+ [
+  "Select header elements and configure their order, size and colors.",
+  "Selecciona los elementos de cabecera y configura su orden, tamaño y colores."
+ ],
+ [
+  "Review navigation, search and cart controls.",
+  "Revisa los controles de navegación, búsqueda y carrito."
+ ],
+ [
+  "Save and test desktop and mobile header behavior.",
+  "Guarda y prueba el comportamiento de la cabecera en ordenador y móvil."
+ ],
+ [
+  "Review header elements, order and styling.",
+  "Revisa los elementos de cabecera, su orden y estilo."
+ ],
+ [
+  "Verify navigation, search and cart placement.",
+  "Verifica la ubicación de la navegación, la búsqueda y el carrito."
+ ],
+ [
+  "Preview desktop/mobile and save only intended changes.",
+  "Previsualiza en ordenador y móvil y guarda únicamente los cambios previstos."
+ ],
+ [
+  "Select category artwork and configure images and labels.",
+  "Selecciona los elementos gráficos de categorías y configura las imágenes y etiquetas."
+ ],
+ [
+  "Review alignment and links.",
+  "Revisa la alineación y los enlaces."
+ ],
+ [
+  "Save and check category navigation.",
+  "Guarda y comprueba la navegación por categorías."
+ ],
+ [
+  "Review category images and labels.",
+  "Revisa las imágenes y etiquetas de categorías."
+ ],
+ [
+  "Check alignment and target links.",
+  "Comprueba la alineación y los enlaces de destino."
+ ],
+ [
+  "Verify category navigation in preview.",
+  "Verifica la navegación por categorías en la vista previa."
+ ],
+ [
+  "Select collection content and layout.",
+  "Selecciona el contenido y diseño de la colección."
+ ],
+ [
+  "Configure images and product selection.",
+  "Configura las imágenes y la selección de productos."
+ ],
+ [
+  "Save and preview collection links and cards.",
+  "Guarda y previsualiza los enlaces y las tarjetas de colección."
+ ],
+ [
+  "Review collection content and layout.",
+  "Revisa el contenido y el diseño de la colección."
+ ],
+ [
+  "Review media and product selection.",
+  "Revisa los archivos multimedia y la selección de productos."
+ ],
+ [
+  "Verify collection cards and links.",
+  "Verifica las tarjetas y los enlaces de colección."
+ ],
+ [
+  "Configure banner images and layout for supported screen sizes.",
+  "Configura las imágenes y el diseño del banner para los tamaños de pantalla compatibles."
+ ],
+ [
+  "Review cropping, text readability and links.",
+  "Revisa el recorte, la legibilidad del texto y los enlaces."
+ ],
+ [
+  "Save and test on mobile and desktop.",
+  "Guarda y prueba en móvil y ordenador."
+ ],
+ [
+  "Review images and responsive layout.",
+  "Revisa las imágenes y el diseño adaptable."
+ ],
+ [
+  "Check crop, readability and links.",
+  "Comprueba el recorte, la legibilidad y los enlaces."
+ ],
+ [
+  "Test both mobile and desktop.",
+  "Prueba tanto en móvil como en ordenador."
+ ],
+ [
+  "Configure supported search, sorting and filter options.",
+  "Configura las opciones compatibles de búsqueda, ordenación y filtrado."
+ ],
+ [
+  "Review product visibility and catalog layout.",
+  "Revisa la visibilidad de productos y el diseño del catálogo."
+ ],
+ [
+  "Test searches and filters with existing products.",
+  "Prueba las búsquedas y los filtros con productos existentes."
+ ],
+ [
+  "Review search, sorting and filter settings.",
+  "Revisa la configuración de búsqueda, ordenación y filtrado."
+ ],
+ [
+  "Check catalog visibility and layout.",
+  "Comprueba la visibilidad y el diseño del catálogo."
+ ],
+ [
+  "Test search and filters with sample products.",
+  "Prueba la búsqueda y los filtros con productos de ejemplo."
+ ],
+ [
+  "Configure wishlist appearance and supported visibility options.",
+  "Configura la apariencia de la lista de deseos y las opciones de visibilidad compatibles."
+ ],
+ [
+  "Save the design.",
+  "Guarda el diseño."
+ ],
+ [
+  "Test adding and removing an item from the storefront.",
+  "Prueba a añadir y eliminar un artículo desde la tienda."
+ ],
+ [
+  "Review wishlist appearance and visibility.",
+  "Revisa la apariencia y la visibilidad de la lista de deseos."
+ ],
+ [
+  "Save an approved draft.",
+  "Guarda un borrador aprobado."
+ ],
+ [
+  "Test add/remove wishlist with test data.",
+  "Prueba a añadir y eliminar artículos de la lista de deseos con datos de prueba."
+ ],
+ [
+  "Choose typography and error-page settings.",
+  "Elige la tipografía y la configuración de páginas de error."
+ ],
+ [
+  "Preview text readability and fallback pages.",
+  "Previsualiza la legibilidad del texto y las páginas alternativas."
+ ],
+ [
+  "Save and test across screen sizes.",
+  "Guarda y prueba en distintos tamaños de pantalla."
+ ],
+ [
+  "Review typography and error page settings.",
+  "Revisa la tipografía y la configuración de páginas de error."
+ ],
+ [
+  "Check readability and fallback page.",
+  "Comprueba la legibilidad y la página alternativa."
+ ],
+ [
+  "Preview desktop/mobile and save intended design.",
+  "Previsualiza en ordenador y móvil y guarda el diseño previsto."
+ ],
+ [
+  "Choose a section and available animation settings.",
+  "Elige una sección y la configuración de animación disponible."
+ ],
+ [
+  "Avoid distracting movement and check mobile behavior.",
+  "Evita movimientos que distraigan y comprueba el comportamiento en móvil."
+ ],
+ [
+  "Preview and save the intended effect.",
+  "Previsualiza y guarda el efecto previsto."
+ ],
+ [
+  "Review supported animation and target section.",
+  "Revisa la animación compatible y la sección de destino."
+ ],
+ [
+  "Check motion and mobile usability.",
+  "Comprueba el movimiento y la facilidad de uso en móvil."
+ ],
+ [
+  "Preview an intended effect; activation is optional.",
+  "Previsualiza el efecto previsto; la activación es opcional."
+ ],
+ [
+  "Select the design to publish and the intended schedule.",
+  "Selecciona el diseño que deseas publicar y la programación prevista."
+ ],
+ [
+  "Confirm time zone and publication time.",
+  "Confirma la zona horaria y la hora de publicación."
+ ],
+ [
+  "Review scheduled status and verify after publication.",
+  "Revisa el estado de programación y verifica después de publicar."
+ ],
+ [
+  "Review design selection and schedule.",
+  "Revisa la selección del diseño y la programación."
+ ],
+ [
+  "Check time zone and intended publication time.",
+  "Comprueba la zona horaria y la hora de publicación prevista."
+ ],
+ [
+  "Review scheduled status; do not publish solely for certification.",
+  "Revisa el estado de programación; no publiques únicamente para obtener el certificado."
+ ],
+ [
+  "Select the page or design to test.",
+  "Selecciona la página o el diseño que deseas probar."
+ ],
+ [
+  "Run available mobile checks and inspect reported issues.",
+  "Ejecuta las comprobaciones móviles disponibles e inspecciona los problemas notificados."
+ ],
+ [
+  "Fix layout problems and repeat the test.",
+  "Corrige los problemas de diseño y repite la prueba."
+ ],
+ [
+  "Select a test design or page.",
+  "Selecciona un diseño o una página de prueba."
+ ],
+ [
+  "Run available mobile checks and identify results.",
+  "Ejecuta las comprobaciones móviles disponibles e identifica los resultados."
+ ],
+ [
+  "Review findings and retest after approved corrections.",
+  "Revisa los hallazgos y vuelve a probar después de las correcciones aprobadas."
+ ],
+ [
+  "Configure footer sections, links and colors.",
+  "Configura las secciones, los enlaces y los colores del pie de página."
+ ],
+ [
+  "Review social and policy links.",
+  "Revisa los enlaces a redes sociales y políticas."
+ ],
+ [
+  "Save and test links on desktop and mobile.",
+  "Guarda y prueba los enlaces en ordenador y móvil."
+ ],
+ [
+  "Review sections, links and colors.",
+  "Revisa las secciones, los enlaces y los colores."
+ ],
+ [
+  "Check social and policy destinations.",
+  "Comprueba los destinos de los enlaces sociales y de políticas."
+ ],
+ [
+  "Test footer at both breakpoints.",
+  "Prueba el pie de página en ambos puntos de ruptura."
+ ],
+ [
+  "Add or edit navigation items and their destinations.",
+  "Añade o edita los elementos de navegación y sus destinos."
+ ],
+ [
+  "Arrange items and configure available dropdown behavior.",
+  "Organiza los elementos y configura el comportamiento disponible de los menús desplegables."
+ ],
+ [
+  "Save and test each link on the storefront.",
+  "Guarda y prueba cada enlace en la tienda."
+ ],
+ [
+  "Review navigation items and destinations.",
+  "Revisa los elementos de navegación y sus destinos."
+ ],
+ [
+  "Review ordering and dropdown behavior.",
+  "Revisa el orden y el comportamiento de los menús desplegables."
+ ],
+ [
+  "Verify links in preview.",
+  "Verifica los enlaces en la vista previa."
+ ],
+ [
+  "Upload banner media and configure text and layout.",
+  "Sube los archivos multimedia del banner y configura el texto y el diseño."
+ ],
+ [
+  "Set slide timing or video options where supported.",
+  "Define la duración de las diapositivas o las opciones de vídeo cuando sean compatibles."
+ ],
+ [
+  "Save and test media playback and mobile cropping.",
+  "Guarda y prueba la reproducción multimedia y el recorte en móvil."
+ ],
+ [
+  "Review banner media, copy and layout.",
+  "Revisa los archivos multimedia, el texto y el diseño del banner."
+ ],
+ [
+  "Review timing or video settings when supported.",
+  "Revisa la configuración de tiempo o vídeo cuando sea compatible."
+ ],
+ [
+  "Preview media and mobile cropping.",
+  "Previsualiza los archivos multimedia y el recorte en móvil."
+ ],
+ [
+  "Choose category showcase layout and content.",
+  "Elige el diseño y el contenido de la presentación de categorías."
+ ],
+ [
+  "Set labels, images and links.",
+  "Define las etiquetas, las imágenes y los enlaces."
+ ],
+ [
+  "Save and verify category tiles.",
+  "Guarda y verifica los mosaicos de categorías."
+ ],
+ [
+  "Review category showcase structure.",
+  "Revisa la estructura de presentación de categorías."
+ ],
+ [
+  "Review labels, media and target links.",
+  "Revisa las etiquetas, los archivos multimedia y los enlaces de destino."
+ ],
+ [
+  "Verify category tiles in preview.",
+  "Verifica los mosaicos de categorías en la vista previa."
+ ],
+ [
+  "Select featured products and card layout.",
+  "Selecciona los productos destacados y el diseño de tarjetas."
+ ],
+ [
+  "Review stock, prices and product images.",
+  "Revisa el stock, los precios y las imágenes de productos."
+ ],
+ [
+  "Save and verify the featured section.",
+  "Guarda y verifica la sección de productos destacados."
+ ],
+ [
+  "Review selection and card layout.",
+  "Revisa la selección y el diseño de tarjetas."
+ ],
+ [
+  "Check stock, price and imagery consistency.",
+  "Comprueba la coherencia del stock, el precio y las imágenes."
+ ],
+ [
+  "Verify featured section preview.",
+  "Verifica la vista previa de la sección de productos destacados."
+ ],
+ [
+  "Configure product grid, sorting and filter placement.",
+  "Configura la cuadrícula de productos, la ordenación y la ubicación de los filtros."
+ ],
+ [
+  "Review product cards and pagination or lazy loading settings.",
+  "Revisa las tarjetas de productos y la configuración de paginación o carga diferida."
+ ],
+ [
+  "Save and test catalog navigation.",
+  "Guarda y prueba la navegación por el catálogo."
+ ],
+ [
+  "Review grid, sorting and filter placement.",
+  "Revisa la cuadrícula, la ordenación y la ubicación de los filtros."
+ ],
+ [
+  "Review product cards and paging/lazy loading.",
+  "Revisa las tarjetas de productos y la paginación o carga diferida."
+ ],
+ [
+  "Test catalog navigation in preview.",
+  "Prueba la navegación por el catálogo en la vista previa."
+ ],
+ [
+  "Enter store story text and optional imagery.",
+  "Introduce el texto de la historia de la tienda y las imágenes opcionales."
+ ],
+ [
+  "Choose layout and review readability.",
+  "Elige el diseño y revisa la legibilidad."
+ ],
+ [
+  "Save and preview the story section.",
+  "Guarda y previsualiza la sección de historia."
+ ],
+ [
+  "Review copy and optional images.",
+  "Revisa el texto y las imágenes opcionales."
+ ],
+ [
+  "Check layout and readability.",
+  "Comprueba el diseño y la legibilidad."
+ ],
+ [
+  "Preview and save approved draft.",
+  "Previsualiza y guarda el borrador aprobado."
+ ],
+ [
+  "Enter footer copy and valid social links.",
+  "Introduce el texto del pie de página y enlaces sociales válidos."
+ ],
+ [
+  "Review visibility and alignment.",
+  "Revisa la visibilidad y la alineación."
+ ],
+ [
+  "Save and test the public footer.",
+  "Guarda y prueba el pie de página público."
+ ],
+ [
+  "Review footer copy and valid social links.",
+  "Revisa el texto del pie de página y los enlaces sociales válidos."
+ ],
+ [
+  "Check visibility and alignment.",
+  "Comprueba la visibilidad y la alineación."
+ ],
+ [
+  "Test footer links in preview.",
+  "Prueba los enlaces del pie de página en la vista previa."
+ ],
+ [
+  "Enable the languages your store supports and select a default.",
+  "Habilita los idiomas compatibles con tu tienda y selecciona uno predeterminado."
+ ],
+ [
+  "Enter translations for applicable store content.",
+  "Introduce las traducciones del contenido de tienda correspondiente."
+ ],
+ [
+  "Save and test switching languages on the storefront.",
+  "Guarda y prueba el cambio de idioma en la tienda."
+ ],
+ [
+  "Review supported languages and default language.",
+  "Revisa los idiomas compatibles y el idioma predeterminado."
+ ],
+ [
+  "Review translations for enabled languages.",
+  "Revisa las traducciones de los idiomas habilitados."
+ ],
+ [
+  "Test language switching when enabled.",
+  "Prueba el cambio de idioma cuando esté habilitado."
+ ],
+ [
+  "Review store branding, published products and public URL.",
+  "Revisa la identidad visual, los productos publicados y la URL pública de la tienda."
+ ],
+ [
+  "Complete required payment and shipping setup.",
+  "Completa la configuración obligatoria de pagos y envíos."
+ ],
+ [
+  "Open the public store and test an order before sharing the link.",
+  "Abre la tienda pública y prueba un pedido antes de compartir el enlace."
+ ],
+ [
+  "Review branding, published products and store URL.",
+  "Revisa la identidad visual, los productos publicados y la URL de la tienda."
+ ],
+ [
+  "Review required payment and shipping setup.",
+  "Revisa la configuración obligatoria de pagos y envíos."
+ ],
+ [
+  "Review test order and public readiness; no forced publication.",
+  "Revisa el pedido de prueba y la preparación de la tienda pública; no es obligatorio publicar."
+ ],
+ [
+  "Review custom-domain entitlement and applicable fee.",
+  "Revisa el derecho de uso del dominio personalizado y el cargo aplicable."
+ ],
+ [
+  "Submit payment using the approved method if required.",
+  "Realiza el pago mediante el método aprobado si es necesario."
+ ],
+ [
+  "Wait for Executive approval before configuring the domain.",
+  "Espera la aprobación de Executive antes de configurar el dominio."
+ ],
+ [
+  "Review entitlement and fee.",
+  "Revisa el derecho de uso y el cargo."
+ ],
+ [
+  "Review payment workflow; do not pay solely for certification.",
+  "Revisa el proceso de pago; no pagues únicamente para obtener el certificado."
+ ],
+ [
+  "Review Executive approval status before configuration.",
+  "Revisa el estado de aprobación de Executive antes de configurar."
+ ],
+ [
+  "Enter a domain you control and copy the exact DNS instructions shown.",
+  "Introduce un dominio bajo tu control y copia las instrucciones DNS exactas que se muestran."
+ ],
+ [
+  "Apply the records at your DNS provider and wait for verification.",
+  "Aplica los registros en tu proveedor DNS y espera la verificación."
+ ],
+ [
+  "Confirm DNS, TLS and routing readiness before directing customers to it.",
+  "Confirma que DNS, TLS y el enrutamiento estén listos antes de dirigir a los clientes al dominio."
+ ],
+ [
+  "Review owned domain and exact DNS instructions.",
+  "Revisa el dominio de tu propiedad y las instrucciones DNS exactas."
+ ],
+ [
+  "Review provider DNS record and verification status.",
+  "Revisa el registro DNS del proveedor y su estado de verificación."
+ ],
+ [
+  "Review DNS, TLS and routing evidence before use.",
+  "Revisa las pruebas de DNS, TLS y enrutamiento antes de usar el dominio."
  ]
 ]);
 export const spanishScreenText=en=>rows.get(en)||null;
