@@ -1,0 +1,18 @@
+.bzCertificateDocumentControls{display:grid;gap:12px;margin:0 auto 20px;max-width:1000px}.bzCertificateDocumentControls label{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.bzCertificateDocumentControls select{max-width:100%}.bzCertIssuedDetails{position:relative;margin:8px auto;color:#43125d;font-size:12px;overflow-wrap:anywhere}.bzCertIssuedDetails p{margin:3px 0}.bzCertificateDocumentPaper .bzCertProviderMark{direction:ltr}.bzCertificateDocumentPaper .bzCertHeadingCopy h2{letter-spacing:normal}.bzCertificateDocumentPaper [dir=rtl] .bzCertHeadingCopy,.bzCertificateDocumentPaper [dir=rtl] .bzCertIssuedDetails{direction:rtl}.bzCertificateDocumentPaper .bzCertificateV2{max-width:1000px}
+@media print{
+ @page{size:A4 landscape;margin:8mm}
+ body:has(.bzCertificateDocumentPage){background:white!important;color:black!important;min-width:0!important}
+ .bzCertificateDocumentPage{display:block!important;margin:0!important;padding:0!important;max-width:none!important}
+ .bzCertificateDocumentControls{display:none!important}
+ .bzCertificateDocumentPaper{margin:0!important;padding:0!important}
+ .bzCertificateDocumentPaper .bzCertificateV2{width:100%;box-sizing:border-box;margin:0!important;max-width:none!important;padding:8px 4% 12px;break-inside:avoid}
+ .bzCertificateDocumentPaper .bzCertBrand{min-height:75px;padding-bottom:12px}
+ .bzCertificateDocumentPaper .bzCertHeadingCopy h2{font-size:23px}
+ .bzCertificateDocumentPaper .bzCertHeadingCopy h3{font-size:30px}
+ .bzCertificateDocumentPaper .bzCertRibbon>span{font-size:21px;padding:8px 12px}
+ .bzCertificateDocumentPaper .bzCertApprovedScene-strip{max-height:220px;width:auto}
+ .bzCertificateDocumentPaper .bzCertApprovedScene-strip img{max-height:220px;width:auto;max-width:100%}
+ .bzCertificateDocumentPaper .bzCertApprovedScene-side img{max-height:190px}
+ .bzCertificateDocumentPaper .bzCertMedal{max-width:120px}
+ .bzCertificateDocumentPaper .bzCertIssuedDetails{font-size:11px}
+}
