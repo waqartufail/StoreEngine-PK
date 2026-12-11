@@ -1,3 +1,4 @@
+import "../tests/manualCertificationCoverage.mjs";
 import {assertManualCertificationInventory} from "../src/manualCertificationCoverage.mjs";
 import {publishPaymentCertificateLogos} from "./paymentCertificateLogoAssets.mjs";
 import {publishCertificateArtwork} from "./certificateAssets.mjs";
