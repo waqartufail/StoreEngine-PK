@@ -1,3 +1,4 @@
+import "../tests/manualLearningProgress.mjs";
 import "../tests/providerGuideProgress.mjs";
 import "../tests/manualProgressPersistence.mjs";
 import "../tests/manualCertificationCoverage.mjs";
