@@ -1,4 +1,4 @@
-import {certificateLanguages,defaultCertificateLanguage,certificateLocale} from "../checkout-service/certificateLocales.mjs";
+import {certificateLanguages,defaultCertificateLanguage,certificateLocale,issuedCertificateLocale} from "../checkout-service/certificateLocales.mjs";
 import {manualLearningProgress} from "./manualLearningProgress.mjs";
 import {readManualProgress} from "./manualProgress.mjs";
 import {certificationCatalog,evaluateCertification,approvedCertificationCoverage} from "../checkout-service/manualCertification.mjs";
@@ -46,4 +46,22 @@ export async function issueEligibleCertificates(db,env,shop,steps,verificationBy
  const row=await db.prepare("SELECT id FROM certification_registry WHERE id=?").bind(id).first();if(row)issued.push(id);
  }
  return issued;
+}
+
+// CERT-12: only an existing, non-revoked certificate belonging to the session
+// tenant and current deployment can be rendered. No client supplied names,
+// policy, dates, provider or environment; no issuance side effects.
+export async function certificateDocument(db,env,shop,id,language=defaultCertificateLanguage){
+ const locale=issuedCertificateLocale(language);
+ const fail=(message,status)=>{throw Object.assign(new Error(message),{status});};
+ const environment=certificateEnvironment(env);
+ if(environment==="UNVERIFIED")fail("Certificate environment not verified.",409);
+ if(!Number.isSafeInteger(shop?.id)||shop.id<=0)fail("Authorized store required.",403);
+ if(typeof id!=="string"||!/^BZ-(DEV|QA|PROD)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))fail("Certificate unavailable.",404);
+ await initCertificates(db);
+ const row=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at FROM certification_registry WHERE id=? AND store_id=? AND environment=? AND revoked_at IS NULL").bind(id,shop.id,environment).first();
+ if(!row||row.environment!==environment||row.id!==id||!row.id.startsWith("BZ-"+environment+"-"))fail("Certificate unavailable.",404);
+ const policy=certificationCatalog.find(p=>p.key===row.policy_key);
+ if(!policy||policy.provider!==row.provider||!row.recipient||!row.store_name||!Number.isFinite(Date.parse(row.issued_at)))fail("Certificate record requires review.",409);
+ return {id:row.id,policyKey:policy.key,policyId:policy.id,provider:row.provider,recipient:row.recipient,store:row.store_name,issuedAt:row.issued_at,environment,language:locale.language,dir:locale.dir,title:locale.titles[policy.id],testOnly:environment!=="PROD",issuer:"Buildzy"};
 }
