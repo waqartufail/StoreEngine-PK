@@ -1,3 +1,4 @@
+import {productRuleLocale} from "./manualProductRuleLocale.mjs";
 import {romanGuideText} from "./manualRomanGuideLocale.mjs";
 import {romanMandatoryText} from "./manualRomanMandatoryLocale.mjs";
 import {paymentAuthoredText} from "./manualPaymentLocale.mjs";
@@ -12,7 +13,7 @@ export function buildGuideLocalePlan({steps,details=[],mapping=null,lang="en"}){
  const slots=[];
  const add=(id,en,authored)=>{
   if(!nonempty(en))return;
-  const offline=paymentAuthoredText(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null);
+  const offline=paymentAuthoredText(en,lang)||productRuleLocale(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null);
   const native=lang==="en"?en:nonempty(offline)?offline:nonempty(authored)&&authored!==en?authored:null;
   slots.push({id,en,native});
  };
