@@ -1,3 +1,5 @@
+import {romanGuideText} from "./manualRomanGuideLocale.mjs";
+import {romanMandatoryText} from "./manualRomanMandatoryLocale.mjs";
 import {paymentAuthoredText} from "./manualPaymentLocale.mjs";
 // CERT-09-G: locale changes affect presentation only, never checklist identity.
 export const manualLanguages=Object.freeze({en:"English",ur:"اردو",roman:"Roman Urdu",ar:"العربية",hi:"हिन्दी",fr:"Français",es:"Español",zh:"中文"});
@@ -10,7 +12,7 @@ export function buildGuideLocalePlan({steps,details=[],mapping=null,lang="en"}){
  const slots=[];
  const add=(id,en,authored)=>{
   if(!nonempty(en))return;
-  const offline=paymentAuthoredText(en,lang);
+  const offline=paymentAuthoredText(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null);
   const native=lang==="en"?en:nonempty(offline)?offline:nonempty(authored)&&authored!==en?authored:null;
   slots.push({id,en,native});
  };
