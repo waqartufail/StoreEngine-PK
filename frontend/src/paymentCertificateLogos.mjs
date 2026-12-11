@@ -7,7 +7,7 @@ const rows=[
  ["paytabs","PayTabs"],["payu","PayU"],["cashfree","Cashfree"],["telr","Telr"],
  ["hyperpay","HyperPay"],["moyasar","Moyasar"]
 ];
-export const paymentCertificateLogos=Object.freeze(Object.fromEntries(rows.map(([id,name])=>[id,Object.freeze({id,name,file:id+".svg",directory:"certificate-logos/payments",alt:name+" logo"})])));
+export const paymentCertificateLogos=Object.freeze(Object.fromEntries(rows.map(([id,name])=>[id,Object.freeze({id,name,file:id+(["paypal","paytabs"].includes(id)?".png":".svg"),directory:"certificate-logos/payments",alt:name+" logo"})])));
 export function paymentCertificateLogo(id){
  return typeof id==="string"&&Object.hasOwn(paymentCertificateLogos,id)?paymentCertificateLogos[id]:null;
 }
