@@ -34,6 +34,13 @@ try{
     if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp}});
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
+     if(body.mode==="revise-design"){
+       if(body.question==="Simulate unavailable revision")return route.fulfill({status:503,json:{message:"Offline"}});
+       assert.equal(body.designContext.sections[0].label,"Tea for Quiet Mornings");
+       return route.fulfill({json:{status:"design-revised",proposal:{...body.designContext,palette:"warm",sections:[
+         {...body.designContext.sections[0],label:"Tea for Slow Evenings"},...body.designContext.sections.slice(1)
+       ]}}});
+     }
      if(body.mode==="design")return route.fulfill({json:{status:"design-proposed",proposal:{title:"Warm botanical tea store",palette:"natural",sections:[
        {type:"hero",label:"Tea for Quiet Mornings",text:"Make the first sip count."},
        {type:"shelf",label:"Loose Leaf Favourites",source:"tag",tag:"Loose Leaf",desktop:3,mobile:1,quickView:true},
@@ -159,6 +166,36 @@ try{
   await button("Redo",canvas).click();
   await canvas.getByText(expectedHero,{exact:true}).first().waitFor();
   assert.equal(await button("Save draft",canvas).isEnabled(),true);
+  providerUp=true;
+  await page.goto("https://help.test/admin?designer=1#launchStudio");
+  await button("Design Store with AI").click();
+  const studio=page.getByRole("region",{name:"Design Store with AI",exact:true});
+  const prompt=studio.getByRole("textbox",{name:"Describe your store"});
+  assert.equal(await prompt.evaluate(el=>el.rows),9);
+  await prompt.fill("Create a tea shop with a welcoming hero and shelves. ".repeat(12));
+  const form=studio.getByRole("button",{name:"Generate design",exact:true});
+  await form.click();
+  const designPreview=studio.getByRole("region",{name:"Design preview",exact:true});
+  await designPreview.getByRole("heading",{name:"Tea for Quiet Mornings",exact:true}).waitFor();
+  assert.ok(requests.at(-1).question.length>500);
+  await button("Mobile",designPreview).click();
+  const mobileFrame=designPreview.getByLabel("Mobile storefront preview", {exact:true});
+  assert.ok((await mobileFrame.boundingBox()).width<=392);
+  await button("Desktop",designPreview).click();
+  const revision=studio.getByRole("textbox",{name:"What would you like to change?"});
+  await revision.fill("Simulate unavailable revision");
+  await button("Update design",studio).click();
+  await studio.getByText(/Your current preview is unchanged/).waitFor();
+  await designPreview.getByRole("heading",{name:"Tea for Quiet Mornings",exact:true}).waitFor();
+  await revision.fill("Warm palette and hero title Tea for Slow Evenings.");
+  await button("Update design",studio).click();
+  await designPreview.getByRole("heading",{name:"Tea for Slow Evenings",exact:true}).waitFor();
+  await designPreview.getByRole("heading",{name:"Loose Leaf Favourites",exact:true}).waitFor();
+  await button("Undo last change",studio).click();
+  await designPreview.getByRole("heading",{name:"Tea for Quiet Mornings",exact:true}).waitFor();
+  await button("Open in Canvas",studio).click();
+  await canvas.getByText(/Editable Home draft loaded/).first().waitFor();
+  await canvas.getByText("Tea for Quiet Mornings",{exact:true}).first().waitFor();
   await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();

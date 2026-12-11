@@ -53,3 +53,15 @@ in the browser; review the images, category destinations, selected tags and
 promotion wording before publishing. An unavailable provider gives a separately
 labelled starter only for the reviewed Ulta and Sephora references, not an
 AI-generated design. Arbitrary external sites are not fetched.
+
+### Design Store with AI in Launch Studio
+
+Open **Launch Studio → Design Store with AI**. Enter up to 2,400 characters in
+the large brief box and choose **Generate design**. The screen renders the
+proposed Home in Buildzy's storefront components, with a desktop and mobile
+view. With a preview present, enter only the changes you want and choose
+**Update design**. The Worker receives the validated current proposal, not a
+store record or a screenshot. A failed revision leaves the previous preview
+unchanged; **Undo last change** restores an earlier successful preview.
+**Open in Canvas** takes the selected preview into the editable Home working
+draft. Nothing is saved or published by generating, revising or previewing.

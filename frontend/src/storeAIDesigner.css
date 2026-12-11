@@ -1,0 +1,42 @@
+.bzAIStudio{--ai-ink:#25203c;--ai-sub:#605978;--ai-violet:#602cc5;--ai-line:#e8dff4;--ai-panel:#fff;display:grid;gap:1rem;color:var(--ai-ink);min-width:0}
+.bzAIStudioHead{background:radial-gradient(ellipse at 91% 4%,#7751d7 0%,transparent 49%),linear-gradient(126deg,#3b216d,#49258c);color:#fff;border-radius:1.15rem;padding:clamp(1.05rem,3vw,2rem);overflow:hidden}
+.bzAIStudioHead h2{font-size:clamp(1.6rem,3vw,2.6rem);line-height:1.1;margin:.55rem 0;color:inherit}
+.bzAIStudioHead h2:focus{outline:none}
+.bzAIStudioHead p{margin:0;color:#f1eafa}
+.bzAIEyebrow,.bzAIComposerTop>span,.bzAIPreview header>div>span{display:flex;align-items:center;gap:.45rem;font-size:.7rem;font-weight:750;letter-spacing:.11em}
+.bzAIEyebrow{margin-top:1rem;color:#f2eafa}
+.bzAIStudioGrid{display:grid;grid-template-columns:minmax(16rem,.8fr) minmax(0,1.2fr);gap:1rem;align-items:start}
+.bzAIComposer,.bzAIPreview{border:1px solid var(--ai-line);border-radius:1rem;background:var(--ai-panel);min-width:0}
+.bzAIComposer{display:grid;gap:.65rem;padding:clamp(.85rem,2vw,1.35rem)}
+.bzAIComposerTop,.bzAIInputMeta,.bzAIPreview>header,.bzAIPreview>footer,.bzAIPreviewStore,.bzAIPreviewStore>div{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.bzAIComposerTop>span,.bzAIPreview header>div>span{color:var(--ai-violet)}
+.bzAIComposerTop label{font-size:.75rem;color:var(--ai-sub)}
+.bzAIComposerTop select{background:#faf7ff;color:var(--ai-ink);border:1px solid var(--ai-line);border-radius:.35rem;padding:.3rem}
+.bzAIPromptLabel{font-size:1.2rem;font-weight:700}
+.bzAIComposer textarea{width:100%;box-sizing:border-box;min-height:13rem;resize:vertical;border:1px solid #cdb9e8;border-radius:.65rem;background:#fcfaff;color:var(--ai-ink);font:inherit;padding:.9rem;line-height:1.5}
+.bzAIComposer textarea:focus{outline:2px solid #8456d5;outline-offset:1px}
+.bzAIInputMeta,.bzAIPrivacy,.bzAIFeedback{font-size:.78rem;color:var(--ai-sub);margin:0}
+.bzAIExamples,.bzAIDevices,.bzAIPreview footer>div{display:flex;gap:.4rem;flex-wrap:wrap}
+.bzAIStudio button{font:inherit;cursor:pointer}
+.bzAIStudio button:disabled{opacity:.58;cursor:not-allowed}
+.bzAIExamples button,.bzAIDevices button,.bzAIBack,.bzAIGenerate{display:inline-flex;gap:.4rem;align-items:center;justify-content:center;border-radius:.6rem;border:1px solid var(--ai-line);padding:.43rem .62rem;background:#f8f3ff;color:var(--ai-ink)}
+.bzAIStudioHead .bzAIBack{background:#ffffff1a;color:#fff;border-color:#ffffff66}
+.bzAIExamples button,.bzAIDevices button{font-size:.76rem}
+.bzAIDevices button[aria-pressed=true]{background:#eee4ff;border-color:#a78bd9;color:#442284}
+.bzAIGenerate{background:var(--ai-violet);border-color:var(--ai-violet);color:#fff;font-weight:700;padding:.65rem .85rem}
+.bzAIPreview>header,.bzAIPreview>footer{padding:.85rem}
+.bzAIPreview>header h3{margin:.25rem 0 0;font-size:1.1rem;color:var(--ai-ink)}
+.bzAIPreviewNote{padding:.1rem .85rem .6rem;display:grid;gap:.2rem;font-size:.75rem;color:var(--ai-sub)}
+.bzAIPreviewFrame{max-width:100%;min-width:0;background:#f8f6f9;border:1px solid var(--ai-line);margin:0 auto}
+.bzAIPreviewFrame[data-device=mobile]{width:min(100%,390px);border-radius:.65rem;overflow:hidden}
+.bzAIPreviewFrame[data-device=mobile] .bzCanvasRetail{--bz-retail-columns:var(--bz-retail-mobile,2)}
+.bzAIPreviewFrame[data-device=desktop] .bzCanvasRetail{--bz-retail-columns:var(--bz-retail-desktop,4)}
+.bzAIPreviewFrame[data-device=mobile] .bzCanvasHeroCopy{padding-inline:1rem}
+.bzAIPreviewStore{padding:.7rem;background:#fff;color:#242036;font-size:.85rem}
+.bzAIPreviewStore img{width:2rem;height:2rem;object-fit:contain}
+.bzAIPreviewProduct{display:grid;gap:.3rem;min-width:0;padding:.6rem;background:#fff;color:#292238;border-radius:.65rem;font-size:.8rem;overflow-wrap:anywhere}
+.bzAIPreviewProduct :is(img,div){width:100%;aspect-ratio:1;background:#f1ebfb;object-fit:cover;border-radius:.4rem}
+.bzAIEmpty{display:grid;place-items:center;text-align:center;align-content:center;min-height:21rem;padding:1rem;color:var(--ai-sub);background:radial-gradient(ellipse at 52% 90%,#f8efff,transparent 74%),#fbf9ff;border-radius:0 0 1rem 1rem}
+.bzAIEmpty h4{margin:1rem 0 .25rem;color:var(--ai-ink)}
+.bzAIEmpty p{margin:.4rem 0;max-width:31ch}
+@media(max-width:1060px){.bzAIStudioGrid{grid-template-columns:minmax(0,1fr)}}

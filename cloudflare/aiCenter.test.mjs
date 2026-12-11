@@ -127,3 +127,33 @@ test("workspace design mode returns a constrained editable Home proposal without
    assert.equal(calls,2);
  }finally{db.sql.close();}
 });
+
+test("design revision uses only the validated current draft and accepts longer design briefs",async()=>{
+ const db=new DB();let calls=0;
+ const context={title:"Tea shop",palette:"minimal",sections:[
+   {type:"hero",label:"Morning tea",image:"https://not-allowed.example/image.jpg"},
+   {type:"shelf",label:"New teas"},{type:"footer",label:"Your tea shop"}
+ ]};
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",AI:{run:async(_,input)=>{
+   calls++;
+   assert.match(input.messages[0].content,/Change only what the merchant requested/);
+   const p=JSON.parse(input.messages[1].content);
+   assert.ok(p.question.length>500);
+   assert.equal(p.currentDesign.sections[0].image,undefined);
+   assert.equal(p.currentDesign.sections[0].label,"Morning tea");
+   assert.equal(p.currentDesign.palette,"minimal");
+   assert.equal(p.storeId,undefined);
+   return {response:JSON.stringify({...p.currentDesign,palette:"warm"})};
+ }}};
+ const brief={mode:"revise-design",confirm:true,designContext:context,question:"Make the colors warm. Keep these tea sections. ".repeat(15)};
+ try{
+   assert.equal((await workspaceHelpAI(env,2,"POST",{...brief,designContext:{title:"invalid"}})).status,"design-unusable");
+   await assert.rejects(workspaceHelpAI(env,2,"POST",{...brief,mode:undefined}),{status:400});
+   const result=await workspaceHelpAI(env,2,"POST",brief);
+   assert.equal(result.status,"design-revised");
+   assert.equal(result.proposal.palette,"warm");
+   assert.equal(result.proposal.sections[0].label,"Morning tea");
+   await assert.rejects(workspaceHelpAI(env,2,"POST",{...brief,question:"x".repeat(2401)}),{status:400});
+   assert.equal(calls,1);
+ }finally{db.sql.close();}
+});
