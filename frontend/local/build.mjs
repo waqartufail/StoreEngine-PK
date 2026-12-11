@@ -157,3 +157,6 @@ if (process.env.NW_REBUILD_NODE_SERVICE === "1") {
     );
   }
 }
+
+// GitHub CI installs Chromium before the frontend build. Do not require browsers on Cloudflare build hosts.
+if(process.env.GITHUB_ACTIONS==="true"&&process.env.CI==="true")await import("../tests/certificatePdfBrowser.mjs");
