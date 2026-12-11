@@ -61,7 +61,9 @@ try{
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
    if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,category:"Black Tea",tags:["Loose Leaf"]}]}});
    if(path==="/api/admin/design-recovery")return route.fulfill({json:{revision:0,draft:null,library:[],versions:[]}});
-   if(path==="/api/admin/launch-studio")return route.fulfill({status:503,json:{message:"Stubbed guided setup"}});
+   if(path==="/api/admin/launch-studio")return route.fulfill({json:{revision:0,status:"draft",products:[],existingCount:1,
+     draft:{step:"business",identity:{name:"Help Test",title:"Help Test",industry:"Retail",intro:"",logo:""},flow:{},confirmation:{},auth:{},template:"current"}}});
+   if(path==="/api/admin/templates")return route.fulfill({json:{rows:[]}});
    return route.fulfill({json:[]});
   });
   const button=(name,within=page)=>within.getByRole("button",{name,exact:true});
@@ -175,10 +177,34 @@ try{
   assert.equal(await button("Save draft",canvas).isEnabled(),true);
   providerUp=true;
   await page.goto("https://help.test/admin?designer=1#launchStudio");
-  await button("Design Store with AI").click();
+  const menu=page.getByRole("navigation",{name:"Launch Studio tools"});
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole("button").allTextContents(),["Buildzy AI","Buildzy Canvas","Buildzy Design Journey"]);
+  assert.equal(await button("Buildzy Canvas",menu).getAttribute("aria-current"),"page");
+  const menuBox=await menu.boundingBox(),canvasCard=await page.locator(".bzCanvasLaunchCard").boundingBox();
+  if(width>900)assert.ok(menuBox.x+menuBox.width<canvasCard.x);
+  else assert.ok(menuBox.y+menuBox.height<canvasCard.y&&menuBox.x+menuBox.width<=width);
+  const launchCanvas=page.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true});
+  await launchCanvas.click();
+  await canvas.waitFor();
+  assert.equal(await menu.isVisible(),false);
+  await button("Exit Studio",canvas).click();
+  await menu.waitFor();
+  await button("Buildzy Design Journey",menu).click();
+  await page.getByRole("heading",{name:"Tell us about your business"}).waitFor();
+  assert.equal(await button("Buildzy Design Journey",menu).getAttribute("aria-current"),"page");
+  assert.equal(await launchCanvas.isVisible(),false);
+  await button("Buildzy AI",menu).click();
   const studio=page.getByRole("region",{name:"Design Store with AI",exact:true});
   const prompt=studio.getByRole("textbox",{name:"Describe your store"});
   assert.equal(await prompt.evaluate(el=>el.rows),9);
+  assert.equal(await button("Buildzy AI",menu).getAttribute("aria-current"),"page");
+  await prompt.fill("A draft to keep while switching tools.");
+  await button("Buildzy Canvas",menu).click();
+  await launchCanvas.waitFor();
+  assert.equal(await studio.isVisible(),false);
+  await button("Buildzy AI",menu).click();
+  assert.equal(await prompt.inputValue(),"A draft to keep while switching tools.");
   const fullBrief="Create a tea shop with a welcoming hero and shelves. ".repeat(60).slice(0,2988)+"Ending note.";
   assert.equal(fullBrief.length,3000);await prompt.fill(fullBrief);
   assert.equal(await prompt.evaluate(el=>el.maxLength),3000);
@@ -208,7 +234,7 @@ try{
   await canvas.getByText(/Editable Home draft loaded/).first().waitFor();
   await canvas.getByText("Tea for Quiet Mornings",{exact:true}).first().waitFor();
   await page.goto("https://help.test/admin?reference=1#launchStudio");
-  await button("Design Store with AI").click();
+  await button("Buildzy AI",menu).click();
   const upload=studio.getByLabel("Upload a reference screenshot",{exact:true});
   await upload.setInputFiles({name:"example.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEUlEQVR4nGP49e0NHDEQxwEAptAtwW60ukoAAAAASUVORK5CYII=","base64")});
   await studio.getByAltText("Attached reference screenshot").waitFor();
