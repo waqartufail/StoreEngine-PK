@@ -1,3 +1,4 @@
+import {paymentGuideProgressKey} from "../../checkout-service/providerGuideProgress.mjs";
 import {mandatoryGuideRules} from "./manualMandatoryRules.mjs";
 // CERT-09-A: candidate checklist inventory, NOT approved issuance coverage.
 import {adminModules} from "./adminModules.js";
@@ -28,13 +29,12 @@ export const manualScreenInventory=Object.freeze(navigation.map(row=>Object.free
 // One mapping contract for displayed steps and persisted progress. Payment progress
 // is scoped to a configured provider instance, never just the adapter name.
 // The five new payment steps already use cert09-payments keys in DEV.
-export function manualGuideProgressKey(screen,provider,index,instance=""){
+export function manualGuideProgressKey(screen,provider,index,instance="",environment=""){
  if(!Number.isInteger(index)||index<0||index>99)return null;
  const g=guide(screen,provider);
  if(!g.rows[index])return null;
  if(screen==="payments"&&provider){
-  if(!/^[A-Za-z0-9_-]{1,80}$/.test(instance))return null;
-  return "cert09-payments:"+instance+":"+index;
+  return paymentGuideProgressKey(instance,environment,index);
  }
  if(screen==="products")return "cert09-v1-products:"+index;
  return [screen,provider,index].filter(x=>x!=="").join(":");
@@ -54,11 +54,11 @@ export const candidateCertificationCoverage=Object.freeze(Object.fromEntries(cer
  const missingGuides=screens.filter(s=>!s.steps.length).map(s=>[s.screen,s.provider].filter(Boolean).join(":"));
  return [policy.key,{policyKey:policy.key,audited:false,screens,missingGuides,requiredCandidates:screens.flatMap(s=>s.steps.map(step=>step.id))}];
 })));
-export function resolveManualGuideMapping(screen,provider="",instance=""){
+export function resolveManualGuideMapping(screen,provider="",instance="",environment=""){
  if(!manualScreenInventory.some(s=>s.screen===screen))return null;
  if(provider&&screen!=="payments"&&screen!=="commerceChannels")return null;
  const mapped=mapManualGuideScreen(screen,provider);
- return {...mapped,steps:mapped.steps.map((step,index)=>({...step,progressKey:manualGuideProgressKey(screen,provider,index,instance)}))};
+ return {...mapped,steps:mapped.steps.map((step,index)=>({...step,progressKey:manualGuideProgressKey(screen,provider,index,instance,environment)}))};
 }
 export function manualCertificationCandidates(screen,provider=""){
  return Object.values(candidateCertificationCoverage).filter(c=>c.screens.some(s=>s.screen===screen&&(!provider||s.provider===provider||((provider==="meta")&&["facebook","instagram"].includes(s.provider)))));
