@@ -26,10 +26,13 @@ try{
  assert.equal(Object.keys(marks).length,14);
  assert.equal(evaluateCertification({policy,coverage:devProductChecklist,steps:marks,environment:"PROD"}).eligible,false);
  assert.equal(certificationCoverageFor(policy,"QA"),null);
- assert.deepEqual(await issueEligibleCertificates(db,qa,a,marks),[]);
+ const qaIds=await issueEligibleCertificates(db,qa,a,marks,{},"ur","products");
+ assert.equal(qaIds.length,1);assert.match(qaIds[0],/^BZ-QA-/);
+ assert.equal((await certificateDocument(db,qa,a,qaIds[0],"en")).language,"ur");
+ assert.deepEqual(await issueEligibleCertificates(db,qa,a,marks,{},"fr","products"),[]);
  assert.deepEqual(await issueEligibleCertificates(db,prod,a,marks),[]);
  assert.deepEqual(await issueEligibleCertificates(db,dev,b,await readManualProgress(db,b)),[]);
- assert.equal(dbSql.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name=\'certification_registry\'").get().n,0);
+ assert.equal(dbSql.prepare("SELECT COUNT(*) n FROM certification_registry").get().n,1);
  const ids=await issueEligibleCertificates(db,dev,a,marks);
  assert.equal(ids.length,1);
  assert.match(ids[0],/^BZ-DEV-/);
@@ -38,10 +41,20 @@ try{
  assert.equal(status.policies.find(p=>p.key==="products").issued.id,ids[0]);
  assert.ok(status.policies.filter(p=>p.key!=="products").every(p=>!p.eligible));
  assert.equal((await certificateDocument(db,dev,a,ids[0])).testOnly,true);
- assert.equal(dbSql.prepare("SELECT COUNT(*) n FROM certification_email_outbox").get().n,1);
+ assert.equal(dbSql.prepare("SELECT COUNT(*) n FROM certification_email_outbox").get().n,2);
  await assert.rejects(certificateDocument(db,dev,b,ids[0]),{status:404});
  dbSql.prepare("UPDATE certification_registry SET revoked_at=? WHERE id=?").run("2026-12-11",ids[0]);
  assert.deepEqual(await issueEligibleCertificates(db,dev,a,marks),[]);
  assert.equal((await certificationStatus(db,dev,a)).policies.find(p=>p.key==="products").eligible,false);
- console.log("CERT-09/11 DEV Product Master: exact 14 saved marks, retrospective issuance, duplicate protection, tenant isolation and no QA/PROD bypass passed.");
+ for(const p of certificationCatalog.filter(p=>p.gate==="manual"&&p.key!=="products")){
+ const required=candidateCertificationCoverage[p.key].screens.flatMap(s=>s.steps.filter(t=>t.mandatoryRule.required).map(t=>t.progressKey));
+ for(const environment of [dev,qa]){
+ const complete=Object.fromEntries(required.map(k=>[k,true]));
+ const incomplete={...complete,[required[0]]:false};
+ assert.deepEqual(await issueEligibleCertificates(db,environment,b,incomplete,{},"en",p.key),[]);
+ const ids=await issueEligibleCertificates(db,environment,b,complete,{},"en",p.key);assert.equal(ids.length,1,p.key);
+ assert.deepEqual(await issueEligibleCertificates(db,prod,b,complete,{},"en",p.key),[]);
+ }
+ }
+ console.log("CERT-09/11 DEV Product Master: exact 14 saved marks, retrospective issuance, duplicate protection, tenant isolation and QA issuance and PROD protection passed.");
 }finally{dbSql.close();}
