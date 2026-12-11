@@ -57,7 +57,7 @@ export default function ManualGuidePage(){
  const fullProduct=screen==="products"&&["en","roman"].includes(lang)?fullProductManual:null;
  const detail=screen==="products"?productDetails[lang]:null;
  const labels=detailLabels[lang];
- const authored=detailedGuide&&["en","roman"].includes(lang)?detailedGuide.map(d=>d.title):fullProduct?fullProduct.map(d=>d.title):detail?detail.map(d=>d[0][0]):specific?paymentTranslations[selected.adapterId]?.[lang]:null;
+ const authored=detailedGuide&&["en","roman"].includes(lang)?detailedGuide.map(d=>d.title):fullProduct?fullProduct.map(d=>d.title):detail?detail.map(d=>d[0][0]):!detailedGuide&&specific?paymentTranslations[selected.adapterId]?.[lang]:null;
  const native=lang==="en"||(!detailedGuide&&!extra&&["ur","roman"].includes(lang));
  const source=steps.map(s=>s.en),signature=JSON.stringify(source);
  const [translated,setTranslated]=useState(null),[translationError,setTranslationError]=useState(false),[translating,setTranslating]=useState(false);
