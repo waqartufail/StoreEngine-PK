@@ -5,106 +5,142 @@
     "safepay": {
       "source": "https://safepay.com.pk/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/safepay.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/Safepay.svg",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "b19966d5331a477ee4bb3f72b0ef889e9dd4ba57"
     },
     "jazzcash": {
       "source": "https://www.jazzcash.com.pk/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/jazzcash.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/Jazzcash.svg",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "324d69a7028e85586bea862bb6e6e27280b4fb32"
     },
     "easypaisa": {
       "source": "https://easypaisa.com.pk/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/easypaisa.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/Easypaisa.svg",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "aaa4c1ebae087fdca92481e65b41cd14e3d965e3"
     },
     "stripe": {
       "source": "https://stripe.com/newsroom/information",
       "kind": "brand-kit",
       "target": "frontend/public/certificate-logos/payments/stripe.svg",
-      "assetStatus": "not-collected",
-      "sha256": null,
-      "usageReview": "pending"
+      "assetStatus": "uploaded-integrity-verified",
+      "sha256": "4448c4b4f954285d2b2aeb6d92391c85fdc290e008c2679d2c006d6d72ae1ae9",
+      "usageReview": "pending",
+      "provenance": "user-supplied brand asset",
+      "sourceArchive": "Stripe_logo_kit.zip",
+      "sourceMember": "asset-wordmark/Stripe wordmark - Blurple.svg"
     },
     "paypal": {
       "source": "https://newsroom.paypal-corp.com/media-resources",
       "kind": "brand-kit",
-      "target": "frontend/public/certificate-logos/payments/paypal.svg",
-      "assetStatus": "not-collected",
-      "sha256": null,
-      "usageReview": "pending"
+      "target": "frontend/public/certificate-logos/payments/paypal.png",
+      "assetStatus": "uploaded-integrity-verified",
+      "sha256": "defb3ea3cd1f5ac2548c92ed55d4b6a250691f580eb6583fd6300440d6afeb9e",
+      "usageReview": "pending",
+      "provenance": "user-supplied brand asset",
+      "sourceArchive": "PayPal-Monogram-Logo-2024.zip",
+      "sourceMember": "Monogram/PayPal-Monogram-FullColor-RGB.png"
     },
     "adyen": {
       "source": "https://www.adyen.com/press-and-media/presskit/",
       "kind": "brand-kit",
       "target": "frontend/public/certificate-logos/payments/adyen.svg",
-      "assetStatus": "not-collected",
-      "sha256": null,
-      "usageReview": "pending"
+      "assetStatus": "uploaded-integrity-verified",
+      "sha256": "37cf49ba1131b25761c5db55d5636851c73c93c8a2ae13f13a1baa7719d79f99",
+      "usageReview": "pending",
+      "provenance": "user-supplied brand asset",
+      "sourceArchive": "Assets 2026-12-11.zip",
+      "sourceMember": "20240607-ST-Libraries-Adyen-Main-Logo-RGB-675x349 attachments/logo-adyen-rgb-green.svg"
     },
     "razorpay": {
       "source": "https://razorpay.com/newsroom/brand-assets/",
       "kind": "brand-kit",
       "target": "frontend/public/certificate-logos/payments/razorpay.svg",
-      "assetStatus": "not-collected",
-      "sha256": null,
-      "usageReview": "pending"
+      "assetStatus": "uploaded-integrity-verified",
+      "sha256": "4a44c2c94c7e26ea50b5390c723f9b89ce009e6d0c2f951521608af68e32b5e4",
+      "usageReview": "pending",
+      "provenance": "user-supplied brand asset",
+      "sourceArchive": "logo-razorpay.svg",
+      "sourceMember": null
     },
     "paytabs": {
       "source": "https://ai.paytabs.com/en/brand-resources/",
       "kind": "brand-kit",
-      "target": "frontend/public/certificate-logos/payments/paytabs.svg",
-      "assetStatus": "not-collected",
-      "sha256": null,
-      "usageReview": "pending"
+      "target": "frontend/public/certificate-logos/payments/paytabs.png",
+      "assetStatus": "uploaded-integrity-verified",
+      "sha256": "0720d2b524e8377fe4415b4a94ae2755b8ae8d69b439949f47be1f9736014620",
+      "usageReview": "pending",
+      "provenance": "user-supplied brand asset",
+      "sourceArchive": "PayTabs-Logos-v2-13072023.zip",
+      "sourceMember": "300dpi/PayTabs-Logos_English.png"
     },
     "payu": {
       "source": "https://payu.com/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/payu.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/PayU.png",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "cb18d2a68621d9eb49239e705292bfabab75dc0b"
     },
     "cashfree": {
       "source": "https://www.cashfree.com/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/cashfree.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/Cashfree.svg",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "93bb4c10614cc5c9fe4827db32a4679331b8c8cd"
     },
     "telr": {
       "source": "https://telr.com/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/telr.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/Telr.png",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "dc5295ab8c269790e1c22a1d48c9e28f7d8fe26d"
     },
     "hyperpay": {
       "source": "https://www.hyperpay.com/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/hyperpay.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/HyperPay.svg",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "3b190b7968d3151853fd40d3725944bb79be3e78"
     },
     "moyasar": {
       "source": "https://docs.moyasar.com/",
       "kind": "website",
-      "target": "frontend/public/certificate-logos/payments/moyasar.svg",
-      "assetStatus": "not-collected",
+      "target": "frontend/public/certificate-logos/payments/Moyasar.png",
+      "assetStatus": "uploaded-integrity-verified",
       "sha256": null,
-      "usageReview": "pending"
+      "usageReview": "pending",
+      "provenance": "uploaded repository asset; official origin not independently verified",
+      "gitBlobSha1": "917e01aebd189514800629524552acc872ac507c"
     }
+  },
+  "integrityEvidence": {
+    "commit": "bdb309cc4a006b8a94f03c0bdd7f6296ac4accff",
+    "ciRun": 48797756935,
+    "verifiedCount": 13
   }
 }
