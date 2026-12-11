@@ -278,7 +278,7 @@ export function cleanCanvasTiles(raw={}){
     category:s(item.category,120),action:s(item.action,48),href:canvasLink(item.href),secondary:s(item.secondary,48),secondaryHref:canvasLink(item.secondaryHref),
     code:s(item.code,32).trim(),appearance:cleanAppearance(item.appearance)}];
  }):[];
- return {...retailColumns(raw),view:one(raw?.view,["grid","rail"],"grid"),style:one(raw?.style,["campaign","compact"],"campaign"),items};
+ return {...retailColumns(raw),view:one(raw?.view,["grid","rail"],"grid"),style:one(raw?.style,["campaign","compact","portrait"],"campaign"),items};
 }
 export const canvasPanelModes={stack:"Stack vertically",row:"Side by side",free:"Free placement"};
 export const canvasButtonStyles={filled:"Filled",plain:"Plain",outline:"Outlined",dropdown:"Dropdown"};

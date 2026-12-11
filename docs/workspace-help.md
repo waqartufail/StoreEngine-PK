@@ -51,12 +51,12 @@ Use the normal **Save draft** and **Publish design** controls separately.
 AI receives no merchant records or media. Existing banner artwork can be reused
 in the browser; review the images, category destinations, selected tags and
 promotion wording before publishing. An unavailable provider gives a separately
-labelled starter only for the reviewed Ulta and Sephora references, not an
+labelled starter only for the reviewed Ulta, Sephora and J. Junaid Jamshed references, not an
 AI-generated design. Arbitrary external sites are not fetched.
 
 ### Design Store with AI in Launch Studio
 
-Open **Launch Studio → Design Store with AI**. Enter up to 2,400 characters in
+Open **Launch Studio → Design Store with AI**. Enter up to 3,000 characters in
 the large brief box and choose **Generate design**. The screen renders the
 proposed Home in Buildzy's storefront components, with a desktop and mobile
 view. With a preview present, enter only the changes you want and choose

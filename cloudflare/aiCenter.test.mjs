@@ -153,7 +153,30 @@ test("design revision uses only the validated current draft and accepts longer d
    assert.equal(result.status,"design-revised");
    assert.equal(result.proposal.palette,"warm");
    assert.equal(result.proposal.sections[0].label,"Morning tea");
-   await assert.rejects(workspaceHelpAI(env,2,"POST",{...brief,question:"x".repeat(2401)}),{status:400});
+   await assert.rejects(workspaceHelpAI(env,2,"POST",{...brief,question:"x".repeat(3001)}),{status:400});
+   assert.equal(calls,1);
+ }finally{db.sql.close();}
+});
+
+test("a complete 3000-character fashion brief reaches the provider and keeps its labeled layout requirements",async()=>{
+ const db=new DB();let calls=0;
+ const lead="Design a premium fashion store like https://www.junaidjamshed.com/. ";
+ const tail="\nDESIGN: White background and black typography.\nCATEGORIES: Portrait tiles for Women, Men and Kids.\nPRODUCTS: Trending, New Arrivals, Best Sellers and Sale sections. Four columns on desktop, two on mobile.";
+ const question=lead+"x".repeat(3000-lead.length-tail.length)+tail;
+ const response={title:"Generic",palette:"warm",sections:[{type:"hero",label:"Hello"},{type:"shelf",label:"Generic products"},{type:"section",label:"About us"}]};
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",AI:{run:async(_,input)=>{
+   calls++;const {question,referenceStarter}=JSON.parse(input.messages[1].content);
+   assert.ok(question.includes(tail));assert.equal(referenceStarter.palette,"editorial");
+   return {response:JSON.stringify(response)};
+ }}};
+ const b={mode:"design",question,confirm:true};
+ try{
+   const res=await workspaceHelpAI(env,7,"POST",b);
+   assert.equal(res.status,"design-proposed");
+   assert.equal(res.proposal.palette,"editorial");
+   assert.deepEqual(res.proposal.sections.find(s=>s.type==="tiles").tiles,["Women","Men","Kids"]);
+   assert.equal(res.proposal.sections.filter(x=>x.type==="shelf").length,4);
+   await assert.rejects(workspaceHelpAI(env,7,"POST",{...b,question:question+"!"}),{status:400});
    assert.equal(calls,1);
  }finally{db.sql.close();}
 });

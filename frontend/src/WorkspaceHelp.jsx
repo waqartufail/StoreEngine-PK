@@ -5,7 +5,7 @@ import {BuildzyMark} from "./BuildzyLogo";
 import {api} from "./ui";
 import {isPrivateHelpQuestion,matchWorkspaceGuide,workspaceGuides} from "./workspaceHelp.mjs";
 import {hasActionableReferenceSteps,localDesignPlan,referenceForProvider,helpReference} from "./workspaceReferences.mjs";
-import {aiCanvasSteps,labels as draftControls,reviewedBeautyDraft,validateAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
+import {aiCanvasSteps,labels as draftControls,reviewedReferenceDraft,validateAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
 import "./workspaceHelp.css";
 
 const aiModeCopy={
@@ -64,7 +64,7 @@ export default function WorkspaceHelp({role="admin",screen,title,labels={},allow
   }
   if(token!==request.current)return;
   setPending(false);
-  proposal=proposal||reviewedBeautyDraft(reference.known?.id);
+  proposal=proposal||reviewedReferenceDraft(reference.known?.id);
   if(proposal){
     push("","answer",null,null,false,issue,false,{proposal,generated,unknown:reference.hasUrl&&!reference.known});
   }else{

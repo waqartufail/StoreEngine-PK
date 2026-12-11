@@ -72,7 +72,7 @@ function Tile({tile,style,hrefFor,preview,icon}){
  }
  const media=tile.image?<img src={tile.image} loading="lazy" alt={tile.alt}/>:tile.icon?icon(tile.icon):null;
  return <article className="bzCanvasRetailTile" data-tile-style={style} style={{background:colors.fill,color:colors.ink}}>
-   {media&&<div className="bzRetailTileMedia">{media}</div>}
+   {(media||style==="portrait")&&<div className="bzRetailTileMedia" data-placeholder={!media||undefined} aria-hidden={!media||undefined}>{media}</div>}
    <div className="bzRetailTileBody">
     {tile.badge&&<small className="bzRetailTileBadge">{tile.badge}</small>}
     <h3>{tile.label||"Shopping tile"}</h3>{tile.text&&<p>{tile.text}</p>}

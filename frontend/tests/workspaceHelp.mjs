@@ -173,13 +173,16 @@ try{
   const studio=page.getByRole("region",{name:"Design Store with AI",exact:true});
   const prompt=studio.getByRole("textbox",{name:"Describe your store"});
   assert.equal(await prompt.evaluate(el=>el.rows),9);
-  await prompt.fill("Create a tea shop with a welcoming hero and shelves. ".repeat(12));
+  const fullBrief="Create a tea shop with a welcoming hero and shelves. ".repeat(60).slice(0,2988)+"Ending note.";
+  assert.equal(fullBrief.length,3000);await prompt.fill(fullBrief);
+  assert.equal(await prompt.evaluate(el=>el.maxLength),3000);
+  await studio.getByText("3000/3000",{exact:true}).waitFor();
   const form=studio.getByRole("button",{name:"Generate design",exact:true});
   await form.click();
   const designPreview=studio.getByRole("region",{name:"Design preview",exact:true});
   await designPreview.getByRole("heading",{name:"Tea for Quiet Mornings",exact:true}).waitFor();
   await designPreview.getByText("Morning Blend",{exact:true}).waitFor();
-  assert.ok(requests.at(-1).question.length>500);
+  assert.equal(requests.at(-1).question,fullBrief);
   await button("Mobile",designPreview).click();
   const mobileFrame=designPreview.getByLabel("Mobile storefront preview", {exact:true});
   assert.ok((await mobileFrame.boundingBox()).width<=392);

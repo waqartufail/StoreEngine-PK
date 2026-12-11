@@ -1,6 +1,6 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from "react";
 import {ArrowLeft,ArrowUpRight,LayoutTemplate,Monitor,Smartphone,Sparkles,Undo2} from "lucide-react";
-import {compileAICanvasDraft,reviewedBeautyDraft,validateAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
+import {AI_CANVAS_PROMPT_LIMIT,applyAICanvasBrief,compileAICanvasDraft,reviewedReferenceDraft,validateAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
 import {canvasUrl} from "../../checkout-service/buildzyCanvas.mjs";
 import {helpReference,referenceForProvider} from "./workspaceReferences.mjs";
 import {isPrivateHelpQuestion} from "./workspaceHelp.mjs";
@@ -9,7 +9,7 @@ import {CanvasRetailLayout,CanvasShoppingTiles,canvasShelfProducts} from "./Canv
 import {api,money} from "./ui";
 import "./storeAIDesigner.css";
 
-const maxPrompt=2400;
+const maxPrompt=AI_CANVAS_PROMPT_LIMIT;
 const prompts=[
  ["Beauty store","Create an Ulta-inspired beauty homepage. Use a warm palette, a campaign hero, category tiles for Makeup, Skincare, Hair and Fragrance, then New Arrivals and Beauty Deals product shelves."],
  ["Tea & wellness","Design a calm tea shop homepage in sage and cream. Add a welcome hero, tiles for Black Tea, Green Tea and Gift Sets, a New Arrivals shelf and a short section about our tea ritual."],
@@ -77,7 +77,8 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
        }catch(err){if(err?.status===429)status="The AI usage limit has been reached.";}
      }
      if(!mounted.current)return;
-     if(!proposal&&!current)proposal=reviewedBeautyDraft(reference.known?.id);
+     if(!proposal&&!current)proposal=reviewedReferenceDraft(reference.known?.id);
+     if(proposal)proposal=applyAICanvasBrief(proposal,question);
      if(!proposal){setMessage(status||(current?"AI couldn’t apply that change. Your current preview is unchanged. Try again or edit it in Canvas.":"AI couldn’t generate a design. Try again with your store type, colors and sections."));return;}
      if(current&&JSON.stringify(proposal)===JSON.stringify(current.proposal)){
        setMessage("No visible change was made. Try naming the section and the exact change you want.");return;
@@ -110,14 +111,14 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
       <button key={label} type="button" disabled={busy} onClick={()=>example(value)}>{label}</button>)}</div>
     <p className="bzAIPrivacy" id={noteId}>When AI is available, Generate or Update sends this prompt{current?" and the current design proposal":""} to AI. Your product, order and customer records are not sent.</p>
     <button type="submit" className="bzAIGenerate" disabled={busy||available===null||!prompt.trim()}><Sparkles size={18}/>{busy?"Designing…":current?"Update design":"Generate design"}</button>
-    {available===false&&<p className="bzAIFeedback">AI is unavailable right now. You can still preview a reviewed Ulta or Sephora starter.</p>}
+    {available===false&&<p className="bzAIFeedback">AI is unavailable right now. You can still preview a reviewed Ulta, Sephora or J.-inspired starter.</p>}
     {message&&<p role="status" className="bzAIFeedback">{message}</p>}
    </form>
    <section className="bzAIPreview" aria-label="Design preview">
     <header><div><span>PREVIEW · NOT PUBLISHED</span><h3>{current?current.proposal.title:"Your storefront preview"}</h3></div>
      <div className="bzAIDevices" role="group" aria-label="Preview device"><button type="button" aria-pressed={device==="desktop"} onClick={()=>setDevice("desktop")}><Monitor size={17}/> Desktop</button><button type="button" aria-pressed={device==="mobile"} onClick={()=>setDevice("mobile")}><Smartphone size={17}/> Mobile</button></div>
     </header>
-    {current?<><div className="bzAIPreviewNote"><span>{current.generated?"AI design":"Reviewed starter · Not AI-generated"}</span>{current.unknown&&<small>Reference URL wasn’t inspected. The design uses your prompt.</small>}</div>
+    {current?<><div className="bzAIPreviewNote"><span>{current.generated?"AI design":"Reviewed starter · Not AI-generated"}</span>{current.unknown&&<small>Reference URL wasn’t inspected. The design uses your prompt.</small>}<small>Home sections only. Header, checkout and product-detail settings stay unchanged. Add your own missing photography in Canvas.</small></div>
       <StoreVisual brand={brand} products={publicProducts||products} recipe={current.proposal} device={device}/>
       <footer><div>
        {versions.length>1&&<button type="button" className="bzAIBack" disabled={busy} onClick={()=>{setVersions(old=>old.slice(0,-1));setMessage("Previous preview restored.");}}><Undo2 size={17}/> Undo last change</button>}

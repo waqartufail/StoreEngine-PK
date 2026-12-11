@@ -82,7 +82,7 @@ export function CanvasTileEditor({block,patch,categories,Input,Select,Source,upl
  };
  return <fieldset className="bzCanvasAppearanceControls bzVisualRetailEditor">
    <legend>Tile settings</legend>
-   <Select label="Tile style" value={cfg.style} choices={{campaign:"Campaign and offer cards",compact:"Compact category and service tiles"}} edit={v=>edit({style:v})}/>
+   <Select label="Tile style" value={cfg.style} choices={{campaign:"Campaign and offer cards",compact:"Compact category and service tiles",portrait:"Editorial portrait tiles"}} edit={v=>edit({style:v})}/>
    <Display {...{config:cfg,edit,Input,Select}}/>
    {items.length<canvasRetailTileLimit&&<><Select label="Add starter tiles" value="" choices={{"":"Choose a starter or design your own",category:"Shop by category",offers:"Featured offers",help:"Services, delivery and rewards"}} edit={starter}/>
    <button type="button" onClick={()=>edit({items:[...items,row({label:"New tile"})]})}>Add tile</button></>}

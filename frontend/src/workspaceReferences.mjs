@@ -44,7 +44,28 @@ const ulta={
   ["Cards aur mobile preview check karein","Product card → Quick Look design se quick preview enable karein. Ek jesa ribbon chahiye to Product Shelf → Promotion use karein. Desktop aur Mobile par Search, links aur shelves test karke Save draft ya Publish design karein."],
  ],
 };
-const refs=[sephora,ulta];
+const junaidjamshed={
+ id:"junaidjamshed",name:"J. Junaid Jamshed-inspired fashion homepage",romanName:"J. jaisi fashion homepage Buildzy mein",
+ hosts:["junaidjamshed.com","www.junaidjamshed.com"],
+ sources:[{title:"J. Junaid Jamshed official storefront",url:"https://www.junaidjamshed.com/"}],
+ guidance:[
+  ["Editorial storefront","Use a white page, black text and restrained cream accents; keep your own typography and logo."],
+  ["Campaign hero","Place a full-width campaign hero first. Use your own banner photos, with a Shop now CTA."],
+  ["Shop by Category","Follow with six editorial portrait category tiles. Bind to the merchant's categories and their images."],
+  ["Merchandising","Add clean product shelves for Trending, New Arrivals, Best Sellers and Sale. Use tags for curated lists and a real sale filter for sale items."],
+  ["Separate store settings","Keep the store's header, navigation and actual footer. Use the Design tools for mega menus and checkout, not generated Home blocks."],
+  ["Review responsive layout","Preview on desktop and mobile with the merchant's photos, then review in Canvas before publishing."]
+ ],
+ roman:[
+  ["Editorial look","White background, black text aur cream accents rakhein. Apna logo use karein."],
+  ["Campaign hero","Pehle full-width hero mein apni photo aur Shop now button lagayein."],
+  ["Category tiles","Chhe portrait Shopping tiles add karein aur apni categories se link karein."],
+  ["Product shelves","Trending, New Arrivals, Best Sellers aur Sale shelves add karein. Curated shelves ke liye tags use karein."],
+  ["Store settings","Header, navigation aur actual footer alag Store Designer settings mein edit karein."],
+  ["Preview","Desktop aur Mobile check karke Canvas mein edit karein; phir publish karein."]
+ ]
+};
+const refs=[sephora,ulta,junaidjamshed];
 export const cleanReferenceInput=s=>String(s).replace(/\\([.:/])/g,"$1");
 const urlTokens=/\bhttps?:\/\/[^\s<>"')\]]+/gi;
 function publicHost(raw){
