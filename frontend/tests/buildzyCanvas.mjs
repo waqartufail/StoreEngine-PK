@@ -1135,6 +1135,55 @@ try{
     assert.equal(await finderLive.locator(destination).count(),1);
     assert.ok(await finder.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await finderLive.close();
+    // Compare the installed footer with the one shown in Canvas, without generating or adding a Footer block.
+    brand.homepage={...brand.homepage,footerText:"Local blends, made for slow mornings."};
+    const openFooterCanvas=async()=>{
+      const editor=await ctx.newPage();editor.setDefaultTimeout(8500);editor.on("pageerror",e=>errors.push(e.message));
+      await editor.addInitScript(data=>{window.__canvasFixtureBrand=data;},brand);
+      await load(editor,"/admin#launchStudio");
+      await editor.locator(".bzCanvasLaunchCard").filter({has:editor.getByRole("heading",{name:"Buildzy Canvas",exact:true})}).getByRole("button",{name:"Launch Studio",exact:true}).click();
+      const canvas=editor.getByRole("main",{name:"Buildzy Canvas"});
+      return [editor,canvas,canvas.locator(".bzVisualStoreFooter")];
+    };
+    const [legacyEditor,legacyCanvas,legacyFooter]=await openFooterCanvas();
+    await legacyFooter.getByText(brand.homepage.footerText,{exact:true}).waitFor();
+    await legacyFooter.getByRole("button",{name:"Select store footer",exact:true}).click();
+    await legacyCanvas.getByRole("complementary",{name:"Properties"}).getByText(/Footer Designer/).waitFor();
+    await legacyCanvas.getByLabel("Page",{exact:true}).selectOption("product");
+    await legacyFooter.getByText(brand.homepage.footerText,{exact:true}).waitFor();
+    await legacyCanvas.getByLabel("Page",{exact:true}).selectOption("checkout");
+    assert.equal(await legacyFooter.count(),0,"Checkout respects its separate Footer toggle");
+    await legacyEditor.close();
+
+    brand.homepage.advancedStore={...brand.homepage.advancedStore,footer:{
+      enabled:true,columns:3,heading:"Canvas Test footer",description:"Independent tea blends",email:"shop@example.test",phone:"(021) 555-0142",
+      background:"#123456",color:"#ffffff",copyright:"Tea shop copyright",track:true,newsletter:true,newsletterTitle:"The tea letter",
+      links:[{kind:"link",label:"Brewing notes",url:"https://example.test/notes"},
+        {kind:"policy",id:"shipping-policy",label:"Shipping policy",title:"Shipping policy",body:"Local rates",published:true},
+        {kind:"policy",id:"draft-policy",label:"Draft policy",title:"Draft policy",body:"Draft",published:false}]
+    }};
+    const [advancedEditor,advancedCanvas,advancedFooter]=await openFooterCanvas();
+    assert.equal(await advancedFooter.locator("footer.bzAdvancedFooter").count(),1);
+    await advancedCanvas.getByRole("button",{name:"Mobile",exact:true}).click();
+    await advancedFooter.getByRole("heading",{name:"Canvas Test footer",exact:true}).waitFor();
+    await advancedFooter.getByText("Shipping policy",{exact:true}).waitFor();
+    assert.equal(await advancedFooter.getByText("Draft policy",{exact:true}).count(),0);
+    assert.equal(await advancedFooter.locator("a[href]").count(),0,"Preview cannot navigate away");
+    assert.equal(await advancedFooter.getByRole("button",{name:"Subscribe",exact:true}).isDisabled(),true);
+    assert.equal(await advancedFooter.getByRole("button",{name:"Track order",exact:true}).isDisabled(),true);
+    assert.equal(await advancedFooter.locator(".bzFooterColumns").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+    await advancedCanvas.getByRole("button",{name:"Preview",exact:true}).click();
+    await advancedFooter.getByText("Tea shop copyright",{exact:true}).waitFor();
+    assert.equal(await advancedFooter.getByRole("button",{name:"Select store footer",exact:true}).count(),0);
+    const footerLive=await ctx.newPage();
+    await load(footerLive,"/store/canvas-test");
+    const liveFooter=footerLive.locator("footer.bzAdvancedFooter");
+    await liveFooter.getByRole("heading",{name:"Canvas Test footer",exact:true}).waitFor();
+    assert.equal(await liveFooter.getByRole("link",{name:"Brewing notes",exact:true}).getAttribute("href"),"https://example.test/notes");
+    assert.equal(await liveFooter.getByRole("button",{name:"Subscribe",exact:true}).isEnabled(),true);
+    assert.equal(await liveFooter.evaluate(el=>getComputedStyle(el).backgroundColor),await advancedFooter.locator("footer").evaluate(el=>getComputedStyle(el).backgroundColor));
+    await footerLive.close();await advancedEditor.close();
+
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");

@@ -13,6 +13,8 @@ import {readJourney} from "./checkoutJourney";
 import {optimizeDesignImage} from "./designImage";
 import {CanvasBlock,CanvasPanelChildren,CanvasIcon,CanvasProductCard,CanvasSocialIcon,canvasBackground,canvasBlockBox,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import "./visualCanvasStudio.css";
+import StorefrontFooter,{hasStorefrontFooter,JourneyStoreFooter} from "./StorefrontFooter";
+import {StudioRoot} from "./StudioSurface";
 import CanvasAppearanceControls,{CanvasColor as Color,EffectControl} from "./CanvasAppearanceControls";
 import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import {CanvasCartPreview} from "./CanvasCart";
@@ -569,6 +571,10 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const cart=cleanCanvasCart(canvas.cart);
  const patchCart=(key,value)=>updateCanvas(c=>({...c,cart:{...cleanCanvasCart(c.cart),[key]:value}}));
  function moveCartRow(index,delta){const rows=cart.rows.slice(),next=index+delta;if(next<0||next>=rows.length)return;[rows[index],rows[next]]=[rows[next],rows[index]];patchCart("rows",rows);}
+ const storefrontPage=page==="home"||page==="product";
+ const fullCart=cart.layout==="page"||cart.layout==="default"&&(flow.entry!=="drawer"||flow.mode!=="one");
+ const showFooter=storefrontPage?hasStorefrontFooter(brand,advanced.footer,retailCategories):
+   page==="receipt"?readJourney(journey).confirmation.footer:flow.footer&&(page!=="bag"||fullCart);
  const nativePreview=page==="bag"?<CanvasCartPreview key={device} config={cart} flow={flow} money={money} product={canvasProducts[0]} onEdit={preview?undefined:()=>pick("cart")}/>:designPage&&<section className="bzVisualNative" aria-label="Required store content">
    <small>BUILT-IN · ALWAYS AVAILABLE</small><h2>{canvasPages[page]}</h2>
    {page==="product"?<><p>{canvasProducts[0].name} · {money(canvasProducts[0].salePrice)}</p><button type="button" disabled>Add to bag</button></>:page==="receipt"?<p>Order confirmation · order number · total</p>:<><p>{page==="shipping"||page==="customer"?"Recipient and delivery details":page==="payment"?"Available payment methods":page==="discounts"?"Eligible coupons and gift cards":"Items, quantity and order summary"}</p><strong>Order total · PKR 850</strong></>}
@@ -609,7 +615,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    {!preview&&<nav className="bzVisualControlsBar" ref={controlsBar} aria-label="Controls on this page">
      <strong>Controls on this page</strong>
      <div className="bzVisualControlsRail">
-       {activePage.blocks.length?controlTree():<small>No controls yet</small>}
+       {activePage.blocks.length?controlTree():!storefrontPage&&<small>No controls yet</small>}
+       {storefrontPage&&<button type="button" aria-pressed={select==="store-footer"} onClick={()=>pick("store-footer")}>Store footer</button>}
      </div>
    </nav>}
    <div className={"bzVisualGrid"+(preview?" is-preview":"")}>
@@ -634,6 +641,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        <button type="button" aria-pressed={select==="account-design"} onClick={()=>pick("account-design")}>Sign In / Sign Up</button>
        <button type="button" aria-pressed={select==="page"} onClick={()=>pick("page")}>Page background</button>
        <button type="button" aria-pressed={select==="logo"} onClick={()=>pick("logo")}>Header & logo</button>
+       {storefrontPage&&<button type="button" aria-pressed={select==="store-footer"} onClick={()=>pick("store-footer")}>Store footer</button>}
        <button type="button" aria-pressed={select==="menu"} onClick={()=>pick("menu")}>Store menu</button>
        <button type="button" aria-pressed={select==="card"} onClick={()=>pick("card")}>Product card</button>
        <h3>Card templates</h3>
@@ -665,6 +673,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
+       {(showFooter||storefrontPage&&!preview)&&<div className="bzVisualStoreFooter" data-selected={!preview&&select==="store-footer"} aria-label="Store footer preview">
+         {storefrontPage&&!preview&&<button type="button" className="bzVisualStoreFooterLabel" aria-pressed={select==="store-footer"} onClick={()=>pick("store-footer")}>Select store footer</button>}
+         {showFooter?<StudioRoot design={original} page={page} typography={advanced.typography}>{storefrontPage?
+           <StorefrontFooter brand={brand} design={original} advanced={advanced.footer} choices={retailCategories} preview/>:
+           <JourneyStoreFooter brand={brand}/>}</StudioRoot>:<small>The store footer is hidden in your current store settings.</small>}
+       </div>}
        </>}
        {welcomePreview&&<CanvasWelcomePopup config={welcome} preview device={device} onClose={()=>setWelcomePreview(false)}/>}
        {preview&&quickPreview&&<StoreModal title={quickPreview.name} onClose={()=>setQuickPreview(null)}>
@@ -675,7 +689,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </section>
      {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
-       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":select==="account-design"?"Sign In / Sign Up":select==="welcome"?"Welcome Popup":"Logo & placement"}</h2>
+       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="store-footer"?"Store footer":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":select==="account-design"?"Sign In / Sign Up":select==="welcome"?"Welcome Popup":"Logo & placement"}</h2>
+       {select==="store-footer"&&<p className="bzVisualStoreFooterHelp">This is the storefront footer, not a draggable Footer block. Use Exit Studio, then Store Designer → Footer Designer for footer links, contact details, newsletter and colors.</p>}
        {block&&<div className="bzVisualControlPlacement">
          <Select label="Place control inside" value={block.parent||""}
            choices={{"":"Page (top level)",...Object.fromEntries(activePage.blocks.filter(p=>p.type==="panel"&&canvasCanPlace(activePage.blocks,block.id,p.id)).map((p,i)=>[p.id,p.label||"Panel "+(i+1)]))}}

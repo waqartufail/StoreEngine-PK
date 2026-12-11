@@ -18,7 +18,7 @@ import {discountAmounts,rewardAmount} from "../../checkout-service/growthPolicy.
 import {useMerchantTracking,merchantEvent} from "./merchantTracking";
 import {useProductDiscovery,DiscoveryCardActions,DiscoveryOverlays,RecentShelf,TogetherShelf} from "./ProductDiscovery";
 import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
-import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,AdvancedFooter,PolicyPage,WishlistPage,wishlistUrl,MissingPage,ConsentBanner,analyticsAllowed} from "./AdvancedStore";
+import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,PolicyPage,WishlistPage,wishlistUrl,MissingPage,ConsentBanner,analyticsAllowed} from "./AdvancedStore";
 import {Heart} from "lucide-react";
 import {useProgressiveList} from "./useProgressiveList.js";
 import VariantSelector from "./VariantSelector.jsx";
@@ -55,7 +55,7 @@ import {
 import { visibleLanguages, localeName, translator, direction } from "./storeLocale";
 import {marketShipping,marketWeightAllowed,convertedEstimate,customsEstimate} from "../../checkout-service/marketRules.mjs";
 import {marketCommerce,marketProductAllowed,marketPrice,marketPaymentAllowed} from "../../checkout-service/marketCommerce.mjs";
-import SocialIcon from "./SocialIcon";
+import StorefrontFooter,{JourneyStoreFooter} from "./StorefrontFooter";
 import StoreBanner from "./StoreBanner";
 import StoreMenu from "./StoreMenu";
 import { readStoreMenu } from "./menuConfig";
@@ -481,7 +481,7 @@ export default function Store({ slug, productId: requestedProduct }) {
           <JourneyReceipt receipt={receipt||{id:123,orderNumber:"123",total:1500,subtotal:1300,shipping:200,status:"Pending",paymentMethod:"Cash on delivery"}} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode("tracking")} onSignIn={()=>setCustomerMode("account")} onClose={dismissReceipt}/>
         </main>
         <StudioBanner design={readDesign(data?.brand?.homepage?.layout)} target="receipt" position="below"/>
-        {journey.confirmation.footer&&<footer className="foot" data-section="footer"><b>{data?.brand?.name}</b><p>{data?.brand?.homepage?.footerText}</p></footer>}
+        {journey.confirmation.footer&&<JourneyStoreFooter brand={data?.brand}/>}
         
       {customerMode&&<CustomerAccount brand={data?.brand} slug={slug} mode={customerMode} close={()=>setCustomerMode("")} account={customerAccount} setAccount={setCustomerAccount} receipt={receipt}/>}
       </StudioRoot>
@@ -1025,51 +1025,11 @@ export default function Store({ slug, productId: requestedProduct }) {
         claim={claim}
         t={t}
       /></StudioSection>
-      {advanced.footer.enabled?<AdvancedFooter config={advanced.footer} brand={brand} slug={slug} onTrack={()=>setCustomerMode("tracking")}/>:((home.footerNameVisible !== "off") ||
-         (home.footerMessageVisible !== "off" && home.footerText) ||
-         (home.footerCategoriesVisible !== "off" && choices.length > 0) ||
-         (home.footerSocialVisible !== "off" && brand.socialLinks?.length)) && (
-       <StudioSection design={design} target="footer"><footer className="foot" data-section="footer">
-         {home.footerNameVisible !== "off" && <b className="footName" data-align={design.nameAlign}>{brand.name}</b>}
-         {home.footerMessageVisible !== "off" && home.footerText && (
-          <p data-align={design.messageAlign}>{copy("footerText", "")}</p>
-        )}
-        {home.footerCategoriesVisible !== "off" && choices.length > 0 && (
-           <nav data-align={design.categoryAlign} aria-label={t("Categories")}>
-            {choices.map((c) => (
-              <a
-                key={c}
-                href={categoryUrl(c)}
-                onClick={(e) => {
-                  if (
-                    productId ||
-                    e.ctrlKey ||
-                    e.metaKey ||
-                    e.shiftKey ||
-                    e.altKey
-                  )
-                    return;
-                  e.preventDefault();
-                  find("");
-                  pickCategory(c);
-                  document.getElementById("catalog")?.scrollIntoView();
-                }}
-              >
-                {catLabel(c)}
-              </a>
-            ))}
-          </nav>
-        )}
-        {home.footerSocialVisible !== "off" && !!brand.socialLinks?.length && (
-          <nav data-align={design.socialAlign} aria-label={t("Social media")}>
-            {brand.socialLinks
-              .filter((x) => /^https:\/\//i.test(x.url))
-              .map((x, i) => (
-                <SocialIcon key={i} item={x} />
-              ))}
-          </nav>
-        )}
-      </footer></StudioSection>)}
+      <StorefrontFooter {...{brand,design,slug,choices,categoryUrl,catLabel,t}} advanced={advanced.footer}
+        footerText={copy("footerText","")} onTrack={()=>setCustomerMode("tracking")} onCategory={(e,c)=>{
+          if(productId||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+          e.preventDefault();find("");pickCategory(c);document.getElementById("catalog")?.scrollIntoView();
+        }}/>
         </div>
       </div>
       </div>
@@ -1230,7 +1190,7 @@ export default function Store({ slug, productId: requestedProduct }) {
 {!checkout&&cartCheckout}{marketNotes}
             </aside>}</div>
             <StudioBanner design={design} target={checkout?"checkout":"bag"} position="below"/>
-            {fullJourney&&flow.footer&&<footer className="foot" data-section="footer"><b>{brand.name}</b><p>{home.footerText}</p></footer>}
+            {fullJourney&&flow.footer&&<JourneyStoreFooter brand={brand}/>}
           </aside>
         </div>
       )}

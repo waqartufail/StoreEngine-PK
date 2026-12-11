@@ -188,3 +188,11 @@
 .bzVisualAnnouncement[data-editor=true]{min-height:28px}
 .bzVisualAnnouncementDrop{border:1px dashed currentColor;border-radius:7px;background:transparent;color:inherit;padding:4px 8px;font:inherit}
 .bzVisualAnnouncement .bzVisualActionDrag[aria-pressed=true]{outline:2px solid currentColor;outline-offset:-2px}
+/* The store footer is shared page chrome, not a draggable canvas block. */
+.bzVisualStoreFooter{min-width:0;overflow-wrap:anywhere;background:var(--surface,#fff)}
+.bzVisualStoreFooter[data-selected=true]{outline:2px solid #7644cb;outline-offset:-2px}
+.bzVisualStoreFooterLabel{display:block;width:100%;padding:.55rem .75rem;border:0;border-bottom:1px dashed #d3bcee;background:#f9f4ff;color:#532e94;text-align:left;font-weight:650}
+.bzVisualStoreFooter>small{display:block;padding:.75rem}
+.bzVisualStoreFooterHelp{line-height:1.5}
+.bzVisualStage[data-device=mobile] .bzVisualStoreFooter .bzFooterColumns{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bzVisualStage[data-device=mobile] .bzVisualStoreFooter .bzAdvancedFooter{padding:20px 14px}
