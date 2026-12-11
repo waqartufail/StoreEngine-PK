@@ -516,6 +516,18 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/package-features"&&["GET","PUT"].includes(method)){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Package features require a live connection.",409);
+      const plans=[...new Set(["Trial","Monthly","Yearly","Lifetime",...(state.customPlans||[]).map(p=>p.name)])];
+      await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+      if(method==="PUT"){
+        if(!plans.includes(b.plan)||b.feature!=="certificates"||typeof b.enabled!=="boolean")fail("Invalid package feature configuration.",400);
+        await db.prepare("INSERT INTO package_feature_policy(plan,feature,enabled) VALUES(?,?,?) ON CONFLICT(plan,feature) DO UPDATE SET enabled=excluded.enabled").bind(b.plan,b.feature,Number(b.enabled)).run();
+      }
+      const rows=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];
+      return {plans:plans.map(name=>({name,features:{certificates:rows.find(r=>r.plan===name&&r.feature==="certificates")?.enabled!==0}})),features:[{key:"certificates",label:"Certificates"}]};
+    }
     if(api==="/owner/ai-provider"&&["GET","POST"].includes(method)){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI provider settings require a live connection.",409);
@@ -662,8 +674,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
-    const certificatePaid=accessShop.status==="Active"&&typeof accessShop.plan==="string"&&!!accessShop.plan.trim()&&accessShop.plan!=="Trial"&&(!accessShop.expiresAt||Date.parse(accessShop.expiresAt)>Date.now());
-    if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck"].includes(api)&&!certificatePaid)fail("An active paid plan is required for certificates.",403);
+    let certificatePaid=false;
+    if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck","/admin/manual-progress","/admin/profile"].includes(api)&&!isStaffSession(session)){
+      await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+      const setting=await db.prepare("SELECT enabled FROM package_feature_policy WHERE plan=? AND feature='certificates'").bind(accessShop.plan||"").first();
+      certificatePaid=accessShop.status==="Active"&&setting?.enabled!==0&&(!accessShop.expiresAt||Date.parse(accessShop.expiresAt)>Date.now());
+    }
+    if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck"].includes(api)&&!certificatePaid)fail("Certificates are disabled for your current package.",403);
     if(api==="/admin/certificate-document"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Certificate document requires a live connection.",409);
