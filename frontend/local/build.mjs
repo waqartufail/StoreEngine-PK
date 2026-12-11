@@ -1,3 +1,4 @@
+import "../tests/devProductCertificate.mjs";
 import "../tests/certificatePdf.mjs";
 import "../tests/certificateDocument.mjs";
 import "../tests/certificateLocales.mjs";
