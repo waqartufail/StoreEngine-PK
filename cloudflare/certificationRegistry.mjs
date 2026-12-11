@@ -1,3 +1,4 @@
+import {certificateLanguages,defaultCertificateLanguage,certificateLocale} from "../checkout-service/certificateLocales.mjs";
 import {manualLearningProgress} from "./manualLearningProgress.mjs";
 import {readManualProgress} from "./manualProgress.mjs";
 import {certificationCatalog,evaluateCertification,approvedCertificationCoverage} from "../checkout-service/manualCertification.mjs";
@@ -16,14 +17,15 @@ export async function initCertificates(db){
  db.prepare("CREATE TABLE IF NOT EXISTS certification_email_outbox (certificate_id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, email TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0)")
  ]);
 }
-export async function certificationStatus(db,env,shop,steps=null,state=null){
+export async function certificationStatus(db,env,shop,steps=null,state=null,language=defaultCertificateLanguage){
+ const locale=certificateLocale(language);
  await initCertificates(db);
  if(!steps)steps=await readManualProgress(db,shop);
  const environment=certificateEnvironment(env);
  const rows=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at,revoked_at FROM certification_registry WHERE store_id=? AND environment=? ORDER BY issued_at DESC").bind(shop.id,environment).all();
  const issued=rows.results||[];
  const learningProgress=state?manualLearningProgress(state,shop,steps):null;
- return {environment,issued,learningProgress,policies:certificationCatalog.map(policy=>({...policy,...evaluateCertification({policy,coverage:approvedCertificationCoverage[policy.key],steps,verification:null,environment}),issued:issued.find(r=>r.policy_key===policy.key&&!r.revoked_at)||null}))};
+ return {environment,issued,learningProgress,certificateLanguage:locale.language,defaultCertificateLanguage,certificateLanguages,certificateDirection:locale.dir,policies:certificationCatalog.map(policy=>({...policy,localizedTitle:locale.titles[policy.id],...evaluateCertification({policy,coverage:approvedCertificationCoverage[policy.key],steps,verification:null,environment}),issued:issued.find(r=>r.policy_key===policy.key&&!r.revoked_at)||null}))};
 }
 // Only trusted server code may supply verified evidence, never request bodies.
 // Coverage remains closed until approved canonical guide requirements are registered.
