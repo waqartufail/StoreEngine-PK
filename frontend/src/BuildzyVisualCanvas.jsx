@@ -5,8 +5,8 @@ import {useCanvasAutoSize} from "./useCanvasAutoSize";
 import {customerAuthAppearance} from "../../checkout-service/customerAuthDesign.mjs";
 import {CanvasAccountControls,CanvasAccountPreview} from "./CanvasAccountDesigner";
 import React,{useEffect,useRef,useState} from "react";
-import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown,LayoutGrid,Compass,List as ListIcon} from "lucide-react";
-import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionIcons,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown,LayoutGrid,Compass,List as ListIcon,Maximize2,Minimize2,PanelLeft,PanelRight,SlidersHorizontal,Box,Paintbrush,Link2,Search,Tag,Share2} from "lucide-react";
+import {canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -15,6 +15,7 @@ import {CanvasBlock,CanvasPanelChildren,CanvasIcon,CanvasProductCard,CanvasSocia
 import "./visualCanvasStudio.css";
 import StorefrontFooter,{hasStorefrontFooter,JourneyStoreFooter} from "./StorefrontFooter";
 import {StudioRoot} from "./StudioSurface";
+import CanvasIconPicker from "./CanvasIconPicker";
 import CanvasAppearanceControls,{CanvasColor as Color,EffectControl} from "./CanvasAppearanceControls";
 import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import {CanvasCartPreview} from "./CanvasCart";
@@ -44,6 +45,11 @@ import {canvasFromTemplate} from "./canvasBusinessTemplate";
 const blank=()=>({version:1,pages:{}});
 const emptyPage={blocks:[],color:"",image:"",layout:"flow"};
 const icons={panel:Layers,hero:PanelTop,text:Type,image:ImageIcon,button:MousePointer,gallery:Images,products:Package,shelf:ListIcon,tiles:LayoutGrid,lookbook:Images,routine:ListIcon,finder:Compass,section:Layers,footer:PanelBottom};
+const toolOrder=["panel","text","image","button","section","hero","gallery","footer","products","shelf","tiles","lookbook","routine","finder"];
+const toolEntries=Object.entries(canvasBlocks).sort(([a],[b])=>toolOrder.indexOf(a)-toolOrder.indexOf(b));
+const toolboxGroup=id=>["hero","image","gallery","lookbook"].includes(id)?"Media":["products","shelf","tiles","routine","finder"].includes(id)?"Shopping":"Layout";
+const cardInspectorSections=[["card-scope","Layout",LayoutGrid],["card-front","Front",ImageIcon],["card-badges","Badges",Tag],
+ ["card-actions","Actions",MousePointer],["card-back","Back",Layers],["card-sharing","Share",Share2]];
 const options={none:"None",fade:"Fade",slide:"Slide",flip:"Horizontal flip",zoom:"Zoom",hover:"Hover",click:"Click",left:"Left",center:"Center",right:"Right"};
 function Select({label,value,choices,edit}){
  const rows=Array.isArray(choices)?choices.map(v=>[v,options[v]||v]):Object.entries(choices);
@@ -121,8 +127,14 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const [state,S]=useState(()=>({past:[],next:[],now:baseline}));
  const {canvas,journey}=state.now;
  const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
+ const [focusCanvas,setFocusCanvas]=useState(false),[hiddenPanels,setHiddenPanels]=useState({toolbox:false,properties:false});
+ const [toolQuery,setToolQuery]=useState(""),[toolGroup,setToolGroup]=useState("All");
+ const toolsShown=toolEntries.filter(([id,label])=>(!["products","shelf","tiles","lookbook","routine","finder"].includes(id)||page==="home")&&
+   (toolGroup==="All"||toolboxGroup(id)===toolGroup)&&
+   (id+" "+label+" "+toolboxGroup(id)).toLowerCase().includes(toolQuery.trim().toLowerCase()));
+ const showToolbox=!focusCanvas&&!hiddenPanels.toolbox,showProperties=!focusCanvas&&!hiddenPanels.properties;
  useEffect(()=>{onHelpPage?.(page);},[onHelpPage,page]);
- const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]),[catalogReady,setCatalogReady]=useState(false);
+ const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[catalog,C]=useState([]),[catalogReady,setCatalogReady]=useState(false);
  const [quickPreview,setQuickPreview]=useState(null),[welcomePreview,setWelcomePreview]=useState(false);
  const welcome=canvas.welcome||cleanWelcomePopup();
  const [accountMode,setAccountMode]=useState("signin");
@@ -245,6 +257,27 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    if(bar)observer.observe(bar);
    return()=>observer.disconnect();
  },[preview]);
+ function togglePanel(which){
+   if(focusCanvas){setFocusCanvas(false);setHiddenPanels({toolbox:which!=="toolbox",properties:which!=="properties"});return;}
+   setHiddenPanels(old=>({...old,[which]:!old[which]}));
+ }
+ function openToolsForInsert(){
+   Y(true);
+   if(window.matchMedia("(max-width:900px)").matches){
+     if(dock?.which!=="toolbox")toggleDock("toolbox");
+   }else if(focusCanvas){
+     setFocusCanvas(false);setHiddenPanels({toolbox:false,properties:true});
+   }else setHiddenPanels(old=>old.toolbox?{...old,toolbox:false}:old);
+ }
+ function jumpToProperty(id){
+   const pane=propertiesPanel.current,target=pane?.querySelector('[data-inspector-section="'+id+'"]');
+   if(!target)return;
+   if(pane.scrollHeight>pane.clientHeight+2&&getComputedStyle(pane).overflowY==="auto"){
+     const pinned=pane.querySelector(".bzInspectorTop")?.offsetHeight||0;
+     pane.scrollTop+=target.getBoundingClientRect().top-pane.getBoundingClientRect().top-pinned-12;
+   }else target.scrollIntoView({block:"start"});
+   target.focus({preventScroll:true});
+ }
  function toggleDock(which){
    if(dock?.which===which){setDock(null);return;}
    const panel=which==="toolbox"?toolPanel.current:propertiesPanel.current;
@@ -322,7 +355,10 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    const {row,column}=canvasCardSlot(index,previewColumns);
    return (cardScope==="row"&&row===cardRow)||(cardScope==="column"&&column===cardColumn)||(cardScope==="odd"&&row%2===1)||(cardScope==="even"&&row%2===0);
  }
- function pick(id){K(null);F(id);T("Content");X("");G("Store");IF("All");}
+ function pick(id){
+   K(null);F(id);T("Content");X("");G("Store");
+   if(id!==select&&propertiesPanel.current)propertiesPanel.current.scrollTop=0;
+ }
  function pagePick(key){Q(key);pick("page");K(null);}
  function add(type,index=slot?.index??activePage.blocks.length,left=0,top,parent=slot?.parent??(block?.type==="panel"?block.id:"")){
    if(locked||!Object.hasOwn(canvasBlocks,type)||["products","shelf","tiles","lookbook","routine","finder"].includes(type)&&page!=="home")return;
@@ -332,7 +368,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    const id="control-"+crypto.randomUUID().replaceAll("-",""),width=left>0?Math.min(70,100-left):100;
    const y=top??Math.max(0,...canvasChildren(activePage.blocks,parent).map(x=>x.top+x.height+16));
    const b=cleanCanvasBlock({id,type,parent,top:y,label:({panel:"Panel",hero:"Welcome to "+brand.name,products:"Shop our products",shelf:"New arrivals",lookbook:"Shop the look",routine:"Build your routine",finder:"Find the right product",text:"Your story",footer:brand.name,button:"Button"})[type]||"",action:type==="hero"?"Shop now":type==="button"?"Learn more":"",href:type==="hero"?"#catalog":"",...(type==="button"?{button:{style:"filled"}}:type==="shelf"?{shelf:{view:"grid"}}:{}),left,width});
-   pageAt(page,p=>({...p,blocks:[...p.blocks.slice(0,index),b,...p.blocks.slice(index)]}));K(null);pick(id);B("");
+   pageAt(page,p=>({...p,blocks:[...p.blocks.slice(0,index),b,...p.blocks.slice(index)]}));K(null);pick(id);B("");if(dock?.which==="toolbox")setDock(null);
  }
  function openTemplates(){
    setDock(null);setTemplates(true);templatesDialog.current?.showModal();
@@ -504,7 +540,6 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const selectedIcon=select.startsWith("icon-")?select.slice(5):"bag";
  const selectedImage=header.custom?.[selectedIcon]||"";
  const choiceIcon=v=>updateCanvas(c=>{const h=cleanCanvasHeader(c.header),custom={...h.custom};delete custom[selectedIcon];return {...c,header:{...h,useCustom:true,icons:{...h.icons,[selectedIcon]:v},custom}};});
- const iconRows=(canvasIcons[selectedIcon]||[]).filter(x=>(!search||(x+" "+selectedIcon).toLowerCase().includes(search.toLowerCase().replace(/\s/g,"")))&&(iconFilter==="All"||x.endsWith("Filled")===(iconFilter==="Filled")));
  const retailCategories=storeCategories(catalog);
  const siblings=block?canvasChildren(activePage.blocks,block.parent||""):[];
  const controlIndex=block?siblings.findIndex(x=>x.id===block.id):-1;
@@ -538,7 +573,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      return <React.Fragment key={b.id}>
        {!preview&&!sideBySide&&<button type="button" className="bzVisualInsert" aria-label={"Add block before "+(b.label||canvasBlocks[b.type])}
         onDragOver={e=>{if(drag.current){e.preventDefault();e.stopPropagation();}}} onDrop={e=>drop(e,i,parent)}
-        onClick={e=>{e.stopPropagation();K({index:i,parent});Y(true);}}>{slot?.index===i&&slot?.parent===parent?"+ Choose a control":"+"}</button>}
+        onClick={e=>{e.stopPropagation();K({index:i,parent});openToolsForInsert();}}>{slot?.index===i&&slot?.parent===parent?"+ Choose a control":"+"}</button>}
        <div className="bzVisualBlock" data-canvas-slot data-control-id={b.id} data-selected={!preview&&select===b.id} style={canvasBlockBox(b)}
         onDragOver={e=>{if(sideBySide&&!preview&&drag.current){e.preventDefault();e.stopPropagation();}}}
         onDrop={e=>{if(sideBySide&&!preview){const r=e.currentTarget.getBoundingClientRect();drop(e,i+(e.clientX>r.left+r.width/2?1:0),parent);}}} onClick={e=>{if(!preview){e.stopPropagation();if(select!==b.id){K(null);pick(b.id);}}}}>
@@ -548,7 +583,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
              <div onClickCapture={noEdit}><CanvasBlock block={b} preview test={preview||select===b.id} finderResolve={a=>a.target==="link"?{href:a.href}:a.target==="product"&&a.productId?{href:"#catalog",title:catalog.find(p=>p.id===a.productId)?.name}:a.target==="shelf"&&a.shelfId?{href:"#catalog",title:activePage.blocks.find(x=>x.id===a.shelfId)?.label}:null}>{b.type==="panel"&&<CanvasPanelChildren block={b} studio
                  onDragOver={e=>{if(!preview&&drag.current){e.preventDefault();e.stopPropagation();}}} onDrop={e=>{if(!preview)drop(e,activePage.blocks.length,b.id);}}>
                  {renderControls(b.id)}
-                 {!preview&&<button type="button" className="bzVisualPanelDrop" aria-label={"Add a control inside "+(b.label||"Panel")} onClick={e=>{e.stopPropagation();pick(b.id);K({index:activePage.blocks.length,parent:b.id});Y(true);}}>+ Add inside panel</button>}
+                 {!preview&&<button type="button" className="bzVisualPanelDrop" aria-label={"Add a control inside "+(b.label||"Panel")} onClick={e=>{e.stopPropagation();pick(b.id);K({index:activePage.blocks.length,parent:b.id});openToolsForInsert();}}>+ Add inside panel</button>}
                </CanvasPanelChildren>}{b.type==="products"&&<div className="bzCanvasCardGrid" style={canvasGridStyle(baseCard)}>{stagedProducts.map((p,index)=><div key={p.id} className="bzVisualGridCard" data-style-target={editingPattern&&matchesCardTarget(index)} onClick={e=>{if(!preview){e.stopPropagation();pick("card");}}}><PreviewProductCard config={canvasCardForSlot(baseCard,index,previewColumns)} product={p} test={preview} onQuick={preview?()=>setQuickPreview(p):undefined}/></div>)}</div>}
                {b.type==="shelf"&&<CanvasRetailLayout label={b.label||"Product shelf"} config={b.shelf} emptyText="No published products match this shelf yet.">
                  {canvasShelfProducts(catalog,b.shelf).map((p,index)=><CanvasShelfCard key={p.id} product={p} config={b.shelf.promo} formatAmount={money}>
@@ -581,7 +616,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  </section>;
  return <main ref={studio} className="bzCanvasWorkspace bzVisualStudio" aria-label="Buildzy Canvas">
    <header className="bzCanvasToolbar" ref={toolbar}>
-     <button type="button" className="secondary" ref={exit} disabled={locked} onClick={()=>pending?dialog.current.showModal():canvasExit()}><ArrowLeft size={18}/> Exit Studio</button>
+     <button type="button" className="secondary bzVisualExitTool" ref={exit} disabled={locked} onClick={()=>pending?dialog.current.showModal():canvasExit()}><ArrowLeft size={18}/> Exit Studio</button>
      <h1>Buildzy Canvas</h1>
      <Select label="Page" value={page} choices={canvasPages} edit={pagePick}/>
      <div className="bzVisualDevices" role="group" aria-label="Preview device">
@@ -590,11 +625,12 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </div>
      <button type="button" title="Undo" aria-label="Undo" disabled={!state.past.length||locked} onClick={()=>undo()}><Undo2 size={18}/></button>
      <button type="button" title="Redo" aria-label="Redo" disabled={!state.next.length||locked} onClick={()=>undo(true)}><Redo2 size={18}/></button>
-     <button ref={templatesButton} type="button" className="secondary" disabled={locked} onClick={openTemplates}><Layers size={17}/> Business Templates</button>
+     <button ref={templatesButton} type="button" className="secondary bzVisualTemplatesTool" disabled={locked} onClick={openTemplates}><Layers size={17}/> Business Templates</button>
      <span className="bzCanvasStatus" role="status">{pending?"Unsaved edits":changed?"Draft saved":"Published layout"}</span>
-     <button type="button" className="secondary" aria-pressed={preview} onClick={()=>{setDock(null);setQuickPreview(null);V(!preview);}}>{preview?"Back to editing":"Preview"}</button>
-     <button type="button" className="secondary" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
-     <button type="button" className="cta" disabled={!changed||locked} onClick={publish}>Publish design</button>
+     {!preview&&<button type="button" className="secondary bzVisualFocus" aria-pressed={focusCanvas} onClick={()=>{setDock(null);setFocusCanvas(!focusCanvas);}}>{focusCanvas?<Minimize2 size={16}/>:<Maximize2 size={16}/>} {focusCanvas?"Back to workspace":"Focus canvas"}</button>}
+     <button type="button" className="secondary bzVisualPreviewTool" aria-pressed={preview} onClick={()=>{setDock(null);setQuickPreview(null);V(!preview);}}>{preview?"Back to editing":"Preview"}</button>
+     <button type="button" className="secondary bzVisualSaveTool" disabled={!recovery||locked||!pending} onClick={()=>draft()}>Save draft</button>
+     <button type="button" className="cta bzVisualPublishTool" disabled={!changed||locked} onClick={publish}>Publish design</button>
    </header>
    {(status||canvasMessage||imageBusy)&&<div className="bzVisualStatus"><Message text={imageBusy?"Uploading file…":status||canvasMessage}/></div>}
    {!changed&&recovery?.draft?.layout?.canvas&&<button className="secondary bzCanvasResume" type="button" onClick={resume}>Resume saved draft</button>}
@@ -618,20 +654,20 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        {activePage.blocks.length?controlTree():!storefrontPage&&<small>No controls yet</small>}
        {storefrontPage&&<button type="button" aria-pressed={select==="store-footer"} onClick={()=>pick("store-footer")}>Store footer</button>}
      </div>
+     <div className="bzVisualPanelSwitches" role="group" aria-label="Workspace panels">
+       <button type="button" aria-controls="bz-visual-toolbox" aria-pressed={showToolbox} onClick={()=>togglePanel("toolbox")}><PanelLeft size={15}/> Toolbox</button>
+       <button type="button" aria-controls="bz-visual-properties" aria-pressed={showProperties} onClick={()=>togglePanel("properties")}><PanelRight size={15}/> Properties</button>
+     </div>
    </nav>}
-   <div className={"bzVisualGrid"+(preview?" is-preview":"")}>
+   <div className={"bzVisualGrid"+(preview?" is-preview":"")} data-focus={focusCanvas} data-tools={showToolbox} data-properties={showProperties}>
      {!preview&&dock?.which==="toolbox"&&<div className="bzVisualDockSpace bzVisualToolSpace" aria-hidden="true" style={{height:dock.height}}/>}
-     {!preview&&<aside id="bz-visual-toolbox" ref={toolPanel} tabIndex={-1} className="bzVisualPanel bzVisualToolbox" data-docked={dock?.which==="toolbox"} aria-label={select.startsWith("icon-")?"Icon library":"Toolbox"}>
-       {select.startsWith("icon-")?<><h2>Icon library</h2><p>Editing: {selectedIcon}</p><Input label="Search icons" type="search" value={search} edit={X}/>
-       <div className="bzVisualTabs">{["Store","Social","Share"].map(x=><button type="button" key={x} aria-pressed={category===x} onClick={()=>G(x)}>{x}</button>)}</div>
-       {category==="Store"?<><div className="bzVisualTabs">{["All","Outline","Filled"].map(x=><button type="button" key={x} aria-pressed={iconFilter===x} onClick={()=>IF(x)}>{x}</button>)}</div>
-       <div className="bzVisualGlyphs">{iconRows.map(x=><button type="button" key={x} title={x} aria-label={x} aria-pressed={!selectedImage&&header.icons[selectedIcon]===x} onClick={()=>choiceIcon(x)}><CanvasIcon name={x}/></button>)}</div>
-       {!iconRows.length&&<p>No matching icons.</p>}
-       <Source label="Custom icon" value={selectedImage} edit={url=>patchHeader("custom",{...header.custom,[selectedIcon]:url})} upload={upload}/></>:<>
-       <div className="bzVisualGlyphs">{Object.entries(canvasSocial).filter(([id,label])=>(category!=="Social"||id!=="copy")&&label.toLowerCase().includes(search.toLowerCase())).map(([id,label])=><button type="button" key={id} title={label} aria-label={label} aria-pressed={card.share.includes(id)} onClick={()=>patchCard("share",card.share.includes(id)?card.share.filter(x=>x!==id):[...card.share,id])}><CanvasSocialIcon name={id}/></button>)}</div><p>Enabled icons appear in the product Share menu.</p></>}
-       <button type="button" onClick={()=>pick("page")}>Back to toolbox</button></>:<>
-       <h2>Toolbox</h2><button type="button" className="cta" aria-expanded={tray} onClick={()=>{Y(!tray);K(null);}}><Plus size={16}/> Add block</button>
-       {tray&&<div className="bzVisualTools">{Object.entries(canvasBlocks).sort(([a],[b])=>{const order=["panel","text","image","button","section"];return (order.includes(a)?order.indexOf(a):9)-(order.includes(b)?order.indexOf(b):9);}).filter(([id])=>!["products","shelf","tiles","lookbook","routine","finder"].includes(id)||page==="home").map(([id,label])=>{const Icon=icons[id];return <button type="button" draggable={!locked} key={id} data-canvas-block-type={id} onDragStart={e=>{drag.current={type:id};e.dataTransfer.setData("text/plain",id);}} onDragEnd={()=>{drag.current=null;}} onClick={()=>add(id)}><Icon size={17}/>{label}</button>;})}</div>}
+     {!preview&&<aside id="bz-visual-toolbox" ref={toolPanel} tabIndex={-1} className="bzVisualPanel bzVisualToolbox" data-docked={dock?.which==="toolbox"} aria-label="Toolbox">
+       <div className="bzVisualPaneIntro"><span><Box size={16} aria-hidden="true"/> BUILD YOUR PAGE</span><h2>Toolbox</h2><small>Drag a control onto the page, or tap it to add.</small></div>
+       <button type="button" className="cta bzVisualAddTray" aria-expanded={tray} onClick={()=>{Y(!tray);K(null);}}><Plus size={16}/> Add block</button>
+       {tray&&<><label className="bzVisualToolSearch"><Search size={15} aria-hidden="true"/><input type="search" aria-label="Search controls" placeholder="Find a control…" value={toolQuery} onChange={e=>setToolQuery(e.target.value)}/></label>
+       <div className="bzVisualToolFilters" role="group" aria-label="Control categories">{["All","Layout","Media","Shopping"].map(name=><button type="button" key={name} aria-pressed={toolGroup===name} onClick={()=>setToolGroup(name)}>{name}</button>)}</div>
+       <div className="bzVisualTools">{toolsShown.map(([id,label])=>{const Icon=icons[id];return <button type="button" draggable={!locked} key={id} data-canvas-block-type={id} data-tool-group={toolboxGroup(id)} onDragStart={e=>{drag.current={type:id};e.dataTransfer.setData("text/plain",id);}} onDragEnd={()=>{drag.current=null;}} onClick={()=>add(id)}><span className="bzVisualToolTile" aria-hidden="true"><Icon size={18}/></span>{label}</button>;})}</div>
+       {!toolsShown.length&&<small role="status">No matching controls. Try a different search or category.</small>}</>}
        <h3>This page</h3>
        <button type="button" aria-pressed={activePage.layout==="free"} disabled={locked} onClick={()=>{patchPage("layout",activePage.layout==="free"?"flow":"free");D("desktop");}}>Free placement</button>
        <button type="button" aria-pressed={select==="welcome"} onClick={()=>pick("welcome")}>Welcome Popup</button>
@@ -647,9 +683,9 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        <h3>Card templates</h3>
        {!cardTemplates.length&&<small>Design a Product card, then save it here as a reusable template.</small>}
        {cardTemplates.map(template=><button type="button" key={template.id} disabled={locked} onClick={()=>applyCardTemplate(template)} aria-label={"Apply "+template.name+" to all product cards"} aria-pressed={canvas.cardTemplateId===template.id}>{template.name}{canvas.cardTemplateId===template.id?" · Store default":""}</button>)}
-       </>}
      </aside>}
      <section className="bzVisualStage" data-device={device} aria-label="Page canvas">
+       {!preview&&<div className="bzVisualFrameBar" aria-hidden="true"><span className="bzVisualFrameLights"><i/><i/><i/></span><strong>{canvasPages[page]}</strong><span>{device==="mobile"?"Mobile":"Desktop"} · Editing</span></div>}
        {select==="account-design"?<CanvasAccountPreview legacy={legacyAccountAuth} overrides={canvas.accountAppearance}
          brand={header.useCustom&&header.logo?{...brand,logo:header.logo}:brand} mode={accountMode} setMode={setAccountMode} device={device}/>:<>
        {(!preview||canvasAnnouncementFor(canvas,page,legacyAnnouncement))&&<div className="bzVisualAnnouncement" ref={announcementRow} data-editor={!preview}
@@ -667,9 +703,9 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
        </div>}
        <HeaderPreview searchRef={headerRow} searchSlot={searchSlot} placeholder={placeholder} searchIcon={searchIcon} headerActions={headerActions} onMoveAction={dropHeaderAction} categoryArt={advanced.categories.items} placeSearch={preview?undefined:placeSearch} h={header} brand={brand} device={device} menu={menu} pages={original.pages} interactive={preview} selected={preview?"":select} pick={id=>{if(!preview)pick(id);}}/>
        <div ref={editor} className="bzVisualPage" data-canvas-container="" data-layout={activePage.layout} style={canvasBackground(activePage.color,activePage.image,activePage.appearance)} onPointerDown={e=>{if(e.target===e.currentTarget&&!preview)pick("page");}} onDragOver={e=>{if(!preview&&!e.target.closest(".bzCanvasHeroBlock button,.bzCanvasHeroBlock video,.bzCanvasRetailArrows button"))e.preventDefault();}} onDrop={e=>drop(e,activePage.blocks.length)}>
-         {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{pick("page");K({index:0,parent:""});Y(true);}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
+         {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{pick("page");K({index:0,parent:""});openToolsForInsert();}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
          {renderControls()}
-         {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{if(select.startsWith("icon-"))pick("page");K({index:activePage.blocks.length,parent:""});Y(true);}}>＋ Add a block here</button>}
+         {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{if(select.startsWith("icon-"))pick("page");K({index:activePage.blocks.length,parent:""});openToolsForInsert();}}>＋ Add a block here</button>}
          {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
@@ -689,7 +725,15 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
      </section>
      {!preview&&dock?.which==="properties"&&<div className="bzVisualDockSpace bzVisualProperties" aria-hidden="true" style={{height:dock.height}}/>}
      {!preview&&<aside id="bz-visual-properties" ref={propertiesPanel} tabIndex={-1} className="bzVisualPanel bzVisualProperties" data-docked={dock?.which==="properties"} aria-label="Properties">
-       <h2>{block?canvasBlocks[block.type]:select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="store-footer"?"Store footer":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":select==="account-design"?"Sign In / Sign Up":select==="welcome"?"Welcome Popup":"Logo & placement"}</h2>
+       <div className="bzInspectorTop"><div className="bzVisualPaneIntro"><span><SlidersHorizontal size={16} aria-hidden="true"/> PROPERTIES</span>
+       <h2>{block?canvasBlocks[block.type]:select.startsWith("icon-")?"Change "+selectedIcon+" icon":select==="page"?"Page background":select==="card"?"Product card":select==="menu"?"Store menu":select==="store-footer"?"Store footer":select==="cart"?"Cart layout & summary":select==="search"?"Search bar":select==="header-actions"||activeHeaderAction?"Header buttons":select==="announcement"?"Announcement Bar":select==="account-design"?"Sign In / Sign Up":select==="welcome"?"Welcome Popup":"Logo & placement"}</h2>
+       {block&&block.label&&<small title={block.label}>{block.label}</small>}
+       {!block&&select==="page"&&<small>Select anything on the canvas to edit its properties.</small>}
+       </div>
+       {block&&<div className="bzVisualTabs bzInspectorModes" role="group" aria-label="Property categories">{[["Content",Type],["Style",Paintbrush],["Interaction",Link2]].map(([x,Icon])=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>{T(x);if(propertiesPanel.current)propertiesPanel.current.scrollTop=0;}}><Icon size={15}/>{x}</button>)}</div>}
+       {select==="card"&&<div className="bzInspectorJumps" role="group" aria-label="Product card property sections">{cardInspectorSections.map(([key,label,Icon])=><button type="button" key={key} onClick={()=>jumpToProperty(key)}><Icon size={15}/>{label}</button>)}</div>}
+       </div>
+
        {select==="store-footer"&&<><CanvasAppearanceControls label="Store footer colors" value={canvas.footerAppearance} legacy={{background:advanced.footer.background,color:advanced.footer.color}} edit={value=>updateCanvas(c=>({...c,footerAppearance:value}))}/>
          <p className="bzVisualStoreFooterHelp">This is the actual storefront footer. Edit its links, contact details and newsletter under Exit Studio → Store Designer → Footer Designer.</p></>}
        {block&&<div className="bzVisualControlPlacement">
@@ -697,7 +741,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            choices={{"":"Page (top level)",...Object.fromEntries(activePage.blocks.filter(p=>p.type==="panel"&&canvasCanPlace(activePage.blocks,block.id,p.id)).map((p,i)=>[p.id,p.label||"Panel "+(i+1)]))}}
            edit={parent=>move(block.id,activePage.blocks.length,parent,{left:0,top:Math.max(0,...canvasChildren(activePage.blocks,parent).map(x=>x.top+x.height+16))})}/>
        </div>}
-       {block&&<><div className="bzVisualTabs">{["Content","Style","Interaction"].map(x=><button type="button" key={x} aria-pressed={tab===x} onClick={()=>T(x)}>{x}</button>)}</div>
+       {block&&<>
          {tab==="Content"&&<>
            {block.type==="panel"&&<>
              <p>Panels are containers. Drag controls into this panel, or select this panel and click a control in Toolbox.</p>
@@ -713,7 +757,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
                  {Object.entries(canvasButtonStyles).map(([id,name])=><button key={id} type="button" aria-pressed={cfg.style===id} className="bzCanvasControlButton" data-variant={id==="dropdown"?"outline":id} onClick={()=>edit({style:id})}>{name}{id==="dropdown"&&<ChevronDown size={14}/>}</button>)}
                </div></fieldset>
                <Input label="Button text" value={block.action} maxLength={60} edit={v=>patchBlock("action",v)}/>
-               <Select label="Button icon" value={cfg.icon} choices={canvasHeaderActionIcons} edit={v=>edit({icon:v})}/>
+               <CanvasIconPicker label="Button icon" value={cfg.icon} edit={v=>edit({icon:v})}/>
                {cfg.style==="dropdown"?<CanvasHeaderMenuEditor menu={cfg.menu} onChange={menu=>edit({menu})} customOnly {...{Input,Select,Source,locked}}/>:
                  <Input label="Button link" value={block.href} edit={v=>patchBlock("href",v)} placeholder="#catalog or https://"/>}
              </>;
@@ -792,7 +836,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
                a.behavior==="store"?<Select label="Store action" value={a.storeAction} choices={canvasStoreActions} edit={v=>patchHeaderAction(a.id,{storeAction:v})}/>:
                <><Source label="Button destination (HTTPS or #section)" value={a.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>patchHeaderAction(a.id,{href:v})}/>
                {!a.href&&<small>Add a destination to show this button on your live store.</small>}</>}
-             <Select label="Button icon" value={a.icon} choices={canvasHeaderActionIcons} edit={v=>patchHeaderAction(a.id,{icon:v})}/>
+             <CanvasIconPicker label="Button icon" value={a.icon} edit={v=>patchHeaderAction(a.id,{icon:v})}/>
              <Select label="Button style" value={a.style} choices={{plain:"Plain link",button:"Outlined button"}} edit={v=>patchHeaderAction(a.id,{style:v})}/>
              <Select label="Button placement" value={a.zone||"header"} choices={{header:"Beside search in header",announcement:"Inside Announcement Bar"}} edit={v=>moveHeaderAction(a.id,v==="header"?"search":"zone",false,v)}/>
              {a.zone!=="announcement"&&<Select label="Position beside search" value={a.side} choices={{before:"Before search",after:"After search"}} edit={v=>moveHeaderAction(a.id,"search",v==="before","header")}/>}
@@ -867,7 +911,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
              <button type="button" disabled={locked} aria-label={"Delete card template "+template.name} onClick={()=>removeCardTemplate(template.id)}><Trash2 size={16} aria-hidden="true"/></button>
            </div>)}
          </fieldset>
-         <div className="bzVisualCardTargets">
+         <div className="bzVisualCardTargets" tabIndex={-1} data-inspector-section="card-scope">
            <Select label="Style applies to" value={cardScope} choices={cardScopes} edit={setCardScope}/>
            {cardScope==="row"&&<Input label="Row number" type="number" min={1} max={999} value={cardRow} edit={n=>setCardRow(Math.min(999,Math.max(1,Math.trunc(n)||1)))}/>}
            {cardScope==="column"&&<Select label="Column number" value={cardColumn} choices={["1","2","3","4","5","6"]} edit={v=>setCardColumn(Number(v))}/>}
@@ -883,14 +927,14 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
 
          <Select label="Shape" value={card.shape} choices={["circle","rounded","square"]} edit={v=>patchCard("shape",v)}/>
          <EffectControl label="Hover effect" value={card.hover} edit={v=>patchCard("hover",v)}/>
-         <h3>Front of card</h3>
+         <h3 tabIndex={-1} data-inspector-section="card-front">Front of card</h3>
          <Select label="Image crop focus" value={card.imagePosition} choices={{top:"Top",center:"Center",bottom:"Bottom"}} edit={v=>patchCard("imagePosition",v)}/>
          <CanvasAppearanceControls label="Front colors" value={card.appearance} legacy={{background:card.background,color:card.color}} backgroundLabel="Front background color" textLabel="Front text color" edit={v=>patchCard("appearance",v)}/>
          <Select label="Text backdrop" value={card.frontContrast} choices={{soft:"Light tinted panel",dark:"Dark panel",none:"No panel"}} edit={v=>patchCard("frontContrast",v)}/>
          <Check label="Show product name on front" value={card.frontTitle} edit={v=>patchCard("frontTitle",v)}/>
          {card.frontTitle&&<Color label="Front name color" value={card.frontNameColor} edit={v=>patchCard("frontNameColor",v)}/>}
          {["above","below","overlay"].includes(card.price)&&<Color label="Front price color" value={card.frontPriceColor} edit={v=>patchCard("frontPriceColor",v)}/>}
-         <fieldset className="bzVisualCardBadges">
+         <fieldset className="bzVisualCardBadges" tabIndex={-1} data-inspector-section="card-badges">
            <legend>Product-card badges</legend>
            <p>Add up to two badges. For “Limited Edition”, add that tag to the products you choose in Product Addition or Inventory Tools.</p>
            <datalist id="bz-canvas-card-badge-tags">{productTagChoices(catalog).map(tag=><option key={tag} value={tag}/>)}</datalist>
@@ -913,12 +957,13 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
            })}
          </fieldset>
          <Select label="Price placement" value={card.price} choices={{above:"Above product name",below:"Below product name",overlay:"Price badge on image",back:"Back of card",hidden:"Hide price"}} edit={v=>patchCard("price",v)}/>
+         <h3 tabIndex={-1} data-inspector-section="card-actions">Card actions</h3>
          <Select label="Card action" value={card.action==="plus"?"add":card.action} choices={{both:"Add to bag and View details",add:"Add to bag",details:"View details"}} edit={v=>patchCard("action",v)}/>
          {card.action!=="details"&&<><Select label="Add button format" value={card.addFormat} choices={{plus:"Plus sign (+)",text:"Button text"}} edit={v=>patchCard("addFormat",v)}/>
            {card.addFormat==="text"&&<><Input label="Add button text" value={editedAddLabel} placeholder="Add to bag" edit={v=>patchCard("addLabel",v)} maxLength={32}/><small>Type the label shoppers will see, or leave it blank for “Add to bag”.</small></>}</>}
          <Select label="Show card action on" value={card.actionSide} choices={{front:"Front",back:"Back",both:"Both sides",hidden:"Hide"}} edit={v=>patchCard("actionSide",v)}/>
          <CanvasQuickLookEditor value={card.quickLook} edit={v=>patchCard("quickLook",v)} {...{Input,Select}}/>
-         <h3>Back of card</h3>
+         <h3 tabIndex={-1} data-inspector-section="card-back">Back of card</h3>
          {card.hover==="none"&&<p>Choose a hover effect to enable the back.</p>}
          <Select label="Back layout" value={card.backLayout} choices={{cover:"Full image with overlay",stack:"Image above details",split:"Image beside details"}} edit={v=>patchCard("backLayout",v)}/>
          <CanvasAppearanceControls label="Back colors" modeLabel="Back background style" value={card.backAppearance} legacy={{background:card.backBackground,color:card.backColor}} backgroundLabel="Back background color" textLabel="Back text color" edit={v=>patchCard("backAppearance",v)}/>
@@ -927,12 +972,28 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {card.backImageMode==="custom"&&<Source label="Card back image" value={card.backImage} edit={v=>patchCard("backImage",v)} upload={upload}/>}
          <Check label="Show product name on back" value={card.backTitle} edit={v=>patchCard("backTitle",v)}/>
          <Check label="Show product description on back" value={card.backDescription} edit={v=>patchCard("backDescription",v)}/>
+         <h3 tabIndex={-1} data-inspector-section="card-sharing">Sharing</h3>
          <Select label="Share button placement" value={card.sharePlacement} choices={{inside:"Inside both faces",front:"Inside front only",back:"Inside back only",hidden:"Hide"}} edit={v=>patchCard("sharePlacement",v)}/>
          <p>Choose share destinations. If none are selected, visitors can still copy the product link. Instagram copies the product link for pasting.</p>
          <div className="bzVisualGlyphs">{Object.entries(canvasSocial).map(([k,label])=><button type="button" key={k} title={label} aria-label={label} aria-pressed={card.share.includes(k)} onClick={()=>patchCard("share",card.share.includes(k)?card.share.filter(x=>x!==k):[...card.share,k])}><CanvasSocialIcon name={k}/></button>)}</div>
-         <Select label="Share icon" value={card.shareIcon} choices={canvasIcons.share} edit={v=>patchCard("shareIcon",v)}/><Source label="Custom share icon" value={card.shareImage} edit={v=>patchCard("shareImage",v)} upload={upload}/>
+         <CanvasIconPicker label="Share icon" value={card.shareIcon} allowNone={false} suggested={canvasIcons.share} edit={v=>patchCard("shareIcon",v)}/><Source label="Custom share icon" value={card.shareImage} edit={v=>patchCard("shareImage",v)} upload={upload}/>
        </>}
+       {select.startsWith("icon-")&&<section role="complementary" aria-label="Icon library" className="bzVisualIconInspector">
+         <button type="button" className="secondary" onClick={()=>{pick("page");setDock(null);setHiddenPanels(old=>({...old,toolbox:false}));}}>Back to toolbox</button>
+         <div className="bzVisualTabs" role="group" aria-label="Icon library options">{["Store","Social","Share"].map(x=><button type="button" key={x} aria-pressed={category===x} onClick={()=>{G(x);X("");}}>{x}</button>)}</div>
+         {category==="Store"?<>
+           <CanvasIconPicker key={selectedIcon} label={"Choose "+selectedIcon+" icon"} value={selectedImage?"":header.icons[selectedIcon]} edit={choiceIcon} allowNone={false} suggested={canvasIcons[selectedIcon]} inline/>
+           <Source label="Custom icon" value={selectedImage} edit={url=>patchHeader("custom",{...header.custom,[selectedIcon]:url})} upload={upload}/>
+         </>:<>
+           <Input label="Search social icons" type="search" value={search} edit={X}/>
+           <div className="bzVisualGlyphs">{Object.entries(canvasSocial).filter(([id,label])=>(category!=="Social"||id!=="copy")&&label.toLowerCase().includes(search.toLowerCase())).map(([id,label])=><button type="button" key={id} title={label} aria-label={label} aria-pressed={card.share.includes(id)} onClick={()=>patchCard("share",card.share.includes(id)?card.share.filter(x=>x!==id):[...card.share,id])}><CanvasSocialIcon name={id}/></button>)}</div>
+           <p>Enabled icons appear in the product Share menu.</p>
+         </>}
+       </section>}
        {!block&&(select==="logo"||select.startsWith("icon-"))&&<>
+         {select==="logo"&&<fieldset className="bzCanvasAppearanceControls"><legend>Header icons</legend><div className="bzVisualHeaderIconShortcuts">
+           {[["menu","Menu"],["search","Search"],["wishlist","Wishlist"],["bag","Bag"]].map(([kind,label])=><button type="button" key={kind} aria-label={"Choose header "+label.toLowerCase()+" icon"} onClick={()=>pick("icon-"+kind)}><CanvasIcon kind={kind} header={header}/>{label}</button>)}
+         </div></fieldset>}
          <Source label="Store logo" value={header.logo} edit={v=>patchHeader("logo",v)} upload={(f,done)=>upload(f,done,true)}/>
          <div className="bzVisualRecommendation"><Sparkles size={18}/><h3>Recommended for your header</h3><p>Desktop · Left<br/>Mobile · Center</p><small>{ratio&&ratio[0]/ratio[1]>=1.65?"Wide logo fits beside the menu.":"Keep the logo compact to leave room for menu and bag."}</small>
          <button type="button" className="cta" onClick={()=>updateCanvas(c=>({...c,header:{...recommendCanvasLogo(...(ratio||[1,1]),c.header),useCustom:true}}))}>Apply recommendation</button></div>

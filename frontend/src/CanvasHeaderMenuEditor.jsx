@@ -1,7 +1,8 @@
 import React from "react";
 import {ArrowDown,ArrowUp} from "lucide-react";
-import {canvasHeaderActionIcons,canvasHeaderDestinations,canvasHeaderMenuLimit,canvasHeaderPresets,canvasLink} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasHeaderDestinations,canvasHeaderMenuLimit,canvasHeaderPresets,canvasLink} from "../../checkout-service/buildzyCanvas.mjs";
 import CanvasAppearanceControls from "./CanvasAppearanceControls";
+import CanvasIconPicker from "./CanvasIconPicker";
 
 const empty={items:[],layout:"list",trigger:"click",align:"start"};
 const choices={category:"Choose product category",page:"Choose store page",policy:"Choose policy"};
@@ -43,7 +44,7 @@ export default function CanvasHeaderMenuEditor({menu=empty,onChange,Input,Select
       <Input label={label+" label"} value={item.label} maxLength={48} edit={v=>update(item.id,{label:v})}/>
       {!heading&&<>
         <Input label={label+" subtitle"} value={item.subtitle} maxLength={60} edit={v=>update(item.id,{subtitle:v})}/>
-        <Select label={label+" icon"} choices={canvasHeaderActionIcons} value={item.icon} edit={v=>update(item.id,{icon:v})}/>
+        <CanvasIconPicker label={label+" icon"} value={item.icon} edit={v=>update(item.id,{icon:v})}/>
         <Select label={label+" destination type"} choices={customOnly?{link:canvasHeaderDestinations.link,catalog:canvasHeaderDestinations.catalog}:canvasHeaderDestinations} value={item.target} edit={v=>update(item.id,{target:v,value:""})}/>
         {(!item.target||item.target==="link")?<Source label={label+" URL"} value={item.href} validator={canvasLink} inputType="text" hint="Use HTTPS or a section link like #catalog." edit={v=>update(item.id,{href:v})}/>:
         item.target==="catalog"?null:<Select label={label+" destination"} choices={{"":choices[item.target],...Object.fromEntries([...src,...saved])}} value={item.value} edit={v=>update(item.id,{value:v})}/>}

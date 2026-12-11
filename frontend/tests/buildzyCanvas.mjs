@@ -144,7 +144,7 @@ try{
         assert.equal(layout.canvas.searchIcon,false);
         assert.deepEqual(layout.canvas.headerActions.filter(a=>!a.zone).map(a=>[a.label,a.side]),[["Tea advice","before"],["Shop & Delivery","after"]]);
         assert.deepEqual(layout.canvas.headerActions.filter(a=>a.zone==="announcement").map(a=>[a.label,a.storeAction||a.href]),[["Track an order","tracking"],["Gift guide","#catalog"]]);
-        const drop=layout.canvas.headerActions[1];assert.equal(drop.behavior,"dropdown");
+        const drop=layout.canvas.headerActions[1];assert.equal(drop.behavior,"dropdown");assert.equal(drop.icon,"StoreColor");
         assert.equal(drop.menu.layout,"grid");
         assert.equal(drop.menu.trigger,"hover");
         assert.deepEqual(drop.menu.items.map(i=>i.label),["Explore the store","Tea","Shop all","Delivery options","Unlinked placeholder"]);
@@ -379,7 +379,9 @@ try{
     await props.getByRole("button",{name:"Add header button"}).click();
     await props.getByLabel("Button label").fill("Shop & Delivery");
     await props.getByLabel("Button subtitle").fill("Find your tea");
-    await props.getByLabel("Button icon").selectOption("Store");
+    await props.getByRole("button",{name:"Button icon",exact:true}).click();
+    await props.getByRole("button",{name:"Colorful",exact:true}).click();
+    await props.getByRole("button",{name:"StoreColor",exact:true}).click();
     await props.getByLabel("Button behavior").selectOption("dropdown");
     await props.getByLabel("Dropdown layout").selectOption("grid");
     await props.getByLabel("Dropdown opens on").selectOption("hover");
@@ -529,6 +531,7 @@ try{
     const headerGroup=searchBar.locator(".bzCanvasHeaderSearch");
     assert.deepEqual(await headerGroup.locator(":scope > *").evaluateAll(nodes=>nodes.map(x=>x.hasAttribute("data-header-search-field")?"search":x.querySelector("strong").textContent)),["Tea advice","search","Shop & Delivery"]);
     const dropdown=headerGroup.getByRole("button",{name:/Shop & Delivery/});
+    assert.equal(await dropdown.locator("svg[data-icon-style]").getAttribute("data-icon-style"),"color");
     const menuPanel=headerGroup.locator(".bzCanvasDropdownPanel");
     assert.equal(await dropdown.getAttribute("aria-expanded"),"false");
     if(width>600)await dropdown.hover();else await dropdown.tap();

@@ -1,10 +1,11 @@
 import React,{useState} from "react";
 import {ArrowDown,ArrowUp} from "lucide-react";
-import {canvasRetailIcons,canvasRetailTileLimit,canvasShelfSources,canvasShelfSorts,canvasCatalogTags,canvasProductTagKey,cleanCanvasShelfPromo,canvasShelfPromoStyles,canvasShelfPromoPositions,canvasShelfPromoLabels} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasRetailTileLimit,canvasShelfSources,canvasShelfSorts,canvasCatalogTags,canvasProductTagKey,cleanCanvasShelfPromo,canvasShelfPromoStyles,canvasShelfPromoPositions,canvasShelfPromoLabels} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasShelfBadge,canvasShelfProducts} from "./CanvasRetail";
 import {money} from "./ui";
 import {CanvasQuickLookEditor} from "./CanvasQuickLook";
 import CanvasAppearanceControls from "./CanvasAppearanceControls";
+import CanvasIconPicker from "./CanvasIconPicker";
 
 const viewChoices={grid:"Grid",rail:"Swipeable carousel"};
 const categoryChoices=categories=>({"":"Choose category",...Object.fromEntries(categories.map(c=>[c,c]))});
@@ -60,7 +61,7 @@ export function CanvasShelfEditor({block,patch,catalog,categories,Input,Select,C
        {promo.label==="custom"&&<Input label="Badge text for this section" value={promo.text} maxLength={45} edit={v=>patchPromo({text:v})}/>}
        <Select label="Show promotion on" value={promo.show} choices={{all:"Matching products",sale:"Discounted products only"}} edit={v=>patchPromo({show:v})}/>
        <Select label="Promotion position" value={promo.position} choices={canvasShelfPromoPositions} edit={v=>patchPromo({position:v})}/>
-       <Select label="Promotion icon" value={promo.icon} choices={canvasRetailIcons} edit={v=>patchPromo({icon:v})}/>
+       <CanvasIconPicker label="Promotion icon" value={promo.icon} edit={v=>patchPromo({icon:v})}/>
        <Check label="Include original price for discounted products" value={promo.compare} edit={v=>patchPromo({compare:v})}/>
        <CanvasAppearanceControls label="Promotion colors" value={promo.appearance} edit={v=>patchPromo({appearance:v})}/>
        <div aria-label="Promotion example"><CanvasShelfBadge product={{price:100,salePrice:75,promoLabel:"Sale"}} config={promo} formatAmount={money} preview/></div>
@@ -91,7 +92,7 @@ export function CanvasTileEditor({block,patch,categories,Input,Select,Source,upl
      <Input label="Tile description" value={tile.text} maxLength={240} edit={v=>patchTile(tile.id,{text:v})}/>
      <Source label="Tile photo" value={tile.image} edit={v=>patchTile(tile.id,{image:v})} upload={upload}/>
      <Input label="Tile image description" value={tile.alt} maxLength={120} edit={v=>patchTile(tile.id,{alt:v})}/>
-     <Select label="Tile icon" choices={canvasRetailIcons} value={tile.icon} edit={v=>patchTile(tile.id,{icon:v})}/>
+     <CanvasIconPicker label="Tile icon" value={tile.icon} edit={v=>patchTile(tile.id,{icon:v})}/>
      <Input label="Badge text" value={tile.badge} maxLength={36} edit={v=>patchTile(tile.id,{badge:v})}/>
      <Input label="Coupon code to show" value={tile.code} maxLength={32} edit={v=>patchTile(tile.id,{code:v})}/>
      <Select label="Link to category" value={tile.category} choices={{...categoryChoices(categories),...(tile.category&&!categories.includes(tile.category)?{[tile.category]:tile.category+" (unavailable)"}:{})}} edit={v=>patchTile(tile.id,{category:v})}/>

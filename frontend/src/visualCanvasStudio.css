@@ -196,3 +196,152 @@
 .bzVisualStoreFooterHelp{line-height:1.5}
 .bzVisualStage[data-device=mobile] .bzVisualStoreFooter .bzFooterColumns{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .bzVisualStage[data-device=mobile] .bzVisualStoreFooter .bzAdvancedFooter{padding:20px 14px}
+
+/* Preview-first workspace. The editor chrome never styles storefront content. */
+.bzCanvasWorkspace.bzVisualStudio {
+  --bz-studio-edge: clamp(10px,1.2vw,21px);
+  --bz-workspace-line:#ded5ed;
+  padding-inline:var(--bz-studio-edge);
+  background-color:#f4f0fa;
+}
+.bzVisualStudio>.bzCanvasToolbar {
+  display:flex;align-items:center;flex-wrap:wrap;
+  margin-inline:calc(-1 * var(--bz-studio-edge));
+  margin-bottom:10px;color:#fff;
+  padding:9px var(--bz-studio-edge);
+  gap:7px;
+  background:linear-gradient(115deg,#221432,#392154 72%,#4b2b72);
+}
+.bzVisualStudio .bzCanvasToolbar h1{padding-inline:5px;margin:0;color:#fff;font-size:clamp(1.05rem,1.45vw,1.42rem)}
+.bzVisualStudio .bzCanvasToolbar label{color:#f1e9fb}
+.bzVisualStudio .bzCanvasStatus{color:#f3e8fc;font-size:.79rem;white-space:nowrap}
+.bzVisualStudio .bzCanvasToolbar button{margin:0;min-height:38px}
+.bzVisualControlsRail{display:flex;align-items:center;gap:6px}
+.bzVisualControlsRail>button{flex:none;white-space:nowrap}
+.bzVisualStudio .bzCanvasToolbar .bzVisualFocus{background:#624288;border-color:#a78ccd}
+.bzVisualStudio .bzVisualGrid {
+  --bz-tool-column:clamp(154px,12.4vw,195px);
+  --bz-props-column:clamp(244px,21.4vw,326px);
+  grid-template-columns:var(--bz-tool-column) minmax(0,1fr) var(--bz-props-column);
+  grid-template-areas:"tools stage properties";
+  gap:10px;
+}
+.bzVisualGrid .bzVisualToolbox,.bzVisualGrid .bzVisualToolSpace{grid-area:tools}
+.bzVisualGrid .bzVisualStage{grid-area:stage}
+.bzVisualGrid .bzVisualProperties{grid-area:properties}
+.bzVisualStudio .bzVisualPanel {
+  padding:11px;gap:10px;
+  border-color:var(--bz-workspace-line);
+  background:#fff;
+  scrollbar-gutter:stable;
+}
+.bzVisualStudio .bzVisualPanel>button:not(.cta){text-align:start}
+.bzVisualPaneIntro {display:grid;gap:5px;min-width:0}
+.bzVisualPaneIntro>span {
+  display:flex;align-items:center;gap:6px;color:#644388;
+  font-weight:800;font-size:.66rem;letter-spacing:.075em;
+}
+.bzVisualPaneIntro h2{font-size:1.12rem;line-height:1.2;overflow-wrap:anywhere}
+.bzVisualPaneIntro small{color:#5d5068;line-height:1.35;overflow-wrap:anywhere}
+.bzVisualGrid .bzVisualStage{border-color:#d2c7e1;background:#fff;box-shadow:0 7px 22px #38225218}
+.bzVisualFrameBar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 11px;background:#f5f1fb;border-bottom:1px solid #e8deef;
+  color:#51435f;font-size:.74rem;
+}
+.bzVisualFrameBar strong{color:#362646}
+.bzVisualFrameLights{display:flex;gap:4px;align-items:center}
+.bzVisualFrameLights i{width:7px;height:7px;border-radius:50%;background:#9f71d3}
+.bzVisualFrameLights i:nth-child(2){background:#36a999}
+.bzVisualFrameLights i:nth-child(3){background:#e5915b}
+.bzVisualStage .bzVisualPage:has(.bzVisualEmpty){min-height:clamp(330px,56dvh,610px)}
+.bzVisualPanelSwitches{display:flex;align-items:center;gap:5px;flex:none}
+.bzVisualPanelSwitches button{display:inline-flex;align-items:center;gap:5px;min-height:35px;padding:4px 8px;font-size:.76rem}
+.bzVisualPanelSwitches button[aria-pressed=true]{background:#ece3fa;color:#47246b}
+.bzVisualPanel .bzVisualToolSearch{position:relative;display:block;width:100%}
+.bzVisualToolSearch>svg{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:#70568a;pointer-events:none}
+.bzVisualPanel .bzVisualToolSearch input{padding-inline-start:27px;font-size:.82rem}
+.bzVisualToolFilters,.bzInspectorJumps,.bzVisualPanel .bzInspectorModes{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;min-width:0;
+}
+.bzVisualPanel .bzVisualToolFilters button,.bzVisualPanel .bzInspectorJumps button,.bzVisualPanel .bzInspectorModes button{
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  min-height:34px;padding:4px;font-size:.77rem;line-height:1.2;overflow-wrap:anywhere;
+}
+.bzVisualPanel .bzInspectorModes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bzVisualPanel .bzInspectorModes button{min-height:44px;flex-direction:column}
+.bzInspectorJumps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bzInspectorTop{
+  display:grid;gap:9px;padding:0 0 10px;min-width:0;background:#fff;
+  border-bottom:1px solid #e8deef;
+}
+.bzVisualProperties [data-inspector-section]{scroll-margin-top:72px}
+.bzVisualProperties [data-inspector-section]:focus-visible{outline:2px solid #855ac1;outline-offset:2px}
+.bzVisualIconInspector{display:grid;gap:9px;min-width:0}
+.bzVisualPanel .bzVisualTools button{
+  justify-content:flex-start;min-height:61px;padding:6px 3px;
+  border:1px solid #e8def3;border-radius:9px;background:#faf7ff;color:#35274a;
+  font-size:.72rem;line-height:1.17;text-align:center;overflow-wrap:anywhere;
+}
+.bzVisualPanel .bzVisualTools button:hover{border-color:#9b71cc;background:#f2ebfc}
+.bzVisualPanel .bzVisualToolTile{display:grid;place-items:center;width:29px;height:28px;border-radius:8px;background:#e7dbff;color:#6332a0}
+.bzVisualPanel button[data-tool-group=Media] .bzVisualToolTile{background:#d4f5ef;color:#166b61}
+.bzVisualPanel button[data-tool-group=Shopping] .bzVisualToolTile{background:#ffe4d4;color:#9e3f19}
+@media(min-width:901px){
+  .bzVisualStudio .bzVisualGrid[data-tools=false]{grid-template-columns:minmax(0,1fr) var(--bz-props-column);grid-template-areas:"stage properties"}
+  .bzVisualStudio .bzVisualGrid[data-properties=false]{grid-template-columns:var(--bz-tool-column) minmax(0,1fr);grid-template-areas:"tools stage"}
+  .bzVisualStudio .bzVisualGrid[data-tools=false][data-properties=false],.bzVisualStudio .bzVisualGrid.is-preview{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage"}
+  .bzVisualGrid[data-tools=false]>.bzVisualToolbox,.bzVisualGrid[data-properties=false]>.bzVisualProperties{display:none}
+}
+@media(min-width:901px) and (min-height:360px), (max-width:900px){
+  .bzVisualPanel[data-docked=true] .bzInspectorTop{position:sticky;top:-11px;padding-top:11px;z-index:2}
+}
+@media(min-width:901px) and (min-height:360px){
+  .bzVisualPanel .bzInspectorTop{position:sticky;top:-11px;padding-top:11px;z-index:2}
+}
+@media(max-width:900px){
+  .bzVisualPanelSwitches{display:none}
+  .bzVisualStudio .bzVisualGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"stage stage" "tools properties"}
+  .bzVisualStudio .bzVisualGrid.is-preview,.bzVisualStudio .bzVisualGrid[data-focus=true]{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage"}
+  .bzVisualGrid[data-focus=true]>.bzVisualDockSpace,.bzVisualGrid[data-focus=true]>.bzVisualPanel:not([data-docked=true]){display:none}
+  .bzVisualStudio .bzVisualPanel[data-docked=true]{
+    bottom:calc(58px + env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 72px - env(safe-area-inset-bottom) - var(--bz-visual-controls-height,0px));
+    box-shadow:0 12px 42px #3e285838;
+  }
+  .bzVisualStudio .bzVisualMobileDock button{flex:1;min-height:42px}
+  body:has(.bzVisualStudio .bzVisualMobileDock)>.bzHelp{bottom:calc(63px + env(safe-area-inset-bottom))}
+  body:has(.bzVisualStudio .bzVisualMobileDock)>.bzHelp .bzHelpPanel{max-height:calc(100dvh - 140px - env(safe-area-inset-bottom))}
+}
+@media(max-width:520px){
+  .bzVisualStudio .bzVisualGrid:not(.is-preview):not([data-focus=true]){grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "tools" "properties"}
+  .bzVisualStudio .bzCanvasStatus{margin-inline-start:0}
+  .bzVisualPanel .bzVisualToolFilters{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+.bzVisualHeaderIconShortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.bzVisualHeaderIconShortcuts button{display:flex;align-items:center;justify-content:flex-start;gap:6px;font-size:.8rem;overflow-wrap:anywhere}
+@media(max-width:520px){
+  .bzVisualStudio>.bzCanvasToolbar{
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+    grid-template-areas:"exit exit title title title title" "page page page device device device"
+      "undo redo templates templates focus focus" "preview preview save save publish publish" "state state state state state state";
+    gap:5px;padding-block:7px;
+  }
+  .bzVisualStudio .bzCanvasToolbar>h1{grid-area:title;padding:0 4px}
+  .bzVisualStudio .bzCanvasToolbar>label{grid-area:page;min-width:0}
+  .bzVisualStudio .bzCanvasToolbar>label select{min-width:0;width:100%;font-size:.76rem}
+  .bzVisualStudio .bzVisualDevices{grid-area:device;display:flex;flex-wrap:nowrap;gap:3px;min-width:0}
+  .bzVisualStudio .bzVisualDevices button{flex:1;justify-content:center;padding-inline:3px;min-width:0;font-size:.74rem}
+  .bzVisualStudio .bzCanvasToolbar>.bzVisualExitTool{grid-area:exit}
+  .bzVisualStudio .bzCanvasToolbar>[aria-label=Undo]{grid-area:undo}
+  .bzVisualStudio .bzCanvasToolbar>[aria-label=Redo]{grid-area:redo}
+  .bzVisualStudio .bzVisualTemplatesTool{grid-area:templates}
+  .bzVisualStudio .bzVisualFocus{grid-area:focus}
+  .bzVisualStudio .bzVisualPreviewTool{grid-area:preview}
+  .bzVisualStudio .bzVisualSaveTool{grid-area:save}
+  .bzVisualStudio .bzVisualPublishTool{grid-area:publish}
+  .bzVisualStudio .bzCanvasStatus{grid-area:state;justify-self:end;font-size:.68rem}
+  .bzVisualStudio .bzCanvasToolbar>button{justify-content:center;min-width:0;width:100%;padding:3px 5px;font-size:.75rem;line-height:1.15;white-space:normal}
+  .bzVisualStudio .bzCanvasToolbar button>svg{flex:0 0 auto;width:14px}
+}

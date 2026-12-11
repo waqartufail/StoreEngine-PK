@@ -119,7 +119,7 @@ jobs:
         run: node tests/adminTableLayout.mjs
       - name: Verify Buildzy Canvas launch and exit
         working-directory: frontend
-        run: node tests/buildzyCanvas.mjs
+        run: node tests/buildzyCanvas.mjs && node tests/canvasWorkspace.mjs && node tests/canvasIcons.mjs
       - name: Verify workspace Help guides and bubble
         working-directory: frontend
         run: node --test src/workspaceHelp.test.mjs && node tests/workspaceHelp.mjs

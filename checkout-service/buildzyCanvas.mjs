@@ -1,3 +1,4 @@
+import {cleanCanvasIcon} from "./canvasIconCatalog.mjs";
 import {cleanCanvasRoutine} from "./canvasRoutine.mjs";
 import {productTagKey} from "./productTags.mjs";
 import {cleanCanvasAccountAppearance} from "./customerAuthDesign.mjs";
@@ -27,7 +28,7 @@ export function cleanCanvasHeaderMenu(raw){
   seen.add(item.id);
   const kind=item.kind==="heading"?"heading":"link",label=s(item.label,48);
   return kind==="heading"?[{id:item.id,kind,label}]:[{id:item.id,kind,label,subtitle:s(item.subtitle,60),
-   icon:typeof item.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,item.icon)?item.icon:"",
+   icon:cleanCanvasIcon(item.icon),
    target:typeof item.target==="string"&&Object.hasOwn(canvasHeaderDestinations,item.target)?item.target:"link",
    value:s(item.value,100),href:canvasLink(item.href)}];
  }):[];
@@ -41,7 +42,7 @@ export function cleanCanvasHeaderActions(raw){
  return raw.slice(0,canvasHeaderActionLimit).flatMap(a=>{
   if(typeof a?.id!=="string"||!/^action-[a-z0-9-]{1,30}$/.test(a.id)||seen.has(a.id))return [];
   seen.add(a.id);
-  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:typeof a.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,a.icon)?a.icon:"",side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain",...(a.behavior==="dropdown"?{behavior:"dropdown"}:a.behavior==="store"&&typeof a.storeAction==="string"&&Object.hasOwn(canvasStoreActions,a.storeAction)?{behavior:"store",storeAction:a.storeAction}:{}),...(a.zone==="announcement"?{zone:"announcement"}:{}),...(a.menu&&typeof a.menu==="object"?{menu:cleanCanvasHeaderMenu(a.menu)}:{})}];
+  return [{id:a.id,label:s(a.label,48),subtitle:s(a.subtitle,60),href:canvasLink(a.href),icon:cleanCanvasIcon(a.icon),side:a.side==="before"?"before":"after",style:a.style==="button"?"button":"plain",...(a.behavior==="dropdown"?{behavior:"dropdown"}:a.behavior==="store"&&typeof a.storeAction==="string"&&Object.hasOwn(canvasStoreActions,a.storeAction)?{behavior:"store",storeAction:a.storeAction}:{}),...(a.zone==="announcement"?{zone:"announcement"}:{}),...(a.menu&&typeof a.menu==="object"?{menu:cleanCanvasHeaderMenu(a.menu)}:{})}];
  });
 }
 export function canvasHeaderSearchIcon(canvas,legacyMode){
@@ -124,7 +125,7 @@ export function cleanCanvasCart(raw={}){
 }
 const placement=["left","center","right"];
 export function cleanCanvasHeader(h={}){
-  const icons=Object.fromEntries(Object.entries(canvasIcons).map(([key,list])=>[key,one(h?.icons?.[key],list,list[0])]));
+  const icons=Object.fromEntries(Object.entries(canvasIcons).map(([key,list])=>[key,cleanCanvasIcon(h?.icons?.[key],list[0])]));
   const custom=Object.fromEntries(Object.keys(canvasIcons).flatMap(key=>{const url=canvasUrl(h?.custom?.[key]);return url?[[key,url]]:[];}));
   return {
     logo:canvasUrl(h?.logo), desktop:one(h?.desktop,placement,"left"),mobile:one(h?.mobile,placement,"center"),
@@ -175,7 +176,7 @@ function cleanCanvasCardStyle(raw={}){
     addLabel:s(raw?.addLabel,32).trim(),
     actionSide:one(raw?.actionSide,["front","back","both","hidden"],"back"),
     sharePlacement:one(raw?.sharePlacement,["inside","front","back","hidden"],"inside"),
-    shareIcon:one(raw?.shareIcon,canvasIcons.share,"Share2"),shareImage:canvasUrl(raw?.shareImage),
+    shareIcon:cleanCanvasIcon(raw?.shareIcon,"Share2"),shareImage:canvasUrl(raw?.shareImage),
     color:canvasColor(raw?.color,"#261935"),background:canvasColor(raw?.background,"#fff6eb"),
     ...palette(raw),...palette(raw,"backAppearance"),
     ...(raw?.badgeOne?{badgeOne:cleanCanvasCardBadge(raw.badgeOne)}:{}),...(raw?.badgeTwo?{badgeTwo:cleanCanvasCardBadge(raw.badgeTwo)}:{}),
@@ -240,7 +241,7 @@ export function cleanCanvasShelfPromo(raw={}){
    position:typeof raw?.position==="string"&&Object.hasOwn(canvasShelfPromoPositions,raw.position)?raw.position:"top-end",
    label:typeof raw?.label==="string"&&Object.hasOwn(canvasShelfPromoLabels,raw.label)?raw.label:"custom",
    text:s(raw?.text,45),show:raw?.show==="sale"?"sale":"all",compare:raw?.compare===true,
-   icon:typeof raw?.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,raw.icon)?raw.icon:"",
+   icon:cleanCanvasIcon(raw?.icon),
    appearance:cleanAppearance(raw?.appearance)};
 }
 // Display values only: never rewrite price fields or invent a saving.
@@ -274,7 +275,7 @@ export function cleanCanvasTiles(raw={}){
   if(typeof item?.id!=="string"||!/^tile-[a-z0-9-]{1,30}$/.test(item.id)||seen.has(item.id))return [];
   seen.add(item.id);
   return [{id:item.id,label:s(item.label,80),text:s(item.text,240),badge:s(item.badge,36),image:canvasUrl(item.image),alt:s(item.alt,120),
-    icon:typeof item.icon==="string"&&Object.hasOwn(canvasRetailIcons,item.icon)?item.icon:"",
+    icon:cleanCanvasIcon(item.icon),
     category:s(item.category,120),action:s(item.action,48),href:canvasLink(item.href),secondary:s(item.secondary,48),secondaryHref:canvasLink(item.secondaryHref),
     code:s(item.code,32).trim(),appearance:cleanAppearance(item.appearance)}];
  }):[];
@@ -291,7 +292,7 @@ export function cleanCanvasPanel(v){
 }
 export function cleanCanvasButton(v){
  return {style:one(v?.style,Object.keys(canvasButtonStyles),"filled"),
-  icon:typeof v?.icon==="string"&&Object.hasOwn(canvasHeaderActionIcons,v.icon)?v.icon:"",
+  icon:cleanCanvasIcon(v?.icon),
   ...(v?.menu?{menu:cleanCanvasHeaderMenu(v.menu)}:{})};
 }
 function parentDepth(blocks,parent,forbidden){
