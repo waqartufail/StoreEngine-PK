@@ -1,3 +1,5 @@
+import {chineseScreenText} from "./manualChineseScreenLocale.mjs";
+import {chineseMarketplaceFieldText} from "./manualChineseMarketplaceLocale.mjs";
 import {spanishScreenText} from "./manualSpanishScreenLocale.mjs";
 import {spanishMarketplaceFieldText} from "./manualSpanishMarketplaceLocale.mjs";
 import {frenchScreenText} from "./manualFrenchScreenLocale.mjs";
@@ -27,7 +29,7 @@ export function buildGuideLocalePlan({steps,details=[],mapping=null,lang="en"}){
  const slots=[];
  const add=(id,en,authored)=>{
   if(!nonempty(en))return;
-  const offline=(lang==='es'?(spanishScreenText(en)||spanishMarketplaceFieldText(en)):null)||(lang==='fr'?(frenchScreenText(en)||frenchMarketplaceFieldText(en)):null)||(lang==='hi'?(hindiScreenText(en)||hindiMarketplaceFieldText(en)):null)||(lang==='ar'?(arabicScreenText(en)||arabicMarketplaceFieldText(en)):null)||(lang==='ur'?(urduScreenText(en)||urduMarketplaceFieldText(en)):null)||marketplaceGuideLocale(en,lang)||baseGuideLocale(en,lang)||productModuleLocale(en,lang)||productFieldLocale(en,lang)||paymentAuthoredText(en,lang)||productRuleLocale(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null)||(id.startsWith("step:")?authoredHeading(en,lang):null);
+  const offline=(lang==='zh'?(chineseScreenText(en)||chineseMarketplaceFieldText(en)):null)||(lang==='es'?(spanishScreenText(en)||spanishMarketplaceFieldText(en)):null)||(lang==='fr'?(frenchScreenText(en)||frenchMarketplaceFieldText(en)):null)||(lang==='hi'?(hindiScreenText(en)||hindiMarketplaceFieldText(en)):null)||(lang==='ar'?(arabicScreenText(en)||arabicMarketplaceFieldText(en)):null)||(lang==='ur'?(urduScreenText(en)||urduMarketplaceFieldText(en)):null)||marketplaceGuideLocale(en,lang)||baseGuideLocale(en,lang)||productModuleLocale(en,lang)||productFieldLocale(en,lang)||paymentAuthoredText(en,lang)||productRuleLocale(en,lang)||(lang==="roman"?(romanMandatoryText(en)||romanGuideText(en)):null)||(id.startsWith("step:")?authoredHeading(en,lang):null);
   const native=lang==="en"?en:nonempty(offline)?offline:nonempty(authored)&&authored!==en?authored:null;
   slots.push({id,en,native});
  };
