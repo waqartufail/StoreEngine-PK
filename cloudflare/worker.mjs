@@ -662,6 +662,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
+    const certificatePaid=accessShop.status==="Active"&&typeof accessShop.plan==="string"&&!!accessShop.plan.trim()&&accessShop.plan!=="Trial"&&(!accessShop.expiresAt||Date.parse(accessShop.expiresAt)>Date.now());
+    if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck"].includes(api)&&!certificatePaid)fail("An active paid plan is required for certificates.",403);
     if(api==="/admin/certificate-document"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Certificate document requires a live connection.",409);
@@ -672,9 +674,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Certificate recheck requires a live connection.",409);
       await throttle(db,"certificate-recheck:"+accessShop.id,30);
-      if(Object.keys(b||{}).length)fail("Unexpected certificate recheck fields.",400);
+      if(Object.keys(b||{}).some(k=>k!=="language"))fail("Unexpected certificate recheck fields.",400);
       const steps=await readManualProgress(db,accessShop);
-      await issueEligibleCertificates(db,env,accessShop,steps);
+      await issueEligibleCertificates(db,env,accessShop,steps,{},b.language);
       return certificationStatus(db,env,accessShop,steps,state);
     }
     if(api==="/admin/certification-status"&&method==="GET"){
