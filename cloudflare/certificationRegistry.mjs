@@ -1,4 +1,5 @@
 import {certificateLanguages,defaultCertificateLanguage,certificateLocale,issuedCertificateLocale} from "../checkout-service/certificateLocales.mjs";
+import {candidateCertificationCoverage} from "../frontend/src/manualCertificationCoverage.mjs";
 import {manualLearningProgress} from "./manualLearningProgress.mjs";
 import {readManualProgress} from "./manualProgress.mjs";
 import {certificationCatalog,evaluateCertification,certificationCoverageFor} from "../checkout-service/manualCertification.mjs";
@@ -18,6 +19,15 @@ export async function initCertificates(db){
  db.prepare("CREATE TABLE IF NOT EXISTS certification_email_outbox (certificate_id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, email TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0)")
  ]);
 }
+function effectiveCoverage(policy,environment){
+ const existing=certificationCoverageFor(policy,environment);
+ if(existing||policy.gate!=="manual"||!["DEV","QA"].includes(environment))return existing;
+ const candidate=candidateCertificationCoverage[policy.key];
+ if(!candidate?.screens?.length||candidate.missingGuides.length)return null;
+ const required=candidate.screens.flatMap(s=>s.steps.filter(t=>t.mandatoryRule?.required).map(t=>t.progressKey));
+ if(!required.length||required.some(k=>!k))return null;
+ return {testPilot:true,policyKey:policy.key,requiredSteps:[...new Set(required)]};
+}
 export async function certificationStatus(db,env,shop,steps=null,state=null,language=defaultCertificateLanguage){
  const locale=certificateLocale(language);
  await initCertificates(db);
@@ -28,16 +38,16 @@ export async function certificationStatus(db,env,shop,steps=null,state=null,lang
  const learningProgress=state?manualLearningProgress(state,shop,steps):null;
  const identityReady=Boolean(String(shop.adminName||"").trim()&&String(shop.brand?.name||shop.name||"").trim()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(shop.adminEmail||shop.email||"").trim()));
  const policies=certificationCatalog.map(policy=>{
-  const eligibility=evaluateCertification({policy,coverage:certificationCoverageFor(policy,environment),steps,verification:null,environment});
+  const eligibility=evaluateCertification({policy,coverage:effectiveCoverage(policy,environment),steps,verification:null,environment});
   const row=issued.find(r=>r.policy_key===policy.key);
   const blockers=[...eligibility.blockers,...(!identityReady?["Recipient, store name or email missing"]:[]),...(row?.revoked_at?["Certificate revoked"]:[])];
   return {...policy,localizedTitle:locale.titles[policy.id],...eligibility,eligible:blockers.length===0,blockers,issued:row&&!row.revoked_at?row:null};
  });
- return {environment,issued,learningProgress,certificateLanguage:locale.language,defaultCertificateLanguage,certificateLanguages,certificateDirection:locale.dir,policies};
+ return {environment,issued,recipient:shop.adminName||"",store:shop.brand?.name||shop.name||"",learningProgress,certificateLanguage:locale.language,defaultCertificateLanguage,certificateLanguages,certificateDirection:locale.dir,policies};
 }
 // Only trusted server code may supply verified evidence, never request bodies.
 // Coverage remains closed until approved canonical guide requirements are registered.
-export async function issueEligibleCertificates(db,env,shop,steps,verificationByKey={},language=defaultCertificateLanguage){
+export async function issueEligibleCertificates(db,env,shop,steps,verificationByKey={},language=defaultCertificateLanguage,policyKey=null){
  const environment=certificateEnvironment(env);
  const issuedLanguage=issuedCertificateLocale(language).language;
  const email=String(shop.adminEmail||shop.email||"").trim();
@@ -45,7 +55,8 @@ export async function issueEligibleCertificates(db,env,shop,steps,verificationBy
  if(!recipient||!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return [];
  const issued=[];
  for(const policy of certificationCatalog){
- const result=evaluateCertification({policy,coverage:certificationCoverageFor(policy,environment),steps,verification:verificationByKey[policy.key],environment});
+ if(policyKey&&policy.key!==policyKey)continue;
+ const result=evaluateCertification({policy,coverage:effectiveCoverage(policy,environment),steps,verification:verificationByKey[policy.key],environment});
  if(!result.eligible)continue;
  await initCertificates(db);
  const id="BZ-"+environment+"-"+crypto.randomUUID(),now=new Date().toISOString();
