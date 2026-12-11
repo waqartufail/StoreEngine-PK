@@ -208,3 +208,65 @@ test("a screenshot from an unlisted reference goes only to the opted-in vision r
   assert.equal(visionCalls,1);
  }finally{db.sql.close();}
 });
+
+test("OpenAI Design never falls back to Meta and distinguishes missing config, provider failures and usable designs",async t=>{
+ const db=new DB(),calls=[];
+ const proposal={title:"Fashion sample",palette:"editorial",sections:[
+   {type:"hero",label:"Winter collection"},{type:"tiles",label:"Categories",tiles:["Women","Men"]},{type:"shelf",label:"New arrivals"}
+ ]};
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",
+   WORKSPACE_DESIGN_AI_PROVIDER:"openai",WORKSPACE_DESIGN_OPENAI_WEB_SEARCH:"true",
+   AI:{run:async()=>assert.fail("A Design request must not call Meta")}};
+ let status=200,invalid=false;
+ const wrap=(content,extra=[])=>({status:"completed",output:[...extra,{type:"message",role:"assistant",content}]});
+ t.mock.method(globalThis,"fetch",async(url,opts)=>{
+   assert.equal(url,"https://api.openai.com/v1/responses");
+   assert.equal(opts.redirect,"error");assert.equal(opts.headers.Authorization,"Bearer "+env.BUILDZY_OPENAI_API_KEY);
+   const request=JSON.parse(opts.body);
+   assert.equal(request.store,false);assert.equal(request.model,"gpt-5.4-mini");
+   calls.push(request);
+   if(status!==200)return new Response("provider detail that must not leak",{status});
+   if(request.tools){
+     assert.deepEqual(request.tools[0].filters.allowed_domains,["merchantfashion.com"]);
+     assert.doesNotMatch(request.input,/not-for-model|private-catalog/);
+     return Response.json(wrap([{type:"output_text",text:"Navigation and seasonal categories.",annotations:[
+       {type:"url_citation",url:"https://merchantfashion.com/collections?secret=not-for-ui"},
+       {type:"url_citation",url:"https://unrelated.example/"}
+     ]}],[{type:"web_search_call",status:"completed"}]));
+   }
+   if(request.input==="Synthetic Buildzy OpenAI connection test.")return Response.json(wrap([{type:"output_text",text:"OK"}]));
+   assert.equal(request.text.format.type,"json_object");
+   assert.doesNotMatch(request.input[0].content[0].text,/not-for-model|private-catalog/);
+   return Response.json(wrap([{type:"output_text",text:JSON.stringify(invalid?{sections:[]}:proposal)}]));
+ });
+ const request={mode:"design",confirm:true,question:"Design a store like https://www.merchantfashion.com/shop?token=not-for-model",products:["private-catalog"]};
+ try{
+   const statusView=await workspaceHelpAI(env,16,"GET");
+   assert.equal(statusView.aiAvailable,true);
+   assert.equal(statusView.designAvailable,false);
+   assert.equal((await workspaceHelpAI(env,16,"POST",request)).status,"design-openai-not-configured");
+   assert.equal(calls.length,0);
+   env.BUILDZY_OPENAI_API_KEY="sk-proj-stub-test-only-134566789-abcdef";
+   assert.equal((await workspaceHelpAI(env,16,"GET")).designAvailable,true);
+   await assert.rejects(workspaceHelpAI(env,16,"POST",{...request,confirm:false}),{status:400});
+   assert.equal(calls.length,0);
+   const result=await workspaceHelpAI(env,16,"POST",request);
+   assert.equal(result.designProvider,"OpenAI");
+   assert.deepEqual(result.referenceSources,["https://merchantfashion.com/"]);
+   assert.equal(calls.length,2);
+   assert.match(calls[1].input[0].content[0].text,/Navigation and seasonal categories/);
+   assert.doesNotMatch(JSON.stringify(result),/not-for-ui|sk-proj/);
+   const image="data:image/jpeg;base64,/9j/AA==";
+   const revised=await workspaceHelpAI(env,16,"POST",{mode:"revise-design",question:"Match this screenshot",confirm:true,designContext:proposal,referenceImage:image});
+   assert.equal(revised.status,"design-revised");assert.equal(revised.referenceImageUsed,true);
+   assert.deepEqual(calls.at(-1).input[0].content[1],{type:"input_image",image_url:image,detail:"high"});
+   status=401;
+   assert.deepEqual(await workspaceHelpAI(env,16,"POST",{...request,question:"A fashion store"}),{status:"design-provider-auth",answer:null});
+   status=429;
+   assert.deepEqual(await workspaceHelpAI(env,16,"POST",{...request,question:"A fashion store"}),{status:"design-provider-quota",answer:null});
+   status=200;invalid=true;
+   assert.equal((await workspaceHelpAI(env,16,"POST",{...request,question:"A fashion store"})).status,"design-unusable");
+   const test=await aiProviderStatus(env,"POST",{operation:"probe-design",confirm:true});
+   assert.equal(test.probe,"Passed");assert.equal(test.designConfigured,true);
+ }finally{db.sql.close();}
+});

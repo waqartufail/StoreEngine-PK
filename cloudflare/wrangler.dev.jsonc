@@ -10,6 +10,8 @@
   "vars": {
     "CUSTOM_DOMAIN_SELF_SERVICE": "false",
     "WORKSPACE_HELP_AI_ENABLED": "true",
+    "WORKSPACE_DESIGN_AI_PROVIDER": "openai",
+    "WORKSPACE_DESIGN_OPENAI_WEB_SEARCH": "true",
     "WORKSPACE_HELP_VISION_MODEL": "@cf/qwen/qwen3.8-27b",
     "WORKSPACE_HELP_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "PAGES_ORIGIN": "https://storeengine-dev-web.pages.dev",

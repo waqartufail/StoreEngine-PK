@@ -71,3 +71,16 @@ draft. Nothing is saved or published by generating, revising or previewing.
 Merchants can attach a screenshot of any public storefront while giving a design brief. This is optional and does not reduce the 3,000-character prompt allowance. The browser downsizes and re-encodes the screenshot, removing file metadata. Buildzy sends the image only when the merchant presses Generate or Update, using the DEV Workers AI visual model. It is not saved into the store design or used as store artwork. The URL pasted into a brief is *not* opened; screenshot evidence and previously reviewed patterns are labeled separately. If screenshot analysis fails, the design is not silently replaced by a starter.
 
 A reference design opens as an unsaved Canvas draft. It can replace navigation, search layout and the announcement bar with native Buildzy controls, while retaining existing store records. Reference logos and imagery are never copied; reuse of the merchant's current logo and photos is opt-in in the reference workflow. Category links are created only for matches in the published catalog, and missing categories, tags and artwork are surfaced in preview. Structured requests can apply product card styling, product page colors and real footer colors without replacing footer links, catalog filters, product behavior, orders, inventory, payments or checkout. Review before Save draft and Publish design.
+
+### OpenAI engine for Buildzy Design (DEV)
+
+DEV selects OpenAI GPT-5.4 mini for **Launch Studio → Buildzy AI**, with no automatic provider or template fallback. The floating Help Assistant and the separate AI Center retain their existing engines. Add a project API key with billing and model access to the Cloudflare API Worker as a secret (not a plaintext variable):
+
+```sh
+cd cloudflare
+npx wrangler secret put BUILDZY_OPENAI_API_KEY --config wrangler.dev.jsonc
+```
+
+Enter the key only at the secure CLI prompt. Do not add it to Git, chat, browser settings, or a merchant account. Then use **Executive → AI provider → Test OpenAI Design connection**. This runs one synthetic API request and can consume quota. If the secret is missing, Generate is disabled with an explanation. If OpenAI refuses, is unavailable, or returns an invalid design, the existing preview and prompt are retained. A reviewed starter opens only through its separately labeled button.
+
+For an eligible public URL without a screenshot, DEV may request one OpenAI web search restricted to the public reference domain. Only the domain is sent for this lookup, never the URL path/query or tenant data. It consumes a separate capped AI request. The preview only credits a web source if the search completed and returned a citation on that domain. This is text research, not browser rendering or an exact visual copy. Screenshots use image input, and designs are validated as editable Canvas settings, not arbitrary HTML. Requests do not store OpenAI Responses objects (`store: false`). No automatic publishing, external asset copying, catalog mutations, or changes to checkout.

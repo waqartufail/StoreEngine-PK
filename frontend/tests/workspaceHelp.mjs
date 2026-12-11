@@ -24,30 +24,31 @@ try{
  for(const width of [1360,390]){
   const ctx=await browser.newContext({viewport:{width,height:880},hasTouch:width<600,isMobile:width<600});
   const page=await ctx.newPage(),errors=[],requests=[];page.setDefaultTimeout(10000);page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
-  let providerUp=width>600;
+  let providerUp=width>600,openAIKeyReady=true;
   await ctx.route("https://help.test/**",async route=>{
    const path=new URL(route.request().url()).pathname,method=route.request().method();
    if(["/admin","/executive","/staff"].includes(path))return route.fulfill({contentType:"text/html",body:html});
    if(path==="/help.js")return route.fulfill({contentType:"application/javascript",body:js});
    if(path==="/help.css")return route.fulfill({contentType:"text/css",body:css});
    if(path==="/api/admin/workspace-help"){
-    if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp,referenceImageAvailable:providerUp}});
+    if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp,designAvailable:providerUp&&openAIKeyReady,designProvider:"OpenAI",referenceWebAvailable:openAIKeyReady,referenceImageAvailable:providerUp&&openAIKeyReady}});
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
+     if(body.mode==="design"&&body.question.includes("fail-demo"))return route.fulfill({json:{status:"design-provider-unavailable",answer:null}});
      if(body.referenceImage){
        assert.match(body.referenceImage,/^data:image\/jpeg;base64,/);
-       return route.fulfill({json:{status:"design-proposed",referenceImageUsed:true,proposal:{title:"Reference-led tea design",palette:"editorial",
+       return route.fulfill({json:{status:"design-proposed",designProvider:"OpenAI",referenceImageUsed:true,proposal:{title:"Reference-led tea design",palette:"editorial",
          header:{sticky:true,mega:true,departments:[{label:"Tea",categories:["Black Tea"]},{label:"Unmatched",categories:["Tea gifts"]}]},
          sections:[{type:"hero",label:"Tea for Winter"},{type:"tiles",label:"Shop tea",tiles:["Black Tea","Tea gifts"],portrait:true},{type:"shelf",label:"Latest tea"}]}}});
      }
      if(body.mode==="revise-design"){
        if(body.question==="Simulate unavailable revision")return route.fulfill({status:503,json:{message:"Offline"}});
        assert.equal(body.designContext.sections[0].label,"Tea for Quiet Mornings");
-       return route.fulfill({json:{status:"design-revised",proposal:{...body.designContext,palette:"warm",sections:[
+       return route.fulfill({json:{status:"design-revised",designProvider:"OpenAI",proposal:{...body.designContext,palette:"warm",sections:[
          {...body.designContext.sections[0],label:"Tea for Slow Evenings"},...body.designContext.sections.slice(1)
        ]}}});
      }
-     if(body.mode==="design")return route.fulfill({json:{status:"design-proposed",proposal:{title:"Warm botanical tea store",palette:"natural",sections:[
+     if(body.mode==="design")return route.fulfill({json:{status:"design-proposed",designProvider:"OpenAI",proposal:{title:"Warm botanical tea store",palette:"natural",sections:[
        {type:"hero",label:"Tea for Quiet Mornings",text:"Make the first sip count."},
        {type:"shelf",label:"Loose Leaf Favourites",source:"tag",tag:"Loose Leaf",desktop:3,mobile:1,quickView:true},
        {type:"section",label:"Our Tea Ritual",text:"Brew one pot at a time."}
@@ -218,6 +219,15 @@ try{
   assert.equal(await studio.isVisible(),false);
   await chooseStudio("Buildzy AI");
   assert.equal(await prompt.inputValue(),"A draft to keep while switching tools.");
+  const failedBrief="Build my store like https://www.junaidjamshed.com/; fail-demo";
+  await prompt.fill(failedBrief);
+  await button("Generate design",studio).click();
+  await studio.getByText(/No starter was substituted/).waitFor();
+  assert.equal(await prompt.inputValue(),failedBrief);
+  assert.equal(await studio.getByText("Reviewed starter · Not AI-generated",{exact:true}).count(),0);
+  await button("Use reviewed starter instead (not AI)",studio).click();
+  await studio.getByText("Reviewed starter · Not AI-generated",{exact:true}).waitFor();
+  page.once("dialog",dialog=>dialog.accept());await button("Start over",studio).click();
   const fullBrief="Create a tea shop with a welcoming hero and shelves. ".repeat(60).slice(0,2988)+"Ending note.";
   assert.equal(fullBrief.length,3000);await prompt.fill(fullBrief);
   assert.equal(await prompt.evaluate(el=>el.maxLength),3000);
@@ -227,6 +237,7 @@ try{
   const designPreview=studio.getByRole("region",{name:"Design preview",exact:true});
   await designPreview.getByRole("heading",{name:"Tea for Quiet Mornings",exact:true}).waitFor();
   await designPreview.getByText("Morning Blend",{exact:true}).waitFor();
+  await designPreview.getByText("AI-generated · OpenAI",{exact:true}).waitFor();
   assert.equal(requests.at(-1).question,fullBrief);
   await button("Mobile",designPreview).click();
   const mobileFrame=designPreview.getByLabel("Mobile storefront preview", {exact:true});
@@ -266,6 +277,12 @@ try{
   await canvas.getByText(/Header and navigation updated in this draft/).first().waitFor();
   await canvas.getByText("Tea for Winter",{exact:true}).first().waitFor();
 
+  openAIKeyReady=false;
+  await page.goto("https://help.test/admin?openai=unconfigured#launchStudioAI");
+  await studio.getByText(/OpenAI isn’t connected for Buildzy Design/).waitFor();
+  await studio.getByRole("textbox",{name:"Describe your store"}).fill("Build a shop guided by https://www.junaidjamshed.com/");
+  assert.equal(await button("Generate design",studio).isDisabled(),true);
+  assert.equal(await button("Use reviewed starter instead (not AI)",studio).isEnabled(),true);
   await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();

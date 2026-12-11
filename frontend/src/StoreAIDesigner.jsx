@@ -10,6 +10,21 @@ import {api,money} from "./ui";
 import "./storeAIDesigner.css";
 
 const maxPrompt=AI_CANVAS_PROMPT_LIMIT;
+const failures={
+ "design-openai-not-configured":"OpenAI isn’t configured by the platform owner. Your prompt is still here.",
+ "design-provider-auth":"OpenAI rejected the connection. Ask the platform owner to check its API credentials and model access.",
+ "design-provider-quota":"OpenAI’s rate or billing limit was reached. Your draft hasn’t changed.",
+ "design-provider-unavailable":"The AI provider couldn’t complete this request. No starter was substituted.",
+ "design-unusable":"AI answered, but didn’t return a usable Buildzy design. No starter was substituted.",
+ "design-refused":"AI declined this brief. Try rephrasing it. No starter was substituted.",
+ "restricted":"Remove passwords, payment details or other private information before continuing.",
+ "reference-image-unavailable":"Screenshot analysis isn’t available. Your image and prompt haven’t changed.",
+};
+function safeResearchSources(value){
+ if(!Array.isArray(value))return [];
+ return value.slice(0,2).flatMap(v=>{try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&u.pathname==="/"&&!u.search&&!u.hash?[u.origin+"/"]:[];}catch{return [];}});
+}
+
 const prompts=[
  ["Beauty store","Create an Ulta-inspired beauty homepage. Use a warm palette, a campaign hero, category tiles for Makeup, Skincare, Hair and Fragrance, then New Arrivals and Beauty Deals product shelves."],
  ["Tea & wellness","Design a calm tea shop homepage in sage and cream. Add a welcome hero, tiles for Black Tea, Green Tea and Gift Sets, a New Arrivals shelf and a short section about our tea ritual."],
@@ -67,12 +82,12 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
  }
  const [prompt,setPrompt]=useState(""),[language,setLanguage]=useState("en"),[device,setDevice]=useState("desktop"),
    [versions,setVersions]=useState([]),[available,setAvailable]=useState(null),[busy,setBusy]=useState(false),
-   [message,setMessage]=useState("");
+   [message,setMessage]=useState(""),[engine,setEngine]=useState(""),[webAvailable,setWebAvailable]=useState(false);
  const current=versions.at(-1),previewProducts=publicProducts||products;
  const unmatched=current?aiDraftUnmatched(current.proposal,previewProducts):null;
  useEffect(()=>{
    mounted.current=true;headline.current?.focus();
-   api("/admin/workspace-help").then(value=>{if(mounted.current){setAvailable(value?.aiAvailable===true);setVisionAvailable(value?.referenceImageAvailable===true);}}).catch(()=>{if(mounted.current)setAvailable(false);});
+   api("/admin/workspace-help").then(value=>{if(mounted.current){setAvailable((value?.designAvailable??value?.aiAvailable)===true);setVisionAvailable(value?.referenceImageAvailable===true);setEngine(value?.designProvider==="OpenAI"?"OpenAI":"");setWebAvailable(value?.referenceWebAvailable===true);}}).catch(()=>{if(mounted.current)setAvailable(false);});
    return()=>{mounted.current=false;};
  },[]);
  useEffect(()=>{
@@ -85,12 +100,12 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
  async function submit(e){
    e.preventDefault();
    const question=prompt.trim();
-   if(!question||working.current||imageBusy||available===null)return;
+   if(!question||working.current||imageBusy||available!==true)return;
    if(isPrivateHelpQuestion(referenceForProvider(question))){setMessage("Remove passwords, payment details or other private information before continuing.");return;}
    const reference=helpReference(question);
    working.current=true;setBusy(true);setMessage("");
    try{
-     let proposal=null,generated=false,status="",imageUsed=false;
+     let proposal=null,status="",imageUsed=false,provider="",sources=[];
      if(available){
        try{
          const reply=await api("/admin/workspace-help","POST",{mode:current?"revise-design":"design",question,
@@ -98,12 +113,13 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
          if(reply?.status===(current?"design-revised":"design-proposed"))proposal=validateAICanvasDraft(reply.proposal);
          imageUsed=reply?.referenceImageUsed===true;
          if(image&&!imageUsed)proposal=null;
-         generated=!!proposal;
+         provider=reply?.designProvider==="OpenAI"?"OpenAI":"";
+         sources=safeResearchSources(reply?.referenceSources);
+         if(!proposal)status=failures[reply?.status]||"";
        }catch(err){if(err?.status===429)status="The AI usage limit has been reached.";}
      }
      if(!mounted.current)return;
      if(!proposal&&image){setMessage(status||"The screenshot couldn’t be analyzed. Nothing changed. Retry, or remove the screenshot to generate from your brief only.");return;}
-     if(!proposal&&!current)proposal=reviewedReferenceDraft(reference.known?.id);
      if(proposal){
        proposal=applyAICanvasBrief(proposal,question);
        const cleanStart=!current&&(reference.hasUrl||reference.known||imageUsed);
@@ -116,11 +132,21 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
        setMessage("No visible change was made. Try naming the section and the exact change you want.");return;
      }
      const usedUrl=current?.usedUrl||reference.hasUrl;
-     setVersions(old=>[...old.slice(-9),{proposal,generated,usedUrl,imageUsed:imageUsed||current?.imageUsed,referencePreview:imageUsed?image?.data:current?.referencePreview}]);setPrompt("");setImage(null);
+     if(!reference.hasUrl&&!sources.length)sources=current?.sources||[];
+     setVersions(old=>[...old.slice(-9),{proposal,generated:true,provider,usedUrl,sources,imageUsed:imageUsed||current?.imageUsed,referencePreview:imageUsed?image?.data:current?.referencePreview}]);setPrompt("");setImage(null);
      setMessage(current?"Preview updated. Nothing was saved or published.":"Preview ready. Nothing was saved or published.");
    }finally{
      working.current=false;if(mounted.current)setBusy(false);
    }
+ }
+ const knownStarter=!current&&!image?helpReference(prompt).known:null;
+ function useStarter(){
+   if(isPrivateHelpQuestion(referenceForProvider(prompt))){setMessage(failures.restricted);return;}
+   const template=applyAICanvasBrief(reviewedReferenceDraft(knownStarter?.id),prompt);
+   const proposal=template&&validateAICanvasDraft({...template,header:template.header||{departments:[]},freshMedia:!reuseMedia,hideWelcome:true});
+   if(!proposal)return;
+   setVersions([{proposal,generated:false,usedUrl:helpReference(prompt).hasUrl}]);setPrompt("");
+   setMessage("Manual starter opened. No AI design was generated.");
  }
  function example(value){setPrompt(value);input.current?.focus();}
  function startOver(){if(current&&!window.confirm("Discard this unsaved design preview and start over?"))return;setVersions([]);setPrompt("");setImage(null);setReuseMedia(false);setMessage("");input.current?.focus();}
@@ -145,19 +171,20 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
       <label>Upload a reference screenshot<input type="file" accept="image/png,image/jpeg" disabled={busy||imageBusy||!visionAvailable} onChange={e=>{const file=e.target.files?.[0];e.target.value="";pickImage(file);}}/></label>
       {available!==null&&!visionAvailable&&<small>Screenshot analysis is not enabled in this environment. You can still describe your design.</small>}
       {image&&<div><img src={image.data} alt="Attached reference screenshot"/><button type="button" disabled={busy||imageBusy} onClick={()=>setImage(null)}>Remove screenshot</button></div>}
-      <small>Use any public store’s desktop or mobile screenshot. A URL alone isn’t opened. Remove anything private before uploading; screenshot content is sent to AI for analysis, not used as storefront artwork.</small>
+      <small>Use any public store’s desktop or mobile screenshot. {webAvailable?"Buildzy can research the public domain in a link, but only a screenshot provides a visual reference.":"A URL alone isn’t opened."} Remove anything private before uploading; screenshot content is sent to AI for analysis, not used as storefront artwork.</small>
       {!current&&<label><input type="checkbox" checked={reuseMedia} disabled={busy} onChange={e=>setReuseMedia(e.target.checked)}/> Reuse my current logo and photos in a reference design</label>}
     </fieldset>
-    <p className="bzAIPrivacy" id={noteId}>When AI is available, Generate or Update sends this prompt{current?" and the current design proposal":""} to AI. Your product, order and customer records are not sent.</p>
-    <button type="submit" className="bzAIGenerate" disabled={busy||imageBusy||available===null||!prompt.trim()}><Sparkles size={18}/>{busy?"Designing…":current?"Update design":"Generate design"}</button>
-    {available===false&&<p className="bzAIFeedback">AI is unavailable right now. You can still preview a reviewed Ulta, Sephora or J.-inspired starter.</p>}
+    <p className="bzAIPrivacy" id={noteId}>When AI is available, Generate or Update sends this prompt{current?" and the current design proposal":""} to {engine||"AI"}. {webAvailable?"The model may research a public reference domain you include. ":""}Your product, order and customer records are not sent.</p>
+    <button type="submit" className="bzAIGenerate" disabled={busy||imageBusy||available!==true||!prompt.trim()}><Sparkles size={18}/>{busy?"Designing…":current?"Update design":"Generate design"}</button>
+    {available===false&&<p className="bzAIFeedback">{engine==="OpenAI"?"OpenAI isn’t connected for Buildzy Design. The platform owner can configure it in Executive → AI provider.":"AI is unavailable right now."}</p>}
+    {knownStarter&&<button type="button" className="bzAIBack" disabled={busy||imageBusy} onClick={useStarter}>Use reviewed starter instead (not AI)</button>}
     {message&&<p role="status" className="bzAIFeedback">{message}</p>}
    </form>
    <section className="bzAIPreview" aria-label="Design preview">
     <header><div><span>PREVIEW · NOT PUBLISHED</span><h3>{current?current.proposal.title:"Your storefront preview"}</h3></div>
      <div className="bzAIDevices" role="group" aria-label="Preview device"><button type="button" aria-pressed={device==="desktop"} onClick={()=>setDevice("desktop")}><Monitor size={17}/> Desktop</button><button type="button" aria-pressed={device==="mobile"} onClick={()=>setDevice("mobile")}><Smartphone size={17}/> Mobile</button></div>
     </header>
-    {current?<><div className="bzAIPreviewNote"><span>{current.generated?"AI design":"Reviewed starter · Not AI-generated"}</span>{current.imageUsed?<small>Based on the attached screenshot, not a live site inspection.</small>:current.usedUrl&&<small>Reference URL wasn’t inspected. Add a screenshot for visual matching.</small>}
+    {current?<><div className="bzAIPreviewNote"><span>{current.generated?(current.provider?"AI-generated · "+current.provider:"AI-generated design"):"Reviewed starter · Not AI-generated"}</span>{current.imageUsed?<small>Based on the attached screenshot, not a live site inspection.</small>:current.sources?.length?<small>Public reference researched: {current.sources.map(url=><a key={url} href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname} </a>)}. Add a screenshot for visual matching.</small>:current.usedUrl&&<small>No verified web research for this draft. Add a screenshot for visual matching.</small>}
       <small>Draft includes: Home sections{current.proposal.header?", header and navigation":""}{current.proposal.catalogStyle?", product card styling":""}{current.proposal.productStyle?", product page colors":""}{current.proposal.footerStyle?", actual footer colors":""}. Catalog filters, product behavior, existing footer links and checkout stay unchanged.</small>
       {current.proposal.freshMedia&&<small>Needs your artwork: upload original campaign and category photos in Canvas. No reference photos are copied.</small>}
       {!!unmatched?.categories.length&&<small>Needs catalog mapping: {unmatched.categories.join(", ")}. Unmatched labels don’t create fake links or products.</small>}
