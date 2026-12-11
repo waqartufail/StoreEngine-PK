@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {api} from "./ui";
 import CertificateDesign from "./CertificateDesign";
-import {certificateCatalog} from "../../checkout-service/manualCertification.mjs";
+import {certificationCatalog} from "../../checkout-service/manualCertification.mjs";
 import {certificateLanguages,defaultCertificateLanguage,requireCertificateLanguage,issuedCertificateLocale} from "../../checkout-service/certificateLocales.mjs";
 import "./certificateDocument.css";
 const path=(id,language)=>"/admin/certificate-document?"+new URLSearchParams({id,language});
@@ -23,7 +23,7 @@ export default function CertificateDocumentPage(){
   api(path(selected,language)).then(data=>{if(run===epoch.current&&data?.id===selected&&data.language===language)setRecord(data);}).catch(e=>{if(run===epoch.current)setMessage(e.message)}).finally(()=>{if(run===epoch.current)setBusy(false)});
   return()=>{++epoch.current};
  },[selected,language]);
- const policy=record&&certificateCatalog.find(p=>p.key===record.policyKey);
+ const policy=record&&certificationCatalog.find(p=>p.key===record.policyKey);
  const locale=issuedCertificateLocale(language);
  const chooseLanguage=value=>{++epoch.current;setRecord(null);setLanguage(requireCertificateLanguage(value));};
  const chooseRecord=value=>{++epoch.current;setRecord(null);setSelected(value);};
