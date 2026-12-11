@@ -14,6 +14,7 @@ export async function initCertificates(db){
  await db.batch([
  db.prepare("CREATE TABLE IF NOT EXISTS manual_guide_progress (store_id INTEGER NOT NULL, step_key TEXT NOT NULL, PRIMARY KEY(store_id,step_key))"),
  db.prepare("CREATE TABLE IF NOT EXISTS certification_registry (id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, policy_key TEXT NOT NULL, environment TEXT NOT NULL, title TEXT NOT NULL, provider TEXT NOT NULL, recipient TEXT NOT NULL, store_name TEXT NOT NULL, issued_at TEXT NOT NULL, revoked_at TEXT, UNIQUE(store_id,policy_key,environment))"),
+ db.prepare("CREATE TABLE IF NOT EXISTS certification_issued_language (certificate_id TEXT PRIMARY KEY, language TEXT NOT NULL)"),
  db.prepare("CREATE TABLE IF NOT EXISTS certification_email_outbox (certificate_id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, email TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0)")
  ]);
 }
@@ -22,8 +23,8 @@ export async function certificationStatus(db,env,shop,steps=null,state=null,lang
  await initCertificates(db);
  if(!steps)steps=await readManualProgress(db,shop);
  const environment=certificateEnvironment(env);
- const rows=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at,revoked_at FROM certification_registry WHERE store_id=? AND environment=? ORDER BY issued_at DESC").bind(shop.id,environment).all();
- const issued=rows.results||[];
+ const rows=await db.prepare("SELECT r.*, COALESCE(l.language,'en') AS language FROM certification_registry r LEFT JOIN certification_issued_language l ON l.certificate_id=r.id WHERE r.store_id=? AND r.environment=? ORDER BY r.issued_at DESC").bind(shop.id,environment).all();
+ const issued=(rows.results||[]).map(row=>({...row,title:issuedCertificateLocale(row.language).titles[certificationCatalog.find(p=>p.key===row.policy_key)?.id]||row.title}));
  const learningProgress=state?manualLearningProgress(state,shop,steps):null;
  const identityReady=Boolean(String(shop.adminName||"").trim()&&String(shop.brand?.name||shop.name||"").trim()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(shop.adminEmail||shop.email||"").trim()));
  const policies=certificationCatalog.map(policy=>{
@@ -36,8 +37,9 @@ export async function certificationStatus(db,env,shop,steps=null,state=null,lang
 }
 // Only trusted server code may supply verified evidence, never request bodies.
 // Coverage remains closed until approved canonical guide requirements are registered.
-export async function issueEligibleCertificates(db,env,shop,steps,verificationByKey={}){
+export async function issueEligibleCertificates(db,env,shop,steps,verificationByKey={},language=defaultCertificateLanguage){
  const environment=certificateEnvironment(env);
+ const issuedLanguage=issuedCertificateLocale(language).language;
  const email=String(shop.adminEmail||shop.email||"").trim();
  const recipient=String(shop.adminName||"").trim(),name=String(shop.brand?.name||shop.name||"").trim();
  if(!recipient||!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return [];
@@ -49,6 +51,7 @@ export async function issueEligibleCertificates(db,env,shop,steps,verificationBy
  const id="BZ-"+environment+"-"+crypto.randomUUID(),now=new Date().toISOString();
  await db.batch([
  db.prepare("INSERT OR IGNORE INTO certification_registry(id,store_id,policy_key,environment,title,provider,recipient,store_name,issued_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,shop.id,policy.key,environment,policy.title,policy.provider,recipient,name,now),
+ db.prepare("INSERT OR IGNORE INTO certification_issued_language(certificate_id,language) SELECT id,? FROM certification_registry WHERE id=?").bind(issuedLanguage,id),
  db.prepare("INSERT OR IGNORE INTO certification_email_outbox(certificate_id,store_id,email) SELECT id,store_id,? FROM certification_registry WHERE id=?").bind(email,id)
  ]);
  const row=await db.prepare("SELECT id FROM certification_registry WHERE id=?").bind(id).first();if(row)issued.push(id);
@@ -59,16 +62,17 @@ export async function issueEligibleCertificates(db,env,shop,steps,verificationBy
 // CERT-12: only an existing, non-revoked certificate belonging to the session
 // tenant and current deployment can be rendered. No client supplied names,
 // policy, dates, provider or environment; no issuance side effects.
-export async function certificateDocument(db,env,shop,id,language=defaultCertificateLanguage){
- const locale=issuedCertificateLocale(language);
+export async function certificateDocument(db,env,shop,id,language){
+ if(language!==undefined)issuedCertificateLocale(language);
  const fail=(message,status)=>{throw Object.assign(new Error(message),{status});};
  const environment=certificateEnvironment(env);
  if(environment==="UNVERIFIED")fail("Certificate environment not verified.",409);
  if(!Number.isSafeInteger(shop?.id)||shop.id<=0)fail("Authorized store required.",403);
  if(typeof id!=="string"||!/^BZ-(DEV|QA|PROD)-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))fail("Certificate unavailable.",404);
  await initCertificates(db);
- const row=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at FROM certification_registry WHERE id=? AND store_id=? AND environment=? AND revoked_at IS NULL").bind(id,shop.id,environment).first();
+ const row=await db.prepare("SELECT r.*,COALESCE(l.language,'en') AS language FROM certification_registry r LEFT JOIN certification_issued_language l ON l.certificate_id=r.id WHERE r.id=? AND r.store_id=? AND r.environment=? AND r.revoked_at IS NULL").bind(id,shop.id,environment).first();
  if(!row||row.environment!==environment||row.id!==id||!row.id.startsWith("BZ-"+environment+"-"))fail("Certificate unavailable.",404);
+ const locale=issuedCertificateLocale(row.language);
  const policy=certificationCatalog.find(p=>p.key===row.policy_key);
  if(!policy||policy.provider!==row.provider||!row.recipient||!row.store_name||!Number.isFinite(Date.parse(row.issued_at)))fail("Certificate record requires review.",409);
  return {id:row.id,policyKey:policy.key,policyId:policy.id,provider:row.provider,recipient:row.recipient,store:row.store_name,issuedAt:row.issued_at,environment,language:locale.language,dir:locale.dir,title:locale.titles[policy.id],testOnly:environment!=="PROD",issuer:"Buildzy",verificationUrl:certificateVerificationUrl(env,row.id)};
