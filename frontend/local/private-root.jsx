@@ -1,3 +1,4 @@
+import CertificateDocumentPage from "../src/CertificateDocumentPage";
 import CertificateGallery from "../src/CertificateGallery";
 import React from "react";
 import ManualGuidePage from "../src/ManualGuide";
@@ -13,6 +14,7 @@ const subscribe = (fn) => {
 };
 function App() {
   React.useSyncExternalStore(subscribe, currentPath);
+  if(__NW_ROLE__==="admin"&&new URLSearchParams(location.search).get("certificateDocument")==="1")return <CertificateDocumentPage/>;
   if(new URLSearchParams(location.search).get("certificatePreview")==="1")return <CertificateGallery/>;
   if(new URLSearchParams(location.search).has("manual"))return <ManualGuidePage/>;
   return (
