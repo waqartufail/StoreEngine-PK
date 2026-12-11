@@ -24,16 +24,25 @@ try{
  for(const width of [1360,390]){
   const ctx=await browser.newContext({viewport:{width,height:880},hasTouch:width<600,isMobile:width<600});
   const page=await ctx.newPage(),errors=[],requests=[];page.setDefaultTimeout(10000);page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
-  let providerUp=width>600,openAIKeyReady=true;
+  let providerUp=width>600,openAIKeyReady=true,poolMode=false;
   await ctx.route("https://help.test/**",async route=>{
    const path=new URL(route.request().url()).pathname,method=route.request().method();
    if(["/admin","/executive","/staff"].includes(path))return route.fulfill({contentType:"text/html",body:html});
    if(path==="/help.js")return route.fulfill({contentType:"application/javascript",body:js});
    if(path==="/help.css")return route.fulfill({contentType:"text/css",body:css});
    if(path==="/api/admin/workspace-help"){
+    if(method==="GET"&&poolMode)return route.fulfill({json:{aiAvailable:true,designAvailable:true,designProvider:"Provider pool",designProviders:[
+     {id:"qwen",label:"Cloudflare Qwen",vision:true},{id:"gemini",label:"Google Gemini",vision:true},{id:"groq",label:"Groq",vision:false},{id:"openrouter",label:"OpenRouter",vision:false}
+    ],referenceImageAvailable:true}});
     if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp,designAvailable:providerUp&&openAIKeyReady,designProvider:"OpenAI",referenceWebAvailable:openAIKeyReady,referenceImageAvailable:providerUp&&openAIKeyReady}});
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
+     if(poolMode&&body.mode==="design"){
+      assert.deepEqual(body.approvedDesignProviders,["qwen","gemini","groq","openrouter"]);
+      return route.fulfill({json:{status:"design-proposed",designProvider:"Google Gemini",proposal:{title:"Cosmetic design from provider pool",palette:"warm",sections:[
+       {type:"hero",label:"Everyday Glow"},{type:"shelf",label:"New Beauty"},{type:"text",label:"About our cosmetics"}
+      ]}}});
+     }
      if(body.mode==="design"&&body.question.includes("fail-demo"))return route.fulfill({json:{status:"design-provider-unavailable",answer:null}});
      if(body.referenceImage){
        assert.match(body.referenceImage,/^data:image\/jpeg;base64,/);
@@ -78,7 +87,30 @@ try{
     assert.ok(measured.width>=24&&Math.abs(measured.width-measured.height)<1,"Logo must remain visible and square");
   };
   const ask=async text=>{await question().fill(text);await question().press("Enter");};
+  async function guideAligned(title,screen,role="admin"){
+   const heading=page.getByRole("heading",{level:1,name:title,exact:true});
+   await heading.waitFor();
+   const row=heading.locator(".."),menuButton=row.getByRole("button",{name:/Manual Guide/});
+   await menuButton.waitFor();
+   assert.equal(await page.getByRole("button",{name:/Manual Guide/}).count(),1);
+   const left=await heading.boundingBox(),right=await menuButton.boundingBox();
+   assert.ok(left.x+left.width<=right.x,"Guide belongs right of the heading");
+   assert.ok(Math.abs(left.y+left.height/2-(right.y+right.height/2))<3,"Guide shares the heading row");
+   await page.evaluate(()=>{window.open=url=>{window.__openedManual=url;return {};};});
+   await menuButton.click();await row.getByRole("button",{name:"Open ↗",exact:true}).click();
+   const opened=new URL(await page.evaluate(()=>window.__openedManual));
+   assert.equal(opened.searchParams.get("manual"),screen);
+   assert.equal(opened.searchParams.get("role"),role);
+   if(await menuButton.getAttribute("aria-expanded")==="true")await menuButton.click();
+  }
+  await page.goto("https://help.test/admin?manual-test=1#announcement");
+  await guideAligned("Announcement Bar","announcement");
+  await page.getByRole("tab",{name:"Header Designer",exact:true}).click();
+  await guideAligned("Header Designer","headerDesigner");
+  await page.goto("https://help.test/executive?manual-test=1");
+  await guideAligned("Store approvals","Approvals","owner");
   await page.goto("https://help.test/admin#dashboard");
+  await guideAligned("Admin dashboard","dashboard");
   await logo(bubble);await bubble.click();await dialog.waitFor();await logo(dialog);
   assert.equal(await question().evaluate(el=>el.ownerDocument.activeElement===el),true);
   const dims=await dialog.boundingBox();assert.ok(dims.x>=0&&dims.y>=0&&dims.x+dims.width<=width+1);
@@ -212,10 +244,20 @@ try{
   const studio=page.getByRole("region",{name:"Design Store with AI",exact:true});
   const prompt=studio.getByRole("textbox",{name:"Describe your store"});
   assert.equal(await prompt.evaluate(el=>el.rows),3);
+  assert.equal(await studio.getByRole("button",{name:"Back to Launch Studio"}).count(),0);
+  const promptField=studio.locator(".bzAIPromptField");
+  assert.equal(await promptField.getByRole("textbox",{name:"Describe your store"}).count(),1);
+  const referenceSettings=promptField.getByText("Reference & language",{exact:true});
+  assert.equal(await referenceSettings.count(),1);
+  const fieldBox=await promptField.boundingBox(),referenceBox=await referenceSettings.boundingBox();
+  assert.ok(referenceBox.x>=fieldBox.x&&referenceBox.x+referenceBox.width<=fieldBox.x+fieldBox.width
+    &&referenceBox.y>=fieldBox.y&&referenceBox.y+referenceBox.height<=fieldBox.y+fieldBox.height,
+    "Reference & language is visible inside the prompt frame");
   const firstPreview=studio.getByRole("region",{name:"Scrollable storefront canvas"});
   const firstBox=await firstPreview.boundingBox(),promptBox=await prompt.boundingBox();
   assert.ok(promptBox.y>firstBox.y+firstBox.height-1,"Prompt is docked beneath the full-width preview");
   assert.ok(firstBox.width>promptBox.width,"Preview receives at least as much width as the prompt");
+  assert.ok(firstBox.height>=350,"Preview retains a large viewport on desktop and mobile");
   assert.equal(await menu.locator("button").filter({hasText:"Buildzy AI"}).getAttribute("aria-pressed"),"true");
   await prompt.fill("A draft to keep while switching tools.");
   await chooseStudio("Buildzy Canvas");
@@ -302,6 +344,16 @@ try{
   await studio.getByRole("textbox",{name:"Describe your store"}).fill("Build a shop guided by https://www.junaidjamshed.com/");
   assert.equal(await button("Generate design",studio).isDisabled(),true);
   assert.equal(await button("Use reviewed starter instead (not AI)",studio).isEnabled(),true);
+  poolMode=true;
+  await page.goto("https://help.test/admin?pool=1#launchStudioAI");
+  await studio.getByText(/Cloudflare Qwen, Google Gemini, Groq, OpenRouter and its model providers/).waitFor();
+  const cosmeticBrief="I have cosmetic store i want to design the store unique style";
+  await studio.getByRole("textbox",{name:"Describe your store"}).fill(cosmeticBrief);
+  await button("Generate design",studio).click();
+  await designPreview.getByRole("heading",{name:"Cosmetic design from provider pool",exact:true}).waitFor();
+  assert.equal(await studio.getByTestId("last-design-prompt").textContent(),cosmeticBrief);
+  assert.equal(await studio.getByText("AI-generated design",{exact:true}).count(),1,"No provider-switch popup");
+  poolMode=false;
   await page.goto("https://help.test/executive");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();

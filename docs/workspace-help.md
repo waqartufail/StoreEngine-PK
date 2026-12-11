@@ -84,3 +84,19 @@ npx wrangler secret put BUILDZY_OPENAI_API_KEY --config wrangler.dev.jsonc
 Enter the key only at the secure CLI prompt. Do not add it to Git, chat, browser settings, or a merchant account. Then use **Executive → AI provider → Test OpenAI Design connection**. This runs one synthetic API request and can consume quota. If the secret is missing, Generate is disabled with an explanation. If OpenAI refuses, is unavailable, or returns an invalid design, the existing preview and prompt are retained. A reviewed starter opens only through its separately labeled button.
 
 For an eligible public URL without a screenshot, DEV may request one OpenAI web search restricted to the public reference domain. Only the domain is sent for this lookup, never the URL path/query or tenant data. It consumes a separate capped AI request. The preview only credits a web source if the search completed and returned a citation on that domain. This is text research, not browser rendering or an exact visual copy. Screenshots use image input, and designs are validated as editable Canvas settings, not arbitrary HTML. Requests do not store OpenAI Responses objects (`store: false`). No automatic publishing, external asset copying, catalog mutations, or changes to checkout.
+
+### Buildzy AI provider pool (DEV)
+
+Set `WORKSPACE_DESIGN_AI_PROVIDER=pool` to use the approved, fixed provider pool. DEV uses the pool; this change does not enable it on QA or Production. Keep `WORKSPACE_DESIGN_ALLOW_PAID_OPENAI=false` unless paid fallback is deliberately approved. When enabled, OpenAI is tried only after eligible non-OpenAI providers. Pool requests do not perform a URL lookup. Use a public screenshot for visual matching.
+
+| Provider | Cloudflare Worker setup | Draft inputs |
+|---|---|---|
+| Cloudflare Qwen | Workers AI binding `AI`; no extra key | Prompt and optional screenshot |
+| Google Gemini | Secret `BUILDZY_GEMINI_API_KEY` | Prompt and optional screenshot |
+| Groq | Secret `BUILDZY_GROQ_API_KEY` | Text only |
+| OpenRouter | Secret `BUILDZY_OPENROUTER_API_KEY` (fixed `openrouter/free` route) | Text only |
+| OpenAI (optional paid fallback) | Secret `BUILDZY_OPENAI_API_KEY` and explicit paid opt-in | Prompt and optional screenshot |
+
+Use the vendors' free-tier accounts/projects for the DEV trial and check vendor billing settings. Routing can’t verify paid vs. free account plans for Cloudflare, Google, or Groq. Never paste keys into chat or the merchant UI. Test each configured route from **Executive → AI provider**; those tests send a synthetic prompt only. Provider results on that page are local to the responding Worker instance; aggregate attempts can be inspected in Worker logs (provider and outcome only). Briefs, images and keys are not logged.
+
+The merchant sees which providers may process a brief before generating. Only the submitted brief, optional approved screenshot and validated revision context are passed; text-only models don't receive screenshots. Use public sample content and not private screenshots on free tiers. The router distributes first choices across stores and the UTC date, skips unconfigured/ineligible providers, and tries others automatically after quota, connection or invalid-output failures. A refusal is not retried elsewhere. One merchant quota slot is used per submitted request; each actual provider attempt reserves a platform slot. Short cooldowns avoid hammering a temporarily unavailable provider on the same Worker instance. Failed attempts don't publish, replace the draft, or substitute a starter.

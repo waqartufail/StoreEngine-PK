@@ -4,16 +4,12 @@ import LaunchStudio from "./LaunchStudio";
 import StoreAIDesigner from "./StoreAIDesigner";
 
 export default function LaunchStudioWorkspace({
- view,onView,canvasLauncher,onLaunchCanvas,onOpenAICanvas,settings,products,refresh,reloadProducts,storeUrl,go
+ view,canvasLauncher,onLaunchCanvas,onOpenAICanvas,settings,products,refresh,reloadProducts,storeUrl,go
 }){
  const [opened,setOpened]=useState(()=>({[view]:true}));
  useEffect(()=>{
    setOpened(old=>old[view]?old:{...old,[view]:true});
  },[view]);
- function backToCanvas(){
-   onView("canvas");
-   requestAnimationFrame(()=>canvasLauncher.current?.focus());
- }
  return <>
    <div hidden={view!=="canvas"}>
      <section className="panel bzCanvasLaunchCard" aria-labelledby="bz-canvas-launch-title">
@@ -22,7 +18,7 @@ export default function LaunchStudioWorkspace({
      </section>
    </div>
    {(opened.ai||view==="ai")&&<div hidden={view!=="ai"}>
-     <StoreAIDesigner brand={settings.brand} products={Array.isArray(products)?products:[]} onBack={backToCanvas} onOpenCanvas={onOpenAICanvas}/>
+     <StoreAIDesigner brand={settings.brand} products={Array.isArray(products)?products:[]} onOpenCanvas={onOpenAICanvas}/>
    </div>}
    {(opened.journey||view==="journey")&&<div hidden={view!=="journey"}>
      <LaunchStudio {...{settings,refresh,reloadProducts,storeUrl,go}}/>

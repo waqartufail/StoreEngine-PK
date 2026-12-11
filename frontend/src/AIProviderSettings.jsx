@@ -6,14 +6,15 @@ export default function AIProviderSettings(){
  const a=useAction(),[d,D]=useState(null),[result,setResult]=useState(null);
  const load=async()=>D(await api(path));
  useEffect(()=>{a.run(load);},[]);
- const probe=(operation,label)=>{
+ const probe=(operation,label,provider)=>{
   if(!confirm("Run one synthetic "+label+" test? It uses provider quota and may incur charges."))return;
+  const slot=provider||operation;
   a.run(async()=>{
-   setResult({operation,text:"Testing…"});
+   setResult({operation:slot,text:"Testing…"});
    try{
-    const response=await api(path,"POST",{operation,confirm:true});
-    setResult({operation,text:"Connection: "+response.probe});
-   }catch(e){setResult({operation,text:"Connection failed: "+e.message});}
+    const response=await api(path,"POST",{operation,confirm:true,...(provider?{provider}:{})});
+    setResult({operation:slot,text:"Connection: "+response.probe});
+   }catch(e){setResult({operation:slot,text:"Connection failed: "+e.message});}
    await load();
   });
  };
@@ -25,7 +26,19 @@ export default function AIProviderSettings(){
   <button type="button" disabled={a.busy} onClick={()=>a.run(load)}>Refresh status</button>
   {d&&<>
    <p>Daily tenant quota: {d.tenantLimit} · Platform usage: {d.used}/{d.platformLimit}</p>
-   {d.designProvider&&<>
+   {Array.isArray(d.designProviders)&&<>
+    <h3>Buildzy Design provider pool</h3>
+    <p>Configured free-tier providers are tried automatically. Credentials alone do not verify that an account is on its free tier. Paid OpenAI is disabled unless explicitly enabled on this Worker.</p>
+    <p>Provider results below are recent for this Worker instance; diagnostics are available in Worker logs. No store prompts, screenshots or credentials are shown.</p>
+    <ul>{d.designProviders.map(p=><li key={p.id}>
+     <strong>{p.label}</strong> · {p.vision?"Text & screenshots":"Text only"} · {p.configured?"Configured":p.paid?"Disabled":p.secret?"Missing "+p.secret:"Missing Workers AI binding"}
+     {p.last&&<small> · Last test or request: {p.last.outcome}</small>}
+     {p.coolingDown&&<small> · Temporarily paused</small>}
+     {p.configured&&<button type="button" disabled={blocked} onClick={()=>probe("probe-design-pool",p.label,p.id)}>Test {p.label}</button>}
+     {status(p.id)}
+    </li>)}</ul>
+   </>}
+   {d.designProvider==="OpenAI"&&<>
     <h3>Buildzy Design with OpenAI</h3>
     <p>Used by Launch Studio → Buildzy AI. This connection does not require Workers AI, AI_CENTER_ENABLED, or AI_CENTER_MODEL.</p>
     <p>Model: {d.designModel}. {d.designConfigured?"API key detected. Run the test to verify OpenAI accepts it.":"API key not detected. Deploy BUILDZY_OPENAI_API_KEY as a secret on this environment’s Cloudflare API Worker. Never enter the key here or in chat."}</p>

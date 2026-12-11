@@ -308,3 +308,76 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
    }
  }finally{db.sql.close();}
 });
+
+test("Design pool retries four free routes, keeps tenant quota at one, counts every provider attempt, and never sends private records",async t=>{
+ const db=new DB(),now=0,attempts=[];
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_DESIGN_AI_PROVIDER:"pool",
+  AI_CENTER_DAILY_LIMIT:"1",AI_CENTER_PLATFORM_DAILY_LIMIT:"5",
+  BUILDZY_GEMINI_API_KEY:"fake-google-key-1234",BUILDZY_GROQ_API_KEY:"fake-groq-key-1234",BUILDZY_OPENROUTER_API_KEY:"fake-router-key-1234",
+  BUILDZY_OPENAI_API_KEY:"sk-cannot-default-to-paid-000000",
+  AI:{run:async(model)=>{
+   attempts.push("qwen");assert.equal(model,"@cf/qwen/qwen3.8-27b");
+   throw Object.assign(Error("Free quota reached."),{status:429});
+  }}
+ };
+ const draft={title:"Cosmetics for every day",palette:"editorial",sections:[{type:"hero",label:"Modern cosmetics",headline:"Beautiful in your own way"},{type:"shelf",label:"New arrivals"},{type:"text",label:"Our brand"}]};
+ t.mock.method(globalThis,"fetch",async(url,req)=>{
+  const body=JSON.parse(req.body);
+  assert.equal(req.redirect,"manual");assert.doesNotMatch(req.body,/do-not-copy|private-order|sk-cannot/);
+  if(url.startsWith("https://generativelanguage.googleapis.com/")){
+   attempts.push("gemini");assert.equal(req.headers["x-goog-api-key"],env.BUILDZY_GEMINI_API_KEY);
+   assert.equal(body.generationConfig.responseMimeType,"application/json");
+   return Response.json({candidates:[{content:{parts:[{text:"incorrect format"}]}}]});
+  }
+  if(url==="https://api.groq.com/openai/v1/chat/completions"){attempts.push("groq");return new Response(null,{status:503});}
+  assert.equal(url,"https://openrouter.ai/api/v1/chat/completions");attempts.push("openrouter");assert.equal(body.model,"openrouter/free");
+  return Response.json({choices:[{message:{content:JSON.stringify(draft)}}]});
+ });
+ const b={mode:"design",confirm:true,question:"I have cosmetic store i want to design the store unique style https://merchant.example/secret?token=do-not-copy",orders:["private-order"]};
+ try{
+  const status=await workspaceHelpAI(env,4,"GET");assert.deepEqual(status.designProviders.map(p=>p.id),["qwen","gemini","groq","openrouter"]);
+  assert.equal(status.designAvailable,true);assert.equal(status.referenceImageAvailable,true);
+  assert.equal((await workspaceHelpAI(env,4,"POST",b,now)).status,"design-pool-consent");assert.equal(attempts.length,0);
+  const approved={...b,approvedDesignProviders:["qwen","gemini","groq","openrouter","openai"]};
+  const result=await workspaceHelpAI(env,4,"POST",approved,now);
+  assert.equal(result.status,"design-proposed");assert.equal(result.designProvider,"OpenRouter");assert.deepEqual(attempts,["qwen","gemini","groq","openrouter"]);
+  assert.equal(db.sql.prepare("SELECT count FROM ai_center_usage WHERE store_id=4").get().count,1);
+  assert.equal((await aiProviderStatus(env,"GET",{},now)).used,4);
+  await assert.rejects(workspaceHelpAI(env,4,"POST",approved,now),{status:429});
+  assert.equal(attempts.length,4);
+  const limited=await workspaceHelpAI(env,8,"POST",{...approved,approvedDesignProviders:["gemini","openrouter"]},now);
+  // Rotation starts on Gemini; it fails validation and no extra call can exceed the platform cap.
+  assert.equal(limited.status,"design-pool-unavailable");
+  assert.equal(attempts.length,5);
+  assert.equal((await aiProviderStatus(env,"GET",{},now)).used,5);
+ }finally{db.sql.close();}
+});
+
+test("Design pool sends a screenshot only to an approved vision provider and stops on refusal",async t=>{
+ const db=new DB(),calls=[];
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_DESIGN_AI_PROVIDER:"pool",
+  BUILDZY_GEMINI_API_KEY:"fake-google-key-1234",BUILDZY_GROQ_API_KEY:"fake-groq-key-1234",
+  BUILDZY_OPENROUTER_API_KEY:"fake-router-key-1234",
+  AI:{run:async()=>{calls.push("qwen");return {choices:[{finish_reason:"content_filter",message:{refusal:"Denied"}}]};}}
+ };
+ let mode="design";
+ t.mock.method(globalThis,"fetch",async(url,opts)=>{
+  assert.ok(url.startsWith("https://generativelanguage.googleapis.com/"));calls.push("gemini");
+  const b=JSON.parse(opts.body);
+  if(mode==="probe")return Response.json({candidates:[{content:{parts:[{text:'{"ready":true}'}]}}]});
+  assert.deepEqual(b.contents[0].parts[1].inlineData,{mimeType:"image/jpeg",data:"/9j/AA=="});
+  return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({title:"Screenshot shop",palette:"editorial",sections:[{type:"hero",label:"Skincare campaign"},{type:"shelf",label:"Products"},{type:"text",label:"Our brand"}]})}]}}]});
+ });
+ const b={mode:"design",confirm:true,question:"Match this cosmetic shop screenshot",referenceImage:"data:image/jpeg;base64,/9j/AA=="};
+ try{
+  assert.equal((await workspaceHelpAI(env,2,"POST",{...b,approvedDesignProviders:["openrouter","groq"]},0)).status,"reference-image-unavailable");
+  assert.deepEqual(calls,[]);
+  const result=await workspaceHelpAI(env,2,"POST",{...b,approvedDesignProviders:["gemini","groq","openrouter"]},0);
+  assert.equal(result.designProvider,"Google Gemini");assert.equal(result.referenceImageUsed,true);
+  assert.deepEqual(calls,["gemini"]);
+  const refused=await workspaceHelpAI(env,2,"POST",{...b,approvedDesignProviders:["qwen","gemini"]},0);
+  assert.equal(refused.status,"design-refused");assert.deepEqual(calls,["gemini","qwen"]);
+  mode="probe";
+  assert.equal((await aiProviderStatus(env,"POST",{operation:"probe-design-pool",provider:"gemini",confirm:true},0)).probe,"Passed");
+ }finally{db.sql.close();}
+});

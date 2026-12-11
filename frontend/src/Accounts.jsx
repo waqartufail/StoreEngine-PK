@@ -259,14 +259,14 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
       </aside>
       <main className="executiveContent wrap">
         <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>{setStoreId(null);setPage("My profile");}} logout={logout}/></div>
-        <div className="head">
+        <div className="head bzManualHeadingRow bzManualHeadingWithRefresh">
           <h1>{page==="Approvals"?(selectedStore!==null?"Store details":"Store approvals"):page}</h1>
-          <button className="secondary" onClick={() => a.run(load)}>
+          <button className="secondary bzManualHeadingRefresh" onClick={() => a.run(load)}>
             Refresh
           </button>
+          <ManualGuideMenu role="owner" screen={page} title={page}/>
         </div>
         <Message text={a.message} />
-        <ManualGuideMenu role="owner" screen={page} title={page}/>
         <WorkspaceHelp role="owner" screen={page} title={page}
           labels={Object.fromEntries(executiveSections.map(x=>[x.key,x.label]))}
           onNavigate={screen=>{if(screen==="My profile"||executiveSections.some(item=>item.key===screen)){setPage(screen);setStoreId(null);setMenuOpen(false);}}}/>

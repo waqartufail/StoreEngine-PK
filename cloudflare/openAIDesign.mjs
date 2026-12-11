@@ -43,11 +43,11 @@ async function reply(config,body,timeout){
  if(parts.some(p=>p?.type==="refusal"))throw error("design-refused",res,trace);
  return {output:result.output,parts,text:parts.filter(p=>p?.type==="output_text"&&typeof p.text==="string").map(p=>p.text).join("").trim()};
 }
-export async function generateOpenAIDesign(config,system,brief,image){
+export async function generateOpenAIDesign(config,system,brief,image,timeout=38_000){
  const content=[{type:"input_text",text:brief}];
  if(image)content.push({type:"input_image",image_url:image,detail:"high"});
  return (await reply(config,{instructions:system,input:[{role:"user",content}],reasoning:{effort:"low"},
-   max_output_tokens:5000,text:{format:{type:"json_object"}}},38_000)).text;
+   max_output_tokens:5000,text:{format:{type:"json_object"}}},timeout)).text;
 }
 export async function researchOpenAIDesign(config,host){
  if(!config.web||!/^(?:[a-z0-9-]+\.)+[a-z]{2,24}$/.test(host))return null;
