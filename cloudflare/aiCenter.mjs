@@ -188,10 +188,16 @@ export async function aiProviderStatus(env,method,b={},now=Date.now()){
        "design-provider-billing":"OpenAI reports insufficient API quota. Check API billing, available credits, and limits on the key’s project.",
        "design-provider-quota":"OpenAI rate or quota limit reached. Check project usage and limits before retrying.",
        "design-provider-request":"OpenAI rejected Buildzy’s diagnostic request (invalid API request).",
+       "design-provider-timeout":"Buildzy’s API Worker timed out waiting for OpenAI.",
+       "design-provider-upstream-timeout":"The OpenAI endpoint returned a timeout.",
+       "design-provider-network":"Buildzy’s API Worker could not connect to the OpenAI endpoint. No HTTP response was received.",
+       "design-provider-http":"The OpenAI endpoint returned an unexpected HTTP error.",
        "design-unusable":"OpenAI responded but did not complete the diagnostic.",
        "design-refused":"OpenAI declined the diagnostic prompt."
      };
-     fail(issues[e?.code]||"OpenAI Design did not receive a usable response from OpenAI. Check provider status and retry once.",503);
+     const http=Number.isInteger(e?.http)&&e.http>=100&&e.http<=599?" HTTP "+e.http+".":"";
+     const ref=e?.requestId?" OpenAI reference: "+e.requestId+".":e?.trace?" Diagnostic reference: "+e.trace+".":"";
+     fail((issues[e?.code]||"OpenAI Design connection failed.")+http+ref,503);
    }
    if(!ok)fail("OpenAI did not return the expected diagnostic response.",502);
    return {...await view(),probe:"Passed"};

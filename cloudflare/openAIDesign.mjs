@@ -6,28 +6,38 @@ export function openAIDesignConfig(env){
  const key=typeof env.BUILDZY_OPENAI_API_KEY==="string"?env.BUILDZY_OPENAI_API_KEY.trim():"";
  return openAIDesignSelected(env)&&/^sk-[A-Za-z0-9_-]{16,512}$/.test(key)?{key,model,web:env.WORKSPACE_DESIGN_OPENAI_WEB_SEARCH==="true"}:null;
 }
-const error=code=>Object.assign(Error(code),{code});
+function error(code,response,trace){
+ const rawId=response?.headers.get("x-request-id");
+ const requestId=/^req_[a-z0-9]{8,80}$/i.test(rawId||"")?rawId:undefined;
+ return Object.assign(Error(code),{code,http:response?.status,requestId,trace});
+}
 async function reply(config,body,timeout){
- let res;
+ let res,signal;
+ const trace=crypto.randomUUID();
  try{
-  res=await fetch(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(timeout),
-    headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key},
+  signal=AbortSignal.timeout(timeout);
+  res=await fetch(endpoint,{method:"POST",redirect:"error",signal,
+    headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key,"X-Client-Request-Id":trace},
     body:JSON.stringify({model:config.model,store:false,...body})});
- }catch{throw error("design-provider-unavailable");}
+ }catch(e){
+  throw error(signal?.aborted||e?.name==="TimeoutError"?"design-provider-timeout":"design-provider-network",undefined,trace);
+ }
  if(!res.ok){
-  if(res.status===401||res.status===403)throw error("design-provider-auth");
-  if(res.status===404)throw error("design-provider-model");
+  if(res.status===401||res.status===403)throw error("design-provider-auth",res,trace);
+  if(res.status===404)throw error("design-provider-model",res,trace);
   if(res.status===429){
    let code;try{code=(await res.json())?.error?.code;}catch{}
-   throw error(code==="insufficient_quota"?"design-provider-billing":"design-provider-quota");
+   throw error(code==="insufficient_quota"?"design-provider-billing":"design-provider-quota",res,trace);
   }
-  if(res.status===400||res.status===422)throw error("design-provider-request");
-  throw error("design-provider-unavailable");
+  if(res.status===400||res.status===422)throw error("design-provider-request",res,trace);
+  throw error(res.status===408||res.status===504?"design-provider-upstream-timeout":"design-provider-http",res,trace);
  }
- let result;try{result=await res.json();}catch{throw error("design-unusable");}
- if(result?.status!=="completed"||!Array.isArray(result.output))throw error("design-unusable");
+ let result;try{result=await res.json();}catch(e){
+  throw error(signal.aborted||e?.name==="TimeoutError"?"design-provider-timeout":"design-unusable",res,trace);
+ }
+ if(result?.status!=="completed"||!Array.isArray(result.output))throw error("design-unusable",res,trace);
  const parts=result.output.flatMap(item=>item?.type==="message"&&item.role==="assistant"&&Array.isArray(item.content)?item.content:[]);
- if(parts.some(p=>p?.type==="refusal"))throw error("design-refused");
+ if(parts.some(p=>p?.type==="refusal"))throw error("design-refused",res,trace);
  return {output:result.output,parts,text:parts.filter(p=>p?.type==="output_text"&&typeof p.text==="string").map(p=>p.text).join("").trim()};
 }
 export async function generateOpenAIDesign(config,system,brief,image){
@@ -57,6 +67,6 @@ export async function researchOpenAIDesign(config,host){
  }catch{return null;}
 }
 export async function probeOpenAIDesign(config){
- const result=await reply(config,{instructions:"Return exactly the word OK.",input:"Synthetic Buildzy OpenAI connection test.",reasoning:{effort:"none"},max_output_tokens:64},12_000);
+ const result=await reply(config,{instructions:"Return exactly the word OK.",input:"Synthetic Buildzy OpenAI connection test.",reasoning:{effort:"none"},max_output_tokens:64},25_000);
  return !!result.text;
 }

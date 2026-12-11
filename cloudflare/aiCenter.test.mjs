@@ -217,7 +217,7 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
  const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",
    WORKSPACE_DESIGN_AI_PROVIDER:"openai",WORKSPACE_DESIGN_OPENAI_WEB_SEARCH:"true",
    AI:{run:async()=>assert.fail("A Design request must not call Meta")}};
- let status=200,invalid=false,errorCode=null;
+ let status=200,invalid=false,errorCode=null,transport=null;
  const wrap=(content,extra=[])=>({status:"completed",output:[...extra,{type:"message",role:"assistant",content}]});
  t.mock.method(globalThis,"fetch",async(url,opts)=>{
    assert.equal(url,"https://api.openai.com/v1/responses");
@@ -225,7 +225,10 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
    const request=JSON.parse(opts.body);
    assert.equal(request.store,false);assert.equal(request.model,"gpt-5.4-mini");
    calls.push(request);
-   if(status!==200)return Response.json({error:{code:errorCode,message:"provider detail that must not leak"}},{status});
+   assert.match(opts.headers["X-Client-Request-Id"],/^[0-9a-f-]{36}$/);
+   if(transport)throw transport;
+   const headers={"x-request-id":"req_786abcde1234"};
+   if(status!==200)return Response.json({error:{code:errorCode,message:"provider detail that must not leak"}},{status,headers});
    if(request.tools){
      assert.deepEqual(request.tools[0].filters.allowed_domains,["merchantfashion.com"]);
      assert.doesNotMatch(request.input,/not-for-model|private-catalog/);
@@ -277,11 +280,23 @@ test("OpenAI Design never falls back to Meta and distinguishes missing config, p
      [404,"model_not_found",/did not find the design model/],
      [429,"insufficient_quota",/insufficient API quota/],
      [429,"rate_limit_exceeded",/rate or quota limit/],
-     [400,"invalid_request_error",/invalid API request/]
+     [400,"invalid_request_error",/invalid API request/],
+     [500,null,/unexpected HTTP error/],
+     [504,null,/endpoint returned a timeout/]
    ]){
      status=http;errorCode=code;
      await assert.rejects(aiProviderStatus(env,"POST",{operation:"probe-design",confirm:true}),e=>
-       e.status===503&&message.test(e.message)&&!e.message.includes("must not leak"));
+       e.status===503&&message.test(e.message)&&e.message.includes("HTTP "+http)&&
+       e.message.includes("OpenAI reference: req_786abcde1234")&&!e.message.includes("must not leak"));
+   }
+   for(const [failure,message] of [
+     [new DOMException("private provider text","TimeoutError"),/Worker timed out/],
+     [new TypeError("private provider text"),/No HTTP response/]
+   ]){
+     transport=failure;
+     await assert.rejects(aiProviderStatus(env,"POST",{operation:"probe-design",confirm:true}),e=>
+       e.status===503&&message.test(e.message)&&/Diagnostic reference: [a-f0-9-]{36}/.test(e.message)&&
+       !e.message.includes("private provider text"));
    }
  }finally{db.sql.close();}
 });
