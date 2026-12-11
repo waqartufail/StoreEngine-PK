@@ -33,7 +33,7 @@ for(const {screen,provider} of cases){
   if(screen==='commerceChannels')assert.ok(Object.entries(fallback.text).filter(([id])=>id.startsWith('step:')||id.startsWith('rule:')).every(([,t])=>t.source==='authored'), 'Missing offline marketplace heading or criterion: '+provider+'/'+lang);
   if(["products","details","warehouses","dashboard","orders","payments","shipping","designer","analyticsSeo","searchConsole","aiCenter"].includes(screen))assert.equal(fallback.fallbackCount,0,"Offline core guide locale missing: "+screen+"/"+lang+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   coverage[lang].slots+=plan.slots.length;coverage[lang].offline+=plan.slots.length-fallback.fallbackCount;coverage[lang].fallback+=fallback.fallbackCount;
-  if(lang==="roman")assert.equal(fallback.fallbackCount,0,"Offline Roman Urdu missing: "+screen+"/"+provider+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
+  if(["roman","ur"].includes(lang))assert.equal(fallback.fallbackCount,0,"Offline "+lang+" missing: "+screen+"/"+provider+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   if(screen==="payments"&&provider)assert.equal(fallback.fallbackCount,0,"Offline payment locale missing: "+provider+"/"+lang+" "+Object.entries(fallback.text).filter(([,t])=>t.source==="english-fallback").map(([k,t])=>k+" "+t.original).join("; "));
   assert.equal(Object.keys(fallback.text).length,english.slots.length);
   assert.ok(Object.values(fallback.text).every(s=>s.text&&s.language));
