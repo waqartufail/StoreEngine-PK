@@ -689,7 +689,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       await throttle(db,"manual-progress:"+accessShop.id,120);
       if(method==="PUT"&&typeof b.key==="string")validateProviderProgressWrite(state,accessShop,b.key);
       const steps=method==="PUT"?await updateManualProgress(db,accessShop,b):await readManualProgress(db,accessShop);
-      if(method==="PUT"&&b.completed)await issueEligibleCertificates(db,env,accessShop,steps);
+      // Explicit paid issuance only, after the recipient selects a permanent language.
       return {...manualProgressResponse(accessShop,steps),certificateAccess:certificatePaid,providerProgress:providerProgressSummary(state,accessShop,steps),learningProgress:manualLearningProgress(state,accessShop,steps)};
     }
     if(api==="/admin/workspace-help"&&["GET","POST"].includes(method)){
@@ -805,7 +805,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/financial-reports"&&method==="POST"){const shop=authorized(state,session);await throttle(db,"financial-accounting:"+shop.id,30);const allowed=["accountingSettings","accountingOverlap","settlementSettings","settlementStatement","automaticExpenseSettings","automaticExpenseStatement","cost","expense","removeExpense"],kind=allowed.includes(b.action)?b.action:"Invalid action";let result;try{result=await txn(true,d=>changeFinancialReport(authorized(d,session),b));}catch(e){try{await accountingAudit(db,shop,kind,"Rejected",{reason:"Validation or transaction failed"});}catch{}throw e;}try{await accountingAudit(db,shop,kind,"Saved",{date:typeof b.date==="string"?b.date.slice(0,10):null,category:typeof b.category==="string"?b.category.slice(0,40):null,choice:["manual","automatic","both","review"].includes(b.choice)?b.choice:null,rows:Array.isArray(b.rows)?b.rows.length:null});}catch{return {...result,auditWarning:"Change saved; audit write unavailable."};}return result;}
     if(api==="/admin/search-analytics"&&method==="GET")return searchReport(db,authorized(state,session),url.searchParams.get("days")==="7"?7:30);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
-    if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email};});
+    if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email,certificateAccess:certificatePaid};});
     if(api==="/admin/payment-gateway-catalog"&&method==="GET")return merchantGatewayCatalog(state,authorized(state,session));
     if(api==="/admin/payment-providers/test"&&method==="POST"){
       const shop=authorized(state,session);await throttle(db,"payment-test:"+shop.id,10);
