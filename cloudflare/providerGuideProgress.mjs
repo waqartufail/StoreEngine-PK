@@ -44,8 +44,13 @@ export function validateProviderProgressWrite(state,shop,key){
   if(!scope.keys.includes(key))fail("Unknown channel checklist step.");
  }
 }
+// Internal scopes contain only canonical progress keys and non-secret metadata.
+export function providerGuideScopes(state,shop){
+ return {payments:paymentRows(shop).map(p=>paymentScope(state,shop,p)),channels:certificationProviders.channels.map(p=>channelScope(state,shop,p))};
+}
 export function providerProgressSummary(state,shop,steps){
- const payments=paymentRows(shop).map(p=>paymentScope(state,shop,p)).map(({keys,...scope})=>({...scope,...summarizeGuideMarks(keys,steps)}));
- const channels=certificationProviders.channels.map(p=>channelScope(state,shop,p)).map(({keys,...scope})=>({...scope,...summarizeGuideMarks(keys,steps)}));
+ const scopes=providerGuideScopes(state,shop);
+ const payments=scopes.payments.map(({keys,...scope})=>({...scope,...summarizeGuideMarks(keys,steps)}));
+ const channels=scopes.channels.map(({keys,...scope})=>({...scope,...summarizeGuideMarks(keys,steps)}));
  return {payments,channels,learningOnly:true};
 }
