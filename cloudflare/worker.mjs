@@ -1,6 +1,7 @@
 import {certificationStatus,issueEligibleCertificates} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
 import {validateProviderProgressWrite,providerProgressSummary} from "./providerGuideProgress.mjs";
+import {manualLearningProgress} from "./manualLearningProgress.mjs";
 import {marketplaceLivePayouts,runMarketplaceLivePayouts} from "./marketplaceLivePayouts.mjs";
 import {marketplaceSubscriptionOwner,marketplaceSubscriptionMerchant,processMarketplaceSubscriptionEvent} from "./marketplaceSubscriptions.mjs";
 import {marketplaceTestPayouts,runMarketplaceTestPayouts} from "./marketplaceTestPayouts.mjs";
@@ -654,7 +655,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const accessShop=authorized(state, session, renewal);
     if(api==="/admin/certification-status"&&method==="GET"){
       if(isStaffSession(session))fail("Primary Admin required.",403);
-      return certificationStatus(db,env,accessShop);
+      return certificationStatus(db,env,accessShop,null,state);
     }
     if(api==="/admin/manual-progress"&&["GET","PUT"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
@@ -663,7 +664,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(method==="PUT"&&typeof b.key==="string")validateProviderProgressWrite(state,accessShop,b.key);
       const steps=method==="PUT"?await updateManualProgress(db,accessShop,b):await readManualProgress(db,accessShop);
       if(method==="PUT"&&b.completed)await issueEligibleCertificates(db,env,accessShop,steps);
-      return {...manualProgressResponse(accessShop,steps),providerProgress:providerProgressSummary(state,accessShop,steps)};
+      return {...manualProgressResponse(accessShop,steps),providerProgress:providerProgressSummary(state,accessShop,steps),learningProgress:manualLearningProgress(state,accessShop,steps)};
     }
     if(api==="/admin/workspace-help"&&["GET","POST"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
