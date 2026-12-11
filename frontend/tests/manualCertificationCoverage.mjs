@@ -33,10 +33,10 @@ const product=resolveManualGuideMapping("products");
 assert.equal(product.steps.length,11);
 assert.ok(product.steps.every(s=>s.progressKey.startsWith("cert09-v1-products:")&&s.fieldMappings.length));
 for(const provider of certificationProviders.payments){
- const a=resolveManualGuideMapping("payments",provider,"provider-a");
- const b=resolveManualGuideMapping("payments",provider,"provider-b");
+ const a=resolveManualGuideMapping("payments",provider,"provider-a","sandbox");
+ const b=resolveManualGuideMapping("payments",provider,"provider-b","sandbox");
  assert.equal(a.steps.length,5);
- assert.ok(a.steps.every((s,i)=>s.progressKey==="cert09-payments:provider-a:"+i&&s.progressKey!==b.steps[i].progressKey));
+ assert.ok(a.steps.every((s,i)=>s.progressKey==="cert09-pay-sandbox:provider-a:"+i&&s.progressKey!==b.steps[i].progressKey));
  assert.equal(manualGuideProgressKey("payments",provider,0,""),null);
 }
 assert.notEqual(manualGuideProgressKey("commerceChannels","facebook",0),manualGuideProgressKey("commerceChannels","instagram",0));
@@ -67,6 +67,6 @@ for(const c of Object.values(candidateCertificationCoverage)){
 }
 assert.equal(resolveManualGuideMapping("domainPayment").steps[1].mandatoryRule.actionMode,"conditional");
 assert.equal(resolveManualGuideMapping("plan").steps[1].mandatoryRule.actionMode,"conditional");
-assert.equal(resolveManualGuideMapping("payments","stripe","provider-a").steps[4].mandatoryRule.actionMode,"external");
+assert.equal(resolveManualGuideMapping("payments","stripe","provider-a","sandbox").steps[4].mandatoryRule.actionMode,"external");
 assert.equal(resolveManualGuideMapping("commerceChannels","facebook").steps.at(-1).mandatoryRule.actionMode,"external");
 console.log("CERT-09-C: required learning criteria validated for all mapped screens and providers; live actions not required; issuance remains gated.");
