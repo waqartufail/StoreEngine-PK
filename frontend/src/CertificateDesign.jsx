@@ -33,8 +33,8 @@ export default function CertificateDesign({policy,provider="",recipient="Sample 
   <CertificateFrame variant={asset?.id||policy.id}/>
   <header className="bzCertBrand"><BuildzyLogo theme="royal" subtitle="BUILD · CUSTOMIZE · LAUNCH"/>{env!=="PROD"&&<strong>— {env}</strong>}</header>
   <div className="bzCertHeadingGrid">
-   <CertificateMedal>{identity?<CertificateProviderMark kind={policy.id} id={provider}/>:<Symbol size={64}/>}</CertificateMedal>
-   <div className="bzCertHeadingCopy"><h2>CERTIFICATE OF ACHIEVEMENT</h2><p>Design preview presented to</p><h3>{recipient}</h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider}/>:name}</div>}<p>{caption}{name?" · "+name:""}</p></div>
+   <CertificateMedal>{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="medal"/>:<Symbol size={64}/>}</CertificateMedal>
+   <div className="bzCertHeadingCopy"><h2>CERTIFICATE OF ACHIEVEMENT</h2><p>Design preview presented to</p><h3>{recipient}</h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="heading"/>:name}</div>}<p>{caption}{name?" · "+name:""}</p></div>
    {side&&scene}
   </div>
   <CertificateRibbon>{policy.title}</CertificateRibbon>
