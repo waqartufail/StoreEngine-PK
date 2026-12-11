@@ -1,3 +1,4 @@
+import {cleanCanvasCardBadge,cleanCanvasShelfPromo} from "./buildzyCanvas.mjs";
 import {canvasProductBadges} from "./buildzyCanvas.mjs";
 import {customerAuthAppearance,cleanCustomerAuth} from "./customerAuthDesign.mjs";
 import {exportCsv,prepareProductCsv,productCsvTemplate} from "../frontend/src/inventoryCsv.js";
@@ -435,4 +436,60 @@ test("named product card templates are sanitized, reusable, and applied as the d
  assert.deepEqual(first.card.share,["whatsapp"]);
  assert.equal(cleanBuildzyCanvas({...first,cardTemplateId:"card-missing"}).cardTemplateId,undefined);
  assert.deepEqual(cleanBuildzyCanvas(first),first);
+});
+
+test("lookbook pins preserve safe product pointers and clamp visual coordinates",()=>{
+ const lookbook={image:"https://example.com/look.webp",layout:"stack",pins:[
+  {label:"Blush",product:17,x:110,y:-1,href:"javascript:alert(1)"},
+  {label:"Set",product:7.3,href:"#catalog",action:"View set"}
+ ]};
+ const home={blocks:[{id:"control-lookbook",type:"lookbook",lookbook}]};
+ const result=cleanBuildzyCanvas({version:1,pages:{home,bag:home}});
+ assert.equal(result.pages.bag.blocks.length,0);
+ const clean=result.pages.home.blocks[0].lookbook;
+ assert.equal(clean.image,lookbook.image);assert.equal(clean.layout,"stack");
+ assert.deepEqual(clean.pins.map(p=>[p.product,p.x,p.y,p.href]),[[17,95,5,""],[0,50,50,"#catalog"]]);
+ assert.deepEqual(cleanBuildzyCanvas(result),result);
+});
+
+test("new Canvas badge silhouettes are preserved in card and shelf settings",()=>{
+ for(const value of ["tilt","wrapped","stamp","cut","ribbon","ticket"]){
+   assert.equal(cleanCanvasCardBadge({shape:value}).shape,value);
+   assert.equal(cleanCanvasShelfPromo({style:value}).style,value);
+ }
+ assert.equal(cleanCanvasCardBadge({shape:"url(bad)"}).shape,"pill");
+ assert.equal(cleanCanvasShelfPromo({style:"url(bad)"}).style,"none");
+});
+
+test("routine persists ordered steps, bounds scope, and sanitizes links and artwork",()=>{
+ const routine={id:"control-routine",type:"routine",routine:{layout:"accordion",steps:[
+  {id:"step-a",label:"Prep",target:"product",value:"42",image:"javascript:alert(1)"},
+  {id:"step-a",label:"Duplicate"}, {id:"step-b",label:"Protect",target:"link",href:"https://store.example/more"},
+  {id:"step-c",label:"Finish",target:"link",href:"javascript:alert(1)"},
+ ]}};
+ const cleaned=cleanBuildzyCanvas({version:1,pages:{home:{blocks:[routine]},payment:{blocks:[routine]}}});
+ assert.equal(cleaned.pages.payment.blocks.length,0);
+ assert.equal(cleaned.pages.home.blocks[0].routine.layout,"accordion");
+ const steps=cleaned.pages.home.blocks[0].routine.steps;
+ assert.deepEqual(steps.map(s=>s.label),["Prep","Protect","Finish"]);
+ assert.equal(steps[0].image,"");assert.equal(steps[0].value,"42");
+ assert.equal(steps[1].href,"https://store.example/more");assert.equal(steps[2].href,"");
+});
+
+test("Product Finder preserves merchant choices and sanitizes recommendation destinations",()=>{
+ const finder={id:"control-finder",type:"finder",finder:{question:"What do you prefer?",answers:[
+   {id:"answer-one",label:"Fresh",title:"Our fresh blends",target:"product",productId:1,href:"https://unrelated.example"},
+   {id:"answer-one",label:"Duplicate",target:"shelf",shelfId:"control-destination"},
+   {id:"answer-three",label:"Mellow",target:"shelf",shelfId:"control-destination"},
+   {id:"answer-four",label:"Invalid",target:"link",href:"javascript:alert(1)"},
+ ]}};
+ const layout=cleanBuildzyCanvas({version:1,pages:{home:{blocks:[finder]},checkout:{blocks:[finder]}}});
+ const config=layout.pages.home.blocks[0].finder;
+ assert.equal(config.answers.length,3);
+ assert.equal(config.answers[0].productId,1);
+ assert.equal(config.answers[0].href,"");
+ assert.equal(config.answers[1].shelfId,"control-destination");
+ assert.equal(config.answers[2].href,"");
+ assert.deepEqual(layout.pages.checkout.blocks,[]);
+ assert.deepEqual(cleanBuildzyCanvas(layout),layout);
 });

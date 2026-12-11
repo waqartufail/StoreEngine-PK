@@ -1,3 +1,4 @@
+import {cleanCanvasRoutine} from "./canvasRoutine.mjs";
 import {productTagKey} from "./productTags.mjs";
 import {cleanCanvasAccountAppearance} from "./customerAuthDesign.mjs";
 import {cleanWelcomePopup} from "./canvasWelcome.mjs";
@@ -61,7 +62,7 @@ export function canvasAnnouncementFor(canvas,page,legacy){
  if(!bar)return page==="home"||page==="product"||page==="collection"||page==="wishlist"||page==="blog"||page?.startsWith("page:")||page?.startsWith("policy:")?legacy:null;
  return bar.enabled&&bar.pages.includes(page)?bar:null;
 }
-export const canvasBlocks={panel:"Panel",hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",shelf:"Product shelf",tiles:"Shopping tiles",section:"Section",footer:"Footer"};
+export const canvasBlocks={panel:"Panel",hero:"Hero banner",text:"Text",image:"Image",button:"Button",gallery:"Gallery",products:"Products",shelf:"Product shelf",tiles:"Shopping tiles",lookbook:"Shoppable lookbook",routine:"Routine steps",finder:"Product Finder",section:"Section",footer:"Footer"};
 export const canvasCompositions={classic:"Original layout",left:"Image left · Text right",right:"Text left · Image right",cover:"Full cover · Text overlay",above:"Image above text",photo:"Full image only",text:"Text only"};
 export const canvasRichLimit=6000;
 export const canvasIcons={
@@ -99,6 +100,14 @@ export function canvasPromo(v,kind="video"){
 }
 export const canvasLink=v=>typeof v==="string"&&/^#[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(v)?v:canvasUrl(v);
 const num=(v,min,max,f)=>typeof v==="number"&&Number.isFinite(v)?Math.round(Math.min(max,Math.max(min,v))):f;
+export const canvasLookbookLimit=8;
+export function cleanCanvasLookbook(raw={}){
+ return {image:canvasUrl(raw?.image),alt:s(raw?.alt,140),layout:one(raw?.layout,["side","stack"],"side"),
+   pins:Array.isArray(raw?.pins)?raw.pins.slice(0,canvasLookbookLimit).flatMap(pin=>pin&&typeof pin==="object"&&!Array.isArray(pin)?[{
+     label:s(pin.label,65),copy:s(pin.copy,220),x:num(pin.x,5,95,50),y:num(pin.y,5,95,50),
+     product:Number.isSafeInteger(pin.product)&&pin.product>0?pin.product:0,href:canvasLink(pin.href),action:s(pin.action,45),
+   }]:[]):[]};
+}
 export const canvasCardEffects=canvasEffects;
 const brandFit=["natural","circle","rounded","square"];
 const palette=(raw,key="appearance")=>raw?.[key]&&typeof raw[key]==="object"?{[key]:cleanAppearance(raw[key])}:{};
@@ -133,10 +142,12 @@ export function cleanCanvasQuickLook(raw={}){
   label:s(raw?.label,28),
  };
 }
+const extraCanvasBadgeStyles={tilt:"Tilted label",wrapped:"Wrapped ribbon",stamp:"Stamp",cut:"Cut-corner label"};
+export const canvasCardBadgeStyles={pill:"Pill",square:"Label",outline:"Outlined pill",ribbon:"Ribbon",ticket:"Ticket",...extraCanvasBadgeStyles};
 export function cleanCanvasCardBadge(raw={}){
   return {enabled:raw?.enabled===true,label:s(raw?.label,36).trim(),
     audience:one(raw?.audience,["tag","all"],"tag"),tag:s(raw?.tag,48).trim().replace(/\s+/g," "),
-    shape:one(raw?.shape,["pill","square","outline"],"pill"),
+    shape:one(raw?.shape,Object.keys(canvasCardBadgeStyles),"pill"),
     background:canvasColor(raw?.background,"#4a2264"),color:canvasColor(raw?.color,"#ffffff")};
 }
 export function canvasProductBadges(card,product){
@@ -212,7 +223,7 @@ export function canvasCardForEditor(config,scope,index){
 export const canvasRetailIcons={...canvasHeaderActionIcons};
 export const canvasShelfSources={all:"All products",new:"New arrivals",offers:"On sale",category:"Product category",tag:"Product tag",manual:"Hand-picked products"};
 export const canvasShelfSorts={new:"Newest first",old:"Oldest first","price-low":"Lowest price first","price-high":"Highest price first"};
-export const canvasShelfPromoStyles={none:"No section badge",ribbon:"Ribbon",pill:"Pill",badge:"Badge",corner:"Corner flag",strip:"Full-width strip",outline:"Outlined label",ticket:"Ticket"};
+export const canvasShelfPromoStyles={none:"No section badge",ribbon:"Ribbon",pill:"Pill",badge:"Badge",corner:"Corner flag",strip:"Full-width strip",outline:"Outlined label",ticket:"Ticket",...extraCanvasBadgeStyles};
 export const canvasShelfPromoPositions={"top-start":"Top left","top-end":"Top right","top-center":"Top center","bottom-start":"Bottom left","bottom-end":"Bottom right",below:"Below each card"};
 export const canvasShelfPromoLabels={product:"Product promotion label",custom:"Same text on every matching card",percent:"Actual percentage saved",amount:"Actual amount saved"};
 export const canvasProductTagKey=v=>typeof v==="string"?v.trim().replace(/\s+/g," ").toLowerCase():"";
@@ -321,6 +332,24 @@ function cleanCanvasParents(blocks){
   const {parent,...rest}=b;return rest;
  });
 }
+export const canvasFinderLimit=8;
+export const canvasFinderTargets={product:"Store product",shelf:"Product shelf",link:"Custom link",none:"Recommendation text only"};
+export function cleanCanvasFinder(raw={}){
+ const answers=Array.isArray(raw?.answers)?raw.answers.slice(0,canvasFinderLimit).flatMap((row,index)=>{
+  if(!row||typeof row!=="object"||Array.isArray(row))return [];
+  const id=typeof row.id==="string"&&/^answer-[a-z0-9-]{1,32}$/.test(row.id)?row.id:"answer-"+(index+1);
+  const target=one(row.target,Object.keys(canvasFinderTargets),"none");
+  return [{id,label:s(row.label,64),title:s(row.title,100),description:s(row.description,360),target,
+    productId:target==="product"&&Number.isSafeInteger(row.productId)&&row.productId>0?row.productId:0,
+    shelfId:target==="shelf"?blockId(row.shelfId):"",
+    href:target==="link"?canvasLink(row.href):"",action:s(row.action,40)}];
+ }):[];
+ const ids=new Set();
+ return {question:s(raw?.question,140),answers:answers.filter(row=>!ids.has(row.id)&&ids.add(row.id))};
+}
+export function canvasFinderAnswers(config){
+ return (config?.answers||[]).filter(row=>row.label.trim()&&(row.title.trim()||row.description.trim()||row.productId||row.shelfId||row.href));
+}
 export function cleanCanvasBlock(b={},kind=b?.type){
   if(typeof kind!=="string"||!Object.hasOwn(canvasBlocks,kind))return null;
   const width=num(b?.width,20,100,100);
@@ -344,6 +373,9 @@ export function cleanCanvasBlock(b={},kind=b?.type){
   if(kind==="button"&&b.button)value.button=cleanCanvasButton(b.button);
   if(kind==="shelf")value.shelf=cleanCanvasShelf(b.shelf);
   if(kind==="tiles")value.tiles=cleanCanvasTiles(b.tiles);
+  if(kind==="lookbook")value.lookbook=cleanCanvasLookbook(b.lookbook);
+  if(kind==="routine")value.routine=cleanCanvasRoutine(b.routine,{imageUrl:canvasUrl,link:canvasLink});
+  if(kind==="finder")value.finder=cleanCanvasFinder(b.finder);
   if(kind==="gallery")value.click=one(b?.click,["lightbox","none"],"lightbox");
   return value;
 }
@@ -356,7 +388,7 @@ export function cleanBuildzyCanvas(v){
     const blocks=Array.isArray(p.blocks)?p.blocks.slice(0,18).flatMap(x=>{
       if(capacity<1||typeof x?.id!=="string"||!/^control-[a-z0-9-]{1,35}$/.test(x.id)||seen.has(x.id))return [];
       const b=cleanCanvasBlock(x);
-      if(!b||["products","shelf","tiles"].includes(b.type)&&key!=="home")return [];
+      if(!b||["products","shelf","tiles","lookbook","routine","finder"].includes(b.type)&&key!=="home")return [];
       seen.add(x.id);capacity--;return [b];
     }):[];
     pages[key]={blocks:cleanCanvasParents(blocks),layout:one(p.layout,["flow","free"],"flow"),color:canvasColor(p.color),image:canvasUrl(p.image),...palette(p)};

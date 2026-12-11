@@ -1,3 +1,4 @@
+import {CanvasProductFinder} from "./CanvasProductFinder";
 import {canvasProductBadges} from "../../checkout-service/buildzyCanvas.mjs";
 import React,{useEffect,useId,useRef,useState,useSyncExternalStore} from "react";
 import {Link2} from "lucide-react";
@@ -49,7 +50,7 @@ export function CanvasPage({page,children,renderBlock}){
 }
 const isInteractive=target=>target.closest?.("button,a,input,select,textarea,label,video[controls],iframe,[role=button]");
 const revealKeys=["Enter"," "];
-export function CanvasBlock({block:b,preview=false,test=false,children,anchor}){
+export function CanvasBlock({block:b,preview=false,test=false,children,anchor,finderResolve}){
  const [choice,C]=useState(0),[active,A]=useState(false),[open,O]=useState(null),[mediaError,M]=useState(false);
  const lightbox=useRef(null),heroHint=useId(),hovered=useRef(false);
  useEffect(()=>{A(false);M(false);},[b.media,b.mediaKind,b.hover,b.trigger]);
@@ -106,7 +107,9 @@ export function CanvasBlock({block:b,preview=false,test=false,children,anchor}){
    </section>;
  }
  if(b.type==="image"&&!b.composition)return <figure className="bzCanvasStyledBlock bzCanvasImageBlock" style={style} data-canvas-hover={b.hover}>{b.image?<img src={b.image} style={{height:b.height,objectFit:b.fit}} alt={b.alt} loading="lazy"/>:<span>{preview?"Choose an image":""}</span>}{(b.label||copy)&&<figcaption>{b.label}{copy}</figcaption>}</figure>;
- if(["products","shelf","tiles"].includes(b.type))return <section className="bzCanvasStyledBlock" id={preview?undefined:anchor??(b.type==="products"?"catalog":undefined)} style={style} data-canvas-hover={b.hover}>{presented()}{children}</section>;
+ if(b.type==="finder")return <section className="bzCanvasStyledBlock" aria-label={b.label||"Product Finder"} style={style}
+   data-canvas-hover={b.hover}><CanvasProductFinder config={b.finder} heading={<>{title}{copy}</>} preview={preview} resolve={finderResolve}/></section>;
+ if(["products","shelf","tiles","lookbook","routine"].includes(b.type))return <section className="bzCanvasStyledBlock" id={preview?undefined:anchor??(b.type==="products"?"catalog":undefined)} style={style} data-canvas-hover={b.hover}>{presented()}{children}</section>;
  if(b.type==="panel")return <section className="bzCanvasStyledBlock bzCanvasContainerPanel" aria-label={b.label||"Panel"} style={style} data-canvas-hover={b.hover}>
    {title}{copy}{children}
  </section>;

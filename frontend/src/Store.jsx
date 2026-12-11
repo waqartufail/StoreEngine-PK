@@ -1,12 +1,14 @@
+import {CanvasLookbook} from "./CanvasLookbook";
 import ShoppingAssistant from "./ShoppingAssistant";
 import {MobileAppControl,MobilePushControl,NativePairControl} from "./MobileApp";
 import WholesaleStore from "./WholesaleStore";
 import {CanvasCartSummary} from "./CanvasCart";
 import StoreSupport from "./StoreSupport";
 import CanvasHeaderRow,{CanvasHeaderAction} from "./CanvasHeaderRow";
+import CanvasRoutine from "./CanvasRoutine";
 import {CanvasQuickLook,canvasQuickLookFor} from "./CanvasQuickLook";
 import {CanvasRetailLayout,CanvasShelfCard,CanvasShoppingTiles,canvasShelfProducts} from "./CanvasRetail";
-import {canvasCardForSlot,canvasShelfPromotion,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasFinderAnswers,canvasCardForSlot,canvasShelfPromotion,canvasAnnouncementFor,canvasHeaderSearchIcon} from "../../checkout-service/buildzyCanvas.mjs";
 import {CanvasIcon,CanvasBlock,CanvasProductCard,CanvasPage,canvasBackground,canvasGridStyle,canvasAddText,useCanvasMobileGrid} from "./CanvasSurface";
 import {cartSource,observeCart} from "./cartAnalytics";
 import {trackPerformance} from "./performanceTracking";
@@ -511,7 +513,8 @@ export default function Store({ slug, productId: requestedProduct }) {
   const storefrontPage=productId?"product":customPage?"page:"+customPage:policy?"policy:"+policyId:wishPage?"wishlist":selectedCollection?"collection":blogParam?"blog":"home";
   const storeMenu = canvas?.menu||readStoreMenu(home.menu);
   const hasCanvasCatalog=canvas?.pages.home?.blocks.some(b=>b.type==="products");
-  const hasCanvasFilteredResults=!hasCanvasCatalog&&!!(search.trim()||effectiveCategory);
+  const routineCatalog=new URLSearchParams(location.search).get("catalog")==="1";
+  const hasCanvasFilteredResults=!hasCanvasCatalog&&!!(search.trim()||effectiveCategory||routineCatalog);
   const firstShelf=hasCanvasFilteredResults||hasCanvasCatalog?null:canvas?.pages.home?.blocks.find(b=>b.type==="shelf"&&canvasShelfProducts(products,b.shelf).length)?.id;
   const menuRow=canvas?.menu?.row||advanced.header.layout;
   const copy = (key, fallback) => t("home:" + key, home[key] ?? t(fallback));
@@ -523,6 +526,12 @@ export default function Store({ slug, productId: requestedProduct }) {
     );
     if (c) u.searchParams.set("category", brand.seo?.contentSeo?.category?.[c]?.urlSlug||c);
     else u.searchParams.delete("category");
+    return u.href;
+  }
+  function routineCatalogUrl(c){
+    const u=new URL(categoryUrl(c));
+    if(!c&&!hasCanvasCatalog)u.searchParams.set("catalog","1");
+    u.hash+=(u.hash?"#":"")+"catalog";
     return u.href;
   }
   function pickCategory(c) {
@@ -755,8 +764,22 @@ export default function Store({ slug, productId: requestedProduct }) {
       ) : selectedCollection ? (<main className="wrap"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><CollectionShelves collections={[selectedCollection]} products={products} slug={slug} fmt={fmt} renderCard={p=><CatalogCard key={p.id} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>}/></main>) : (!customPage&&canvas?.pages.home ? (
         <CanvasPage page={canvas.pages.home} renderBlock={(b,nested)=>{
             const shelfItems=b.type==="shelf"?canvasShelfProducts(products,b.shelf):null;
-            if((shelfItems&&!shelfItems.length&&!window.NW_LOCAL?.preview)||(b.type==="tiles"&&!b.tiles.items.some(x=>x.label.trim())&&!window.NW_LOCAL?.preview))return null;
-            return             <CanvasBlock block={b} preview={Boolean(window.NW_LOCAL?.preview)} anchor={b.id===firstShelf?"catalog":undefined} test>
+            if(b.type==="lookbook"&&!b.lookbook.image&&!window.NW_LOCAL?.preview)return null;
+            if((shelfItems&&!shelfItems.length&&!window.NW_LOCAL?.preview)||(b.type==="tiles"&&!b.tiles.items.some(x=>x.label.trim())&&!window.NW_LOCAL?.preview)||(b.type==="routine"&&!b.routine.steps.some(x=>x.label.trim())&&!window.NW_LOCAL?.preview))return null;
+            if(b.type==="finder"&&!window.NW_LOCAL?.preview&&(!b.finder.question.trim()||canvasFinderAnswers(b.finder).length<2))return null;
+            return             <CanvasBlock block={b} preview={Boolean(window.NW_LOCAL?.preview)} anchor={b.id===firstShelf?"catalog":b.type==="shelf"?b.id:undefined} test
+              finderResolve={b.type==="finder"?answer=>{
+                if(answer.target==="link"&&answer.href)return {href:answer.href};
+                if(answer.target==="product"){
+                  const match=products.find(p=>p.id===answer.productId);
+                  return match?{title:match.name,href:link("/store/"+slug+"/products/"+match.id)}:null;
+                }
+                if(answer.target==="shelf"){
+                  const match=canvas.pages.home.blocks.find(x=>x.id===answer.shelfId&&x.type==="shelf");
+                  return match&&canvasShelfProducts(products,match.shelf).length?{title:match.label,href:"#"+(match.id===firstShelf?"catalog":match.id)}:null;
+                }
+                return null;
+              }:undefined}>
               {nested}
               {b.type==="products"&&<div className={canvas.card?"bzCanvasCardGrid":"bzCanvasLiveProducts"} style={canvasGridStyle(canvas.card)} data-layout={design.productLayout}>
                 {filtered.slice(0,progressive.count).map((p,index)=><CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>)}
@@ -769,8 +792,13 @@ export default function Store({ slug, productId: requestedProduct }) {
                     sectionPromo={canvasShelfPromotion(p,b.shelf.promo,fmt)} discovery={productDiscovery} shelf={b.shelf} wish={advanced.wishlist.enabled?wish:null} reserveVariant={true}/>
                 </CanvasShelfCard>)}
               </CanvasRetailLayout>}
+              {b.type==="lookbook"&&<CanvasLookbook config={b.lookbook} catalog={products} formatAmount={fmt} hrefFor={id=>link("/store/"+slug+"/products/"+id)} preview={Boolean(window.NW_LOCAL?.preview)}/>}
               {b.type==="tiles"&&<CanvasShoppingTiles config={b.tiles} label={b.label||"Shopping tiles"} preview={Boolean(window.NW_LOCAL?.preview)}
                 hrefFor={c=>choices.includes(c)?categoryUrl(c):""} icon={name=><CanvasIcon name={name}/>}/>}
+              {b.type==="routine"&&<CanvasRoutine config={b.routine} preview={Boolean(window.NW_LOCAL?.preview)} targets={{
+                catalog:routineCatalogUrl(),product:id=>products.some(p=>p.id===id)?link("/store/"+slug+"/products/"+id):"",
+                category:c=>choices.includes(c)?routineCatalogUrl(c):"",
+              }}/>}
             </CanvasBlock>;}}/>
       ) : (
         <>{customPage&&<><StudioBanner design={design} target={customPage}/><header className="wrap bzCustomPageHeading"><a href={link("/store/"+slug)}>← {t("Back to store")}</a><h1>{design.pages[customPage].title}</h1></header></>}{design.order.filter(id=>customPage?design.blocks[id]?.page===customPage:!design.blocks[id]||design.blocks[id].page==="home").map((id) => {
@@ -981,7 +1009,7 @@ export default function Store({ slug, productId: requestedProduct }) {
         })}{customPage&&<StudioBanner design={design} target={customPage} position="below"/>}</>
       ))}
       {storefrontPage==="home"&&canvas?.pages.home&&hasCanvasFilteredResults&&
-        <section className="wrap" id="catalog" aria-label={t("Search results")}><h2>{search.trim()?t("Search results"):catLabel(effectiveCategory)}</h2>
+        <section className="wrap" id="catalog" aria-label={search.trim()?t("Search results"):effectiveCategory?catLabel(effectiveCategory):t("Products")}><h2>{search.trim()?t("Search results"):effectiveCategory?catLabel(effectiveCategory):t("Products")}</h2>
           {filtered.length?<div className={canvas.card?"bzCanvasCardGrid":"grid"} style={canvasGridStyle(canvas.card)}>
             {filtered.slice(0,progressive.count).map((p,index)=><CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null}/>)}
             {progressive.more&&<button ref={progressive.sentinel} type="button" onClick={progressive.load}>{t("Load more products")}</button>}

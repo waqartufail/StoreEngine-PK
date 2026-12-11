@@ -73,6 +73,13 @@ try{
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
+        const finder=layout.canvas.pages.home?.blocks.find(b=>b.type==="finder");
+        if(finder){
+          assert.equal(finder.finder.question,"What kind of tea do you want?");
+          assert.deepEqual(finder.finder.answers.map(a=>[a.label,a.target]),[["A specific tea","product"],["Browse a range","shelf"]]);
+          brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
+          return route.fulfill({json:{}});
+        }
         if(publishes===5){
           const selected=layout.canvas.cardTemplates.find(x=>x.id===layout.canvas.cardTemplateId);
           assert.equal(selected?.name,"Round tea cards");
@@ -101,7 +108,7 @@ try{
           const tagged=controls.find(b=>b.type==="shelf"&&b.label==="Most Selling"),demand=controls.find(b=>b.type==="shelf"&&b.label==="In Demand");
           assert.equal(tagged.parent,outer.id);assert.equal(tagged.shelf.source,"tag");assert.equal(tagged.shelf.tag,"Most Selling");assert.equal(tagged.shelf.limit,2);
           assert.equal(tagged.shelf.promo.style,"ribbon");assert.equal(tagged.shelf.promo.text,"Customer favourite");
-          assert.equal(demand.shelf.tag,"In Demand");assert.equal(demand.shelf.promo.style,"pill");assert.equal(demand.shelf.promo.label,"percent");
+          assert.equal(demand.shelf.tag,"In Demand");assert.equal(demand.shelf.promo.style,"stamp");assert.equal(demand.shelf.promo.label,"percent");
 
           brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
           return route.fulfill({json:{}});
@@ -232,12 +239,13 @@ try{
     await previewFaces.first().waitFor({state:"attached"});
     assert.ok(await previewFaces.evaluateAll(faces=>faces.length>0&&faces.every(el=>getComputedStyle(el).scrollbarWidth==="none")));
     await props.getByLabel("Show badge 1",{exact:true}).check();
+    await props.getByLabel("Badge 1 shape",{exact:true}).selectOption("wrapped");
     await props.getByLabel("Show badge 2",{exact:true}).check();
     const badgeLabel=props.getByLabel("Badge 2 label",{exact:true});
     await badgeLabel.pressSequentially("Staff Pick");
     assert.equal(await badgeLabel.inputValue(),"Staff Pick");
     await props.getByLabel("Badge 2 shows on",{exact:true}).selectOption("all");
-    await props.getByLabel("Badge 2 shape",{exact:true}).selectOption("outline");
+    await props.getByLabel("Badge 2 shape",{exact:true}).selectOption("tilt");
     await props.getByLabel("Cards per row · Desktop").selectOption("3");
     await props.getByLabel("Cards per row · Mobile").selectOption("2");
     await props.getByLabel("Add button format").selectOption(width>600?"plus":"text");
@@ -490,6 +498,10 @@ try{
     const otherCard=shop.getByRole("article",{name:"Tea 1",exact:true}).first();
     await limitedCard.getByText("Limited Edition",{exact:true}).waitFor();
     await limitedCard.getByText("Staff Pick",{exact:true}).waitFor();
+    const wrap=await limitedCard.getByText("Limited Edition",{exact:true}).evaluate(el=>({shape:el.dataset.shape,clip:getComputedStyle(el).clipPath}));
+    assert.equal(wrap.shape,"wrapped");assert.match(wrap.clip,/^polygon/);
+    const angle=await limitedCard.getByText("Staff Pick",{exact:true}).evaluate(el=>getComputedStyle(el).rotate);
+    assert.equal(angle,"-7deg");
     await otherCard.getByText("Staff Pick",{exact:true}).waitFor();
     assert.equal(await otherCard.getByText("Limited Edition",{exact:true}).count(),0);
 
@@ -923,7 +935,7 @@ try{
     await props.getByLabel("Title",{exact:true}).fill("In Demand");
     await props.getByLabel("Products to show",{exact:true}).selectOption("tag");
     await props.getByLabel("Product tag",{exact:true}).selectOption({label:"In Demand"});
-    await props.getByRole("button",{name:"Pill",exact:true}).click();
+    await props.getByRole("button",{name:"Stamp",exact:true}).click();
     await props.getByLabel("Promotion content",{exact:true}).selectOption("percent");
     await props.getByLabel("Promotion position",{exact:true}).selectOption("below");
     await panel.getByRole("region",{name:"In Demand",exact:true}).getByText("29% OFF",{exact:true}).waitFor();
@@ -940,7 +952,8 @@ try{
     assert.deepEqual(await taggedLive.getByRole("article").evaluateAll(els=>els.map(el=>el.getAttribute("aria-label"))),["Tea 5","Tea 1"]);
     assert.deepEqual(await taggedLive.locator(".bzCanvasShelfBadge").evaluateAll(els=>els.map(el=>[el.dataset.badgeStyle,el.dataset.badgePosition,el.textContent.trim()])),[["ribbon","top-start","Customer favourite"],["ribbon","top-start","Customer favourite"]]);
     assert.equal(await demandLive.getByRole("article",{name:"Tea 2",exact:true}).count(),1);
-    await demandLive.locator('.bzCanvasShelfBadge[data-badge-style="pill"][data-badge-position="below"]').getByText("29% OFF",{exact:true}).waitFor();
+    await demandLive.locator('.bzCanvasShelfBadge[data-badge-style="stamp"][data-badge-position="below"]').getByText("29% OFF",{exact:true}).waitFor();
+    assert.equal(await demandLive.locator(".bzCanvasShelfBadge").evaluate(el=>getComputedStyle(el).borderTopStyle),"dotted");
 
     const children=livePanel.locator(".bzCanvasPanelChildren").first();
     assert.equal(await children.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length),width>650?2:1);
@@ -1075,6 +1088,50 @@ try{
     await templateLive.getByRole("article",{name:"Karak Chai Blend",exact:true}).waitFor();
     assert.equal(await templateLive.getByRole("article",{name:"Karak Chai Blend",exact:true}).getAttribute("data-shape"),"circle");
     await templateLive.close();
+
+    const finderEditor=await ctx.newPage();finderEditor.setDefaultTimeout(8500);finderEditor.on("pageerror",e=>errors.push(e.message));finderEditor.on("dialog",d=>d.accept());
+    await finderEditor.addInitScript(data=>{window.__canvasFixtureBrand=data;},brand);
+    await load(finderEditor,"/admin#launchStudio");
+    await finderEditor.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true}).click();
+    const finderStudio=finderEditor.getByRole("main",{name:"Buildzy Canvas"}),finderToolbox=finderStudio.getByRole("complementary",{name:"Toolbox",exact:true});
+    await finderToolbox.getByRole("button",{name:"Product Finder",exact:true}).click();
+    const finderProps=finderStudio.getByRole("complementary",{name:"Properties"});
+    await finderProps.getByLabel("Finder question",{exact:true}).fill("What kind of tea do you want?");
+    const addAnswer=finderProps.getByRole("button",{name:"Add finder answer",exact:true});
+    await addAnswer.click();
+    await finderProps.getByLabel("Answer 1 label",{exact:true}).fill("A specific tea");
+    await finderProps.getByLabel("Answer 1 destination",{exact:true}).selectOption("product");
+    await finderProps.getByLabel("Answer 1 product",{exact:true}).selectOption("1");
+    await finderProps.getByLabel("Answer 1 link text",{exact:true}).fill("See this tea");
+    await addAnswer.click();
+    await finderProps.getByLabel("Answer 2 label",{exact:true}).fill("Browse a range");
+    await finderProps.getByLabel("Answer 2 destination",{exact:true}).selectOption("shelf");
+    await finderProps.getByLabel("Answer 2 shelf",{exact:true}).selectOption("control-size-shelf");
+    await finderProps.getByLabel("Answer 2 recommendation title",{exact:true}).fill("Explore the tea shelf");
+    await finderStudio.getByRole("button",{name:"Preview",exact:true}).click();
+    await finderStudio.getByRole("button",{name:"A specific tea",exact:true}).click();
+    await finderStudio.getByRole("link",{name:"See this tea",exact:true}).waitFor();
+    await finderStudio.getByRole("button",{name:"Back to editing",exact:true}).click();
+    const priorPublishes=publishes;
+    await finderStudio.getByRole("button",{name:"Publish design",exact:true}).click();
+    await finderEditor.waitForFunction(()=>document.body.textContent.includes("Store design published."));
+    assert.equal(publishes,priorPublishes+1);
+    await finderEditor.close();
+    const finderLive=await ctx.newPage();finderLive.setDefaultTimeout(8500);finderLive.on("pageerror",e=>errors.push(e.message));
+    await load(finderLive,"/store/canvas-test");
+    const finder=finderLive.getByRole("region",{name:"Find the right product",exact:true});
+    await finder.getByRole("heading",{name:"What kind of tea do you want?",exact:true}).waitFor();
+    const specific=finder.getByRole("button",{name:"A specific tea",exact:true});
+    if(width>600)await specific.press("Enter");else await specific.tap();
+    assert.match(await finder.getByRole("link",{name:"See this tea",exact:true}).getAttribute("href"),/\/products\/1$/);
+    await finder.getByRole("button",{name:"Start over",exact:true}).click();
+    assert.equal(await specific.getAttribute("aria-pressed"),"false");
+    await finder.getByRole("button",{name:"Browse a range",exact:true}).click();
+    await finder.getByRole("heading",{name:"Explore the tea shelf",exact:true}).waitFor();
+    const destination=await finder.getByRole("link",{name:"View recommendation",exact:true}).getAttribute("href");
+    assert.equal(await finderLive.locator(destination).count(),1);
+    assert.ok(await finder.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await finderLive.close();
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");
