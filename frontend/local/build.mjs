@@ -1,3 +1,4 @@
+import {assertManualCertificationInventory} from "../src/manualCertificationCoverage.mjs";
 import {publishPaymentCertificateLogos} from "./paymentCertificateLogoAssets.mjs";
 import {publishCertificateArtwork} from "./certificateAssets.mjs";
 import {buildMobileAssets} from "./mobileAssets.mjs";
@@ -37,6 +38,8 @@ async function page(entry, role, extra = "", template = "") {
   );
 }
 const root = new URL("../../", import.meta.url);
+const manualInventory=assertManualCertificationInventory();
+console.log("CERT-09-A: "+manualInventory.screens+" screen mappings, "+manualInventory.certificates+" certificate mappings; unresolved guide coverage: "+manualInventory.missingProviderGuides.join(", "));
 await publishCertificateArtwork(fileURLToPath(new URL("frontend/public/certificate-art/",root)),[fileURLToPath(new URL("github-pages/certificate-art/",root)),fileURLToPath(new URL("certificate-art/",root))]);
 await publishPaymentCertificateLogos(fileURLToPath(new URL("frontend/public/certificate-logos/payments/",root)),[fileURLToPath(new URL("github-pages/certificate-logos/payments/",root)),fileURLToPath(new URL("certificate-logos/payments/",root))]);
 const release = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "local";
