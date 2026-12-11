@@ -34,8 +34,9 @@ try{
     if(method==="GET")return route.fulfill({json:{aiAvailable:providerUp}});
     if(method==="POST"){
      const body=route.request().postDataJSON();requests.push(body);
-     if(body.question==="Can I load an assortment sheet?")return route.fulfill({json:{guideId:"csv",status:"matched"}});
-     return route.fulfill({json:{guideId:null,status:"unavailable"}});
+     if(body.question==="Can I load an assortment sheet?")return route.fulfill({json:{status:"answered",answer:{title:"Import your assortment sheet",intro:"Use Product Addition to import your catalog.",steps:["Open Inventory tools and choose Upload CSV."],guideIds:["csv"],links:[]}}});
+     if(body.question==="Which setting gets desktop hover?")return route.fulfill({json:{status:"answered",answer:{title:"Turn on hover for Quick Look",intro:"Use the selected card’s own settings.",steps:["Under Quick Look design, choose On hover on desktop."],guideIds:["card"],links:[]}}});
+     return route.fulfill({json:{answer:null,status:"unavailable"}});
     }
    }
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
@@ -69,22 +70,41 @@ try{
   await ask("How do I knit socks?");
   await thread.getByText(/verified guide nahi mili/).waitFor();
   await dialog.getByLabel("Language").selectOption("en");
+  const referenceQuestion=String.raw`I want to make my store like this https\://www\.sephora.com/`;
+  await ask(referenceQuestion);
+  await thread.getByRole("heading",{name:"Sephora-inspired beauty storefront"}).waitFor();
+  await thread.getByText(/In Product-card badges, add a label/).waitFor();
+  assert.equal(await thread.getByRole("heading",{name:"Store",exact:true}).count(),0);
+  assert.equal(await thread.getByRole("link",{name:"Sephora storefront"}).getAttribute("href"),"https://www.sephora.com/");
+  assert.equal(requests.length,0,"Reference guides are available without AI consent");
+  await ask("I want to make my store like https://example.org/");
+  await thread.getByText(/I haven’t inspected this URL/).waitFor();
   if(providerUp){
    await question().fill("Can I load an assortment sheet?");
-   await dialog.getByLabel("Use AI matching for this question").check();
+   await dialog.getByLabel("Use AI for this chat").check();
    await question().press("Enter");
-   await thread.getByText("AI matched · Buildzy guide").waitFor();
-   assert.deepEqual(requests,[{question:"Can I load an assortment sheet?",screen:"dashboard",confirm:true}]);
+   await thread.getByText("AI answer · Based on Buildzy guides").waitFor();
+   await thread.getByText("Open Inventory tools and choose Upload CSV.").waitFor();
+   assert.deepEqual(requests,[{question:"Can I load an assortment sheet?",previous:"I want to make my store like https://example.org/",screen:"dashboard",language:"en",confirm:true}]);
    await question().fill("How do I set up payments?");
-   await dialog.getByLabel("Use AI matching for this question").check();await question().press("Enter");
-   await thread.getByText(/AI matching wasn’t available/).waitFor();
+   assert.equal(await dialog.getByLabel("Use AI for this chat").isChecked(),true);await question().press("Enter");
+   await thread.getByText(/AI wasn’t available/).waitFor();
    await thread.getByRole("heading",{name:"Set up a payment method"}).waitFor();
-  }else assert.equal(await dialog.getByLabel("Use AI matching for this question").count(),0);
+  }else assert.equal(await dialog.getByLabel("Use AI for this chat").count(),0);
   await button("Clear chat",dialog).click();await ask("How do I drag controls onto a blank page in Canvas?");
   await thread.getByRole("heading",{name:"Build and publish a page in Canvas"}).waitFor();
   await button("Open this screen",dialog).click();
   await page.getByRole("main",{name:"Buildzy Canvas"}).waitFor();assert.equal(await bubble.count(),1);await logo(bubble);
   await bubble.click();await dialog.getByText("Buildzy Canvas",{exact:true}).waitFor();
+  if(providerUp){
+   await page.getByRole("main",{name:"Buildzy Canvas"}).getByLabel("Page",{exact:true}).selectOption("product");
+   await question().fill("Which setting gets desktop hover?");
+   await dialog.getByLabel("Use AI for this chat").check();
+   await question().press("Enter");
+   await thread.getByRole("heading",{name:"Turn on hover for Quick Look"}).waitFor();
+   assert.equal(requests.at(-1).page,"product");assert.equal(requests.at(-1).screen,"canvas");
+   await dialog.getByLabel("Use AI for this chat").uncheck();
+  }
   await ask("How do I add alternative text?");
   await thread.getByText(/use Exit Studio before switching/).waitFor();
   await question().press("Escape");await dialog.waitFor({state:"hidden"});
@@ -96,7 +116,7 @@ try{
   await page.goto("https://help.test/staff");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Inventory",exact:true}).waitFor();
   await ask("How do I configure a payment gateway?");await thread.getByText(/couldn’t find a verified guide/).waitFor();
-  assert.equal(await dialog.getByLabel("Use AI matching for this question").count(),0);
+  assert.equal(await dialog.getByLabel("Use AI for this chat").count(),0);
   assert.deepEqual(errors,[]);assert.ok(!requests.some(r=>r.unexpected));
   console.log(`Buildzy Help Admin, Canvas, Executive and Staff at ${width}px passed`);
   await ctx.close();

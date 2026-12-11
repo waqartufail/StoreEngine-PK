@@ -112,12 +112,13 @@ function PreviewProductCard({config,product,test=false,showBack=false,shelf,onQu
 }
 const savedKey=x=>JSON.stringify(x||blank());
 const trimPages=(canvas)=>cleanBuildzyCanvas(canvas)||blank();
-export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasExit,canvasMessage}){
+export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasExit,canvasMessage,onHelpPage}){
  const original=readDesign(savedLayout);
  const baseline={canvas:original.canvas||blank(),journey:original.journey};
  const [state,S]=useState(()=>({past:[],next:[],now:baseline}));
  const {canvas,journey}=state.now;
  const [page,Q]=useState("home"),[select,F]=useState("page"),[tab,T]=useState("Content"),[device,D]=useState("desktop"),[preview,V]=useState(false),[tray,Y]=useState(true);
+ useEffect(()=>{onHelpPage?.(page);},[onHelpPage,page]);
  const [status,B]=useState(""),[imageBusy,I]=useState(false),[draftBusy,U]=useState(false),[recovery,R]=useState(null),[loaded,L]=useState(null),[slot,K]=useState(null),[search,X]=useState(""),[category,G]=useState("Store"),[iconFilter,IF]=useState("All"),[catalog,C]=useState([]);
  const [quickPreview,setQuickPreview]=useState(null),[welcomePreview,setWelcomePreview]=useState(false);
  const welcome=canvas.welcome||cleanWelcomePopup();

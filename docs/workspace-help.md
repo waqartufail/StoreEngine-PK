@@ -3,30 +3,32 @@
 The Help bubble appears in the signed-in Merchant Admin workspace, Buildzy Canvas,
 Executive workspace and delegated Staff workspace. It does not appear in the
 customer storefront. Ask how to perform a task, or choose the current screen or
-another suggested topic. The assistant provides numbered steps and can open the
-relevant workspace screen when allowed. To protect unpublished Canvas work, it
-never exits Canvas on the user's behalf.
+another suggested topic. Help gives numbered steps and can open a relevant screen
+when allowed. It never leaves Canvas in a way that could discard design edits.
 
-Built-in guides run in the browser and do not need a provider. Merchant Admin
-guides cover the workspace tabs, with deeper guides for common tasks such as CSV
-import, product cards, announcement bars, accessibility warnings and checkout.
-Common tasks have English and Roman Urdu instructions; topics without a separate
-Roman Urdu version are labelled as English. Executive and Staff use local
-guides; Staff topics are limited to the screens granted to their role.
+Built-in guides run in the browser without a provider. They cover regular Admin
+tabs as well as common tasks including CSV imports, product cards, announcements
+and checkout. A question asking for a Sephora-inspired store gets a Canvas plan
+even without AI, with links to the reviewed public references. Such references
+are patterns to adapt, not live scans. Unknown sites aren't fetched. Help asks
+for the layout or features to recreate. Common guides are available in English
+and Roman Urdu; English-only fallback guides are labelled.
 
-## Optional AI matching in Merchant Admin
+## Contextual AI for Merchant Admin
 
-1. Executive → AI provider: verify that Workers AI is connected and enabled, using
-   the synthetic connection probe. See the existing AI Center deployment settings.
-2. In the merchant workspace, open Developer Tools → AI Center and enable the
-   tenant's AI features.
-3. In the Help bubble, type a question and check **Use AI matching for this question**
-   before submitting. The checkbox is cleared for the next question.
-
-Only the question, the known screen ID and static guide topics are included in
-the Workers AI prompt. It returns one matching guide ID or no match. The app
-never renders model-written instructions, sends order or customer records to the
-provider, or changes any settings from the chat. The existing tenant and platform
-AI quotas apply. If AI or the network is unavailable, the built-in guides still
-work. The conversation stays in the current workspace tab's memory and **Clear
-chat** removes it.
+- In DEV, the Worker config enables the dedicated Help model. It doesn't turn on
+  AI Center's drafting, shopper or store FAQ features. Without dedicated settings
+  an environment uses the existing AI Center provider and merchant opt-in.
+- Merchants turn on **Use AI for this chat** in the bubble. Executive and Staff keep
+  their role-appropriate built-in guides. The assistant can combine workflows and
+  tailor steps to the Admin screen and the currently selected Canvas page. It
+  answers follow-ups using one preceding user question. Clear chat also resets consent.
+- The prompt includes only those inputs and static Buildzy knowledge. URLs are
+  reduced to public hostnames, with known reference guidance included when
+  relevant. It does not contain the merchant's order, customer or product records.
+  AI generates plain-text numbered steps and selects verified guide IDs for links.
+  It cannot perform any action or make changes. The existing tenant and platform
+  quotas apply. A failed or unavailable provider falls back to built-in help.
+- Executive → **AI provider → Test Help AI connection** tests the configured
+  model with a fixed synthetic message; no store records are sent. The test
+  charges one shared platform quota slot.

@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {DatabaseSync} from "node:sqlite";import {aiCenter,commerceInsights,shopRecommendations,shopperEnabled,supportAIReply,supportAIEnabled,workspaceHelpAI} from "./aiCenter.mjs";
+import test from "node:test";import assert from "node:assert/strict";import {DatabaseSync} from "node:sqlite";import {aiCenter,commerceInsights,shopRecommendations,shopperEnabled,supportAIReply,supportAIEnabled,workspaceHelpAI,aiProviderStatus} from "./aiCenter.mjs";
 class DB{constructor(){this.sql=new DatabaseSync(":memory:");}prepare(s){const self=this;const wrap=a=>({bind(...b){return wrap(b);},async run(){return {meta:self.sql.prepare(s).run(...a)};},async first(){return self.sql.prepare(s).get(...a)||null;}});return wrap([]);}async batch(rows){this.sql.exec("BEGIN");try{const out=[];for(const r of rows)out.push(await r.run());this.sql.exec("COMMIT");return out;}catch(e){this.sql.exec("ROLLBACK");throw e;}}}
 test("draft provider is opt-in, tenant scoped, bounded and never receives workspace data",async()=>{const db=new DB(),now=Date.UTC(2026,11,10),shop={id:1,products:[],orders:[{customerName:"PRIVATE"}]},other={id:2,products:[],orders:[]};let calls=0;const env={DB:db,AI_CENTER_ENABLED:"true",AI_CENTER_MODEL:"@cf/test/model",AI_CENTER_DAILY_LIMIT:"1",AI_CENTER_PLATFORM_DAILY_LIMIT:"2",AI:{run:async(model,input)=>{calls++;assert.equal(model,"@cf/test/model");assert.ok(!JSON.stringify(input).includes("PRIVATE"));assert.equal(input.messages[1].content,"Tea, 100 g");return {response:"Draft tea description"};}}};const gen={operation:"generate",task:"product",language:"English",facts:"Tea, 100 g",confirm:true};try{assert.equal((await aiCenter(env,shop,"GET",{},now)).enabled,false);await assert.rejects(()=>aiCenter(env,shop,"POST",gen,now));await aiCenter(env,shop,"POST",{operation:"policy",enabled:true,revision:0,confirm:true},now);assert.equal((await aiCenter(env,shop,"POST",gen,now)).draft,"Draft tea description");await assert.rejects(()=>aiCenter(env,shop,"POST",gen,now),e=>e.status===429);await assert.rejects(()=>aiCenter(env,other,"POST",gen,now),e=>e.status===403);assert.equal(calls,1);await aiCenter(env,other,"POST",{operation:"policy",enabled:true,revision:0,confirm:true},now);await aiCenter(env,other,"POST",gen,now);assert.equal(calls,2);assert.equal((await aiCenter(env,shop,"GET",{},now)).used,1);await aiCenter(env,shop,"POST",{operation:"policy",enabled:false,revision:1,confirm:true},now);await assert.rejects(()=>aiCenter(env,shop,"POST",gen,now));}finally{db.sql.close();}});
 test("historical insights exclude pending, cancelled, unpaid and current partial day",()=>{const now=Date.UTC(2026,11,10),o={createdAt:new Date(now-86400000).toISOString(),status:"Delivered",isCod:true,total:250,items:[]};const v=commerceInsights({products:[],orders:[o,{...o,status:"Cancelled"},{...o,isCod:false},{...o,createdAt:new Date(now).toISOString()}]},now);assert.equal(v.orders,1);assert.equal(v.orderValue,250);assert.equal(v.estimated14DayOrderValue,125);assert.equal(v.sufficientHistory,false);});
@@ -7,31 +7,72 @@ test("shopping assistant consent and bounded catalog output",async()=>{const db=
 
 test("AI support only returns approved public FAQs, isolates tenants and routes private requests without provider",async()=>{const db=new DB(),now=Date.now(),shop={id:1,products:[],orders:[{name:"PRIVATE"}],supportPolicy:{enabled:true,faqs:[{question:"Delivery time?",answer:"Delivery takes 3 working days."}],templates:[{text:"PRIVATE"}]}},other={...shop,id:2};let calls=0,output='{"id":1}';const env={DB:db,AI_CENTER_ENABLED:"true",AI_CENTER_MODEL:"@cf/test/model",AI:{run:async(model,input)=>{calls++;assert.ok(!JSON.stringify(input).includes("PRIVATE"));assert.ok(!JSON.stringify(input).includes("Delivery takes 3 working days."));return {response:output};}}},b={question:"What is the delivery time?",confirm:true};try{assert.equal(await supportAIEnabled(env,shop),false);await aiCenter(env,shop,"POST",{operation:"supportPolicy",enabled:true,revision:0,confirm:true},now);assert.equal(await supportAIEnabled(env,shop),true);assert.equal((await supportAIReply(env,shop,b,now)).answer,"Delivery takes 3 working days.");assert.equal((await supportAIReply(env,shop,{...b,question:"Where is my order?"},now)).kind,"handoff");assert.equal(calls,1);await assert.rejects(()=>supportAIReply(env,other,b,now));await assert.rejects(()=>supportAIReply(env,shop,{...b,confirm:false},now));output='{"id":99}';assert.equal((await supportAIReply(env,shop,b,now)).kind,"handoff");output='arbitrary model text';assert.equal((await supportAIReply(env,shop,b,now)).kind,"handoff");await aiCenter(env,shop,"POST",{operation:"supportPolicy",enabled:false,revision:1,confirm:true},now);assert.equal(await supportAIEnabled(env,shop),false);}finally{db.sql.close();}});
 
-test("workspace help matches published guide IDs only, with consent and tenant and platform quota",async()=>{
+test("workspace AI writes contextual steps with approved sources and shares no store records",async()=>{
  const db=new DB(),shop={id:5},now=Date.UTC(2026,11,11);
- let output='{"id":"csv"}',calls=0;
+ const generated={title:"Build a beauty storefront",intro:"Start from your Home canvas.",steps:["Put Search beside your logo.","Add Shopping tiles and a Product Shelf.","Set Quick Look and check Mobile preview."],guideIds:["header","canvas","card"]};
+ let output=JSON.stringify(generated),calls=0;
+ const linked=String.raw`I want to make my store like this https\://www\.sephora.com/somepage?foo=do-not-share#secret`;
  const env={DB:db,AI_CENTER_ENABLED:"true",AI_CENTER_MODEL:"@cf/test/model",AI_CENTER_DAILY_LIMIT:"3",AI_CENTER_PLATFORM_DAILY_LIMIT:"3",AI:{run:async(model,input)=>{
   calls++;assert.equal(model,"@cf/test/model");
-  const {question,screen,topics}=JSON.parse(input.messages[1].content);
-  assert.equal(question,"How do I upload a table?");
-  assert.equal(screen,null,"Invalid screen strings must not leave the workspace");
-  assert.ok(topics.some(x=>x.id==="csv"));assert.ok(topics.every(x=>Object.keys(x).every(k=>["id","topic","keywords"].includes(k))));
+  const {question,screen,page,reference,knowledge,previous}=JSON.parse(input.messages[1].content);
+  assert.equal(question,"I want to make my store like this [reference: www.sephora.com]");
+  assert.equal(screen,"canvas");assert.equal(page,"home");
+  assert.match(reference.name,/Sephora/);assert.ok(reference.patterns.length>=5);
+  assert.equal(previous,null,"Private prior questions must not be sent");
+  assert.ok(knowledge.find(x=>x.id==="csv").steps.some(x=>x.includes("Upload CSV")));
   assert.equal(JSON.stringify(input).includes("DO-NOT-SEND"),false);
+  assert.equal(JSON.stringify(input).includes("do-not-share"),false);
   return {response:output};
  }}};
  assert.deepEqual(await workspaceHelpAI(env,shop.id,"GET"),{aiAvailable:false});
  await aiCenter(env,shop,"POST",{operation:"policy",confirm:true,enabled:true,revision:0},now);
  assert.deepEqual(await workspaceHelpAI(env,shop.id,"GET"),{aiAvailable:true});
- const payload={question:"How do I upload a table?",screen:"DO-NOT-SEND",confirm:true,orders:["DO-NOT-SEND"]};
+ const payload={question:linked,screen:"canvas",page:"home",confirm:true,previous:"token: DO-NOT-SEND",orders:["DO-NOT-SEND"]};
  assert.equal((await workspaceHelpAI(env,6,"POST",payload,now)).status,"unavailable");
- assert.equal((await workspaceHelpAI(env,5,"POST",{...payload,question:"token: do-not-send"},now)).status,"restricted");
+ assert.equal((await workspaceHelpAI(env,5,"POST",{...payload,question:"token: DO-NOT-SEND"},now)).status,"restricted");
  await assert.rejects(workspaceHelpAI(env,5,"POST",{...payload,confirm:false},now),{status:400});
  assert.equal(calls,0);
- assert.deepEqual(await workspaceHelpAI(env,5,"POST",payload,now),{guideId:"csv",status:"matched"});
- output='{"id":"https://untrusted.test/","answer":"DO NOT RENDER"}';
- assert.deepEqual(await workspaceHelpAI(env,5,"POST",payload,now),{guideId:null,status:"unavailable"});
- output='{"id":null}';
- assert.deepEqual(await workspaceHelpAI(env,5,"POST",payload,now),{guideId:null,status:"no-match"});
+ const v=await workspaceHelpAI(env,5,"POST",payload,now);
+ assert.equal(v.status,"answered");assert.deepEqual(v.answer.steps,generated.steps);
+ assert.equal(v.answer.links[0].url,"https://www.sephora.com/");
+ output=JSON.stringify({...generated,guideIds:["https://unknown.test/"]});
+ assert.deepEqual(await workspaceHelpAI(env,5,"POST",payload,now),{answer:null,status:"unavailable"});
+ output=JSON.stringify({...generated,steps:["<img src=x>"]});
+ assert.deepEqual(await workspaceHelpAI(env,5,"POST",payload,now),{answer:null,status:"unavailable"});
  await assert.rejects(workspaceHelpAI(env,5,"POST",payload,now),{status:429});
  assert.equal(calls,3);
+});
+test("dedicated Help AI is isolated from AI Center enablement and can handle a follow-up on a new screen",async()=>{
+ const env={DB:new DB(),AI_CENTER_DAILY_LIMIT:"1",AI_CENTER_PLATFORM_DAILY_LIMIT:"10",WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",AI:{
+  run:async(model,input)=>{
+   assert.equal(model,"@cf/test/help");
+   const {screen,page,previous,reference}=JSON.parse(input.messages[1].content);
+   assert.equal(screen,"designer");assert.equal(page,null);
+   assert.equal(previous,"I want my store like [reference: www.sephora.com]");
+   assert.match(reference.name,/Sephora/);
+   return {response:{title:"Start with the header",intro:"The Canvas header is the right first step.",steps:["Open Buildzy Canvas and select Header."],guideIds:["header"]}};
+  }
+ }};
+ const now=Date.UTC(2026,11,11);
+ assert.deepEqual(await workspaceHelpAI(env,7,"GET"),{aiAvailable:true});
+ assert.equal((await aiCenter(env,{id:7},"GET",{},now)).enabled,false);
+ const b={question:"Which part comes first?",previous:"I want my store like https://www.sephora.com/",screen:"designer",page:"home",confirm:true};
+ assert.equal((await workspaceHelpAI(env,7,"POST",b,now)).status,"answered");
+ await assert.rejects(workspaceHelpAI(env,7,"POST",b,now),{status:429});
+ assert.deepEqual(await workspaceHelpAI({...env,WORKSPACE_HELP_AI_ENABLED:"false"},7,"GET"),{aiAvailable:false});
+});
+test("Executive can diagnose the independent Help provider without any merchant data",async()=>{
+ const db=new DB(),now=Date.UTC(2026,11,11);let calls=0;
+ const env={DB:db,WORKSPACE_HELP_AI_ENABLED:"true",WORKSPACE_HELP_AI_MODEL:"@cf/test/help",AI:{run:async(model,input)=>{
+  calls++;assert.equal(model,"@cf/test/help");
+  assert.deepEqual(input.messages.map(x=>x.role),["system","user"]);
+  assert.equal(input.messages[1].content,"Synthetic Buildzy provider connection test. Return OK.");
+  return {response:"OK"};
+ }}};
+ const status=await aiProviderStatus(env,"GET",{},now);
+ assert.equal(status.configured,false);assert.equal(status.helpConfigured,true);
+ await assert.rejects(aiProviderStatus(env,"POST",{operation:"probe-help",confirm:false},now),{status:400});
+ assert.equal(calls,0);
+ const result=await aiProviderStatus(env,"POST",{operation:"probe-help",confirm:true},now);
+ assert.equal(result.probe,"Passed");assert.equal(result.used,1);assert.equal(calls,1);
 });

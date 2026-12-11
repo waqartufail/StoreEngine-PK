@@ -125,7 +125,7 @@ const menuGroups=adminModules.map(m=>({...m,Icon:moduleIcons[m.id]}));
 const panelIcons={commerceChannels:Globe2,launchStudio:Rocket,announcement:Megaphone,headerDesigner:MenuSquare,categoryDesigner:Grid3X3,collectionDesigner:Layers,responsiveBanners:Image,wishlistDesigner:Star,footerDesigner:PanelBottom,dashboard:LayoutDashboard,plan:ShieldCheck,products:Package,details:FileText,warehouses:Warehouse,orders:ClipboardList,manualOrders:Receipt,customers:Users,designer:Palette,journey:ShoppingBag,customerAuth:LogIn,menu:MenuSquare,store:Globe2,businessTemplates:Layers,hero:Image,collections:Grid3X3,featured:Star,catalog:Grid3X3,story:BookOpen,footer:PanelBottom,languages:Languages,storeSeo:Search,productSeo:Search,promotions:Tags,campaigns:Ticket,newsletter:Mail,campaignReport:ChartLine,abandoned:ShoppingBag,giftCards:Gift,shipping:Truck,markets:Globe,payments:CreditCard,salesReports:ChartLine,profitLoss:CreditCard,returningCustomers:Users,customReportBuilder:FileText,traffic:BarChart3,domainPayment:Lock,domainConfig:Globe,publish:Settings2,profile:UserRound};
 function PanelArtwork({Icon=Settings2}){return <div className="bzAdminPanelArtwork" aria-hidden="true"><Icon strokeWidth={0.8}/><Icon strokeWidth={0.7}/></div>;}
 export function Admin({ settings, refresh, logout }) {
-  const [canvasOpen,setCanvasOpen]=useState(false);
+  const [canvasOpen,setCanvasOpen]=useState(false),[canvasHelpPage,setCanvasHelpPage]=useState("home");
   const canvasLauncher=useRef(null),canvasScroll=useRef(null);
   const canvasAction=useAction();
   const [tab, setTab] = useState(new URLSearchParams(location.search).get("developer_auth")==="1"?"developerCenter":tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
@@ -249,6 +249,7 @@ export function Admin({ settings, refresh, logout }) {
   function openCanvas() {
     canvasScroll.current=[window.scrollX,window.scrollY];
     canvasAction.setMessage("");
+    setCanvasHelpPage("home");
     setCanvasOpen(true);
   }
   function closeCanvas() {
@@ -364,8 +365,8 @@ export function Admin({ settings, refresh, logout }) {
     </div>
     {canvasOpen&&<BuildzyVisualCanvas key={settings.brand.slug} brand={settings.brand}
       savedLayout={settings.brand.homepage?.layout} busy={canvasAction.busy}
-      save={publishCanvas} canvasExit={closeCanvas} canvasMessage={canvasAction.message}/>}
-    <WorkspaceHelp key={settings.brand.slug} screen={canvasOpen?"canvas":id?"orders":tab} insideCanvas={canvasOpen}
+      save={publishCanvas} canvasExit={closeCanvas} canvasMessage={canvasAction.message} onHelpPage={setCanvasHelpPage}/>}
+    <WorkspaceHelp key={settings.brand.slug} screen={canvasOpen?"canvas":id?"orders":tab} insideCanvas={canvasOpen} canvasPage={canvasHelpPage}
       title={canvasOpen?"Buildzy Canvas":id?"Order details":tab==="commerceChannels"?channelTitle:tabs[tab]}
       labels={tabs} onNavigate={screen=>{if(canvasOpen)return;if(screen==="canvas")openCanvas();else if(Object.hasOwn(tabs,screen))go(screen);}}/>
     </>

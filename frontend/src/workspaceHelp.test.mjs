@@ -35,3 +35,19 @@ test("guards common sensitive inputs without blocking general setup questions",(
  }
  assert.equal(isPrivateHelpQuestion("Where should I configure a payment gateway API key?"),false);
 });
+
+
+test("design links produce a Canvas plan instead of generic store branding and unknown links are not claimed inspected",async()=>{
+ const {localDesignPlan,referenceForProvider}=await import("./workspaceReferences.mjs");
+ const entered=String.raw`I want to make my store like this https\://www\.sephora.com/`;
+ const plan=localDesignPlan(entered,"en");
+ assert.match(plan.title,/Sephora/);
+ for(const feature of ["Buildzy Canvas","Search","Announcement bar","Shopping tiles","Product Shelf","Quick Look","Product-card badges","Publish design"]){
+  assert.ok(plan.steps.some(step=>step.includes(feature)),feature);
+ }
+ assert.equal(matchWorkspaceGuide(entered,"store",workspaceGuides()),null);
+ assert.equal(plan.links[0].url,"https://www.sephora.com/");
+ assert.match(localDesignPlan(entered.replace("www\\.sephora.com","example.org"),"en").intro,/haven’t inspected/);
+ assert.equal(referenceForProvider("see https://www.sephora.com/private?token=secret"),"see [reference: www.sephora.com]");
+ assert.equal(referenceForProvider("see http://127.0.0.1/private?token=secret"),"see [reference omitted]");
+});

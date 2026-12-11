@@ -1,3 +1,4 @@
+import {helpReference} from "./workspaceReferences.mjs";
 import {extraGuides} from "./manualGuideContent.mjs";
 import {pagePermissions} from "./adminModules.js";
 
@@ -180,6 +181,7 @@ const words=s=>s.toLowerCase().normalize("NFKC").match(/[\p{L}\p{N}]+/gu)||[];
 const normalize=s=>words(s).join(" ");
 const stop=new Set("how saya do i to a the can my is it in on for what me please kar karo kr karna ka k ki he hai ke se mujhe batao btao kese kaise hoga par pe show tell want".split(" "));
 export function matchWorkspaceGuide(question,screen,docs,labels={}){
+ if(helpReference(question).design&&helpReference(question).hasUrl)return null;
  const value=normalize(question),tokens=[...new Set(words(question).filter(w=>w.length>1&&!stop.has(w)))];
  if(/^(help|steps|guide|current screen|is screen ki help|is screen par kya karun)$/.test(value))return docs.find(d=>d.screen===screen)||null;
  if(!tokens.length)return null;

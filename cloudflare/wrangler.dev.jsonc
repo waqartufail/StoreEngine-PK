@@ -9,6 +9,8 @@
 
   "vars": {
     "CUSTOM_DOMAIN_SELF_SERVICE": "false",
+    "WORKSPACE_HELP_AI_ENABLED": "true",
+    "WORKSPACE_HELP_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "PAGES_ORIGIN": "https://storeengine-dev-web.pages.dev",
     "FIREBASE_PROJECT_ID": "buildzy-dev",
     "FIREBASE_API_KEY": "AIzaSyBIjP8X-lth8USuMXf6bNDRpEo-RSln5k4",
