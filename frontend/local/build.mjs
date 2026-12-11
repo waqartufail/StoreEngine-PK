@@ -1,3 +1,4 @@
+import "../tests/manualSectionScope.mjs";
 import "../tests/devProductCertificate.mjs";
 import "../tests/certificatePdf.mjs";
 import "../tests/certificateDocument.mjs";
