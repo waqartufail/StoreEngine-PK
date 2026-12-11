@@ -1,3 +1,4 @@
+import {renderCertificatePdf,downloadCertificatePdf} from "./certificatePdfRenderer.mjs";
 import React,{useEffect,useRef,useState} from "react";
 import {api} from "./ui";
 import CertificateDesign from "./CertificateDesign";
@@ -27,7 +28,7 @@ export default function CertificateDocumentPage(){
  const locale=issuedCertificateLocale(language);
  const chooseLanguage=value=>{++epoch.current;setRecord(null);setLanguage(requireCertificateLanguage(value));};
  const chooseRecord=value=>{++epoch.current;setRecord(null);setSelected(value);};
- async function print(){
+ async function exportDocument(mode){
   if(!record||!policy||busy)return;
   const run=++epoch.current;
   setBusy(true);setMessage("");
@@ -35,16 +36,26 @@ export default function CertificateDocumentPage(){
    // Revalidate ownership and revocation immediately before export.
    const latest=await api(path(selected,language));
    if(run!==epoch.current)return;
-   if(JSON.stringify(latest)!==JSON.stringify(record))throw Error("Certificate changed. Reopen the document before printing.");
+   if(JSON.stringify(latest)!==JSON.stringify(record))throw Error("Certificate changed. Reopen the document before exporting.");
    if(!paper.current)throw Error("Certificate document unavailable.");
    await document.fonts?.ready;
    const images=Array.from(paper.current.querySelectorAll("img"));
    await Promise.all(images.map(img=>img.decode()));
    if(run!==epoch.current)return;
    if(!paper.current.querySelector("[data-artwork-status=ready]")||paper.current.querySelector("[data-logo-status]:not([data-logo-status=loaded])")||images.some(img=>!img.complete||!img.naturalWidth))throw Error("Certificate artwork unavailable. Reload before exporting.");
-   window.print();
+   if(mode==="print")window.print();
+   else {
+    const pdf=await renderCertificatePdf(latest,paper.current);
+    if(run!==epoch.current)return;
+    // Recheck the registry after rendering as well, before starting the download.
+    const confirmed=await api(path(selected,language));
+    if(run!==epoch.current)return;
+    if(JSON.stringify(confirmed)!==JSON.stringify(latest))throw Error("Certificate changed. Reopen it before downloading.");
+    downloadCertificatePdf(pdf,confirmed);
+    setMessage("Certificate PDF download started.");
+   }
   }catch(e){if(run===epoch.current){setRecord(null);setMessage(e.message||"Certificate could not be exported.");}}
   finally{if(run===epoch.current)setBusy(false)}
  }
- return <main className="bzManualPage bzCertificateDocumentPage"><section className="bzCertificateDocumentControls"><h1>Certificate PDF export</h1><p>Only certificates already issued by Buildzy can be exported. Select a language, then Print / Save as PDF in your browser.</p><label>Certificate <select value={selected} onChange={e=>chooseRecord(e.target.value)} disabled={!rows?.length||busy}><option value="">Select an issued certificate</option>{rows?.map(r=><option key={r.id} value={r.id}>{r.title}{r.provider?" — "+r.provider:""} · {r.id}</option>)}</select></label><label>Certificate language <select value={language} disabled={busy} onChange={e=>chooseLanguage(e.target.value)}>{Object.entries(certificateLanguages).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{rows?.length===0&&<p>No issued certificates yet. Complete the required learning and verification first.</p>}{busy&&<p role="status">Loading or validating certificate…</p>}{message&&<p role="alert">{message}</p>}<button type="button" disabled={!record||!policy||busy} onClick={print}>{locale.print}</button><p><a href={location.pathname+"?manual=dashboard&role=admin"}>Back to Manual Guide</a></p></section>{record&&policy&&<div className="bzCertificateDocumentPaper" ref={paper}><CertificateDesign key={record.id+":"+record.language} policy={policy} provider={record.provider} recipient={record.recipient} store={record.store} environment={record.environment} language={record.language} documentRecord={record}/></div>}</main>;
+ return <main className="bzManualPage bzCertificateDocumentPage"><section className="bzCertificateDocumentControls"><h1>Certificate PDF export</h1><p>Only certificates already issued by Buildzy can be exported. Select a language, then download the PDF file directly or print it.</p><label>Certificate <select value={selected} onChange={e=>chooseRecord(e.target.value)} disabled={!rows?.length||busy}><option value="">Select an issued certificate</option>{rows?.map(r=><option key={r.id} value={r.id}>{r.title}{r.provider?" — "+r.provider:""} · {r.id}</option>)}</select></label><label>Certificate language <select value={language} disabled={busy} onChange={e=>chooseLanguage(e.target.value)}>{Object.entries(certificateLanguages).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>{rows?.length===0&&<p>No issued certificates yet. Complete the required learning and verification first.</p>}{busy&&<p role="status">Loading or validating certificate…</p>}{message&&<p role="alert">{message}</p>}<button type="button" disabled={!record||!policy||busy} onClick={()=>exportDocument("download")}>Download PDF</button><button type="button" disabled={!record||!policy||busy} onClick={()=>exportDocument("print")}>{locale.print}</button><p><a href={location.pathname+"?manual=dashboard&role=admin"}>Back to Manual Guide</a></p></section>{record&&policy&&<div className="bzCertificateDocumentPaper" ref={paper}><CertificateDesign key={record.id+":"+record.language} policy={policy} provider={record.provider} recipient={record.recipient} store={record.store} environment={record.environment} language={record.language} documentRecord={record}/></div>}</main>;
 }
