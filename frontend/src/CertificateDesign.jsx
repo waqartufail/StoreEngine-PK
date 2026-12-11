@@ -1,4 +1,4 @@
-import {certificateLocale,defaultCertificateLanguage} from "../../checkout-service/certificateLocales.mjs";
+import {certificateLocale,issuedCertificateLocale,defaultCertificateLanguage} from "../../checkout-service/certificateLocales.mjs";
 import React from "react";
 import {CertificateFrame,CertificateMedal,CertificateRibbon} from "./CertificateArtwork";
 import {CertificateProviderMark,providerIdentity} from "./CertificateProviderArtwork";
@@ -22,8 +22,10 @@ const styles={
  developers:[Code,"API • SDK • Webhooks"]
 };
 // Preview only. The certificate registry must authorize issuance independently.
-export default function CertificateDesign({policy,provider="",recipient="Sample recipient",store="Sample store",environment="DEV",language=defaultCertificateLanguage}){
- const locale=certificateLocale(language);
+export default function CertificateDesign({policy,provider="",recipient="Sample recipient",store="Sample store",environment="DEV",language=defaultCertificateLanguage,documentRecord=null}){
+ const issued=!!documentRecord;
+ const locale=issued?issuedCertificateLocale(language):certificateLocale(language);
+ if(issued&&(documentRecord.language!==language||documentRecord.policyId!==policy.id||documentRecord.provider!==provider||documentRecord.recipient!==recipient||documentRecord.store!==store||documentRecord.environment!==environment||!documentRecord.id||!documentRecord.issuedAt))throw Error("Invalid certificate document record");
  const [Symbol]=styles[policy.id]||[Award];
  const caption=locale.captions[policy.id]||locale.achievement;
  const localizedTitle=locale.titles[policy.id]||policy.title;
@@ -33,17 +35,18 @@ export default function CertificateDesign({policy,provider="",recipient="Sample 
  const asset=certificateSceneAsset(policy.id,provider);
  const side=asset?.layout==="side";
  const scene=<CertificateApprovedScene key={asset?.id||"missing"} asset={asset} title={localizedTitle+(name?" — "+name:"")}/>;
- return <article className={"bzCertificate bzCertificateV2 bzCertificate-"+policy.id} data-provider={identity?provider:undefined} data-scene-layout={side?"side":"strip"} lang={locale.language} dir={locale.dir} aria-label={locale.previewLabel}>
+ return <article className={"bzCertificate bzCertificateV2 bzCertificate-"+policy.id} data-provider={identity?provider:undefined} data-scene-layout={side?"side":"strip"} lang={locale.language} dir={locale.dir} aria-label={issued?locale.heading:locale.previewLabel}>
   <CertificateFrame variant={asset?.id||policy.id}/>
   <header className="bzCertBrand"><BuildzyLogo theme="royal" subtitle={locale.tagline}/>{env!=="PROD"&&<strong>— {env}</strong>}</header>
   <div className="bzCertHeadingGrid">
    <CertificateMedal>{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="medal"/>:<Symbol size={64}/>}</CertificateMedal>
-   <div className="bzCertHeadingCopy"><h2>{locale.heading}</h2><p>{locale.presentedTo}</p><h3><bdi>{recipient}</bdi></h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="heading"/>:<bdi>{name}</bdi>}</div>}<p>{caption}{name&&<> · <bdi>{name}</bdi></>}</p></div>
+   <div className="bzCertHeadingCopy"><h2>{locale.heading}</h2><p>{issued?locale.awardedTo:locale.presentedTo}</p><h3><bdi>{recipient}</bdi></h3>{name&&<div className="bzCertificateProvider">{identity?<CertificateProviderMark kind={policy.id} id={provider} placement="heading"/>:<bdi>{name}</bdi>}</div>}<p>{caption}{name&&<> · <bdi>{name}</bdi></>}</p></div>
    {side&&scene}
   </div>
   <CertificateRibbon>{localizedTitle}</CertificateRibbon>
   {!side&&scene}
   <p className="bzCertStore">{locale.store}: <bdi>{store}</bdi></p>
-  <footer>{locale.previewNotice}{env!=="PROD"&&<> · <bdi>{env}</bdi> {locale.environment}</>}</footer>
+  {issued&&<div className="bzCertIssuedDetails"><p>{locale.issuedBy}</p><p>{locale.certificateId}: <bdi dir="ltr">{documentRecord.id}</bdi></p><p>{locale.issueDate}: <bdi>{new Intl.DateTimeFormat(language,{dateStyle:"long",timeZone:"UTC"}).format(new Date(documentRecord.issuedAt))}</bdi></p><small>{locale.endorsementNotice}</small></div>}
+  <footer>{issued?(env!=="PROD"?locale.testNotice:locale.issuedBy):locale.previewNotice}{env!=="PROD"&&<> · <bdi>{env}</bdi> {locale.environment}</>}</footer>
  </article>;
 }
