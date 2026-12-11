@@ -10,7 +10,7 @@ export function parsePaymentGuideProgressKey(key){
  return m?{environment:m[1],instance:m[2],index:Number(m[3])}:null;
 }
 export function summarizeGuideMarks(keys,steps){
- const required=[...new Set(keys)];
- const completed=required.filter(k=>steps?.[k]===true).length;
- return {completed,total:required.length,percent:required.length?Math.round(completed/required.length*100):null};
+ const required=[...new Set(keys.filter(k=>typeof k==="string"&&k.length>0))];
+ const completed=required.filter(k=>steps&&Object.hasOwn(steps,k)&&steps[k]===true).length;
+ return {completed,total:required.length,percent:required.length?completed===required.length?100:Math.floor(completed/required.length*100):null};
 }
