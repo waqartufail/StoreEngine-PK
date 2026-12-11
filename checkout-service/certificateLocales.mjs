@@ -50,3 +50,19 @@ export function certificateLocale(language=defaultCertificateLanguage){
  const lang=requireCertificateLanguage(language),entry=data[lang];
  return {language:lang,dir:certificateDirection(lang),...Object.fromEntries(labelKeys.map((k,i)=>[k,entry.labels[i]])),titles:Object.fromEntries(policyIds.map((id,i)=>[id,entry.titles[i]])),captions:Object.fromEntries(policyIds.map((id,i)=>[id,entry.captions[i]]))};
 }
+
+// Issued document text is distinct from preview text. Never remove the test label.
+const issuedLabels={
+ en:["Presented to","Issued by Buildzy","Certificate ID","Issue date","TEST CERTIFICATE — NOT VALID FOR PRODUCTION","Buildzy-issued achievement; no third-party endorsement implied.","Print / Save as PDF"],
+ ur:["پیش کیا جاتا ہے","Buildzy کی جانب سے جاری کردہ","سرٹیفکیٹ ID","تاریخ اجرا","ٹیسٹ سرٹیفکیٹ — پروڈکشن کے لیے درست نہیں","Buildzy کی جاری کردہ کامیابی؛ کسی تیسرے فریق کی توثیق مراد نہیں۔","پرنٹ / PDF محفوظ کریں"],
+ ar:["تُمنح إلى","صادرة عن Buildzy","معرّف الشهادة","تاريخ الإصدار","شهادة اختبار — غير صالحة للإنتاج","إنجاز صادر عن Buildzy؛ لا يعني اعتماداً من طرف ثالث.","طباعة / حفظ PDF"],
+ hi:["प्रदान किया जाता है","Buildzy द्वारा जारी","प्रमाणपत्र ID","जारी करने की तारीख","परीक्षण प्रमाणपत्र — प्रोडक्शन के लिए मान्य नहीं","Buildzy द्वारा जारी उपलब्धि; तीसरे पक्ष का समर्थन न समझें।","प्रिंट / PDF सहेजें"],
+ fr:["Décerné à","Délivré par Buildzy","Identifiant du certificat","Date de délivrance","CERTIFICAT DE TEST — NON VALABLE EN PRODUCTION","Réussite reconnue par Buildzy, sans approbation d’un tiers.","Imprimer / enregistrer en PDF"],
+ es:["Otorgado a","Emitido por Buildzy","ID del certificado","Fecha de emisión","CERTIFICADO DE PRUEBA — NO VÁLIDO EN PRODUCCIÓN","Logro reconocido por Buildzy, sin respaldo de terceros.","Imprimir / guardar en PDF"],
+ zh:["授予","由 Buildzy 签发","证书编号","签发日期","测试证书 — 不适用于生产环境","由 Buildzy 签发的成就证书，不代表第三方认可。","打印 / 保存为 PDF"]
+};
+export function issuedCertificateLocale(language=defaultCertificateLanguage){
+ const locale=certificateLocale(language);
+ const keys=["awardedTo","issuedBy","certificateId","issueDate","testNotice","endorsementNotice","print"];
+ return {...locale,...Object.fromEntries(keys.map((k,i)=>[k,issuedLabels[locale.language][i]]))};
+}
