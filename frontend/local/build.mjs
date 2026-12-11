@@ -1,3 +1,4 @@
+import "../tests/providerGuideProgress.mjs";
 import "../tests/manualProgressPersistence.mjs";
 import "../tests/manualCertificationCoverage.mjs";
 import {assertManualCertificationInventory} from "../src/manualCertificationCoverage.mjs";
