@@ -25,6 +25,7 @@ try{
   const ctx=await browser.newContext({viewport:{width,height:880},hasTouch:width<600,isMobile:width<600});
   const page=await ctx.newPage(),errors=[],requests=[];page.setDefaultTimeout(10000);page.on("pageerror",e=>{errors.push(e.message);console.error(e.stack);});
   let providerUp=width>600,openAIKeyReady=true,poolMode=false;
+  let executiveProbes=0;
   await ctx.route("https://help.test/**",async route=>{
    const path=new URL(route.request().url()).pathname,method=route.request().method();
    if(["/admin","/executive","/staff"].includes(path))return route.fulfill({contentType:"text/html",body:html});
@@ -67,6 +68,20 @@ try{
      if(body.question.includes("ulta.com")||body.question.includes("unknown-reference.com"))return route.fulfill({json:{status:"answered",answer:{title:"Please clarify only",intro:"Which part do you want to match?",steps:[],guideIds:[],links:[]}}});
      return route.fulfill({json:{answer:null,status:"unavailable"}});
     }
+   }
+   if(path==="/api/owner/ai-provider"){
+    if(method==="POST"){
+     assert.deepEqual(route.request().postDataJSON(),{operation:"probe-design-pool",confirm:true,provider:"gemini"});
+     executiveProbes+=1;
+     return route.fulfill({json:{probe:"Passed"}});
+    }
+    return route.fulfill({json:{tenantLimit:10,platformLimit:100,used:executiveProbes,designProvider:"Provider pool",designProviders:[
+     {id:"qwen",label:"Cloudflare Qwen",vision:true,configured:true},
+     {id:"gemini",label:"Google Gemini",vision:true,configured:true,last:{outcome:"Passed"}},
+     {id:"groq",label:"Groq",vision:false,secret:"BUILDZY_GROQ_API_KEY"},
+     {id:"openrouter",label:"OpenRouter",vision:false,secret:"BUILDZY_OPENROUTER_API_KEY"},
+     {id:"openai",label:"OpenAI",vision:true,paid:true}
+    ]}});
    }
    if(method!=="GET"){requests.push({unexpected:path});return route.fulfill({status:405,json:{}});}
    if(path==="/api/stores/help-test")return route.fulfill({json:{products:[{id:1,name:"Morning Blend",price:650,salePrice:650,category:"Black Tea",tags:["Loose Leaf"]}]}});
@@ -358,6 +373,26 @@ try{
   await thread.getByRole("heading",{name:"Stores & approvals"}).waitFor();
   await ask("Where are global markets?");await button("Open this screen",dialog).click();
   await page.getByRole("heading",{name:"Global Markets",exact:true}).first().waitFor();
+  const executiveToggle=button("Toggle Executive menu");
+  if(await executiveToggle.isVisible()&&await executiveToggle.getAttribute("aria-expanded")!=="true")await executiveToggle.click();
+  await page.getByRole("button",{name:"AI provider",exact:true}).click();
+  const providers=page.getByRole("list",{name:"Buildzy Design providers"});
+  await providers.waitFor();
+  const providerRows=providers.getByRole("listitem");
+  assert.equal(await providerRows.count(),5);
+  const qwen=providers.getByRole("button",{name:"Test Cloudflare Qwen"});
+  const gemini=providers.getByRole("button",{name:"Test Google Gemini"});
+  const qBox=await qwen.boundingBox(),gBox=await gemini.boundingBox();
+  assert.ok(Math.abs(qBox.x-gBox.x)<1&&Math.abs(qBox.width-gBox.width)<1,"Test actions share a column");
+  assert.equal(await providers.getByRole("button").count(),2);
+  await providerRows.nth(3).getByText("BUILDZY_OPENROUTER_API_KEY").waitFor();
+  const listFits=await providers.evaluate(el=>el.scrollWidth<=el.clientWidth+1);
+  assert.ok(listFits,"Provider rows and secret names fit the viewport");
+  page.once("dialog",dialog=>dialog.accept());
+  await gemini.click();
+  await providerRows.nth(1).getByRole("status").getByText("Connection: Passed").waitFor();
+  assert.equal(await providerRows.nth(0).getByRole("status").count(),0);
+  assert.equal(executiveProbes,1);
   await page.goto("https://help.test/staff");await logo(bubble);await bubble.click();await button("Guide me on this screen",dialog).click();
   await thread.getByRole("heading",{name:"Inventory",exact:true}).waitFor();
   await ask("How do I configure a payment gateway?");await thread.getByText(/couldn’t find a verified guide/).waitFor();

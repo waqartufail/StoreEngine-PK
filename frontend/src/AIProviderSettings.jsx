@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {api,Message,useAction} from "./ui";
+import "./aiProviderSettings.css";
 
 const path="/owner/ai-provider";
 export default function AIProviderSettings(){
@@ -30,12 +31,16 @@ export default function AIProviderSettings(){
     <h3>Buildzy Design provider pool</h3>
     <p>Configured free-tier providers are tried automatically. Credentials alone do not verify that an account is on its free tier. Paid OpenAI is disabled unless explicitly enabled on this Worker.</p>
     <p>Provider results below are recent for this Worker instance; diagnostics are available in Worker logs. No store prompts, screenshots or credentials are shown.</p>
-    <ul>{d.designProviders.map(p=><li key={p.id}>
-     <strong>{p.label}</strong> · {p.vision?"Text & screenshots":"Text only"} · {p.configured?"Configured":p.paid?"Disabled":p.secret?"Missing "+p.secret:"Missing Workers AI binding"}
-     {p.last&&<small> · Last test or request: {p.last.outcome}</small>}
-     {p.coolingDown&&<small> · Temporarily paused</small>}
-     {p.configured&&<button type="button" disabled={blocked} onClick={()=>probe("probe-design-pool",p.label,p.id)}>Test {p.label}</button>}
-     {status(p.id)}
+    <ul className="bzAIProviderList" aria-label="Buildzy Design providers" role="list">{d.designProviders.map(p=><li className="bzAIProviderRow" key={p.id}>
+     <div className="bzAIProviderDetails">
+      <strong>{p.label}</strong>
+      <span className="bzAIProviderMeta">{p.vision?"Text & screenshots":"Text only"} · {p.configured?"Configured":p.paid?"Disabled":p.secret?"Missing API key":"Missing Workers AI binding"}</span>
+      {!p.configured&&!p.paid&&p.secret&&<code>{p.secret}</code>}
+      {p.last&&<small>Last test or request: {p.last.outcome}</small>}
+      {p.coolingDown&&<small>Temporarily paused</small>}
+      {status(p.id)}
+     </div>
+     {p.configured&&<button className="bzAIProviderTest" type="button" disabled={blocked} onClick={()=>probe("probe-design-pool",p.label,p.id)}>Test {p.label}</button>}
     </li>)}</ul>
    </>}
    {d.designProvider==="OpenAI"&&<>
