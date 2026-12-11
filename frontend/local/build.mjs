@@ -1,3 +1,4 @@
+import "../tests/manualChecklistLocale.mjs";
 import "../tests/manualLearningProgress.mjs";
 import "../tests/providerGuideProgress.mjs";
 import "../tests/manualProgressPersistence.mjs";
