@@ -1,3 +1,4 @@
+import "../tests/certificatePdf.mjs";
 import "../tests/certificateDocument.mjs";
 import "../tests/certificateLocales.mjs";
 import "../tests/manualChecklistLocale.mjs";
