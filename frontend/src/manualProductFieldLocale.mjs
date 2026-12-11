@@ -1,6 +1,6 @@
 // Offline Product Addition field instructions. Exact English source keys; language order ur/ar/hi/fr/es/zh.
 const langs=['ur','ar','hi','fr','es','zh'];
-const rows=new Map([
+const rows=new Map(([
  [
   "Open Admin → Product Addition. Use Add a product for a new item.",
   "ایڈمن میں Product Addition کھولیں۔ نئی چیز کے لیے Add a product استعمال کریں۔",
@@ -550,5 +550,5 @@ const rows=new Map([
   "Pulsa Enter o Find product para abrir el editor correspondiente. Si no aparece, comprueba el código.",
   "按 Enter 或点击 Find product 打开匹配的编辑器。找不到时检查编码。"
  ]
-]);
+]).map(([en,...tr])=>[en,tr]));
 export function productFieldLocale(en,lang){const i=langs.indexOf(lang);return i<0?null:rows.get(en)?.[i]||null;}
