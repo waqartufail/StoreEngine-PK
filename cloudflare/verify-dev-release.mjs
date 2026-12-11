@@ -19,7 +19,7 @@ export async function verify(fetcher=fetch){
   if(html.includes(marker))return;
   const sources=[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m=>new URL(m[1],base+path)).filter(u=>u.origin===base);
   for(const src of sources.slice(0,20)){if((await (await get(src.pathname+src.search)).text()).includes(marker))return;}
-  throw Error("Frontend marker missing: "+path);
+  throw Error("Frontend marker missing: "+path+" ["+marker+"]");
  };
  const expected=process.env.GITHUB_SHA;
  if(expected){const release=await (await get("/buildzy-release.json?commit="+expected)).json();assert.equal(release.commit,expected,"Stale Pages deployment");}
@@ -37,7 +37,7 @@ export async function verify(fetcher=fetch){
  await checkFrontend("/admin.html","Application Marketplace");
  await checkFrontend("/admin.html","AI Center");
  await checkFrontend("/admin.html","ML forecasting");
- await checkFrontend("/admin.html","AI provider configuration and diagnostics");
+ await checkFrontend("/executive.html","AI provider configuration and diagnostics");
  const aiDenied=await fetcher(base+"/api/admin/ai-center",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(aiDenied.status,401);
  const aiOwnerDenied=await fetcher(base+"/api/owner/ai-provider",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(aiOwnerDenied.status,401);
  for(const path of ["/api/admin/app-marketplace","/api/owner/app-marketplace"]){const denied=await fetcher(base+path,{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(denied.status,401);}
@@ -52,7 +52,7 @@ export async function verify(fetcher=fetch){
  const inlineCss=[...adminHtml.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join("\n");
  let portalCss=inlineCss;
  for(const m of adminHtml.matchAll(/<link\b[^>]*>/gi)){if(!/rel=["\x27]stylesheet["\x27]/i.test(m[0]))continue;const href=m[0].match(/href=["\x27]([^"\x27]+)["\x27]/i)?.[1];if(!href)continue;const u=new URL(href,base);if(u.origin===base)portalCss+="\n"+await (await get(u.pathname+u.search)).text();}
- for(const marker of [".bzBulkImportEditor",".bzBulkImportSubmit",".bzChannelOrdersTable"])assert.ok(portalCss.includes(marker),"Published Admin stylesheet missing "+marker);
+ for(const marker of [".bzBulkImportEditor",".bzBulkImportSubmit",".bzChannelOrdersTable",".bzCertificateHeroBadge",".bzCertificateDetailGrid",".bzCertificateEmbedded"])assert.ok(portalCss.includes(marker),"Published Admin stylesheet missing "+marker);
  console.log("Live Admin bulk import and table CSS present");
  await checkFrontend("/executive.html","System health & recovery");
 }
