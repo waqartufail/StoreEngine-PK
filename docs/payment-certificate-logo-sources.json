@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "notes": "Brand-kit entries are official published resource pages. Website entries are discovery starting points, not verified direct asset downloads. No logo is approved for distribution until source bytes and applicable usage permissions have been reviewed.",
+  "providers": {
+    "safepay": {
+      "source": "https://safepay.com.pk/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/safepay.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "jazzcash": {
+      "source": "https://www.jazzcash.com.pk/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/jazzcash.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "easypaisa": {
+      "source": "https://easypaisa.com.pk/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/easypaisa.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "stripe": {
+      "source": "https://stripe.com/newsroom/information",
+      "kind": "brand-kit",
+      "target": "frontend/public/certificate-logos/payments/stripe.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "paypal": {
+      "source": "https://newsroom.paypal-corp.com/media-resources",
+      "kind": "brand-kit",
+      "target": "frontend/public/certificate-logos/payments/paypal.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "adyen": {
+      "source": "https://www.adyen.com/press-and-media/presskit/",
+      "kind": "brand-kit",
+      "target": "frontend/public/certificate-logos/payments/adyen.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "razorpay": {
+      "source": "https://razorpay.com/newsroom/brand-assets/",
+      "kind": "brand-kit",
+      "target": "frontend/public/certificate-logos/payments/razorpay.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "paytabs": {
+      "source": "https://ai.paytabs.com/en/brand-resources/",
+      "kind": "brand-kit",
+      "target": "frontend/public/certificate-logos/payments/paytabs.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "payu": {
+      "source": "https://payu.com/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/payu.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "cashfree": {
+      "source": "https://www.cashfree.com/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/cashfree.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "telr": {
+      "source": "https://telr.com/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/telr.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "hyperpay": {
+      "source": "https://www.hyperpay.com/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/hyperpay.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    },
+    "moyasar": {
+      "source": "https://docs.moyasar.com/",
+      "kind": "website",
+      "target": "frontend/public/certificate-logos/payments/moyasar.svg",
+      "assetStatus": "not-collected",
+      "sha256": null,
+      "usageReview": "pending"
+    }
+  }
+}
