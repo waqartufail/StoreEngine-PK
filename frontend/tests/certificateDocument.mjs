@@ -23,8 +23,15 @@ try{
  const publicRecord=await verifyCertificateId(db,dev,id);
  assert.equal(publicRecord.status,"test-only");assert.equal(publicRecord.id,id);assert.ok(!Object.hasOwn(publicRecord,"recipient")&&!Object.hasOwn(publicRecord,"store"));
  assert.deepEqual(await verifyCertificateId(db,qa,id),{status:"not-found"});
+ // Pre-language certificates render in English regardless of a later request.
+ assert.equal((await certificateDocument(db,dev,shop,id,"ur")).language,"en");
+ const issuedLanguage=sql.prepare("INSERT INTO certification_issued_language(certificate_id,language) VALUES(?,?) ON CONFLICT(certificate_id) DO UPDATE SET language=excluded.language");
  for(const language of Object.keys(certificateLanguages)){
-  const localized=await certificateDocument(db,dev,shop,id,language);
+  // Set the fixture's issuance language, then ask for a different valid locale.
+  // Rendering must follow the persisted issue, not the download request.
+  issuedLanguage.run(id,language);
+  const localized=await certificateDocument(db,dev,shop,id,language==="en"?"fr":"en");
+  assert.equal((await certificateDocument(db,dev,shop,id)).language,language);
   for(const k of ["id","policyKey","policyId","provider","recipient","store","issuedAt","environment","testOnly","issuer"])assert.equal(localized[k],en[k]);
   assert.equal(localized.language,language);
   assert.equal(localized.dir,["ur","ar"].includes(language)?"rtl":"ltr");
