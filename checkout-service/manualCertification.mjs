@@ -33,7 +33,7 @@ export function evaluateCertification({policy,coverage,steps,verification,enviro
  const env=certificationEnvironment(environment);
  const required=coverage?.requiredSteps;
  const pilot=env==="DEV"&&policy.key==="products"&&policy.gate==="manual"&&coverage===devProductChecklist;
- const coverageReady=(coverage?.audited===true||pilot)&&Array.isArray(required)&&required.length>0&&new Set(required).size===required.length&&required.every(k=>typeof k==="string"&&k.trim()===k&&k.length>0);
+ const coverageReady=(coverage?.audited===true&&!coverage?.testPilot||pilot)&&Array.isArray(required)&&required.length>0&&new Set(required).size===required.length&&required.every(k=>typeof k==="string"&&k.trim()===k&&k.length>0);
  const completed=coverageReady?required.filter(k=>steps&&Object.hasOwn(steps,k)&&steps[k]===true).length:0;
  const checklistReady=coverageReady&&completed===required.length;
  const verificationReady=policy.gate==="manual"||(
