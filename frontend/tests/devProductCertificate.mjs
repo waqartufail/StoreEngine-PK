@@ -19,7 +19,7 @@ const qa={FIREBASE_PROJECT_ID:"buildzy-qa",PAGES_ORIGIN:"https://storeengine-qa-
 const prod={FIREBASE_PROJECT_ID:"buildzy-prod",PAGES_ORIGIN:"https://example.com",CERTIFICATION_ENVIRONMENT:"PROD"};
 try{
  for(const key of keys.slice(0,11))await updateManualProgress(db,a,{key,completed:true});
- assert.equal((await certificationStatus(db,dev,a)).policies.find(p=>p.key==="products").completed,11);
+ assert.equal(evaluateCertification({policy,coverage:devProductChecklist,steps:await readManualProgress(db,a),environment:"DEV"}).completed,11);
  assert.deepEqual(await issueEligibleCertificates(db,dev,a,await readManualProgress(db,a)),[]);
  for(const key of keys.slice(11))await updateManualProgress(db,a,{key,completed:true});
  const marks=await readManualProgress(db,a);
@@ -29,6 +29,7 @@ try{
  assert.deepEqual(await issueEligibleCertificates(db,qa,a,marks),[]);
  assert.deepEqual(await issueEligibleCertificates(db,prod,a,marks),[]);
  assert.deepEqual(await issueEligibleCertificates(db,dev,b,await readManualProgress(db,b)),[]);
+ assert.equal(dbSql.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name=\'certification_registry\'").get().n,0);
  const ids=await issueEligibleCertificates(db,dev,a,marks);
  assert.equal(ids.length,1);
  assert.match(ids[0],/^BZ-DEV-/);
