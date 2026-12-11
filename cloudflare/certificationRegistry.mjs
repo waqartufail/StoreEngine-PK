@@ -1,7 +1,7 @@
 import {certificateLanguages,defaultCertificateLanguage,certificateLocale,issuedCertificateLocale} from "../checkout-service/certificateLocales.mjs";
 import {manualLearningProgress} from "./manualLearningProgress.mjs";
 import {readManualProgress} from "./manualProgress.mjs";
-import {certificationCatalog,evaluateCertification,approvedCertificationCoverage} from "../checkout-service/manualCertification.mjs";
+import {certificationCatalog,evaluateCertification,certificationCoverageFor} from "../checkout-service/manualCertification.mjs";
 export function certificateEnvironment(env){
  const id=env.FIREBASE_PROJECT_ID,origin=env.PAGES_ORIGIN;
  if(id==="buildzy-dev"&&origin==="https://storeengine-dev-web.pages.dev")return "DEV";
@@ -25,7 +25,14 @@ export async function certificationStatus(db,env,shop,steps=null,state=null,lang
  const rows=await db.prepare("SELECT id,policy_key,environment,title,provider,recipient,store_name,issued_at,revoked_at FROM certification_registry WHERE store_id=? AND environment=? ORDER BY issued_at DESC").bind(shop.id,environment).all();
  const issued=rows.results||[];
  const learningProgress=state?manualLearningProgress(state,shop,steps):null;
- return {environment,issued,learningProgress,certificateLanguage:locale.language,defaultCertificateLanguage,certificateLanguages,certificateDirection:locale.dir,policies:certificationCatalog.map(policy=>({...policy,localizedTitle:locale.titles[policy.id],...evaluateCertification({policy,coverage:approvedCertificationCoverage[policy.key],steps,verification:null,environment}),issued:issued.find(r=>r.policy_key===policy.key&&!r.revoked_at)||null}))};
+ const identityReady=Boolean(String(shop.adminName||"").trim()&&String(shop.brand?.name||shop.name||"").trim()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(shop.adminEmail||shop.email||"").trim()));
+ const policies=certificationCatalog.map(policy=>{
+  const eligibility=evaluateCertification({policy,coverage:certificationCoverageFor(policy,environment),steps,verification:null,environment});
+  const row=issued.find(r=>r.policy_key===policy.key);
+  const blockers=[...eligibility.blockers,...(!identityReady?["Recipient, store name or email missing"]:[]),...(row?.revoked_at?["Certificate revoked"]:[])];
+  return {...policy,localizedTitle:locale.titles[policy.id],...eligibility,eligible:blockers.length===0,blockers,issued:row&&!row.revoked_at?row:null};
+ });
+ return {environment,issued,learningProgress,certificateLanguage:locale.language,defaultCertificateLanguage,certificateLanguages,certificateDirection:locale.dir,policies};
 }
 // Only trusted server code may supply verified evidence, never request bodies.
 // Coverage remains closed until approved canonical guide requirements are registered.
@@ -36,7 +43,7 @@ export async function issueEligibleCertificates(db,env,shop,steps,verificationBy
  if(!recipient||!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return [];
  const issued=[];
  for(const policy of certificationCatalog){
- const result=evaluateCertification({policy,coverage:approvedCertificationCoverage[policy.key],steps,verification:verificationByKey[policy.key],environment});
+ const result=evaluateCertification({policy,coverage:certificationCoverageFor(policy,environment),steps,verification:verificationByKey[policy.key],environment});
  if(!result.eligible)continue;
  const id="BZ-"+environment+"-"+crypto.randomUUID(),now=new Date().toISOString();
  await db.batch([
