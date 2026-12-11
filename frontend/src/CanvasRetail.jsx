@@ -59,7 +59,7 @@ export function CanvasRetailLayout({config,label,children,emptyText,kind="shelf"
      <button type="button" aria-label={"Previous in "+label} aria-controls={id} disabled={edges.start} onClick={()=>step(-1)}><ChevronLeft size={19}/></button>
      <button type="button" aria-label={"Next in "+label} aria-controls={id} disabled={edges.end} onClick={()=>step(1)}><ChevronRight size={19}/></button>
    </div>}
-   {children?.length>0?<div id={id} className="bzCanvasRetailTrack" ref={track} role={rail?"region":undefined} aria-label={rail?label:undefined} tabIndex={rail?0:undefined}>{children}</div>:emptyText&&<p>{emptyText}</p>}
+   {children?.length>0?<div id={id} className="bzCanvasRetailTrack" ref={track} role="region" aria-label={label} tabIndex={rail?0:undefined}>{children}</div>:emptyText&&<p>{emptyText}</p>}
  </div>;
 }
 

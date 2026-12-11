@@ -47,12 +47,10 @@
 .bzVisualStage[data-device=mobile] .bzVisualBlock{width:100%;margin-inline-start:0}
 @media(max-width:900px){.bzVisualGrid{grid-template-columns:145px minmax(0,1fr)}.bzVisualProperties{grid-column:1/-1}.bzVisualStudio .bzCanvasToolbar{position:static}}
 @media(max-width:520px){.bzVisualGrid{grid-template-columns:minmax(0,1fr)}.bzVisualPanel:first-child{order:0}.bzVisualStage{order:1}.bzVisualProperties{order:2}.bzVisualTools,.bzVisualGlyphs{grid-template-columns:repeat(4,minmax(0,1fr))}.bzVisualHeader nav{display:none}.bzVisualBrandLogo img{max-width:92px}}
-@media(min-width:651px){
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]{position:relative;min-height:max(460px,var(--bz-canvas-page-height));isolation:isolate}
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-top);height:var(--bz-canvas-height);margin:0}
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock>div{height:100%;overflow:auto}
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
-}
+.bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]{position:relative;isolation:isolate}
+.bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]::before{content:"";display:block;height:var(--bz-canvas-content-height,0px)}
+.bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-drag-top,var(--bz-canvas-fit-top,var(--bz-canvas-top)));margin:0}
+.bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
 .bzVisualStudio .bzCanvasMenuEditor :is(.menuEditorOptions,.menuEditorFields){display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px}
 .bzVisualStudio .bzCanvasMenuEditor :is(.menuEditorOptions,.menuEditorFields)>*{min-width:0;max-width:100%}
 .bzVisualStudio .bzCanvasMenuEditor :is(label,.menuEditorHint){overflow-wrap:anywhere}
@@ -179,12 +177,6 @@
 .bzVisualHeader[data-search-slot=right]>.bzCanvasHeaderSearch{order:5}
 .bzVisualHeader[data-search-slot=center]>.bzVisualHeaderIcons{order:1}
 .bzVisualPage[data-layout=free] .bzVisualHandle{touch-action:none}
-@media(max-width:650px){
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]{position:relative;min-height:max(460px,var(--bz-canvas-page-height));isolation:isolate}
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock{position:absolute;left:var(--bz-canvas-left,0%);top:var(--bz-canvas-top,0px);width:var(--bz-canvas-width,100%);height:var(--bz-canvas-height);margin:0}
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualBlock>div{height:100%;overflow:auto}
- .bzVisualStage[data-device=desktop]>.bzVisualPage[data-layout=free]>.bzVisualInsert{display:none}
-}
 .bzVisualSearchPreview,.bzVisualHeader .bzVisualSearchDrag{width:100%;min-width:0}
 .bzVisualHeader :is(.bzVisualSearchDrag,.bzVisualSearchPreview){justify-content:flex-start;border-color:currentColor;border-radius:24px;min-height:40px;padding-inline:9px;gap:6px}
 .bzVisualHeader :is(.bzVisualSearchPreview,.bzVisualSearchDrag)>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

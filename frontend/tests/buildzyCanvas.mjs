@@ -11,7 +11,7 @@ import Store from "./src/Store.jsx";
 import {api} from "./src/ui.jsx";
 import "./src/style.css";
 function Fixture(){
-  const [settings,setSettings]=useState({brand:{slug:"canvas-test",name:"Canvas Test",theme:"royal",homepage:{}},config:{},version:1});
+  const [settings,setSettings]=useState({brand:window.__canvasFixtureBrand||{slug:"canvas-test",name:"Canvas Test",theme:"royal",homepage:{}},config:{},version:1});
   return <Admin settings={settings} refresh={async()=>setSettings(await api("/admin/settings"))} logout={()=>{}}/>;
 }
 createRoot(document.querySelector("#root")).render(location.pathname.startsWith("/store/")?<Store slug="canvas-test"/>:<Fixture/>);
@@ -73,6 +73,14 @@ try{
       }
       if(pathname==="/api/admin/brand"&&method==="PUT"){
         const req=route.request().postDataJSON(),layout=canonical(JSON.parse(req.homepage.layout));
+        if(publishes===4){
+          const home=layout.canvas.pages.home;
+          assert.equal(home.layout,"free");
+          assert.equal(home.blocks.find(b=>b.id==="control-size-shelf").shelf.limit,8);
+          assert.equal(home.blocks.find(b=>b.id==="control-size-gallery").top,100,"Auto layout must not rewrite authored positions");
+          brand.homepage={...req.homepage,layout:JSON.stringify(layout)};publishes++;
+          return route.fulfill({json:{}});
+        }
         if(publishes===3){
           const controls=layout.canvas.pages.home.blocks,outer=controls.find(b=>b.type==="panel"&&b.label==="Feature panel"),inner=controls.find(b=>b.type==="panel"&&b.label==="Inner panel");
           assert.ok(outer&&inner);
@@ -736,6 +744,8 @@ try{
 
     await toolbox.getByRole("button",{name:"Product shelf",exact:true}).click();
     await props.getByLabel("Title",{exact:true}).fill("Featured teas");
+    assert.equal(await props.getByLabel("Display",{exact:true}).inputValue(),"grid","New shelves expand as grids by default");
+    await props.getByLabel("Display",{exact:true}).selectOption("rail");
     await props.getByLabel("Products to show",{exact:true}).selectOption("category");
     await props.getByLabel("Shelf category",{exact:true}).selectOption("Tea");
     await props.getByLabel("Desktop columns",{exact:true}).fill("3");
@@ -784,6 +794,7 @@ try{
     const retail=await ctx.newPage();retail.on("pageerror",e=>errors.push(e.message));
     await load(retail,"/store/canvas-test");
     const rail=retail.getByRole("region",{name:"Featured teas",exact:true});
+    assert.equal(await rail.evaluate(el=>getComputedStyle(el).scrollbarWidth),"none");
     await rail.getByRole("article").first().waitFor();assert.equal(await rail.getByRole("article").count(),5);
     await retail.getByRole("button",{name:"Next in Featured teas",exact:true}).click();
     await rail.evaluate(el=>new Promise((resolve,reject)=>{const wait=()=>{if(el.scrollLeft>1)resolve();else requestAnimationFrame(wait);};wait();setTimeout(()=>reject(Error("Rail did not scroll")),3500);}));
@@ -914,6 +925,76 @@ try{
     assert.equal(await authStore.getByRole("dialog").count(),0);
     await authStore.close();
 
+
+    // Load a saved free-placement design that previously scrolled within a
+    // short slot. Edit a real shelf, then check both Studio and storefront.
+    const sizeLayout=JSON.parse(brand.homepage.layout);
+    sizeLayout.canvas.pages.home={layout:"free",blocks:[
+      {id:"control-size-panel",type:"panel",label:"Auto-size panel",left:0,width:100,top:0,height:24,panel:{mode:"free"}},
+      {id:"control-size-shelf",type:"shelf",label:"Auto-size shelf",parent:"control-size-panel",left:0,width:60,top:0,height:24,shelf:{view:"grid",source:"all",desktop:2,mobile:1,limit:1}},
+      {id:"control-size-aside",type:"text",label:"Beside shelf",parent:"control-size-panel",left:60,width:40,top:0,height:24,text:"Side-by-side controls stay in place."},
+      {id:"control-size-gallery",type:"gallery",label:"Gallery below shelf",parent:"control-size-panel",left:0,width:100,top:100,height:24,images:Array.from({length:6},()=>({url:"https://canvas.example/assets/cover.svg",alt:"Tea photo"}))},
+      {id:"control-size-footer",type:"text",label:"Text after panel",left:0,width:100,top:125,height:24,text:"This follows the full panel height."},
+    ]};
+    brand.homepage.layout=JSON.stringify(canonical(sizeLayout));
+    const sizeEditor=await ctx.newPage();sizeEditor.setDefaultTimeout(8500);sizeEditor.on("pageerror",e=>errors.push(e.message));sizeEditor.on("dialog",d=>d.accept());
+    await sizeEditor.addInitScript(data=>{window.__canvasFixtureBrand=data;},brand);
+    await load(sizeEditor,"/admin#launchStudio");
+    await sizeEditor.locator(".bzCanvasLaunchCard").getByRole("button",{name:"Launch Studio",exact:true}).click();
+    const sizeStudio=sizeEditor.getByRole("main",{name:"Buildzy Canvas"});
+    if(width<650)await sizeStudio.getByRole("button",{name:"Mobile",exact:true}).click();
+    const sizeStage=sizeStudio.getByRole("region",{name:"Page canvas"});
+    const shelfBlock=sizeStage.locator('[data-control-id="control-size-shelf"]');
+    await shelfBlock.getByRole("article").first().waitFor();
+    const beforeHeight=(await shelfBlock.boundingBox()).height;
+    const beforeGallery=await sizeStage.locator('[data-control-id="control-size-gallery"]').evaluate(e=>e.offsetTop);
+    await sizeStudio.getByRole("button",{name:"Product shelf · Auto-size shelf",exact:true}).click();
+    const limit=sizeStudio.getByLabel("Maximum products",{exact:true});
+    await limit.fill("8");
+    await shelfBlock.getByRole("article").nth(7).waitFor();
+    assert.ok((await shelfBlock.boundingBox()).height>beforeHeight+100);
+    if(width>650)await sizeEditor.waitForFunction(old=>document.querySelector('[data-control-id="control-size-gallery"]').offsetTop>old+100,beforeGallery);
+    const verifySizing=async(root,isDesktop)=>{
+      await root.getByRole("heading",{name:"Text after panel",exact:true}).waitFor();
+      const layout=await root.evaluate(el=>{
+        const byTitle=t=>Array.from(el.querySelectorAll("h2")).find(h=>h.textContent===t)?.closest("[data-canvas-slot]");
+        const shelf=byTitle("Auto-size shelf"),side=byTitle("Beside shelf"),gallery=byTitle("Gallery below shelf"),panel=byTitle("Auto-size panel"),text=byTitle("Text after panel");
+        const r=x=>x.getBoundingClientRect();
+        const boxes=[shelf,gallery,panel,text];
+        return {
+          fits:boxes.every(x=>getComputedStyle(x).overflowY==="visible"&&x.scrollHeight<=x.clientHeight+1),
+          shelfIncludesLast:r(shelf).bottom>=r(shelf.querySelector(".bzCanvasRetailTrack").lastElementChild).bottom,
+          galleryBelow:r(gallery).top>=Math.max(r(shelf).bottom,r(side).bottom),
+          panelIncludesGallery:r(panel).bottom>=r(gallery).bottom,
+          textBelow:r(text).top>=r(panel).bottom,
+          asideAtSameTop:Math.abs(r(shelf).top-r(side).top)<1,
+          galleryImages:gallery.querySelectorAll("img").length,
+        };
+      });
+      assert.deepEqual(layout,{fits:true,shelfIncludesLast:true,galleryBelow:true,panelIncludesGallery:true,textBelow:true,asideAtSameTop:isDesktop,galleryImages:6});
+    };
+    await verifySizing(sizeStage,width>650);
+    await limit.fill("1");
+    await sizeEditor.waitForFunction(h=>document.querySelector('[data-control-id="control-size-shelf"]').offsetHeight<=h+1,beforeHeight);
+    await limit.fill("8");
+    if(width<650)await sizeStudio.getByRole("button",{name:"Close Properties",exact:true}).click();
+    await sizeStudio.getByRole("button",{name:"Publish design",exact:true}).click();
+    await sizeEditor.waitForFunction(()=>document.body.textContent.includes("Store design published."));
+    assert.equal(publishes,5);
+    await sizeEditor.close();
+    const sizeLive=await ctx.newPage();sizeLive.setDefaultTimeout(8500);sizeLive.on("pageerror",e=>errors.push(e.message));
+    await load(sizeLive,"/store/canvas-test");
+    const livePage=sizeLive.locator(".bzCanvasPublishedPage").first();
+    await livePage.getByRole("region",{name:"Auto-size shelf"}).getByRole("article").nth(7).waitFor();
+    await verifySizing(livePage,width>650);
+    if(width>650){
+      await sizeLive.setViewportSize({width:620,height:900});
+      await verifySizing(livePage,false);
+      await sizeLive.setViewportSize({width,height:900});
+      await sizeLive.waitForFunction(()=>parseInt(document.querySelector(".bzCanvasPublishedPage").style.getPropertyValue("--bz-canvas-content-height"))>125);
+      await verifySizing(livePage,true);
+    }
+    await sizeLive.close();
 
     assert.deepEqual(errors,[]);
     console.log("Canvas toolbox, properties, header icons, draft and published storefront verified at "+width+"px");

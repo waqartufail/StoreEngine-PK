@@ -4,6 +4,7 @@ import icons from "./socialIcons.json";
 import {canvasSocial,canvasPromo,canvasChildren} from "../../checkout-service/buildzyCanvas.mjs";
 import "./canvasSurface.css";
 import "./canvasControls.css";
+import {useCanvasAutoSize} from "./useCanvasAutoSize";
 import {CanvasIcon} from "./CanvasIcon";
 import {CanvasHeaderAction} from "./CanvasHeaderRow";
 export {CanvasIcon} from "./CanvasIcon";
@@ -24,22 +25,23 @@ export function canvasBackground(color,image,appearance,ink){
  const gradient=colors.fill?.startsWith("linear-gradient(");
  return {backgroundColor:gradient?undefined:colors.fill,backgroundImage:[photo,gradient?colors.fill:undefined].filter(Boolean).join(", ")||undefined,color:colors.ink};
 }
-export const canvasChildrenHeight=(blocks)=>Math.max(54,...blocks.map(b=>b.top+b.height+16));
-export const canvasPageHeight=page=>Math.max(160,canvasChildrenHeight(canvasChildren(page?.blocks)));
-export const canvasBlockBox=b=>({"--bz-canvas-width":b.width+"%","--bz-canvas-left":b.left+"%","--bz-canvas-top":b.top+"px","--bz-canvas-height":b.height+"px"});
-export function CanvasPanelChildren({block,blocks=[],studio=false,children,...events}){
+export const canvasBlockBox=b=>({"--bz-canvas-width":b.width+"%","--bz-canvas-left":b.left+"%","--bz-canvas-top":b.top+"px"});
+export function CanvasPanelChildren({block,studio=false,children,...events}){
  const {mode,columns,gap,padding}=block.panel;
- return <div className="bzCanvasPanelChildren" data-studio={studio} data-mode={mode} data-canvas-container={block.id} style={{
-   "--bz-panel-columns":columns,"--bz-panel-gap":gap+"px","--bz-panel-padding":padding+"px",
-   "--bz-panel-height":canvasChildrenHeight(blocks)+"px",minHeight:54,
+ const panel=useRef(null);
+ useCanvasAutoSize(panel,mode==="free");
+ return <div ref={panel} className="bzCanvasPanelChildren" data-studio={studio} data-mode={mode} data-canvas-container={block.id} style={{
+   "--bz-panel-columns":columns,"--bz-panel-gap":gap+"px","--bz-panel-padding":padding+"px",minHeight:54,
  }} {...events}>{children}</div>;
 }
 export function CanvasPage({page,children,renderBlock}){
+ const root=useRef(null);
+ useCanvasAutoSize(root,page?.layout==="free");
  const render=(parent="")=>canvasChildren(page?.blocks,parent).map(b=>{
-   const nested=b.type==="panel"?<CanvasPanelChildren block={b} blocks={canvasChildren(page?.blocks,b.id)}>{render(b.id)}</CanvasPanelChildren>:null;
-   return <div className="bzCanvasPublishedSlot" key={b.id} style={canvasBlockBox(b)}>{renderBlock?renderBlock(b,nested):<CanvasBlock block={b}>{nested}</CanvasBlock>}</div>;
+   const nested=b.type==="panel"?<CanvasPanelChildren block={b}>{render(b.id)}</CanvasPanelChildren>:null;
+   return <div className="bzCanvasPublishedSlot" data-canvas-slot key={b.id} style={canvasBlockBox(b)}>{renderBlock?renderBlock(b,nested):<CanvasBlock block={b}>{nested}</CanvasBlock>}</div>;
  });
- return <div className="bzCanvasPublishedPage" data-layout={page?.layout} style={{...canvasBackground(page?.color,page?.image,page?.appearance),"--bz-canvas-page-height":canvasPageHeight(page)+"px"}}>
+ return <div ref={root} className="bzCanvasPublishedPage" data-layout={page?.layout} style={canvasBackground(page?.color,page?.image,page?.appearance)}>
    {render()}{children}
  </div>;
 }

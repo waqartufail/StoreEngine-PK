@@ -3,17 +3,24 @@
 .bzCanvasPanelChildren[data-mode=row]{display:grid;grid-template-columns:repeat(var(--bz-panel-columns),minmax(0,1fr));align-items:start}
 .bzCanvasPanelChildren[data-mode=row]>:is(.bzCanvasPublishedSlot,.bzVisualBlock){width:100%;margin:0}
 .bzCanvasPanelChildren[data-mode=row]>.bzVisualInsert{grid-column:1/-1;margin-block:0}
-.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]{display:block;position:relative;min-height:calc(var(--bz-panel-height) + var(--bz-panel-padding)*2)!important;isolation:isolate}
-.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]>.bzVisualBlock{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-top);width:var(--bz-canvas-width);height:var(--bz-canvas-height);margin:0}
-.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]>.bzVisualBlock>div{height:100%;overflow:auto}
-.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]>.bzVisualInsert:not(.bzVisualPanelDrop){display:none}
-.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]>.bzVisualPanelDrop{position:absolute;bottom:0;left:5%;width:90%;z-index:1}
 .bzVisualPanelDrop{border:1px dashed var(--accent,#7024db);border-radius:7px;min-height:34px;width:100%;margin:0}
 .bzCanvasPanelChildren[data-studio=true]{outline:1px dashed color-mix(in srgb,currentColor 32%,transparent);outline-offset:-2px}
 .bzCanvasPanelChildren[data-studio=true] .bzVisualHandle{touch-action:none}
+/* Each nested layout owns its measurements; they must not inherit a parent's. */
+:is(.bzCanvasPanelChildren,.bzCanvasPublishedPage,.bzVisualPage){--bz-canvas-content-height:initial}
+[data-canvas-slot]{--bz-canvas-fit-top:initial;--bz-canvas-drag-top:initial}
+.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]{display:block;position:relative;isolation:isolate}
+.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]::before{content:"";display:block;height:var(--bz-canvas-content-height,0px)}
+.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]>[data-canvas-slot]{
+ position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-drag-top,var(--bz-canvas-fit-top,var(--bz-canvas-top)));width:var(--bz-canvas-width);margin:0
+}
+.bzVisualStage[data-device=desktop] .bzCanvasPanelChildren[data-mode=free]>.bzVisualInsert{display:none}
 @media(min-width:651px){
- .bzCanvasPanelChildren[data-studio=false][data-mode=free]{display:block;position:relative;min-height:calc(var(--bz-panel-height) + var(--bz-panel-padding)*2)!important;isolation:isolate}
- .bzCanvasPanelChildren[data-studio=false][data-mode=free]>.bzCanvasPublishedSlot{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-top);width:var(--bz-canvas-width);height:var(--bz-canvas-height);margin:0;overflow:auto}
+ .bzCanvasPanelChildren[data-studio=false][data-mode=free]{display:block;position:relative;isolation:isolate}
+ .bzCanvasPanelChildren[data-studio=false][data-mode=free]::before{content:"";display:block;height:var(--bz-canvas-content-height,0px)}
+ .bzCanvasPanelChildren[data-studio=false][data-mode=free]>[data-canvas-slot]{
+  position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-fit-top,var(--bz-canvas-top));width:var(--bz-canvas-width);margin:0
+ }
 }
 @media(max-width:650px){.bzCanvasPanelChildren[data-studio=false][data-mode=row]{grid-template-columns:minmax(0,1fr)}}
 .bzVisualStage[data-device=mobile] .bzCanvasPanelChildren[data-mode=row]{grid-template-columns:minmax(0,1fr)}

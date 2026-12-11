@@ -1,7 +1,8 @@
 .bzCanvasRetail{--bz-retail-columns:var(--bz-retail-desktop,4);min-width:0;max-width:100%}
 .bzCanvasRetailTrack{display:grid;gap:12px;align-items:stretch;grid-template-columns:repeat(var(--bz-retail-columns),minmax(0,1fr));min-width:0}
 .bzCanvasRetailTrack>*,.bzCanvasShelfItem{min-width:0;max-width:100%}
-.bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--bz-retail-columns) - 1)*12px)/var(--bz-retail-columns));overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;padding:3px 0 8px}
+.bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--bz-retail-columns) - 1)*12px)/var(--bz-retail-columns));overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:3px 0 8px}
+.bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack::-webkit-scrollbar{display:none}
 .bzCanvasRetail[data-view=rail] .bzCanvasRetailTrack>*{scroll-snap-align:start}
 .bzCanvasRetailArrows{display:flex;justify-content:flex-end;gap:5px;margin-bottom:6px}
 .bzCanvasRetailArrows button{display:inline-grid;place-items:center;min-width:34px;min-height:34px;padding:4px;color:inherit;background:transparent;border:1px solid currentColor;border-radius:50%}

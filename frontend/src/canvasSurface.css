@@ -49,8 +49,9 @@
 .bzCanvasLiveProducts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
 .bzCanvasLiveProducts[data-layout=vertical]{grid-template-columns:minmax(0,1fr)}.bzCanvasLiveProducts[data-layout=horizontal]{grid-auto-flow:column;grid-auto-columns:minmax(200px,1fr);overflow:auto}
 @media(min-width:651px){
- .bzCanvasPublishedPage[data-layout=free]{position:relative;min-height:var(--bz-canvas-page-height);isolation:isolate}
- .bzCanvasPublishedPage[data-layout=free]>.bzCanvasPublishedSlot{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-top);height:var(--bz-canvas-height);overflow:auto;margin:0}
+ .bzCanvasPublishedPage[data-layout=free]{position:relative;min-height:160px;isolation:isolate}
+ .bzCanvasPublishedPage[data-layout=free]::before{content:"";display:block;height:var(--bz-canvas-content-height,0px)}
+ .bzCanvasPublishedPage[data-layout=free]>.bzCanvasPublishedSlot{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-fit-top,var(--bz-canvas-top));margin:0}
 }
 
 /* Both hero faces occupy the same grid cell. The cover rotates out as the promo rotates in. */
