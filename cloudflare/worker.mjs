@@ -690,7 +690,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(method==="PUT"&&typeof b.key==="string")validateProviderProgressWrite(state,accessShop,b.key);
       const steps=method==="PUT"?await updateManualProgress(db,accessShop,b):await readManualProgress(db,accessShop);
       if(method==="PUT"&&b.completed)await issueEligibleCertificates(db,env,accessShop,steps);
-      return {...manualProgressResponse(accessShop,steps),providerProgress:providerProgressSummary(state,accessShop,steps),learningProgress:manualLearningProgress(state,accessShop,steps)};
+      return {...manualProgressResponse(accessShop,steps),certificateAccess:certificatePaid,providerProgress:providerProgressSummary(state,accessShop,steps),learningProgress:manualLearningProgress(state,accessShop,steps)};
     }
     if(api==="/admin/workspace-help"&&["GET","POST"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
