@@ -1,5 +1,5 @@
 import React,{useEffect,useId,useMemo,useRef,useState} from "react";
-import {ArrowLeft,ArrowUpRight,LayoutTemplate,Monitor,Smartphone,Sparkles,Undo2} from "lucide-react";
+import {ArrowLeft,ArrowUp,ArrowUpRight,History,LayoutTemplate,Monitor,Paperclip,Smartphone,Sparkles,Undo2} from "lucide-react";
 import {AI_CANVAS_PROMPT_LIMIT,AI_REFERENCE_IMAGE_LIMIT,aiDraftUnmatched,validAIReferenceImage,applyAICanvasBrief,compileAICanvasDraft,reviewedReferenceDraft,validateAICanvasDraft} from "../../checkout-service/aiCanvasDraft.mjs";
 import {canvasUrl} from "../../checkout-service/buildzyCanvas.mjs";
 import {helpReference,referenceForProvider} from "./workspaceReferences.mjs";
@@ -72,7 +72,7 @@ function StoreVisual({brand,products,recipe,device}){
  </div>;
 }
 export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas}){
- const titleId=useId(),promptId=useId(),noteId=useId(),headline=useRef(null),input=useRef(null),mounted=useRef(true),working=useRef(false);
+ const titleId=useId(),promptId=useId(),noteId=useId(),headline=useRef(null),input=useRef(null),preview=useRef(null),mounted=useRef(true),working=useRef(false);
  const [publicProducts,setPublicProducts]=useState(null);
  const [image,setImage]=useState(null),[imageBusy,setImageBusy]=useState(false),[reuseMedia,setReuseMedia]=useState(false),[visionAvailable,setVisionAvailable]=useState(false);
  async function pickImage(file){
@@ -84,14 +84,15 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
  }
  const [prompt,setPrompt]=useState(""),[language,setLanguage]=useState("en"),[device,setDevice]=useState("desktop"),
    [versions,setVersions]=useState([]),[available,setAvailable]=useState(null),[busy,setBusy]=useState(false),
-   [message,setMessage]=useState(""),[engine,setEngine]=useState(""),[webAvailable,setWebAvailable]=useState(false);
- const current=versions.at(-1),previewProducts=publicProducts||products;
+   [message,setMessage]=useState(""),[history,setHistory]=useState([]),[engine,setEngine]=useState(""),[webAvailable,setWebAvailable]=useState(false);
+ const current=versions.at(-1),lastPrompt=history.at(-1),previewProducts=publicProducts||products;
  const unmatched=current?aiDraftUnmatched(current.proposal,previewProducts):null;
  useEffect(()=>{
    mounted.current=true;headline.current?.focus();
    api("/admin/workspace-help").then(value=>{if(mounted.current){setAvailable((value?.designAvailable??value?.aiAvailable)===true);setVisionAvailable(value?.referenceImageAvailable===true);setEngine(value?.designProvider==="OpenAI"?"OpenAI":"");setWebAvailable(value?.referenceWebAvailable===true);}}).catch(()=>{if(mounted.current)setAvailable(false);});
    return()=>{mounted.current=false;};
  },[]);
+ useEffect(()=>{if(preview.current)preview.current.scrollTop=0;},[current]);
  useEffect(()=>{
    let active=true;setPublicProducts(null);
    if(brand.slug)api("/stores/"+encodeURIComponent(brand.slug)).then(result=>{
@@ -106,6 +107,7 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
    if(isPrivateHelpQuestion(referenceForProvider(question))){setMessage("Remove passwords, payment details or other private information before continuing.");return;}
    const reference=helpReference(question);
    working.current=true;setBusy(true);setMessage("");
+   setHistory(old=>[...old.slice(-9),{text:question,starter:false}]);
    try{
      let proposal=null,status="",imageUsed=false,provider="",sources=[];
      if(available){
@@ -147,58 +149,79 @@ export default function StoreAIDesigner({brand,products=[],onBack,onOpenCanvas})
    const template=applyAICanvasBrief(reviewedReferenceDraft(knownStarter?.id),prompt);
    const proposal=template&&validateAICanvasDraft({...template,header:template.header||{departments:[]},freshMedia:!reuseMedia,hideWelcome:true});
    if(!proposal)return;
+   setHistory(old=>[...old.slice(-9),{text:prompt.trim(),starter:true}]);
    setVersions([{proposal,generated:false,usedUrl:helpReference(prompt).hasUrl}]);setPrompt("");
    setMessage("Manual starter opened. No AI design was generated.");
  }
  function example(value){setPrompt(value);input.current?.focus();}
- function startOver(){if(current&&!window.confirm("Discard this unsaved design preview and start over?"))return;setVersions([]);setPrompt("");setImage(null);setReuseMedia(false);setMessage("");input.current?.focus();}
+ function startOver(){if(current&&!window.confirm("Discard this unsaved design preview and start over?"))return;setVersions([]);setHistory([]);setPrompt("");setImage(null);setReuseMedia(false);setMessage("");input.current?.focus();}
  return <section className="bzAIStudio" aria-labelledby={titleId}>
-  <div className="bzAIStudioHead"><button type="button" className="bzAIBack" onClick={onBack}><ArrowLeft size={18}/> Back to Launch Studio</button>
-   <div className="bzAIEyebrow"><Sparkles size={16}/> BUILDZY · DESIGN WORKSPACE</div>
-   <h2 ref={headline} tabIndex={-1} id={titleId}>Design Store with AI</h2>
-   <p>Describe the storefront design you want. Add a screenshot for visual matching, then refine the editable draft.</p>
-  </div>
+  <header className="bzAIStudioHead">
+   <button type="button" className="bzAIBack" onClick={onBack}><ArrowLeft size={16}/> Back to Launch Studio</button>
+   <div className="bzAIStudioIdentity"><div className="bzAIEyebrow"><Sparkles size={14}/> BUILDZY AI</div><h2 ref={headline} tabIndex={-1} id={titleId}>Design Store with AI</h2></div>
+   <span className="bzAIStudioBadge">Draft workspace</span>
+  </header>
   <div className="bzAIStudioGrid">
-   <form className="bzAIComposer" onSubmit={submit}>
-    <div className="bzAIComposerTop"><span>{current?"02 · REFINE":"01 · DESCRIBE"}</span>
-      <label>Design language <select value={language} onChange={e=>setLanguage(e.target.value)} disabled={busy}><option value="en">English</option><option value="roman">Roman Urdu</option></select></label>
-    </div>
-    <label className="bzAIPromptLabel" htmlFor={promptId}>{current?"What would you like to change?":"Describe your store"}</label>
-    <textarea id={promptId} ref={input} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={maxPrompt} rows={9}
-      aria-describedby={noteId} placeholder={current?"Keep the layout, make the colors warmer and shorten the hero headline.":"What do you sell? Describe the colors, layout, hero, and product sections you want. You can include a reference link."} disabled={busy}/>
-    <div className="bzAIInputMeta"><span>{current?"Only describe what should change.":"Include your business type, mood and sections."}</span><span>{prompt.length}/{maxPrompt}</span></div>
-    <div className="bzAIExamples" aria-label={current?"Suggested edits":"Example prompts"}>{(current?edits:prompts).map(([label,value])=>
-      <button key={label} type="button" disabled={busy} onClick={()=>example(value)}>{label}</button>)}</div>
-    <fieldset className="bzAIReference"><legend>Visual reference (optional)</legend>
-      <label>Upload a reference screenshot<input type="file" accept="image/png,image/jpeg" disabled={busy||imageBusy||!visionAvailable} onChange={e=>{const file=e.target.files?.[0];e.target.value="";pickImage(file);}}/></label>
-      {available!==null&&!visionAvailable&&<small>Screenshot analysis is not enabled in this environment. You can still describe your design.</small>}
-      {image&&<div><img src={image.data} alt="Attached reference screenshot"/><button type="button" disabled={busy||imageBusy} onClick={()=>setImage(null)}>Remove screenshot</button></div>}
-      <small>Use any public store’s desktop or mobile screenshot. {webAvailable?"Buildzy can research the public domain in a link, but only a screenshot provides a visual reference.":"A URL alone isn’t opened."} Remove anything private before uploading; screenshot content is sent to AI for analysis, not used as storefront artwork.</small>
-      {!current&&<label><input type="checkbox" checked={reuseMedia} disabled={busy} onChange={e=>setReuseMedia(e.target.checked)}/> Reuse my current logo and photos in a reference design</label>}
-    </fieldset>
-    <p className="bzAIPrivacy" id={noteId}>When AI is available, Generate or Update sends this prompt{current?" and the current design proposal":""} to {engine||"AI"}. {webAvailable?"The model may research a public reference domain you include. ":""}Your product, order and customer records are not sent.</p>
-    <button type="submit" className="bzAIGenerate" disabled={busy||imageBusy||available!==true||!prompt.trim()}><Sparkles size={18}/>{busy?"Designing…":current?"Update design":"Generate design"}</button>
-    {available===false&&<p className="bzAIFeedback">{engine==="OpenAI"?"OpenAI isn’t connected for Buildzy Design. The platform owner can configure it in Executive → AI provider.":"AI is unavailable right now."}</p>}
-    {knownStarter&&<button type="button" className="bzAIBack" disabled={busy||imageBusy} onClick={useStarter}>Use reviewed starter instead (not AI)</button>}
-    {message&&<p role="status" className="bzAIFeedback">{message}</p>}
-   </form>
+   <div className="bzAIViewport" ref={preview} role="region" aria-label="Scrollable storefront canvas" tabIndex={0}>
    <section className="bzAIPreview" aria-label="Design preview">
     <header><div><span>PREVIEW · NOT PUBLISHED</span><h3>{current?current.proposal.title:"Your storefront preview"}</h3></div>
      <div className="bzAIDevices" role="group" aria-label="Preview device"><button type="button" aria-pressed={device==="desktop"} onClick={()=>setDevice("desktop")}><Monitor size={17}/> Desktop</button><button type="button" aria-pressed={device==="mobile"} onClick={()=>setDevice("mobile")}><Smartphone size={17}/> Mobile</button></div>
+     {current&&<div className="bzAIPreviewActions">
+      {versions.length>1&&<button type="button" className="bzAIBack" disabled={busy} onClick={()=>{setVersions(old=>old.slice(0,-1));setMessage("Previous preview restored.");}}><Undo2 size={16}/> Undo last change</button>}
+      <button type="button" className="bzAIBack" disabled={busy} onClick={startOver}>Start over</button>
+      <button type="button" className="bzAIGenerate" disabled={busy} onClick={()=>onOpenCanvas(current.proposal)}>Open in Canvas <ArrowUpRight size={16}/></button>
+     </div>}
     </header>
-    {current?<><div className="bzAIPreviewNote"><span>{current.generated?(current.provider?"AI-generated · "+current.provider:"AI-generated design"):"Reviewed starter · Not AI-generated"}</span>{current.imageUsed?<small>Based on the attached screenshot, not a live site inspection.</small>:current.sources?.length?<small>Public reference researched: {current.sources.map(url=><a key={url} href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname} </a>)}. Add a screenshot for visual matching.</small>:current.usedUrl&&<small>No verified web research for this draft. Add a screenshot for visual matching.</small>}
+    {current?<><StoreVisual brand={brand} products={previewProducts} recipe={current.proposal} device={device}/>
+      <div className="bzAIPreviewNote"><span>{current.generated?(current.provider?"AI-generated · "+current.provider:"AI-generated design"):"Reviewed starter · Not AI-generated"}</span>{current.imageUsed?<small>Based on the attached screenshot, not a live site inspection.</small>:current.sources?.length?<small>Public reference researched: {current.sources.map(url=><a key={url} href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname} </a>)}. Add a screenshot for visual matching.</small>:current.usedUrl&&<small>No verified web research for this draft. Add a screenshot for visual matching.</small>}
       <small>Draft includes: Home sections{current.proposal.header?", header and navigation":""}{current.proposal.catalogStyle?", product card styling":""}{current.proposal.productStyle?", product page colors":""}{current.proposal.footerStyle?", actual footer colors":""}. Catalog filters, product behavior, existing footer links and checkout stay unchanged.</small>
       {current.proposal.freshMedia&&<small>Needs your artwork: upload original campaign and category photos in Canvas. No reference photos are copied.</small>}
       {!!unmatched?.categories.length&&<small>Needs catalog mapping: {unmatched.categories.join(", ")}. Unmatched labels don’t create fake links or products.</small>}
       {!!unmatched?.missingTags.length&&<small>Empty shelves need product tags: {unmatched.missingTags.join(", ")}.</small>}</div>
       {current.referencePreview&&<details className="bzAIReference"><summary>Compare with the uploaded reference</summary><img src={current.referencePreview} alt="Original visual reference" style={{maxWidth:"100%",maxHeight:"18rem"}}/></details>}
-      <StoreVisual brand={brand} products={previewProducts} recipe={current.proposal} device={device}/>
-      <footer><div>
-       {versions.length>1&&<button type="button" className="bzAIBack" disabled={busy} onClick={()=>{setVersions(old=>old.slice(0,-1));setMessage("Previous preview restored.");}}><Undo2 size={17}/> Undo last change</button>}
-       <button type="button" className="bzAIBack" disabled={busy} onClick={startOver}>Start over</button></div>
-       <button type="button" className="bzAIGenerate" disabled={busy} onClick={()=>onOpenCanvas(current.proposal)}>Open in Canvas <ArrowUpRight size={18}/></button>
-      </footer></>:<div className="bzAIEmpty"><LayoutTemplate size={40} strokeWidth={1.4}/><h4>See your design before you use it</h4><p>The layout, colors and sections will appear here. Refine the preview with another prompt before opening it as an editable draft.</p></div>}
+
+</>:<div className="bzAIEmpty"><LayoutTemplate size={40} strokeWidth={1.4}/><h4>What should your store look like?</h4><p>Start with a prompt below. Your storefront will appear here, ready to refine or open in Canvas.</p></div>}
    </section>
+   </div>
+   <div className="bzAIChatDock">
+    {lastPrompt&&<details className="bzAIHistory">
+      <summary><History size={16} aria-hidden="true"/><strong>Last prompt</strong><span className="bzAIHistorySnippet" data-testid="last-design-prompt">{lastPrompt.text}</span></summary>
+      <ol aria-label="Prompt history">{[...history].reverse().map((entry,index)=><li key={history.length-index}>
+       <span>{index===0?"Last prompt":"Earlier prompt"}{entry.starter?" · Reviewed starter":""}</span>
+       <p>{entry.text}</p>
+       <button type="button" className="bzAIBack" disabled={busy} onClick={()=>example(entry.text)}>Use this prompt</button>
+      </li>)}</ol>
+    </details>}
+    <form className="bzAIComposer" onSubmit={submit}>
+     <div className="bzAIExamples" aria-label={current?"Suggested edits":"Example prompts"}>{(current?edits:prompts).map(([label,value])=>
+       <button key={label} type="button" disabled={busy} onClick={()=>example(value)}>{label}</button>)}</div>
+     <label className="bzAIPromptLabel" htmlFor={promptId}>{current?"What would you like to change?":"Describe your store"}</label>
+     <textarea id={promptId} ref={input} value={prompt} onChange={e=>setPrompt(e.target.value)} maxLength={maxPrompt} rows={3}
+       aria-describedby={noteId} placeholder={current?"Keep the layout, make the colors warmer and shorten the hero headline.":"Describe your business, colors, layout and sections. You can include a reference link."} disabled={busy}
+       onKeyDown={e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}}/>
+     {image&&<div className="bzAIAttachment"><img src={image.data} alt="Attached reference screenshot"/><span>{image.name}</span><button type="button" className="bzAIBack" disabled={busy||imageBusy} onClick={()=>setImage(null)}>Remove screenshot</button></div>}
+     <div className="bzAIComposerBar">
+      <div className="bzAIComposerTools">
+       <details className="bzAIComposerOptions"><summary className="bzAIBack"><Paperclip size={16}/> Reference &amp; language</summary>
+        <div className="bzAIComposerPopover">
+         <label>Design language <select value={language} onChange={e=>setLanguage(e.target.value)} disabled={busy}><option value="en">English</option><option value="roman">Roman Urdu</option></select></label>
+         <label>Upload a reference screenshot<input type="file" accept="image/png,image/jpeg" disabled={busy||imageBusy||!visionAvailable} onChange={e=>{const file=e.target.files?.[0];e.target.value="";pickImage(file);}}/></label>
+         {available!==null&&!visionAvailable&&<small>Screenshot analysis is not enabled in this environment.</small>}
+         <small>{webAvailable?"Buildzy can research a public reference link, but only a screenshot provides a visual reference.":"A URL alone isn’t opened."} Remove private details before uploading. The screenshot is sent to AI, not used as artwork.</small>
+         {!current&&<label className="bzAIReuse"><input type="checkbox" checked={reuseMedia} disabled={busy} onChange={e=>setReuseMedia(e.target.checked)}/> Reuse my current logo and photos in a reference design</label>}
+        </div>
+       </details>
+       {knownStarter&&<button type="button" className="bzAIBack" disabled={busy||imageBusy} onClick={useStarter}>Use reviewed starter instead (not AI)</button>}
+      </div>
+      <div className="bzAIComposerSend"><span className="bzAIInputMeta">{prompt.length}/{maxPrompt}</span>
+       <button type="submit" className="bzAIGenerate" disabled={busy||imageBusy||available!==true||!prompt.trim()}><ArrowUp size={17}/>{busy?"Designing…":current?"Update design":"Generate design"}</button>
+      </div>
+     </div>
+     <p className="bzAIPrivacy" id={noteId}>Generate sends your prompt{current?" and current proposal":""} to {engine||"AI"}, not your store records. <span>Ctrl/⌘ + Enter to send.</span></p>
+     {available===false&&<p className="bzAIFeedback">{engine==="OpenAI"?"OpenAI isn’t connected for Buildzy Design. The platform owner can configure it in Executive → AI provider.":"AI is unavailable right now."}</p>}
+     {message&&<p role="status" className="bzAIFeedback">{message}</p>}
+    </form>
+   </div>
   </div>
  </section>;
 }

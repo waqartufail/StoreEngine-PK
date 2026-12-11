@@ -46,3 +46,79 @@
 .bzAIReference img{display:block;max-width:10rem;width:100%;max-height:6rem;object-fit:contain;object-position:left}
 .bzAIPreviewAnnouncement{text-align:center;background:#181818;color:white;padding:.45rem;font-size:.8rem}
 .bzAIPreviewNav{display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:center;background:white;color:#191919;padding:.55rem;border-block:1px solid #e7e3eb;font-size:.8rem}
+
+/* Preview-first workspace: the storefront scrolls independently of the chat dock. */
+.bzAIStudio{gap:.6rem}
+.bzAIStudioHead{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:.7rem .9rem;border-radius:.9rem}
+.bzAIStudioIdentity{flex:1;min-width:0}
+.bzAIEyebrow{margin:0;letter-spacing:.13em;font-size:.62rem}
+.bzAIStudioHead h2{margin:.16rem 0 0;font-size:clamp(1.15rem,2vw,1.65rem);line-height:1.19}
+.bzAIStudioBadge{padding:.3rem .6rem;font-size:.73rem;border-radius:999px;background:#ffffff22}
+.bzAIStudioGrid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(10rem,1fr) auto;align-items:stretch;gap:0;height:max(25rem,calc(100dvh - 10rem));border:1px solid var(--ai-line);border-radius:1.05rem;background:#faf8fd;min-width:0}
+.bzAIViewport{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.bzAIViewport:focus-visible{outline:2px solid #8456d5;outline-offset:-2px}
+.bzAIPreview{display:flex;flex-direction:column;min-height:100%;border:0;background:#f8f4fc}
+.bzAIPreview>header{position:sticky;top:0;z-index:4;border-bottom:1px solid var(--ai-line);background:#fff;border-radius:.95rem .95rem 0 0;justify-content:flex-start;gap:.5rem .75rem}
+.bzAIPreview>header>div:first-child{flex:1;min-width:min(100%,12rem)}
+.bzAIPreviewActions{display:flex;flex-wrap:wrap;gap:.4rem}
+.bzAIPreviewActions :is(.bzAIBack,.bzAIGenerate){font-size:.76rem;padding:.45rem .58rem}
+.bzAIPreviewFrame[data-device=desktop]{width:100%;box-sizing:border-box}
+.bzAIPreviewFrame[data-device=mobile]{margin-block:.75rem}
+.bzAIPreviewNote{padding:.65rem .85rem;background:#fff}
+.bzAIPreviewNote>span{font-weight:700;color:var(--ai-violet)}
+.bzAIPreview>.bzAIReference{margin:.65rem .85rem;background:#fff}
+.bzAIEmpty{min-height:10rem;flex:1}
+.bzAIEmpty svg{color:#733bcc}
+.bzAIChatDock{position:relative;z-index:5;border-top:1px solid var(--ai-line);border-radius:0 0 1.02rem 1.02rem;padding:.45rem .85rem max(.6rem,env(safe-area-inset-bottom));background:#fbf8ff;min-width:0}
+.bzAIComposer{max-width:58rem;margin:auto;padding:.55rem .7rem;border-radius:.95rem;box-shadow:0 5px 17px #43297212;gap:.33rem}
+.bzAIComposer .bzAIPromptLabel{font-size:.86rem}
+.bzAIComposer textarea{min-height:3rem;max-height:min(14rem,28dvh);padding:.45rem .6rem;border-radius:.65rem;line-height:1.35;resize:vertical}
+.bzAIComposerBar,.bzAIComposerTools,.bzAIComposerSend{display:flex;align-items:center;flex-wrap:wrap;gap:.33rem}
+.bzAIComposerBar{justify-content:space-between}
+.bzAIComposerTools{min-width:0}
+.bzAIComposerSend{margin-inline-start:auto}
+.bzAIComposerBar :is(.bzAIBack,.bzAIGenerate){font-size:.78rem;padding:.38rem .55rem}
+.bzAIPrivacy{font-size:.68rem}
+.bzAIPrivacy span{white-space:nowrap}
+.bzAIHistory{margin:0 auto .35rem;max-width:58rem;min-width:0;background:#f0e9fb;border:1px solid var(--ai-line);border-radius:.68rem;position:relative}
+.bzAIHistory summary{display:flex;align-items:center;gap:.4rem;cursor:pointer;padding:.35rem .6rem;font-size:.78rem;min-width:0;color:var(--ai-ink)}
+.bzAIHistory summary::after{content:"▾";margin-inline-start:auto}
+.bzAIHistory[open] summary::after{content:"▴"}
+.bzAIHistory summary>strong{flex:none}
+.bzAIHistorySnippet{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bzAIHistory ol,.bzAIComposerPopover{position:absolute;z-index:10;max-height:min(18rem,42dvh);overflow:auto;border:1px solid var(--ai-line);border-radius:.72rem;background:#fff;box-shadow:0 8px 24px #33205225;padding:.7rem;color:var(--ai-ink)}
+.bzAIHistory ol{list-style:none;margin:0;inset-inline:0;bottom:calc(100% + .35rem)}
+.bzAIHistory li{display:grid;justify-items:start;gap:.25rem;padding:.55rem;background:#f8f3fe;border-radius:.55rem}
+.bzAIHistory li+li{margin-top:.35rem}
+.bzAIHistory li>span{font-size:.7rem;font-weight:700;color:var(--ai-violet)}
+.bzAIHistory li>p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}
+.bzAIHistory li>button{font-size:.75rem}
+.bzAIComposerOptions{position:relative}
+.bzAIComposerOptions summary{cursor:pointer;list-style:none}
+.bzAIComposerOptions summary::-webkit-details-marker{display:none}
+.bzAIComposerPopover{width:min(20rem,74vw);bottom:calc(100% + .3rem);inset-inline-start:0;display:grid;gap:.38rem;font-size:.76rem}
+.bzAIComposerPopover :is(label,small){display:block;overflow-wrap:anywhere}
+.bzAIComposerPopover :is(select,input[type=file]){display:block;width:100%;min-width:0;font:inherit}
+.bzAIComposerPopover .bzAIReuse{display:flex;align-items:center;gap:.35rem}
+.bzAIComposerPopover .bzAIReuse input{width:auto}
+.bzAIAttachment{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;font-size:.75rem}
+.bzAIAttachment img{width:2.5rem;height:1.65rem;object-fit:cover;border-radius:.25rem}
+.bzAIAttachment span{overflow-wrap:anywhere;min-width:0}
+.bzAIAttachment button{font-size:.7rem;padding:.25rem .45rem}
+@media(max-width:640px){
+ .bzAIStudioHead{padding:.5rem;gap:.45rem}
+ .bzAIStudioHead .bzAIBack,.bzAIStudioBadge{font-size:.66rem}
+ .bzAIStudioGrid{height:max(29rem,calc(100dvh - 10.5rem))}
+ .bzAIChatDock{padding-inline:.35rem}
+ .bzAIComposer{padding:.4rem;gap:.27rem}
+ .bzAIComposer textarea{font-size:16px}
+ .bzAIPreview>header{padding:.5rem}
+ .bzAIPrivacy span{display:none}
+}
+@media(max-width:640px){
+ .bzAIComposer .bzAIExamples{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding-bottom:.14rem}
+ .bzAIComposer .bzAIExamples button{flex:none;white-space:nowrap}
+ .bzAIComposer textarea{height:3.8rem}
+ .bzAIComposerBar>.bzAIComposerTools:has(.bzAIComposerOptions:only-child){flex:1 1 auto}
+ .bzAIComposerBar>.bzAIComposerTools:has(.bzAIComposerOptions:only-child) .bzAIBack{font-size:.69rem;padding-inline:.4rem}
+}
