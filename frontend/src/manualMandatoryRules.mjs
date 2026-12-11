@@ -106,7 +106,7 @@ const marketplace={
 const providerPayment=["R|Review eligible merchant account and country availability.","C|Review supported environment, checkout preference, endpoints and mapping.","C|Review secure account-specific credentials and applicable replacement/webhook fields.","C|Review saved configuration and activation limits; removal is not required.","E|Review supported authentication, payment/recovery and reconciliation evidence; unsupported execution remains pending."];
 const modes={R:"review",P:"practice",C:"conditional",E:"external"};
 export function mandatoryGuideRules(screen,provider=""){
- const raw=screen==="commerceChannels"?marketplace[provider||"shared"]:screen==="payments"&&provider?providerPayment:rows[screen];
+ const raw=screen==="commerceChannels"?(Object.hasOwn(marketplace,provider||"shared")?marketplace[provider||"shared"]:null):screen==="payments"&&provider?providerPayment:Object.hasOwn(rows,screen)?rows[screen]:null;
  if(!raw)return [];
  return raw.map((value,index)=>{
   const [code,...parts]=value.split("|");
