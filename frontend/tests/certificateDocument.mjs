@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
-import {certificateDocument,initCertificates} from "../../cloudflare/certificationRegistry.mjs";
+import {certificateDocument,initCertificates,verifyCertificateId} from "../../cloudflare/certificationRegistry.mjs";
 import {certificateLanguages,issuedCertificateLocale} from "../../checkout-service/certificateLocales.mjs";
 import {certificationCatalog} from "../../checkout-service/manualCertification.mjs";
 const sql=new DatabaseSync(":memory:");
@@ -19,6 +19,10 @@ try{
  assert.equal(en.language,"en");
  assert.equal(en.testOnly,true);
  assert.equal(en.issuer,"Buildzy");
+ assert.equal(en.verificationUrl,"https://storeengine-dev-web.pages.dev/api/cert?id="+id);
+ const publicRecord=await verifyCertificateId(db,dev,id);
+ assert.equal(publicRecord.status,"test-only");assert.equal(publicRecord.id,id);assert.ok(!Object.hasOwn(publicRecord,"recipient")&&!Object.hasOwn(publicRecord,"store"));
+ assert.deepEqual(await verifyCertificateId(db,qa,id),{status:"not-found"});
  for(const language of Object.keys(certificateLanguages)){
   const localized=await certificateDocument(db,dev,shop,id,language);
   for(const k of ["id","policyKey","policyId","provider","recipient","store","issuedAt","environment","testOnly","issuer"])assert.equal(localized[k],en[k]);
@@ -36,6 +40,7 @@ try{
  await assert.rejects(certificateDocument(db,dev,shop,"preview"),unavailable);
  sql.prepare("UPDATE certification_registry SET revoked_at=? WHERE id=?").run("2026-12-11",id);
  await assert.rejects(certificateDocument(db,dev,shop,id,"fr"),unavailable);
+ assert.equal((await verifyCertificateId(db,dev,id)).status,"revoked");
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM certification_registry").get().n,1);
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM certification_email_outbox").get().n,0);
  console.log("CERT-12: seven-language issued document resolver, original identity, test marking, Roman Urdu rejection, tenant/environment isolation and revocation assertions passed.");
