@@ -18,7 +18,7 @@ export function buildGuideLocalePlan({steps,details=[],mapping=null,lang="en"}){
  });
  steps.forEach((step,i)=>{
   const d=details[i],rule=mapping?.steps?.[i]?.mandatoryRule;
-  add("step:"+i,step.en,d?d.titles?.[lang]:step[lang]);
+  add("step:"+i,step.en,(d?d.titles?.[lang]:step[lang])||authoredHeading(step.en,lang));
   if(rule)add("rule:"+i,rule.acceptance,rule.translations?.[lang]);
   (d?.fields||[]).forEach((field,j)=>add("field:"+i+":"+j,field.en,field[lang]));
  });
@@ -57,3 +57,28 @@ export const checklistUi=Object.freeze(Object.fromEntries(Object.entries(transla
  return [lang,Object.freeze(Object.fromEntries(labelKeys.map((key,i)=>[key,values[i]])))];
 })));
 export const checklistLabels=lang=>checklistUi[normalizeManualLanguage(lang)];
+
+// Authored headings for the expanded product and payment guides. Exact control
+// names and examples stay in English so merchants can locate them in Buildzy.
+const headings={
+"Product Information":["Product ki maloomat","پروڈکٹ کی معلومات","معلومات المنتج","उत्पाद जानकारी","Informations produit","Información del producto","商品信息"],
+"Pricing & Inventory":["Qeemat aur inventory","قیمت اور انوینٹری","الأسعار والمخزون","मूल्य और स्टॉक","Prix et stock","Precios e inventario","价格与库存"],
+"Quantity & Shipping":["Miqdaar aur shipping","مقدار اور شپنگ","الكمية والشحن","मात्रा और शिपिंग","Quantité et livraison","Cantidad y envío","数量与配送"],
+"Images & Variants":["Images aur variants","تصاویر اور متغیرات","الصور والمتغيرات","चित्र और वेरिएंट","Images et variantes","Imágenes y variantes","图片与规格"],
+"Publishing & Verification":["Publish aur verification","اشاعت اور تصدیق","النشر والتحقق","प्रकाशन और सत्यापन","Publication et vérification","Publicación y verificación","发布与核验"],
+"Barcode":["Barcode","بارکوڈ","الرمز الشريطي","बारकोड","Code-barres","Código de barras","条形码"],
+"Advanced product settings":["Advanced product settings","پروڈکٹ کی جدید ترتیبات","إعدادات المنتج المتقدمة","उन्नत उत्पाद सेटिंग","Paramètres produit avancés","Configuración avanzada del producto","高级商品设置"],
+"Product stock & editing":["Product stock aur editing","پروڈکٹ اسٹاک اور ترمیم","مخزون المنتج وتعديله","उत्पाद स्टॉक और संपादन","Stock et modification","Stock y edición del producto","商品库存与编辑"],
+"Inventory tools — Bulk product import":["Inventory tools — bulk import","انوینٹری ٹولز — اجتماعی درآمد","أدوات المخزون — استيراد جماعي","इन्वेंट्री उपकरण — बल्क आयात","Outils de stock — import en masse","Herramientas de inventario — importación masiva","库存工具 — 批量导入"],
+"Inventory tools — Bulk edit":["Inventory tools — bulk editing","انوینٹری ٹولز — اجتماعی ترمیم","أدوات المخزون — تعديل جماعي","इन्वेंट्री उपकरण — बल्क संपादन","Outils de stock — modification en masse","Herramientas de inventario — edición masiva","库存工具 — 批量编辑"],
+"Inventory tools — Barcode lookup":["Inventory tools — barcode search","انوینٹری ٹولز — بارکوڈ تلاش","أدوات المخزون — بحث بالرمز الشريطي","इन्वेंट्री उपकरण — बारकोड खोज","Outils de stock — recherche par code-barres","Herramientas de inventario — búsqueda por código de barras","库存工具 — 条形码查询"],
+"Merchant account and availability":["Merchant account aur availability","مرچنٹ اکاؤنٹ اور دستیابی","حساب التاجر والتوفر","व्यापारी खाता और उपलब्धता","Compte marchand et disponibilité","Cuenta de comercio y disponibilidad","商户账户与可用性"],
+"Gateway configuration":["Gateway ki configuration","گیٹ وے کی ترتیب","تهيئة بوابة الدفع","गेटवे कॉन्फ़िगरेशन","Configuration de la passerelle","Configuración de la pasarela","支付网关配置"],
+"Secure credentials":["Mehfooz credentials","محفوظ اسناد","بيانات الاعتماد الآمنة","सुरक्षित क्रेडेंशियल","Identifiants sécurisés","Credenciales seguras","安全凭据"],
+"Save configuration safely":["Configuration mehfooz tareeqe se save karein","ترتیب محفوظ طریقے سے محفوظ کریں","احفظ الإعدادات بأمان","कॉन्फ़िगरेशन सुरक्षित रूप से सहेजें","Enregistrer la configuration en sécurité","Guardar la configuración de forma segura","安全保存配置"],
+"Review verification and execution readiness":["Verification aur execution readiness ka review","تصدیق اور عمل درآمد کی تیاری کا جائزہ","مراجعة التحقق وجاهزية التنفيذ","सत्यापन और संचालन की तैयारी की समीक्षा","Examiner la vérification et l’état de préparation","Revisar la verificación y preparación operativa","检查核验与执行准备情况"]
+};
+function authoredHeading(en,lang){
+ const index=["roman","ur","ar","hi","fr","es","zh"].indexOf(lang);
+ return index>=0&&Object.hasOwn(headings,en)?headings[en][index]:null;
+}
