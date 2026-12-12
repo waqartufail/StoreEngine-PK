@@ -300,16 +300,19 @@ async function storePresence(db,stores,state){
   return stores.map(s=>{
     const shop=shops.get(s.id),history=byStore.get(s.id)||[];
     const online=Boolean(shop&&active(shop)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
-    const lastSeen=Math.max(0,...history.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...history.map(r=>r.last_logout||0));
-    return {...s,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
+    const primary=history.filter(r=>!staffIdFromVersion(r.session_version));
+    const lastSeen=Math.max(0,...primary.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...primary.map(r=>r.last_logout||0));
+    return {...s,staff:shop?staffPresence(shop,history):[],staffRevision:shop?staffView(shop).revision:null,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
   });
 }
+function staffPresence(shop,history){return staffView(shop).staff.map(r=>{const matches=history.filter(h=>staffIdFromVersion(h.session_version)===r.id);const last=Math.max(0,...matches.map(h=>Math.max(h.last_seen||0,h.last_logout||0)));return {id:r.id,name:r.name,email:r.email,roleId:r.roleId,roleName:staffView(shop).roles.find(x=>x.id===r.roleId)?.name||"Unassigned",status:r.status,online:active(shop)&&matches.some(h=>h.online&&!!staffPrincipal(shop,{role:"admin",store_id:shop.id,session_version:h.session_version})),lastSeenAt:last?new Date(last).toISOString():null};});}
+async function teamPresence(db,shop){return (await storePresence(db,[{id:shop.id}],{stores:[shop]}))[0].staff;}
 async function createSession(db, role, storeId = null, sessionVersion = null) {
   const token = byteToken(), digest = await tokenHash(token);
   await db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(Date.now()).run();
   await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)")
     .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
-  if(role==="admin"&&!staffIdFromVersion(sessionVersion))await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
+  if(role==="admin")await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
   return { token };
 }
 async function readSession(db, token) {
@@ -516,6 +519,11 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/staff-status"&&method==="PUT"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(!Number.isSafeInteger(b.storeId)||!["Suspend","Activate","Revoke"].includes(b.action)||b.confirm!==true)fail("Confirm a valid staff operation.",400);
+      return withTenantOperation(db,b.storeId,"executive",()=>txn(true,d=>{const shop=d.stores.find(s=>s.id===b.storeId);if(!shop)fail("Store unavailable.",404);return changeStaffAccess(d,shop,{action:b.action,staffId:b.staffId,revision:b.revision,confirm:true});}));
+    }
     if(api==="/owner/package-features"&&["GET","PUT"].includes(method)){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Package features require a live connection.",409);
@@ -742,12 +750,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(isStaffSession(session)){
       if(!staffRouteAllowed(api,method))fail("Staff permission denied.",403);
       const principal=staffPrincipal(accessShop,session);
+      if(api==="/admin/access")await markPresence(db,token,session);
       if(api==="/admin/settings"||api==="/admin/access")return {staff:true,principal,brand:{name:accessShop.brand?.name||accessShop.name,slug:accessShop.slug,logo:accessShop.brand?.logo||"",theme:accessShop.brand?.theme||"royal"}};
       if(api==="/admin/profile")return {name:principal.name,email:principal.email};
       if(api==="/admin/staff-workspace"){if(method==="POST"){await throttle(db,"staff-workspace:"+principal.id,60);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Staff edits require a live session.",409);return txn(true,d=>staffWorkspace(d,authorized(d,session),session,method,b,url.searchParams,route));}return staffWorkspace(state,accessShop,session,method,b,url.searchParams,route);}
     }
     if(api==="/admin/fraud"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return fraudView(shop,url.searchParams);await throttle(db,"fraud:"+shop.id,30);return txn(true,d=>{const s=authorized(d,session);return method==="PUT"?saveRiskPolicy(s,b):reviewRisk(s,b,"Primary Admin");});}
-    if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return staffView(accessShop);await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));try{await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);}catch{console.error("Staff audit outcome unavailable");}return result;}
+    if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return {...staffView(accessShop),presence:await teamPresence(db,accessShop)};await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));try{await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);}catch{console.error("Staff audit outcome unavailable");}return result;}
     if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){
       const shop=authorized(state,session),view=(d,s)=>({...regionalDomainView(d,s,selfService),routingReady:domainRoutingReady(env),apexReady:domainRoutingReady(env)&&!!env.CUSTOM_DOMAIN_DNS_TOKEN,dnsTarget:domainTarget(env)});
       if(method==="GET")return view(state,shop);
