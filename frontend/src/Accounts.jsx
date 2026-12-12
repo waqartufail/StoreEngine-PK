@@ -180,6 +180,7 @@ function StoreSummary({store:s}){
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
   const [storeId,setStoreId]=useState(null);
+  const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
   const account=useProfile("owner");
   const [menuOpen,setMenuOpen]=useState(false);
@@ -192,7 +193,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     const ticket=++generation.current;
     const list=await api("/owner/stores");
     if(ticket===generation.current) setStores(list);
-    if(includePlans){const plans=await api("/owner/plans");if(ticket===generation.current)setCustom(plans);}
+    if(includePlans){const [plans,fees]=await Promise.all([api("/owner/plans"),api("/owner/fees")]);if(ticket===generation.current){setCustom(plans);setAvailablePlans(fees.map(p=>p.name));}}
   };
   useEffect(() => {
     let active=true,failures=0,last=0,first=true;
@@ -300,7 +301,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                 <Select
                   label="Approval plan"
                   value={plans[s.id] || s.requestedPlan || s.plan || "Trial"}
-                  values={[...builtInPlans,...custom.map(p=>p.name)]}
+                  values={availablePlans}
                   onChange={(e) =>
                     setPlans({ ...plans, [s.id]: e.target.value })
                   }
