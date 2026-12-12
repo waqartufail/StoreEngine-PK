@@ -1,4 +1,4 @@
-import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,hostedTokenDeadline} from "./subscriptionPayments.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -638,7 +638,19 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return rows.map(m=>m.type==="api"?{...m,apiRuntimeReady:subscriptionRuntime(env)}:m);
     }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
-    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status,reference:p.transactionId||"",createdAt:p.createdAt})))];
+    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status==="discarded_sandbox"?"Cleared sandbox session":p.status,reference:p.transactionId||"",createdAt:p.createdAt,storeId:s.id,subscription:true,canClear:session.session_version===state.executive.email&&canDiscardSandboxSubscription(p,env)})))];
+    if(api==="/owner/subscription-payments"&&method==="POST"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Live connection required.",409);
+      if(b.action!=="clearSandbox"||b.confirm!==true||!Number.isSafeInteger(b.storeId)||typeof b.id!=="string")fail("Confirm the selected sandbox session.",400);
+      await throttle(db,"subscription-clear:"+b.storeId,10);
+      return withTenantOperation(db,b.storeId,"executive",async()=>{
+        const shop=state.stores.find(s=>s.id===b.storeId),row=shop?.subscriptionPayments?.find(p=>p.id===b.id);
+        if(!canDiscardSandboxSubscription(row,env))fail("Only an unsubmitted DEV sandbox payment can be cleared.",409);
+        const evidence=await subscriptionEvidence(state,row,env);
+        return txn(true,d=>{const current=d.stores.find(s=>s.id===b.storeId)?.subscriptionPayments?.find(p=>p.id===b.id);if(!current||current.transactionId!==row.transactionId||current.providerRevision!==row.providerRevision||current.providerId!==row.providerId)fail("Payment changed. Refresh.",409);return discardSandboxSubscription(current,evidence,env,state.executive.email);});
+      });
+    }
     if(api==="/owner/plans"&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);
     if(method!=="GET"&&/^\/owner\/stores\/\d+$/.test(api)&&session.session_version!==state.executive.email)fail("Primary Executive required for store lifecycle changes.",403);
     const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
@@ -738,7 +750,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         return descriptor(pending);
       }
       const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
-      if(["paid","closed_unpaid"].includes(row.status))return subscriptionView(row,state);
+      if(["paid","closed_unpaid","discarded_sandbox"].includes(row.status))return subscriptionView(row,state);
       if(row.status!=="pending")fail("Payment requires Executive review.",409);
       if(b.action==="resume"||b.action==="startEmbedded"){
         if(!subscriptionResumeModeMatches(state,row))fail("Checkout mode changed. Verify the existing payment first. A new session is allowed only after Safepay confirms cancellation or expiry.",409);
