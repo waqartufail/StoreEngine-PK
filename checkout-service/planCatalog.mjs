@@ -1,4 +1,5 @@
 // Keep plan identifiers stable because subscriptions and feature permissions reference them.
+import {validPlanFee,assertPlanPriceEditable} from "./planPresentation.mjs";
 export function editPlanCatalog(state,method,b,builtInPlans){
  const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
  const rows=state.customPlans??=[];
@@ -29,10 +30,10 @@ export function editPlanCatalog(state,method,b,builtInPlans){
  if((!builtin||days!==undefined)&&!(days===null&&builtin==="Lifetime")&&(!Number.isInteger(days)||days<1||days>3650))fail("Choose a duration from 1 to 3650 days.");
  if(b.description!==undefined&&(typeof b.description!=="string"||b.description.length>2000))fail("Description must be up to 2000 characters.");
  if(b.fee!==undefined&&(!Number.isFinite(b.fee)||b.fee<0||b.fee>10000000||Number(b.fee.toFixed(2))!==b.fee||(canonical==="Trial"&&b.fee!==0)))fail("Enter a valid PKR fee.");
- if(days!==undefined){if(existing)existing.days=days;else rows.push({name:canonical,days});}
+ const previous=state.planFees?.find(p=>p.name===canonical),next={name:canonical,fee:b.fee??previous?.fee??null,...(previous?.promotion?{promotion:previous.promotion}:{})};if(b.promotion!==undefined){const p=b.promotion;if(canonical==="Trial"||!p||typeof p.enabled!=="boolean")fail("Choose a valid promotion.");if(p.enabled){if(!validPlanFee(next.fee)||!validPlanFee(p.fee)||p.fee<=0||p.fee>=next.fee||typeof p.label!=="string"||p.label.length>80)fail("Promotional price must be positive and lower than the regular price.");next.promotion={enabled:true,fee:p.fee,label:p.label.trim()};}else next.promotion={enabled:false};}if(next.promotion?.enabled&&next.promotion.fee>=next.fee)fail("Promotional price must be lower than the regular price.");if(b.fee!==undefined||b.promotion!==undefined)assertPlanPriceEditable(state,canonical,next);if(days!==undefined){if(existing)existing.days=days;else rows.push({name:canonical,days});}
  if(deleted){if(b.action!=="Add")fail("Restore the deleted plan using Add.",409);state.deletedBuiltInPlans=state.deletedBuiltInPlans.filter(p=>p!==builtin);}
  if(b.description!==undefined){state.planDescriptions=[...(state.planDescriptions||[]).filter(p=>p.name!==canonical),{name:canonical,description:b.description.trim()}];}
- if(b.fee!==undefined&&canonical!=="Trial")state.planFees=[...(state.planFees||[]).filter(p=>p.name!==canonical),{name:canonical,fee:b.fee}];
+ if((b.fee!==undefined||b.promotion!==undefined)&&canonical!=="Trial")state.planFees=[...(state.planFees||[]).filter(p=>p.name!==canonical),next];
  return rows.filter(p=>!builtInPlans.includes(p.name));
 }
 

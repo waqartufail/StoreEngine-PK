@@ -1,4 +1,5 @@
 import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
+import {pricePresentation,assertPlanPriceEditable} from "./planPresentation.mjs";
 import {assertPlanPurchaseAllowed,samePlanActive} from "./planPurchaseEligibility.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
@@ -1930,7 +1931,7 @@ function planPrices(state) {
   const fees = state.planFees || [];
   return availablePlanNames(state).map((name) => ({
     name,
-    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null,
+    ...pricePresentation(name==="Trial"?{fee:0}:fees.find(item=>item.name===name)),
     days: state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),
     description: state.planDescriptions?.find(p=>p.name===name)?.description||""
   }));
@@ -2320,7 +2321,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (section === "fees") {
     if (method === "PUT") {
       if (!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
-      state.planFees = [...(state.planFees || []).filter((p) => p.name !== b.name), { name: b.name, fee: b.fee }];
+      const previous=state.planFees?.find(p=>p.name===b.name),next={...previous,name:b.name,fee:b.fee};if(next.promotion?.enabled&&next.promotion.fee>=next.fee)fail("Update promotional pricing in Subscription plans first.");assertPlanPriceEditable(state,b.name,next);state.planFees=[...(state.planFees||[]).filter(p=>p.name!==b.name),next];
     }
     return planPrices(state);
   }

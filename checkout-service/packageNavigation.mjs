@@ -1,6 +1,6 @@
 // Shared menu metadata: sidebar and Executive entitlement tree use the same ordering.
 export const adminModules=[
- {id:"home",name:"Overview",items:["dashboard","plan"]},
+ {id:"home",name:"Overview",items:["dashboard","plan","plans"]},
  {id:"launch",name:"Launch Studio",items:["launchStudio"]},
  {id:"products",name:"Products",items:["products","details","warehouses"]},
  {id:"channels",name:"Commerce Channels",items:["commerceChannels"]},
@@ -38,7 +38,7 @@ export const adminTabLabels = {
   productPerformance:"Best-selling Products",acquisitionReports:"Customer Acquisition",conversionReports:"Conversion Analytics",averageOrderValue:"Average Order Value",trafficSources:"Traffic Sources",abandonedReports:"Abandoned Carts",
   returningCustomers:"Returning Customers",customReportBuilder:"Custom Report Builder",
   traffic: "Traffic report",
-  plan: "Active plan",
+  plan: "Active plan",plans:"Plans",
   businessTemplates: "Business Templates",
   shipping: "Courier Configuration",
   payments: "Payment Gateways",
@@ -64,7 +64,7 @@ export const adminTabLabels = {
 
 export const studioTabs={ai:"launchStudioAI",canvas:"launchStudio",journey:"launchStudioJourney"};
 export const adminMenuGroups=adminModules.map(m=>({...m,items:m.id==="launch"?Object.values(studioTabs):m.items}));
-export const corePages=new Set(["dashboard","plan","profile"]);
+export const corePages=new Set(["dashboard","plan","plans","profile"]);
 export const channelNames={google:"Google Merchant Center",meta:"Facebook & Instagram",amazon:"Amazon",tiktok:"TikTok Shop",ebay:"eBay",daraz:"Daraz",custom:"Custom channels",new:"Add Channel"};
 export const paymentNames={safepay:"Safepay",stripe:"Stripe",paypal:"PayPal",adyen:"Adyen",jazzcash:"JazzCash",easypaisa:"Easypaisa",razorpay:"Razorpay",paytabs:"PayTabs",payu:"PayU",cashfree:"Cashfree",telr:"Telr",hyperpay:"HyperPay",moyasar:"Moyasar",custom:"Custom gateways",new:"Add Gateway"};
 export const navigationKey=page=>"navigation."+page;
