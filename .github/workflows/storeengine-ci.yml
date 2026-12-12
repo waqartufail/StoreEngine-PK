@@ -120,6 +120,9 @@ jobs:
       - name: Verify subscription payment layout and button spacing
         working-directory: frontend
         run: node tests/subscriptionPaymentLayout.mjs && node tests/paymentIdentity.mjs
+      - name: Verify permission tree draft and explicit save
+        working-directory: frontend
+        run: node tests/packagePermissionTree.mjs
       - name: Verify Buildzy Canvas launch and exit
         working-directory: frontend
         run: node tests/buildzyCanvas.mjs && node tests/canvasWorkspace.mjs && node tests/canvasIcons.mjs

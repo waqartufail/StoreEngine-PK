@@ -1,6 +1,8 @@
 import {adminMenuGroups,adminTabLabels,corePages,channelNames,paymentNames,channelPage,paymentPage,navigationKey,pageRoutes} from "../../checkout-service/packageNavigation.mjs";
 const node=(id,label,keys=[],children=[],extra={})=>({id,label,keys,children,...extra});
 export const allKeys=n=>[...new Set([...n.keys,...n.children.flatMap(allKeys)])];
+// Individual menu entries change navigation only; shared API switches remain separate.
+export const checkboxKeys=n=>n.core?[]:n.navigation?n.keys:allKeys(n);
 const pageLabel=p=>p==="launchStudio"?"Buildzy Canvas":adminTabLabels[p]||p;
 export function permissionTree(features){
  const byKey=new Map(features.map(f=>[f.key,f])),claimed=new Set();

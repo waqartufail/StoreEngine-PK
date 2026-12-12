@@ -34,7 +34,7 @@ import {HeaderDesignTabs} from "./AdminDesignTabs";
 import CustomerAuthDesigner from "./CustomerAuthDesigner";
 import {UserRoundPlus,LogIn,Image,Layers,Grid3X3,Star,BookOpen,PanelBottom,Languages,ClipboardList,FileText,Tags,Mail,Ticket,Gift,ChartLine,Warehouse,Globe2,ShieldCheck,UserRound,Receipt,Palette,MenuSquare} from "lucide-react";
 import GiftCardDesigner from "./GiftCardDesigner";
-import {adminModules} from "./adminModules.js";
+
 import SeoManagement from "./SeoManagement";
 import CampaignReport from "./CampaignReport";
 import NewsletterSettings from "./NewsletterSettings";
