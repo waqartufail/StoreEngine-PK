@@ -123,6 +123,7 @@ export async function sendPasswordReset(email) {
       throw Error("Check the Firebase Email/Password setup.");
     if (response.status === 429 || code.includes("TOO_MANY_ATTEMPTS"))
       throw Error("Please try again later.");
+    if(!["EMAIL_NOT_FOUND","USER_NOT_FOUND","USER_DISABLED"].includes(code))throw Error("Password reset could not be requested. Try again.");
   }
   return { message: "If this email has a Firebase account, you will receive a password reset link." };
 }
@@ -156,7 +157,7 @@ export function serviceClient(origin, merchant = false) {
     let verificationToken, loginIdToken;
     if (firebaseMode() && method === "POST") {
       if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
-        loginIdToken = await firebasePassword("signInWithPassword", body?.email, body?.password);
+        loginIdToken = typeof body?.firebaseIdToken==="string"&&body.firebaseIdToken ? body.firebaseIdToken : await firebasePassword("signInWithPassword", body?.email, body?.password);
         body = { firebaseIdToken: loginIdToken,...(path==="/auth/admin/login"?{inviteCode:body?.inviteCode||""}:{}) };
       } else if (path === "/auth/signup") {
         verificationToken = await firebasePassword("signUp", body?.email, body?.password);
