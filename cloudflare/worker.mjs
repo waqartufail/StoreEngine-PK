@@ -1,4 +1,4 @@
-import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription} from "./subscriptionPayments.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -732,14 +732,20 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       await throttle(db,"subscription-payment:"+accessShop.id,20);
       if(b.action==="create"){
         const row=await txn(true,d=>reserveSubscription(d,authorized(d,session,true),b,env));
-        let tracker;try{tracker=await createSubscriptionCheckout(state,row,env);}catch(e){await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status==="creating")p.status="review";});throw e;}
-        const pending=await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status!=="creating")fail("Payment reservation changed.",409);p.transactionId=tracker;p.status="pending";return {...p};});
+        let gatewaySession;try{gatewaySession=await createSubscriptionCheckout(state,row,env);}catch(e){await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status==="creating")p.status="review";});throw e;}
+        const pending=await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status!=="creating")fail("Payment reservation changed.",409);p.transactionId=gatewaySession.transactionId;if(gatewaySession.providerShopperId)p.providerShopperId=gatewaySession.providerShopperId;p.status="pending";return {...p};});
         return {...subscriptionView(pending),...await subscriptionDescriptor(state,pending,env)};
       }
       const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
       if(row.status==="paid")return subscriptionView(row);
       if(row.status!=="pending")fail("Payment requires Executive review.",409);
-      if(b.action==="resume")return {...subscriptionView(row),...await subscriptionDescriptor(state,row,env)};
+      if(b.action==="resume"||b.action==="startEmbedded"){
+        if(row.checkoutMode==="embedded"||b.action==="startEmbedded"){
+          if(!await subscriptionEmbeddedReady(state,row,env))fail("Existing card payment cannot be resumed safely. Verify payment status; do not pay again.",409);
+          if(b.action==="startEmbedded")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);p.embeddedSubmitted=true;return {started:true};});
+        }
+        return {...subscriptionView(row),...await subscriptionDescriptor(state,row,env)};
+      }
       if(b.action!=="verify")fail("Unknown payment action.",400);
       const evidence=await subscriptionEvidence(state,row,env);if(!evidence)return subscriptionView(row);
       return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p)fail("Payment unavailable.",404);return activateSubscription(d,shop,p,evidence,env);});
