@@ -1,4 +1,4 @@
-import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady} from "./subscriptionPayments.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -728,7 +728,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/subscription-payments"&&["GET","POST"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Subscription checkout requires a live connection.",409);
-      if(method==="GET")return (accessShop.subscriptionPayments||[]).map(subscriptionView).reverse();
+      if(method==="GET")return (accessShop.subscriptionPayments||[]).map(p=>subscriptionView(p,state)).reverse();
       await throttle(db,"subscription-payment:"+accessShop.id,20);
       if(b.action==="create"){
         const row=await txn(true,d=>reserveSubscription(d,authorized(d,session,true),b,env));
@@ -737,9 +737,10 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         return {...subscriptionView(pending),...await subscriptionDescriptor(state,pending,env)};
       }
       const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
-      if(row.status==="paid")return subscriptionView(row);
+      if(["paid","closed_unpaid"].includes(row.status))return subscriptionView(row,state);
       if(row.status!=="pending")fail("Payment requires Executive review.",409);
       if(b.action==="resume"||b.action==="startEmbedded"){
+        if(!subscriptionResumeModeMatches(state,row))fail("Checkout mode changed. Verify the existing payment first. A new session is allowed only after Safepay confirms cancellation or expiry.",409);
         if(row.checkoutMode==="embedded"||b.action==="startEmbedded"){
           if(!await subscriptionEmbeddedReady(state,row,env))fail("Existing card payment cannot be resumed safely. Verify payment status; do not pay again.",409);
           if(b.action==="startEmbedded")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);p.embeddedSubmitted=true;return {started:true};});
@@ -747,7 +748,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         return {...subscriptionView(row),...await subscriptionDescriptor(state,row,env)};
       }
       if(b.action!=="verify")fail("Unknown payment action.",400);
-      const evidence=await subscriptionEvidence(state,row,env);if(!evidence)return subscriptionView(row);
+      const evidence=await subscriptionEvidence(state,row,env);if(!evidence)return subscriptionView(row,state);
+      if(evidence.status==="closed_unpaid")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.transactionId!==evidence.transactionId)fail("Payment state changed. Refresh.",409);p.status="closed_unpaid";p.verifiedAt=new Date().toISOString();return subscriptionView(p,d);});
       return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p)fail("Payment unavailable.",404);return activateSubscription(d,shop,p,evidence,env);});
     }
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
