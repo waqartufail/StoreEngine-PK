@@ -1040,7 +1040,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       });
     }
     const result=await txn(method !== "GET", (d) => {const shop=authorized(d,session,renewal);if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);});
-    if(api==="/admin/plans"&&method==="GET")return {...result,paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};
+    if(api==="/admin/plans"&&method==="GET"){const policy=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];return {...result,plans:result.plans.map(p=>({...p,permissions:packageGrants(policy,p.name)})),paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};}
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }

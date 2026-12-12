@@ -1,4 +1,5 @@
 import PaymentIdentity from "./PaymentIdentity";
+import PlanFeatureDetails from "./PlanFeatureDetails";
 import "./portalAlignment.css";
 import PortalMfaChallenge from "./PortalMfaChallenge";
 import EmbeddedGateway from "./EmbeddedGateway";
@@ -60,7 +61,7 @@ export function FeeEditor({custom}) {
     <button className="cta" disabled={a.busy}>Publish fee</button></form><Message text={a.message}/></section>;
 }
 export function MerchantPlans({settings}) {
-  const [data,setData]=useState(null), [selected,setSelected]=useState(null);
+  const [data,setData]=useState(null), [selected,setSelected]=useState(null),[previewName,setPreviewName]=useState("");
   const [method,setMethod]=useState(""), [reference,setReference]=useState("");
   const a=useAction();
   const renewalAction=useAction(),[renewal,setRenewal]=useState(null),[renewalDraft,setRenewalDraft]=useState(false);
@@ -83,10 +84,15 @@ export function MerchantPlans({settings}) {
   const currentMethod=data?.paymentMethods?.find(row=>row.kind===method);
   const modeChanged=!!pending?.configuredCheckoutMode&&pending.configuredCheckoutMode!==pending.checkoutMode;
   const isEmbedded=m=>m?.type==="api"&&m.checkoutMode==="embedded";
-  const startCheckout=async(plan,m)=>{setPreparing(true);try{const result=await api("/admin/subscription-payments","POST",{action:"create",name:plan.name,fee:plan.fee,paymentMethod:m.kind,expectedCheckoutMode:m.checkoutMode==="embedded"?"embedded":"hosted"});openCheckout(result,m.checkoutMode==="embedded"?"embedded":"hosted");await readPayments().catch(()=>{});}catch(error){await readPayments().catch(()=>{});throw error;}finally{setPreparing(false);}};
-  const choosePlan=p=>{const choices=data?.paymentMethods||[],only=choices.length===1?choices[0]:null;setSelected(p);setMethod(only?.kind||"");setReference("");if(isEmbedded(only))a.run(()=>startCheckout(p,only));};
+  const currentPlan=data?.currentPlan||{name:settings.plan,expiresAt:settings.expiresAt};
+  const preview=data?.plans?.find(p=>p.name===previewName)||data?.plans?.find(p=>p.name===currentPlan.name)||data?.plans?.[0];
+  const repeatBlocked=p=>!!p&&(p.repeatPaymentBlocked===true||p.name===currentPlan.name&&p.name!=="Trial"&&(!Number.isFinite(Date.parse(currentPlan.expiresAt||""))||Date.parse(currentPlan.expiresAt)>clock));
+  const purchaseDisabled=p=>!p||p.name==="Trial"||p.fee==null||repeatBlocked(p)||a.busy||preparing||!paymentsLoaded||!!pending||!!embedded||!!renewalBlocked||!!data?.requestedPlan||!data?.paymentMethods?.length;
+  const startCheckout=async(plan,m)=>{if(repeatBlocked(plan))throw Error("Your plan is active until expiry.");setPreparing(true);try{const result=await api("/admin/subscription-payments","POST",{action:"create",name:plan.name,fee:plan.fee,paymentMethod:m.kind,expectedCheckoutMode:m.checkoutMode==="embedded"?"embedded":"hosted"});openCheckout(result,m.checkoutMode==="embedded"?"embedded":"hosted");await readPayments().catch(()=>{});}catch(error){await readPayments().catch(()=>{});throw error;}finally{setPreparing(false);}};
+  const choosePlan=p=>{if(purchaseDisabled(p))return;const choices=data?.paymentMethods||[],only=choices.length===1?choices[0]:null;setSelected(p);setMethod(only?.kind||"");setReference("");if(isEmbedded(only))a.run(()=>startCheckout(p,only));};
   const chooseMethod=m=>{setMethod(m.kind);setReference("");if(isEmbedded(m)&&selected&&!pending&&!embedded&&!preparing)a.run(()=>startCheckout(selected,m));};
-  const embeddedRef=useRef(null);
+  const embeddedRef=useRef(null),previewRef=useRef(null);
+  const inspectPlan=p=>{setPreviewName(p.name);if(!embedded&&!pending){setSelected(null);setReference("");}requestAnimationFrame(()=>previewRef.current?.scrollIntoView({block:"nearest",behavior:"smooth"}));};
   useEffect(()=>{if(embedded)embeddedRef.current?.scrollIntoView({block:"start",behavior:"smooth"});},[embedded]);
   useEffect(()=>{if(embedded&&payments.some(p=>p.id===embedded.paymentId&&["discarded_sandbox","closed_unpaid"].includes(p.status))){setEmbedded(null);setSelected(null);a.setMessage("Previous session closed. Select a plan again.");}},[payments,embedded]);
   useEffect(()=>{const t=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(t);},[]);
@@ -96,20 +102,20 @@ export function MerchantPlans({settings}) {
     load();const t=setInterval(()=>{load();readPayments().catch(()=>{});},8000);const refresh=()=>{load();readPayments().catch(()=>{});};window.addEventListener("focus",refresh);
     return ()=>{live=false;clearInterval(t);window.removeEventListener("focus",refresh);};
   },[]);
-  return <section className="panel"><h2>{settings.plan || "Your plan"}</h2>
-    <p>{settings.brand.name}{settings.expiresAt && " · "+(settings.renewalOnly?"Expired ":"Expires ")+new Date(settings.expiresAt).toLocaleDateString()}</p>
+  return <section className="panel"><h2>{currentPlan.name || "Your plan"}</h2>
+    <p>{settings.brand.name}{currentPlan.expiresAt && " · "+(Date.parse(currentPlan.expiresAt)<=clock?"Expired ":"Expires ")+new Date(currentPlan.expiresAt).toLocaleDateString()}</p>
     <section className="bzAutoRenewalPanel" aria-label="Auto renewal"><label className="check"><input type="checkbox" checked={renewalDraft} disabled={!renewal||renewalAction.busy||!!renewalBlocked} onChange={e=>setRenewalDraft(e.target.checked)}/> Auto Renewal</label><p>Choose automatic billing for your subscription. Future payments are authorized once through the selected recurring-capable provider.</p>{renewal&&<small>Status: {renewal.status}{settings.expiresAt?" · Current plan expires "+new Date(settings.expiresAt).toLocaleDateString():""}</small>}<Message text={renewalAction.message}/><div className="actions"><button type="button" className="secondary" disabled={!renewal||renewalDraft===renewal.requested||renewalAction.busy||!!renewalBlocked} onClick={saveRenewal}>{renewalAction.busy?"Saving…":"Save renewal preference"}</button><button type="button" className="secondary" disabled={renewalAction.busy} onClick={refreshRenewal}>Refresh renewal status</button></div>{renewal?.requested&&!renewalBlocked&&<>{renewal.options?.length?<><label>Recurring payment plan<select value={renewalPlan} onChange={e=>setRenewalPlan(e.target.value)}><option value="">Choose plan and gateway</option>{renewal.options.map(o=><option key={o.providerId+"|"+o.plan} value={o.providerId+"|"+o.plan}>{o.plan} · {o.providerName} · PKR {o.fee.toLocaleString()}</option>)}</select></label><p>First payment is charged at authorization. If your paid plan has time remaining, authorize at expiry to avoid overlap. Sandbox only.</p><button type="button" className="cta" disabled={!chosenRenewal||renewalAction.busy||!!pending||!!embedded} onClick={startRenewal}>Authorize recurring payment</button></>:<p>Executive must configure a recurring gateway and plan mapping first.</p>}</>}{renewalBlocked&&<><p>{renewal.contract.plan} · {renewal.contract.providerName} · {renewal.contract.status}{renewal.contract.nextBillingAt?" · Next billing "+new Date(renewal.contract.nextBillingAt).toLocaleDateString():""}</p>{["Active","Pending","Payment failed","Paused"].includes(renewal.contract.status)&&renewal.contract.providerId&&<button type="button" className="secondary" disabled={renewalAction.busy} onClick={cancelRenewal}>Cancel auto renewal</button>}</>}</section>
     <h3>Available plans</h3>{data?.requestedPlan && <p role="status">Awaiting payment verification and Executive activation · {data.requestedPlan} · {feeText(data.requestedFee)}{data.requestedPayment && " · "+data.requestedPayment.label+" · Ref: "+data.requestedPayment.reference}</p>}
-    <div className="merchantPlanCards">{data?.plans.map(p=><article key={p.name} className={"merchantPlanCard "+(p.name===settings.plan&&!settings.renewalOnly&&(!settings.expiresAt||Date.parse(settings.expiresAt)>Date.now())?"merchantPlanActive":"")}><div className="merchantPlanCardHeading"><h3>{p.name}</h3>{p.name===settings.plan&&!settings.renewalOnly&&(!settings.expiresAt||Date.parse(settings.expiresAt)>Date.now())&&<span className="merchantActiveStatus"><i aria-hidden="true"/>Active</span>}</div><strong className="merchantPlanPrice">{feeText(p.fee)}</strong><small>{p.days?p.days+" days":p.name==="Lifetime"?"No expiry":p.name==="Yearly"?"1 year":"1 month"}</small>{p.description&&<p>{p.description}</p>}
-    {p.name!=="Trial" && p.fee!=null && <button type="button" className="secondary" disabled={a.busy || !paymentsLoaded || !!pending || !!embedded || !!renewalBlocked || !data.paymentMethods?.length}
-    onClick={()=>choosePlan(p)}>Select & pay</button>}</article>)}</div>
+    <div className="merchantPlanCards">{data?.plans.map(p=><article key={p.name} className={"merchantPlanCard "+(p.name===currentPlan.name&&(!currentPlan.expiresAt||Date.parse(currentPlan.expiresAt)>clock)?"merchantPlanActive":"")}><div className="merchantPlanCardHeading"><h3>{p.name}</h3>{p.name===currentPlan.name&&(!currentPlan.expiresAt||Date.parse(currentPlan.expiresAt)>clock)&&<span className="merchantActiveStatus"><i aria-hidden="true"/>Active</span>}</div><strong className="merchantPlanPrice">{feeText(p.fee)}</strong><small>{p.days?p.days+" days":p.name==="Lifetime"?"No expiry":p.name==="Yearly"?"1 year":"1 month"}</small>{p.description&&<p>{p.description}</p>}
+    <button type="button" className="secondary" aria-pressed={preview?.name===p.name} onClick={()=>inspectPlan(p)}>{preview?.name===p.name?"Selected · View details":"Select plan / View details"}</button>{repeatBlocked(p)&&<small>Already active · repeat payment locked</small>}</article>)}</div>
+    {preview&&<div ref={previewRef}><PlanFeatureDetails plan={preview} currentPlan={currentPlan} blocked={repeatBlocked(preview)} disabled={purchaseDisabled(preview)} onPay={()=>choosePlan(preview)}/></div>}
     {!data?.paymentMethods?.length && <p className="muted">Executive has not enabled a platform payment method yet. Plan payments will become available when configured.</p>}
     {embedded&&<div ref={embeddedRef} className="bzSubscriptionEmbeddedSession" style={{scrollMarginTop:24,marginTop:20}}><EmbeddedGateway session={embedded} label={"Pay PKR "+(embedded.amount/100).toLocaleString()} onStatus={verifyEmbedded} onStart={async()=>{const r=await api("/admin/subscription-payments","POST",{action:"startEmbedded",id:embedded.paymentId});if(!r.started)throw Error("Payment already started.");await readPayments();}} onVerify={()=>{a.run(async()=>{setEmbedded(null);await verify(embedded.paymentId);});}}/></div>}
     {pending&&!embedded&&<SubscriptionPaymentCard pending={pending} modeChanged={modeChanged} clock={clock} monitorUntil={monitorUntil} nextCheck={nextCheck} busy={a.busy} amountLabel={feeText(pending.fee)} onVerify={()=>{const now=Date.now();setMonitorUntil(now+600000);setNextCheck(now+30000);a.run(()=>verify(pending.id));}} onResume={()=>a.run(async()=>openCheckout(await api("/admin/subscription-payments","POST",{action:"resume",id:pending.id}),pending.checkoutMode))}/>}
-    {selected && !embedded && !pending && <form className="planPaymentForm" onSubmit={e=>{e.preventDefault();a.run(async()=>{
+    {selected && !repeatBlocked(selected) && !embedded && !pending && <form className="planPaymentForm" onSubmit={e=>{e.preventDefault();a.run(async()=>{
       if(!currentMethod)throw Error("Select an available payment method.");
       if(currentMethod.type==="api"){await startCheckout(selected,currentMethod);return;}
-      await api("/admin/plans","PUT",{...selected,paymentMethod:method,paymentReference:reference.trim()});
+      await api("/admin/plans","PUT",{name:selected.name,fee:selected.fee,paymentMethod:method,paymentReference:reference.trim()});
       await read();setSelected(null);setReference("");a.setMessage("Payment reference submitted. Your plan activates after Executive confirms the payment.");
     });}}>
       <h3>Pay for {selected.name} · {feeText(selected.fee)}</h3>

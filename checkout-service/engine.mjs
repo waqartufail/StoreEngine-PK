@@ -1,4 +1,5 @@
 import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
+import {assertPlanPurchaseAllowed,samePlanActive} from "./planPurchaseEligibility.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
@@ -2430,6 +2431,8 @@ function route(state, parts, query, method, b, authorizedShop) {
     if (method === "PUT") {
       if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
         fail("The plan fee has changed. Refresh and select an available plan.");
+      assertPlanPurchaseAllowed(s,b.name);
+      if(s.requestedPlan||s.requestedPayment)fail("Resolve the existing plan request first.",409);
       if(s.subscriptionPayments?.some(p=>["creating","pending","review"].includes(p.status)))fail("Resolve the existing subscription payment before submitting another.",409);if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve your recurring subscription before making a one-time payment.",409);
        const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
       if (!method || method.type==="api" || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
@@ -2439,7 +2442,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.requestedPayment = { method: method.kind, label: method.label,
         reference: b.paymentReference.trim(), requestedAt: new Date().toISOString() };
     }
-    return { plans, paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
+    return { plans:plans.map(p=>({...p,repeatPaymentBlocked:samePlanActive(s,p.name)})),currentPlan:{name:s.plan,expiresAt:s.expiresAt||null},paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
       requestedPlan: s.requestedPlan, requestedFee: s.requestedFee, requestedPayment: s.requestedPayment || null };
   }
   if (section === "settings" && method === "GET" && !active(s))
