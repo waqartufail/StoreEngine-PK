@@ -12,8 +12,8 @@ export function gatewayConfig(state,shop,method,body){
  return {...(target.gatewayConfig||{provider:"Safepay",environment:"sandbox",requestedEnabled:false}),enabled:false,connectionStatus:"Adapter pending"};
 }
 export function paymentHistory(state,shop){
- if(shop)return shop.orders.map(o=>({id:o.id,createdAt:o.createdAt,purpose:"Order",method:o.paymentMethod,amount:o.total,status:o.giftCardId?"Gift card paid":o.paymentVerified?(o.gatewayPayment?"Verified by Safepay (Sandbox)":"Verified manually"):o.isCod?"COD — collection not verified":"Pending verification",reference:o.paymentReference||"",orderStatus:o.status,refunded:(o.refunds||[]).reduce((n,r)=>n+r.amount,0)}));
- return state.stores.flatMap(s=>s.requestedPayment?[{id:s.id,store:s.name,purpose:s.requestedPlan||"Subscription",createdAt:s.requestedPayment.requestedAt,method:s.requestedPayment.label,amount:s.requestedFee,status:"Submitted — not gateway verified",reference:s.requestedPayment.reference||""}]:[]);
+ if(shop)return shop.orders.map(o=>({id:o.id,createdAt:o.createdAt,purpose:"Order",method:o.paymentMethod,adapterId:o.gatewayPayment?.adapterId,amount:o.total,status:o.giftCardId?"Gift card paid":o.paymentVerified?(o.gatewayPayment?"Verified by Safepay (Sandbox)":"Verified manually"):o.isCod?"COD — collection not verified":"Pending verification",reference:o.paymentReference||"",orderStatus:o.status,refunded:(o.refunds||[]).reduce((n,r)=>n+r.amount,0)}));
+ return state.stores.flatMap(s=>s.requestedPayment?[{id:s.id,store:s.name,purpose:s.requestedPlan||"Subscription",createdAt:s.requestedPayment.requestedAt,method:s.requestedPayment.label,adapterId:state.paymentProviders?.find(p=>"custom-"+p.id===s.requestedPayment.method)?.adapterId||s.requestedPayment.method,amount:s.requestedFee,status:"Submitted — not gateway verified",reference:s.requestedPayment.reference||""}]:[]);
 }
 
 // Registry holds non-secret integration specifications. No merchant-provided URL

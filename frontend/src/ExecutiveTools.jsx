@@ -1,3 +1,4 @@
+import PaymentIdentity from "./PaymentIdentity";
 import PortalMfaChallenge from "./PortalMfaChallenge";
 import EmbeddedGateway from "./EmbeddedGateway";
 import SubscriptionPaymentCard from "./SubscriptionPaymentCard";
@@ -64,7 +65,7 @@ export function MerchantPlans({settings}) {
   const [payments,setPayments]=useState([]),[embedded,setEmbedded]=useState(null),[clock,setClock]=useState(Date.now()),[monitorUntil,setMonitorUntil]=useState(0),[nextCheck,setNextCheck]=useState(0);
   const readPayments=async()=>{const rows=await api("/admin/subscription-payments");setPayments(rows);return rows;};
   const read=async()=>setData(await api("/admin/plans"));
-  const openCheckout=result=>{if(result.embedded){if(result.checkoutMode!=="embedded"||!validEmbeddedDescriptor(result.embedded,"safepay",result.id)||result.embedded.amount!==result.amount||result.embedded.currency!==result.currency||!result.embedded.shopperId)throw Error("Invalid secure payment session. Verify the existing payment.");setEmbedded(result.embedded);setSelected(null);return;}if(!trustedHostedUrl("safepay",result.checkoutUrl))throw Error("Unexpected checkout destination. Resume the existing payment instead.");location.assign(result.checkoutUrl);};
+  const openCheckout=result=>{if(result.embedded){if(result.checkoutMode!=="embedded"||!validEmbeddedDescriptor(result.embedded,"safepay",result.id)||result.embedded.amount!==result.amount||result.embedded.currency!==result.currency||!result.embedded.shopperId)throw Error("Invalid secure payment session. Verify the existing payment.");setEmbedded({...result.embedded,providerName:result.providerName||result.embedded.providerName});setSelected(null);return;}if(!trustedHostedUrl("safepay",result.checkoutUrl))throw Error("Unexpected checkout destination. Resume the existing payment instead.");location.assign(result.checkoutUrl);};
   const verify=async id=>{const result=await api("/admin/subscription-payments","POST",{action:"verify",id});await readPayments();await read();if(result.status==="paid"){a.setMessage("Payment verified. Your plan is active.");location.reload();}else if(result.status==="closed_unpaid"){setEmbedded(null);setSelected(null);a.setMessage("Previous payment closed without capture. Select your plan again to use the current checkout mode.");}else a.setMessage(result.unstarted?"Safepay reports that payment has not started. The existing session is still open; do not start a duplicate payment.":"Payment confirmation pending. If you paid, do not pay again. We will keep checking while this screen is open.");};
   useEffect(()=>{let live=true;const id=new URLSearchParams(location.search).get("subscriptionPayment");api("/admin/subscription-payments").then(rows=>{if(!live)return;setPayments(rows);if(id&&rows.some(r=>r.id===id)){const url=new URL(location.href);url.searchParams.delete("subscriptionPayment");history.replaceState(null,"",url.href);a.run(()=>verify(id));}}).catch(e=>{if(live)a.setMessage(e.message);});return()=>{live=false;};},[]);
   const verifyEmbedded=async()=>{const result=await api("/admin/subscription-payments","POST",{action:"verify",id:embedded.paymentId});await readPayments();return result;};
@@ -94,9 +95,7 @@ export function MerchantPlans({settings}) {
       await read();setSelected(null);setReference("");a.setMessage("Payment reference submitted. Your plan activates after Executive confirms the payment.");
     });}}>
       <h3>Pay for {selected.name} · {feeText(selected.fee)}</h3>
-      <label>Payment method<select required value={method} onChange={e=>setMethod(e.target.value)}>
-        {data.paymentMethods?.map(row=><option key={row.kind} value={row.kind}>{row.label}</option>)}
-      </select></label>
+      <fieldset className="bzPaymentChoices"><legend>Payment method</legend>{data.paymentMethods?.map(row=><label className="bzPaymentChoice" key={row.kind} data-selected={row.kind===method}><input type="radio" name="subscription-payment-method" required checked={row.kind===method} onChange={()=>{setMethod(row.kind);setReference("");}}/><PaymentIdentity adapterId={row.adapterId||(!row.providerId?row.kind:undefined)} label={row.label}/></label>)}</fieldset>
       {(() => {const current=data.paymentMethods?.find(row=>row.kind===method);return current && <div className="planPaymentInstructions">
         {current.type==="api"?<p>{current.checkoutMode==="embedded"?"Secure card fields will open here after you continue.":"You will be redirected to the secure payment page."} Sandbox only. Your plan activates after verified capture.</p>:(current.kind==="card"||current.type==="hosted") ? <a className="cta" href={current.checkoutUrl} target="_blank" rel="noreferrer noopener">Open secure card checkout ↗</a>
           : <p><strong>{current.accountName}</strong><span>{current.accountNumber}</span></p>}

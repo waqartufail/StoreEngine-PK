@@ -638,7 +638,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return rows.map(m=>m.type==="api"?{...m,apiRuntimeReady:subscriptionRuntime(env)}:m);
     }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
-    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:"Safepay ("+p.environment+")",amount:p.fee,status:p.status==="paid"?"Verified capture":p.status,reference:p.transactionId||"",createdAt:p.createdAt})))];
+    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status,reference:p.transactionId||"",createdAt:p.createdAt})))];
     if(api==="/owner/plans"&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);
     if(method!=="GET"&&/^\/owner\/stores\/\d+$/.test(api)&&session.session_version!==state.executive.email)fail("Primary Executive required for store lifecycle changes.",403);
     const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
@@ -953,7 +953,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);},undefined,credentials.apiKey);
         return {status:done.status,orderId:done.orderId,...diagnostic};});
     }
-    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt,lastAutoCheckAt:p.lastAutoCheckAt,lastAutoDiagnostic:p.lastAutoDiagnostic}));}
+    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,adapterId:p.adapterId||shop.paymentProviders?.find(x=>x.id===p.providerId)?.adapterId,providerName:shop.paymentProviders?.find(x=>x.id===p.providerId)?.name,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt,lastAutoCheckAt:p.lastAutoCheckAt,lastAutoDiagnostic:p.lastAutoDiagnostic}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if(api==="/admin/couriers/postex/token"&&method==="PUT"){
       const shop=authorized(state,session);if(!courierConfigurationAllowed(state,shop,"postex"))fail("Courier disabled for this country.",409);const sealed=await sealToken(env,shop.id,b.token);

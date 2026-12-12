@@ -1,3 +1,4 @@
+import PaymentIdentity from "./PaymentIdentity";
 import React from "react";
 import {AlertTriangle,Clock3,CreditCard,RefreshCw,ShieldCheck,Timer,ArrowRight} from "lucide-react";
 import "./subscriptionPaymentCard.css";
@@ -14,10 +15,10 @@ export default function SubscriptionPaymentCard({pending,modeChanged,clock,monit
    <div className="bzSubscriptionIdentity"><span className="bzSubscriptionIcon"><CreditCard size={24} aria-hidden="true"/></span><div><p className="bzSubscriptionEyebrow">Subscription payment</p><h3 id="bz-subscription-payment-title">{pending.plan} plan</h3></div></div>
    <div className="bzSubscriptionSummary"><span className="bzSubscriptionStatus"><i aria-hidden="true"/>{isPending?"Pending":pending.status==="creating"?"Preparing":"Review required"}</span><strong>{amountLabel}</strong></div>
   </header>
-  <div className="bzSubscriptionMeta"><span>Safepay</span><span>{pending.environment}</span><span>{modeName(pending.checkoutMode)} checkout</span></div>
+  <div className="bzSubscriptionMeta"><PaymentIdentity adapterId={pending.adapterId||"safepay"} label={pending.providerName||"Safepay"} size="medium"/><span>{pending.environment}</span><span>{modeName(pending.checkoutMode)} checkout</span></div>
   {modeChanged&&<div className="bzSubscriptionWarning" role="alert"><AlertTriangle size={20} aria-hidden="true"/><div><strong>Checkout mode changed: {modeName(pending.checkoutMode)} to {modeName(pending.configuredCheckoutMode)}</strong><p>The old session must be confirmed cancelled or expired before a new payment can begin. If the old checkout is still open, cancel it there and verify again.</p></div></div>}
   {isPending?<><div className="bzSubscriptionState">
-   <div className="bzSubscriptionStateHeading"><span className="bzSubscriptionStateIcon"><ShieldCheck size={22} aria-hidden="true"/></span><div><h4>{statusTitle}</h4><p>Payment status from Safepay</p></div></div>
+   <div className="bzSubscriptionStateHeading"><span className="bzSubscriptionStateIcon"><ShieldCheck size={22} aria-hidden="true"/></span><div><h4>{statusTitle}</h4><p>Payment status from {pending.providerName||"Safepay"}</p></div></div>
    <dl className="bzSubscriptionDetails">
     <div><dt>Gateway status</dt><dd>{pending.providerState||"Not checked yet"}</dd></div>
     <div><dt>Next action</dt><dd>{pending.nextAction||"Not reported"}</dd></div>
