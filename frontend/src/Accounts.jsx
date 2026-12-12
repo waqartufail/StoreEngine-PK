@@ -179,6 +179,8 @@ function StoreSummary({store:s}){
 }
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
+  const [directory,setDirectory]=useState(null),[directoryError,setDirectoryError]=useState("");
+  useEffect(()=>{let live=true;const read=()=>api("/owner/presence").then(v=>{if(live){setDirectory(v);setDirectoryError("");}}).catch(e=>{if(live)setDirectoryError(e.message);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
   const [storeId,setStoreId]=useState(null);
   const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
@@ -240,7 +242,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Application Marketplace",label:"Application marketplace",Icon:Settings2},
     {key:"AI Provider",label:"AI provider",Icon:Settings2},
-    {key:"Executive accounts",label:"Executive team",Icon:Users},
+    {key:"Executive accounts",label:"Executive team",Icon:Users},{key:"User presence",label:"User presence",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
     {key:"System Health",label:"System health & recovery",Icon:Settings2},
     {key:"Database Backups",label:"Database backup & recovery",Icon:Settings2},
@@ -274,7 +276,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
-        {page==="Plans & fees" && <ExecutivePlans plans={custom} reload={load}/>}
+        {page==="User presence"&&<section className="panel form"><h2>Online users & last activity</h2><Message text={directoryError}/>{!directory&&!directoryError&&<p>Loading presence…</p>}{directory&&<>{[["Executives",directory.executives],["Store customers",directory.customers]].map(([label,rows])=><div key={label}><h3>{label}</h3><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Email</th><th>Store</th><th>Presence</th><th>Last online</th></tr></thead><tbody>{rows.map((u,i)=><tr key={i}><td>{u.email}</td><td>{u.storeId??"Platform"}</td><td>{u.online?"Online":"Offline"}</td><td>{u.lastSeenAt?new Date(u.lastSeenAt).toLocaleString():"Not recorded"}</td></tr>)}</tbody></table></div>{!rows.length&&<p>No records available.</p>}</div>)}</>}</section>}{page==="Plans & fees" && <ExecutivePlans plans={custom} reload={load}/>}
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
