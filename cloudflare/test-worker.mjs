@@ -650,6 +650,15 @@ assert.equal((await api("/stores/new-shop","GET")).code,200);
 assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,200);
 assert.equal((await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop").expiresAt,autoTrial.expiresAt);
 assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+2*86400000);
+// The remaining integration suite exercises the entire application using this test merchant.
+// Prove tier enforcement first, then explicitly grant test-only access as Executive.
+assert.equal((await api("/admin/staff-access","GET",undefined,newMerchant.data.token)).code,403);
+const tierPolicy=(await api("/owner/package-features","GET",undefined,owner.data.token));assert.equal(tierPolicy.code,200);
+const launchGrants=tierPolicy.data.plans.find(p=>p.name==="Launch").features;
+assert.equal(launchGrants["staff.staff-access"],false);assert.equal(launchGrants["developers.public-api"],false);
+const testGrants=Object.entries(launchGrants).filter(([,enabled])=>!enabled).map(([feature])=>({plan:"Launch",feature,enabled:true}));
+assert.equal((await api("/owner/package-features","PUT",{changes:testGrants},owner.data.token)).code,200);
+assert.equal((await api("/admin/staff-access","GET",undefined,newMerchant.data.token)).code,200);
 {
  const {changeTenantMaintenance,acquireTenantOperation,releaseTenantOperation}=await import("./tenantMaintenance.mjs");
  const list=(await api("/owner/stores","GET",undefined,owner.data.token)).data,storeId=autoTrial.id;

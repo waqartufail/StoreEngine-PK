@@ -2377,7 +2377,7 @@ function executiveRoute(state, [, section, arg], method, b) {
     if(b.action==="Activate")requireStoreActivation(state,s);
     s.status = "Active";
     s.plan = b.plan;
-    if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
+    if(!availablePlanNames(state).includes(b.plan)||!tierPurchaseAllowed(s,b.plan))fail("Choose an available plan.");
     s.expiresAt = planExpiry(b.plan, state.customPlans);if(s.tierOnboarding)markTierPaid(s);
   } else if (b.action==="Reject")
     s.status = "Rejected";
