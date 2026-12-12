@@ -58,7 +58,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
         form.reset();
         setRegister(false);
         const days=Number.isSafeInteger(registration?.trialDays)?registration.trialDays:14;
-        const message=firebase&&registration?.approvalRequired===false
+        const message=registration?.planSelectionRequired?(registration.verificationRequired?"Verify your email, then sign in to choose your Buildzy plan.":"Registration complete. Sign in to choose your Buildzy plan."):firebase&&registration?.approvalRequired===false
           ?registration.verificationRequired
             ?"Verify your email, then sign in to start your "+days+"-day free trial."
             :"Your "+days+"-day free trial is active. Sign in to manage your store."

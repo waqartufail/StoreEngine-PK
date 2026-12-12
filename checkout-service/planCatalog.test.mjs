@@ -22,3 +22,7 @@ test("built-in protection and invalid values",()=>{
  assert.throws(()=>apply("PUT",{action:"Add",name:"Bad",days:0,fee:1}));
  assert.throws(()=>apply("PUT",{action:"Add",name:"Bad",days:30,fee:-1}));
 });
+
+import {startTierTrial,freeDays} from "./planPresentation.mjs";
+import {samePlanActive} from "./planPurchaseEligibility.mjs";
+test("one-time free tier trial uses configured days and never permits Apex",()=>{const state={stores:[],customPlans:[{name:"Scale",days:30,freeDays:7}]},shop={status:"Active",tierOnboarding:true,planSelectionRequired:true,plan:"",tierTrialUsed:false};const now=Date.UTC(2026,11,13);assert.equal(freeDays(state,"Apex"),0);assert.throws(()=>startTierTrial(state,shop,"Apex",now));assert.equal(startTierTrial(state,shop,"Scale",now).expiresAt,"2026-12-20T00:00:00.000Z");assert.equal(shop.planSelectionRequired,false);assert.equal(samePlanActive(shop,"Scale",now),false);assert.throws(()=>startTierTrial(state,shop,"Launch",now));assert.equal(samePlanActive({...shop,tierTrialActive:false},"Scale",now),true);});
