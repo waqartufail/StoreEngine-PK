@@ -430,7 +430,7 @@ export function AccountPortal({ role, Dashboard }) {
     await load();
   }} />;
   if(role==="admin"&&session.staff)return <><div className="wrap"><MobileAppControl role="admin"/></div><StaffWorkspace session={session} logout={logout}/></>;
-  if(session.renewalOnly) return <div className="bzWorkspace bzRenewalWorkspace" data-bz-role="admin"><PortalAtmosphere/><div className="bzRenewalBrand"><PortalBrand role="admin" theme={session.brand?.theme}/></div><main className="wrap"><WorkspaceRibbon role="admin" section="Active plan"/><h1>Renew your plan</h1><MerchantPlans settings={session}/><button onClick={logout}>Sign out</button></main></div>;
+  if(session.renewalOnly) return <div className="bzWorkspace bzRenewalWorkspace" data-bz-role="admin"><PortalAtmosphere/><div className="bzRenewalBrand"><PortalBrand role="admin" theme={session.brand?.theme}/></div><main className="wrap"><WorkspaceRibbon role="admin" section="Plans"/><h1>{session.planSelectionRequired?"Choose your Buildzy plan":"Renew your plan"}</h1><MerchantPlans settings={session} catalogMode onActivated={load}/><button onClick={logout}>Sign out</button></main></div>;
   return (
     <>
       <Message text={reason} />

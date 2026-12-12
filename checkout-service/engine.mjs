@@ -1,5 +1,5 @@
 import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
-import {pricePresentation,assertPlanPriceEditable} from "./planPresentation.mjs";
+import {pricePresentation,assertPlanPriceEditable,tierNames,isTier,freeDays,tierDuration,tierPurchaseAllowed,markTierPaid} from "./planPresentation.mjs";
 import {assertPlanPurchaseAllowed,samePlanActive} from "./planPurchaseEligibility.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
@@ -128,7 +128,7 @@ function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });
 }
 function active(s) {
-  return s?.status === "Active" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now());
+  return s?.status === "Active" && !s.planSelectionRequired && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now());
 }
 var amount = (n) => Number.isFinite(n) && n >= 0 && n <= 1e7;
 var cents = (n) => Math.round(n * 100);
@@ -1910,13 +1910,13 @@ function addExecutive(state, primary, entry) {
 }
 
 // src/planTerms.js
-var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime"];
+var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime",...tierNames];
 function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
   const term = custom?.find((p) => p.name === name);
   if (!term && !builtInPlans.includes(name)) throw Object.assign(Error("Choose a configured plan."), { status: 400 });
   if (name === "Lifetime" && !term?.days) return null;
   const d = new Date(now2);
-  if (term || name === "Trial") d.setUTCDate(d.getUTCDate() + (term?.days ?? 14));
+  if (term || name === "Trial"||isTier(name)) d.setUTCDate(d.getUTCDate() + (term?.days ?? (isTier(name)?30:14)));
   else {
     const day = d.getUTCDate();
     d.setUTCDate(1);
@@ -1932,7 +1932,7 @@ function planPrices(state) {
   return availablePlanNames(state).map((name) => ({
     name,
     ...pricePresentation(name==="Trial"?{fee:0}:fees.find(item=>item.name===name)),
-    days: state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),
+    days: isTier(name)?tierDuration(state,name):state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),freeDays:freeDays(state,name),
     description: state.planDescriptions?.find(p=>p.name===name)?.description||""
   }));
 }
@@ -2378,7 +2378,7 @@ function executiveRoute(state, [, section, arg], method, b) {
     s.status = "Active";
     s.plan = b.plan;
     if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
-    s.expiresAt = planExpiry(b.plan, state.customPlans);
+    s.expiresAt = planExpiry(b.plan, state.customPlans);if(s.tierOnboarding)markTierPaid(s);
   } else if (b.action==="Reject")
     s.status = "Rejected";
   else fail("Invalid action.");
@@ -2428,7 +2428,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     return { slug: s.slug, version: s.version };
   }
   if (section === "plans") {
-    const plans = planPrices(state);
+    const plans = planPrices(state).filter(p=>tierPurchaseAllowed(s,p.name));
     if (method === "PUT") {
       if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
         fail("The plan fee has changed. Refresh and select an available plan.");
@@ -2443,11 +2443,11 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.requestedPayment = { method: method.kind, label: method.label,
         reference: b.paymentReference.trim(), requestedAt: new Date().toISOString() };
     }
-    return { plans:plans.map(p=>({...p,repeatPaymentBlocked:samePlanActive(s,p.name)})),currentPlan:{name:s.plan,expiresAt:s.expiresAt||null},paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
+    return { plans:plans.map(p=>({...p,repeatPaymentBlocked:samePlanActive(s,p.name)})),currentPlan:{name:s.plan,expiresAt:s.expiresAt||null,trialActive:s.tierTrialActive===true},planSelectionRequired:s.planSelectionRequired===true,trialEligible:s.tierOnboarding===true&&s.planSelectionRequired===true&&!s.tierTrialUsed&&!s.plan,paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
       requestedPlan: s.requestedPlan, requestedFee: s.requestedFee, requestedPayment: s.requestedPayment || null };
   }
   if (section === "settings" && method === "GET" && !active(s))
-    return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
+    return { renewalOnly: true, planSelectionRequired:s.planSelectionRequired===true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
   if(section==="market-rules"&&method==="GET")return markets(s);
   if(section==="market-rules"&&method==="PUT"){if(b.enabled&&!deliveryMarketAllowed(state,s,b.country,{existing:true}))fail("Executive has not enabled this destination.",409);return saveMarket(s,b);}
   if(section==="market-commerce"&&method==="GET")return {allowedCountries:deliveryMarketOptions(state,s),products:s.products.map(({id,name,salePrice})=>({id,name,salePrice})),warehouses:warehouseList(s),payments:s.config.payments.map(({name,kind})=>({name,kind})),report:marketOrderReport(s),businessCountry:businessCountry(s)};

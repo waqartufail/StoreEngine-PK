@@ -130,7 +130,9 @@ function activateNewStoreTrial(shop,now,state={}){
  shop.status="Active";shop.plan="Trial";shop.expiresAt=expiry.toISOString();
  delete shop.trialOnVerification;
 }
-export function startMerchantRegistration(shop,verified,now=Date.now(),state={}){
+function activatePlanSelection(shop){shop.status="Active";shop.plan="";shop.expiresAt=new Date(0).toISOString();shop.planSelectionRequired=true;delete shop.trialOnVerification;}
+export function startMerchantRegistration(shop,verified,now=Date.now(),state={},tierOnboarding=false){
+ if(tierOnboarding){shop.tierOnboarding=true;shop.tierTrialUsed=false;if(verified){activatePlanSelection(shop);return;}}
  if(verified){activateNewStoreTrial(shop,now,state);return;}
  shop.status="AwaitingVerification";shop.plan="";shop.expiresAt=null;
  shop.trialOnVerification=true;
@@ -140,7 +142,7 @@ export function finishMerchantVerification(state,shop,now=Date.now()){
  // Previously created applications keep their explicit manual review path.
  if(shop.trialOnVerification!==true){shop.status="Pending";return false;}
  requireRegistrationMarket(state,businessCountry(shop));
- activateNewStoreTrial(shop,now,state);
+ if(shop.tierOnboarding)activatePlanSelection(shop);else activateNewStoreTrial(shop,now,state);
  return true;
 }
 export function requireStoreActivation(state,shop){

@@ -4,6 +4,8 @@ import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
 import {ensurePackagePolicy,savePackageChanges} from "./packagePolicy.mjs";
+import {startTierTrial,isTier} from "../checkout-service/planPresentation.mjs";
+import {samePlanActive} from "../checkout-service/planPurchaseEligibility.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
@@ -733,16 +735,17 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
       next.businessCountry=market.country;
-      startMerchantRegistration(next,user.verified,Date.now(),d);
+      startMerchantRegistration(next,user.verified,Date.now(),d,true);
       d.stores.push(next);
-      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:!availablePlanNames(d).includes("Trial"),trialActive:next.status==="Active",trialDays:d.customPlans?.find(p=>p.name==="Trial")?.days??merchantTrialDays};
+      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:false,trialActive:false,trialDays:0,planSelectionRequired:true};
     });
   }
   if (api.startsWith("/admin/")) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
-      (method === "PUT" && api === "/admin/plans") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method)) || (api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method));
+      (method === "PUT" && api === "/admin/plans") || (method==="POST"&&api==="/admin/start-tier-trial") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method)) || (api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method));
     const accessShop=authorized(state, session, renewal);
     await ensurePackagePolicy(db,env);
+    if(api==="/admin/start-tier-trial"&&method==="POST"){if(isStaffSession(session)||request.headers.get("X-Buildzy-Offline-Id"))fail("Primary Admin and live connection required.",403);await throttle(db,"tier-trial:"+accessShop.id,6);return txn(true,d=>startTierTrial(d,authorized(d,session,true),b.name));}
     if(api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Renewal settings require a live connection.",409);
@@ -772,7 +775,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         if(!subscriptionResumeModeMatches(state,row))fail("Checkout mode changed. Verify the existing payment first. A new session is allowed only after Safepay confirms cancellation or expiry.",409);
         if(row.checkoutMode==="embedded"||b.action==="startEmbedded"){
           if(!await subscriptionEmbeddedReady(state,row,env))fail("Existing card payment cannot be resumed safely. Verify payment status; do not pay again.",409);
-          if(b.action==="startEmbedded"){if(b.confirmPay!==true)fail("Explicit Pay confirmation required.",400);return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);if(shop.plan===p.plan&&p.plan!=="Trial"&&(!shop.expiresAt||Date.parse(shop.expiresAt)>Date.now()))fail("Plan already active.",409);p.embeddedSubmitted=true;p.submittedAt=new Date().toISOString();return {started:true};});}
+          if(b.action==="startEmbedded"){if(b.confirmPay!==true)fail("Explicit Pay confirmation required.",400);return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);if(samePlanActive(shop,p.plan))fail("Plan already active.",409);p.embeddedSubmitted=true;p.submittedAt=new Date().toISOString();return {started:true};});}
         }
         return descriptor(row);
       }

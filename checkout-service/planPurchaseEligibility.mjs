@@ -1,7 +1,7 @@
 // Shared server-side purchase guard. A paid term must expire before the same
 // package can be purchased again. Existing captures are still reconciled.
 export function samePlanActive(shop,name,now=Date.now()){
- if(!shop||shop.plan!==name||name==="Trial")return false;
+ if(!shop||shop.plan!==name||name==="Trial"||shop.tierTrialActive===true)return false;
  const expiry=Date.parse(shop.expiresAt||"");
  return !Number.isFinite(expiry)||expiry>now;
 }
