@@ -1,3 +1,4 @@
+import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
 import {validateProviderProgressWrite,providerProgressSummary} from "./providerGuideProgress.mjs";
@@ -527,7 +528,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/package-features"&&["GET","PUT"].includes(method)){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Package features require a live connection.",409);
-      const plans=[...new Set(["Trial","Monthly","Yearly","Lifetime",...(state.customPlans||[]).map(p=>p.name)])];
+      const plans=availablePlanNames(state);
       await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
       if(method==="PUT"){
         if(!plans.includes(b.plan)||b.feature!=="certificates"||typeof b.enabled!=="boolean")fail("Invalid package feature configuration.",400);
@@ -674,9 +675,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
       next.businessCountry=market.country;
-      startMerchantRegistration(next,user.verified);
+      startMerchantRegistration(next,user.verified,Date.now(),d);
       d.stores.push(next);
-      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:false,trialActive:next.status==="Active",trialDays:merchantTrialDays};
+      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:!availablePlanNames(d).includes("Trial"),trialActive:next.status==="Active",trialDays:d.customPlans?.find(p=>p.name==="Trial")?.days??merchantTrialDays};
     });
   }
   if (api.startsWith("/admin/")) {
