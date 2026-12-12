@@ -513,7 +513,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     await throttle(db, "executive-login", 20);
     const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
     const account = [state.executive, ...(state.executives || [])].find((x) => x?.email === user.email);
-    if (!account)
+    if (!account||["Suspended","Deleted"].includes(account.status))
       fail("Check the executive email and password.", 401);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
     return login("executive",null,user.email);
@@ -523,7 +523,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     return;
   }
   if (api.startsWith("/owner/")) {
-    if (session?.role !== "executive" || session.expires_at <= Date.now())
+    if (session?.role !== "executive" || session.expires_at <= Date.now() || !executiveEmails(state,state.executive.email).includes(session.session_version))
       fail("Executive login required.", 401);
     if(api==="/owner/presence"&&method==="GET"){await extraPresence(db,"executive",0,session.session_version,await tokenHash(token));if(session.session_version!==state.executive.email)return {executives:[],customers:[]};return presenceDirectory(db,state);}
     if(api==="/owner/admin-status"&&method==="PUT"){
@@ -586,8 +586,20 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         return {name:d.executiveProfiles[email]?.name||email.split("@")[0],email};
       });
     }
+    if(api==="/owner/executive-directory"&&method==="GET"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      return [{email:state.executive.email,status:"Active",primary:true},...(state.executives||[]).map(x=>({email:x.email,status:x.status||"Active",primary:false}))];
+    }
+    if(api==="/owner/executive-status"&&method==="PUT"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(b.confirm!==true||!["Active","Suspended","Deleted"].includes(b.status)||typeof b.email!=="string"||b.email===state.executive.email)fail("Choose a secondary Executive and confirm the change.",400);
+      await txn(true,d=>{const row=(d.executives||[]).find(x=>x.email===b.email);if(!row)fail("Executive unavailable.",404);if(row.status==="Deleted")fail("Deleted Executive cannot be restored.",409);row.status=b.status;});
+      await db.prepare("DELETE FROM auth_sessions WHERE role='executive' AND session_version=?").bind(b.email).run();
+      return {status:b.status};
+    }
     if (api === "/owner/executives" && ["POST", "GET"].includes(method)) {
       if (method === "POST") {
+        if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
         const email = String(b.email || "").trim().toLowerCase();
         if (!emailPattern.test(email) || email.length > 254 ||
             typeof b.firebaseIdToken !== "string")
