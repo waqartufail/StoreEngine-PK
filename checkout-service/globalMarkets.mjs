@@ -75,16 +75,19 @@ export function requireRegionalDispatch(state,shop,order){
  return order;
 }
 const pakistanGateways=["safepay","jazzcash","easypaisa","custom"];
+// Pakistan-only adapters/wallets must never be offered to another registered market.
+const pakistanOnly=new Set(["safepay","jazzcash","easypaisa"]);
+const gatewayMarketEligible=(id,country)=>!!catalogEntry(id)&&(!pakistanOnly.has(id)||country==="PK");
 // Configuration permission is distinct from a reviewed, executable checkout adapter.
 export function allowedGatewayIds(state,country){
  if(!marketPresets(state).some(p=>p[0]===country))return [];
  const saved=state?.globalMarkets?.find(r=>r.country===country)?.paymentGateways;
- return Array.isArray(saved)?[...new Set(saved.filter(x=>typeof x==="string"&&catalogEntry(x)))]:country==="PK"?[...pakistanGateways]:[];
+ return Array.isArray(saved)?[...new Set(saved.filter(x=>typeof x==="string"&&gatewayMarketEligible(x,country)))]:country==="PK"?[...pakistanGateways]:[];
 }
 export function gatewayConfigurationAllowed(state,shop,id){return allowedGatewayIds(state,businessCountry(shop)).includes(id);}
 export function merchantGatewayCatalog(state,shop){
  const country=businessCountry(shop),ids=allowedGatewayIds(state,country);
- return {country,gateways:gatewayCatalog.filter(p=>ids.includes(p.id)).map(({id,name,status,recoverySupported,credentialLabels})=>({id,name,status,recoverySupported,credentialLabels}))};
+ return {country,currency:globalMarkets(state).find(m=>m.country===country)?.currency||null,gateways:gatewayCatalog.filter(p=>ids.includes(p.id)).map(({id,name,status,recoverySupported,credentialLabels})=>({id,name,status,recoverySupported,credentialLabels}))};
 }
 const checklist=["payments","couriers","currency","subscription","tax","addresses","localization","compliance","endToEnd"];
 export function globalMarkets(state){
@@ -112,7 +115,7 @@ export function saveGlobalMarket(state,body){
  if(!existing||typeof body.registrationOpen!=="boolean"||typeof body.notes!=="string"||body.notes.length>2000||!body.readiness||checklist.some(k=>typeof body.readiness[k]!=="boolean"))fail("Check global market configuration.");
  if(body.registrationOpen&&!existing.runtimeSupported)fail("Country runtime is not certified. Registration must remain closed.",409);
  const ids=body.paymentGateways??existing.paymentGateways;
- if(!Array.isArray(ids)||ids.length>gatewayCatalog.length||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=="string"||!catalogEntry(x)))fail("Invalid payment gateway selection.");
+ if(!Array.isArray(ids)||ids.length>gatewayCatalog.length||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=="string"||!gatewayMarketEligible(x,existing.country)))fail("Invalid payment gateway selection.");
  const couriers=body.couriers??existing.couriers;
  if(!Array.isArray(couriers)||couriers.length>regionalCourierCatalog.length||new Set(couriers).size!==couriers.length||couriers.some(id=>!regionalCourierCatalog.some(c=>c.id===id)))fail("Invalid courier selection.");
  const marketplaces=body.marketplaces??existing.marketplaces;
@@ -149,3 +152,7 @@ export function requireStoreActivation(state,shop){
  if(shop.status==="AwaitingVerification")fail("Merchant must verify their email and sign in once before approval.",409);
  if(!shop.plan&&shop.status!=="Active")requireRegistrationMarket(state,businessCountry(shop));
 }
+
+// Platform subscription destinations are scoped independently of tenant gateway quotas.
+// Existing destinations without a country are Pakistan-only; other runtimes stay closed.
+export function platformMethodCountryAllowed(state,shop,method){const country=businessCountry(shop);if(!method||country!==(method.country||"PK"))return false;const adapter=method.adapterId||(["jazzcash","easypaisa"].includes(method.kind)?method.kind:null);return !adapter||gatewayConfigurationAllowed(state,shop,adapter);}

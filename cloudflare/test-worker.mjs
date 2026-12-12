@@ -1002,6 +1002,10 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  const initial=await getTeam();assert.equal(initial.code,200);
  const role=await change({action:"SaveRole",name:"Inventory test",permissions:["inventory.read","inventory.adjust"]});assert.equal(role.code,200,JSON.stringify(role.data));
  const roleId=role.data.roles.find(r=>r.name==="Inventory test").id;
+ assert.equal((await change({action:"Invite",name:"Staff test",email:staffEmail,roleId})).code,409);
+ // Exercise the higher-tier staff workflow in this isolated fixture. Change only the plan on the test D1 snapshot, preserving session and expiry.
+ const {activeGeneration,readPartition,writePartition}=await import("./partition-storage.mjs");const gen=await activeGeneration(database);assert.ok(gen);const snap=await readPartition(database,gen,{id:autoTrial.id});snap.scoped=true;const merchant=snap.data.stores.find(s=>s.id===autoTrial.id);merchant.plan="Momentum";await writePartition(database,snap,snap.data,x=>{const str=JSON.stringify(x);return str.match(/[\\s\\S]{1,50000}/g)||[""];});
+ const momentumGrants=tierPolicy.data.plans.find(p=>p.name==="Momentum").features;assert.equal((await api("/owner/package-features","PUT",{changes:Object.entries(momentumGrants).filter(([,v])=>!v).map(([feature])=>({plan:"Momentum",feature,enabled:true}))},owner.data.token)).code,200);
  const invited=await change({action:"Invite",name:"Staff test",email:staffEmail,roleId});assert.equal(invited.code,200,JSON.stringify(invited.data));
  const code=invited.data.invitation.code,staffId=invited.data.staff.find(r=>r.email===staffEmail).id;
  assert.equal((await api("/auth/staff/invite","POST",{email:staffEmail,inviteCode:code})).code,200);
@@ -1024,6 +1028,7 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await api("/admin/settings","GET",undefined,readOnly)).code,401);
  assert.equal((await login("")).code,401);
  assert.equal((await api("/admin/settings","GET",undefined,ownerToken)).code,200);
+ const restore=await readPartition(database,gen,{id:autoTrial.id});restore.scoped=true;restore.data.stores.find(s=>s.id===autoTrial.id).plan="Launch";await writePartition(database,restore,restore.data,x=>{const str=JSON.stringify(x);return str.match(/[\\s\\S]{1,50000}/g)||[""];});
 }
 // DEV-094: public checkout, exact blocklist, idempotence, hold enforcement,
  // stale review rejection and release on the actual Worker.

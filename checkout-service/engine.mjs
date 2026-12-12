@@ -14,7 +14,7 @@ import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
-import {businessCountry,requireStoreActivation,deliveryMarketAllowed,deliveryMarketOptions} from "./globalMarkets.mjs";
+import {businessCountry,requireStoreActivation,deliveryMarketAllowed,deliveryMarketOptions,platformMethodCountryAllowed,globalMarkets,allowedGatewayIds} from "./globalMarkets.mjs";
 import {marketCommerce,marketProductAllowed,marketPrice,marketPaymentAllowed,marketOrderReport,marketStock} from "./marketCommerce.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, expandedBusinessTemplates, templateCollections, catalogDirections, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
@@ -1946,6 +1946,7 @@ function planPaymentMethods(state) {
  const linked=providers.map(p=>{const kind="custom-"+p.id,previous=stored.find(m=>m.kind===kind);const apiReady=subscriptionApiReady(p),apiOnly=p.adapterId==="safepay"||previous?.type==="api";return {kind,type:"hosted",enabled:false,label:p.name.slice(0,60),accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...previous,providerId:p.id,adapterId:p.adapterId||"custom",apiReady,connectionVerifiedAt:p.connectionVerifiedAt||null,...(apiOnly?{type:"api",checkoutMode:p.checkoutMode==="embedded"?"embedded":"hosted",enabled:apiReady&&previous?.type==="api"&&previous.enabled===true,accountName:"",accountNumber:"",checkoutUrl:""}:{})};});
  return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind)&&!m.providerId&&!linked.some(x=>x.kind===m.kind)),...linked];
 }
+export function merchantPlanPaymentMethods(state,shop){return planPaymentMethods(state).filter(m=>platformMethodCountryAllowed(state,shop,m));}
 function validSubscriptionCheckoutUrl(value){try{const u=new URL(value);return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password;}catch{return false;}}
 function validatePlanPaymentMethods(raw,state) {
  if(!Array.isArray(raw)||raw.length<4||raw.length>40||new Set(raw.map(m=>m?.kind)).size!==raw.length||!planPaymentTypes.every(k=>raw.some(m=>m.kind===k)))fail("Keep existing built-in methods and use unique custom IDs.");
@@ -1953,8 +1954,8 @@ function validatePlanPaymentMethods(raw,state) {
   if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
   const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
   if(!["manual","hosted","api"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="api"?false:type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
-  const provider=(state.paymentProviders||[]).find(p=>!p.removedAt&&m.kind==="custom-"+p.id);if(m.providerId&&!provider)fail("Configured gateway no longer exists.");if(type==="api"&&m.enabled&&!subscriptionApiReady(provider))fail("Verify a supported gateway connection before enabling API checkout.",409);if(type!=="api"&&(provider?.adapterId==="safepay"||subscriptionApiReady(provider)))fail("Use automatic API checkout for this verified gateway.",409);
-  return {kind:m.kind,...(provider?{providerId:provider.id}:{}),type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
+  const provider=(state.paymentProviders||[]).find(p=>!p.removedAt&&m.kind==="custom-"+p.id);const country=m.country||"PK";if(!globalMarkets(state).some(x=>x.country===country))fail("Choose a registered business market.");const adapter=provider?.adapterId||(["easypaisa","jazzcash"].includes(m.kind)?m.kind:null);if(m.enabled&&adapter&&!allowedGatewayIds(state,country).includes(adapter))fail("Payment gateway is not enabled for this business country.",409);if(m.providerId&&!provider)fail("Configured gateway no longer exists.");if(type==="api"&&m.enabled&&!subscriptionApiReady(provider))fail("Verify a supported gateway connection before enabling API checkout.",409);if(type!=="api"&&(provider?.adapterId==="safepay"||subscriptionApiReady(provider)))fail("Use automatic API checkout for this verified gateway.",409);
+  return {kind:m.kind,country,...(provider?{providerId:provider.id}:{}),type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
  });
 }
 
@@ -2414,7 +2415,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
     const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();const nextSeo=cleanSeo(b.seo);if(nextSeo.urlSlug&&s.products.some(x=>x.id!==p.id&&(x.seo?.urlSlug===nextSeo.urlSlug||x.seo?.slugHistory?.includes(nextSeo.urlSlug))))fail("Product URL slug already reserved.",409);nextSeo.slugHistory=[...new Set([...(p.seo?.slugHistory||[]),p.seo?.urlSlug].filter(x=>x&&x!==nextSeo.urlSlug))].slice(-30);p.seo=nextSeo;return {version:++p.version};
   }
-  if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
+  if(section==="custom-domains")return merchantDomain(state,s,method,b,merchantPlanPaymentMethods(state,s));
   if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "slug" && method === "PUT") {
     if (s.version !== b.version) stale();
@@ -2436,7 +2437,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       assertPlanPurchaseAllowed(s,b.name);
       if(s.requestedPlan||s.requestedPayment)fail("Resolve the existing plan request first.",409);
       if(s.subscriptionPayments?.some(p=>["creating","pending","review"].includes(p.status)))fail("Resolve the existing subscription payment before submitting another.",409);if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve your recurring subscription before making a one-time payment.",409);
-       const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
+       const method = merchantPlanPaymentMethods(state,s).find((m) => m.kind === b.paymentMethod && m.enabled);
       if (!method || method.type==="api" || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
         fail("Select an enabled payment method and enter its transaction/reference number.");
       s.requestedPlan = b.name;
@@ -2444,7 +2445,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       s.requestedPayment = { method: method.kind, label: method.label,
         reference: b.paymentReference.trim(), requestedAt: new Date().toISOString() };
     }
-    return { plans:plans.map(p=>({...p,repeatPaymentBlocked:samePlanActive(s,p.name)})),currentPlan:{name:s.plan,expiresAt:s.expiresAt||null,trialActive:s.tierTrialActive===true},planSelectionRequired:s.planSelectionRequired===true,trialEligible:s.tierOnboarding===true&&s.planSelectionRequired===true&&!s.tierTrialUsed&&!s.plan,paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
+    return { plans:plans.map(p=>({...p,repeatPaymentBlocked:samePlanActive(s,p.name)})),currentPlan:{name:s.plan,expiresAt:s.expiresAt||null,trialActive:s.tierTrialActive===true},planSelectionRequired:s.planSelectionRequired===true,trialEligible:s.tierOnboarding===true&&s.planSelectionRequired===true&&!s.tierTrialUsed&&!s.plan,paymentMethods: merchantPlanPaymentMethods(state,s).filter((m) => m.enabled),
       requestedPlan: s.requestedPlan, requestedFee: s.requestedFee, requestedPayment: s.requestedPayment || null };
   }
   if (section === "settings" && method === "GET" && !active(s))

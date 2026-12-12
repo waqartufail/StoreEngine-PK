@@ -1,5 +1,6 @@
 // Tenant-local staff identities. All authorization is evaluated on the current
 // workspace revision; random epochs prevent deleted/recreated roles reusing sessions.
+import {staffSeats,assertStaffSeat,staffSeatEntitled} from "./tierLimits.mjs";
 const fail=(m,status=400)=>{throw Object.assign(Error(m),{status});};
 export const permissions=[
  ["catalog.read","Catalog","View products and prices"],["catalog.edit","Catalog","Edit product name, category, price, publication"],["catalog.create","Catalog","Create physical products"],
@@ -20,22 +21,22 @@ export function isStaffSession(session){return session?.role==="admin"&&!!staffI
 export function staffVersion(s,row,role){return "staff:"+row.id+":"+row.epoch+":"+role.epoch+":"+s.sessionVersion;}
 export function staffPrincipal(s,session){
  if(!isStaffSession(session)||session.store_id!==s.id)return null;const m=model(s),row=m.staff.find(x=>x.id===staffIdFromVersion(session.session_version)),role=m.roles.find(r=>r.id===row?.roleId);
- if(!row||row.status!=="Active"||!row.uid||!role||staffVersion(s,row,role)!==session.session_version)return null;
+ if(!row||row.status!=="Active"||!row.uid||!role||!staffSeatEntitled(s,row,m.staff)||staffVersion(s,row,role)!==session.session_version)return null;
  return {id:row.id,name:row.name,email:row.email,roleId:role.id,roleName:role.name,permissions:role.permissions};
 }
 export function staffEmailReserved(state,email,except=null){return (state.stores||[]).some(s=>s.email===email||model(s).staff.some(r=>r.email===email&&r.id!==except));}
 export function staffCandidate(state,email){const hits=(state.stores||[]).flatMap(s=>model(s).staff.filter(r=>r.email===emailOf(email)).map(row=>({shop:s,row})));return hits.length===1?hits[0]:null;}
 export async function validStaffInvite(state,email,code,now=Date.now()){
- const found=staffCandidate(state,email);if(!found||found.row.status!=="Invited"||found.row.expiresAt<=now||typeof code!=="string"||!/^[a-f0-9]{64}$/.test(code)||found.row.inviteHash!==await hash(code)||!model(found.shop).roles.some(r=>r.id===found.row.roleId))fail("Invitation unavailable or expired.",401);return found;
+ const found=staffCandidate(state,email);if(!found||!staffSeatEntitled(found.shop,found.row)||found.row.status!=="Invited"||found.row.expiresAt<=now||typeof code!=="string"||!/^[a-f0-9]{64}$/.test(code)||found.row.inviteHash!==await hash(code)||!model(found.shop).roles.some(r=>r.id===found.row.roleId))fail("Invitation unavailable or expired.",401);return found;
 }
 export async function acceptStaffLogin(state,user,code,now=Date.now()){
  const found=staffCandidate(state,user.email);if(!found||!user.verified||typeof user.uid!=="string"||!user.uid)fail("Check your email and password.",401);
- const {shop,row}=found,m=model(shop),role=m.roles.find(r=>r.id===row.roleId);if(shop.status!=="Active"||!role)fail("Staff access unavailable.",403);
+ const {shop,row}=found,m=model(shop),role=m.roles.find(r=>r.id===row.roleId);if(shop.status!=="Active"||!role||!staffSeatEntitled(shop,row,m.staff))fail("Staff access unavailable.",403);
  if(row.status==="Invited"){await validStaffInvite(state,user.email,code,now);row.status="Active";row.uid=user.uid;row.acceptedAt=new Date(now).toISOString();delete row.inviteHash;delete row.expiresAt;row.epoch=uuid();m.revision++;}
  else if(row.status!=="Active"||row.uid!==user.uid)fail("Staff access unavailable.",401);
  return {shopId:shop.id,version:staffVersion(shop,row,role)};
 }
-export function staffView(s){const m=model(s);return {revision:m.revision,permissions,presets:staffPresets,roles:m.roles.map(({epoch,...r})=>r),staff:m.staff.map(({inviteHash,uid,epoch,...r})=>({...r,identityBound:!!uid}))};}
+export function staffView(s){const m=model(s);return {revision:m.revision,quota:staffSeats(s,m.staff),permissions,presets:staffPresets,roles:m.roles.map(({epoch,...r})=>r),staff:m.staff.map(({inviteHash,uid,epoch,...r})=>({...r,identityBound:!!uid}))};}
 export async function changeStaffAccess(state,s,b,now=Date.now()){
  const m=structuredClone(model(s));if(!Number.isSafeInteger(b.revision)||b.revision!==m.revision)fail("Team configuration changed. Refresh.",409);if(b.confirm!==true)fail("Confirm staff access change.");
  const role=m.roles.find(r=>r.id===b.roleId),row=m.staff.find(r=>r.id===b.staffId);let invitation=null;
@@ -49,16 +50,18 @@ export async function changeStaffAccess(state,s,b,now=Date.now()){
  }else if(b.action==="Invite"){
   const email=emailOf(b.email),name=nameOf(b.name);
   if(!role||!name||name.length>100||email.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)||staffEmailReserved(state,email)||m.staff.length>=60)fail("Choose a unique staff email, name and role (maximum 60 records).");
+  assertStaffSeat(s,m.staff,null);
   const code=hex(crypto.getRandomValues(new Uint8Array(32))),entry={id:uuid(),email,name,roleId:role.id,status:"Invited",epoch:uuid(),inviteHash:await hash(code),expiresAt:now+7*86400000,createdAt:new Date(now).toISOString()};
   m.staff.push(entry);invitation={email,code,expiresAt:entry.expiresAt};
  }else{
   if(!row)fail("Staff account unavailable.",404);
   if(b.action==="Reissue"){
    if(!["Invited","Revoked"].includes(row.status)||!role)fail("Choose an invited or revoked account and a role.");
+   assertStaffSeat(s,m.staff,row);if(row.status!=="Revoked"&&!staffSeatEntitled(s,row,m.staff))fail("Staff seat is outside your current plan allowance.",409);
    const code=hex(crypto.getRandomValues(new Uint8Array(32)));Object.assign(row,{roleId:role.id,status:"Invited",epoch:uuid(),inviteHash:await hash(code),expiresAt:now+7*86400000});delete row.uid;delete row.acceptedAt;invitation={email:row.email,code,expiresAt:row.expiresAt};
   }else if(b.action==="AssignRole"){if(!role||row.status==="Revoked")fail("Choose an available role.");row.roleId=role.id;row.epoch=uuid();}
   else if(b.action==="Suspend"){if(row.status!=="Active")fail("Only active staff can be suspended.");row.status="Suspended";row.epoch=uuid();}
-  else if(b.action==="Activate"){if(row.status!=="Suspended"||!row.uid||!m.roles.some(r=>r.id===row.roleId))fail("Staff cannot be activated.");row.status="Active";row.epoch=uuid();}
+  else if(b.action==="Activate"){if(!staffSeatEntitled(s,row,m.staff)||row.status!=="Suspended"||!row.uid||!m.roles.some(r=>r.id===row.roleId))fail("Staff cannot be activated.");row.status="Active";row.epoch=uuid();}
   else if(b.action==="Revoke"){if(row.status==="Revoked")fail("Already revoked.");row.status="Revoked";row.epoch=uuid();delete row.inviteHash;delete row.expiresAt;}
   else if(b.action==="Delete"){if(row.status!=="Revoked")fail("Revoke staff before permanent deletion.",409);m.staff=m.staff.filter(x=>x.id!==row.id);}
   else if(b.action==="RevokeSessions"){if(row.status!=="Active")fail("Staff not active.");row.epoch=uuid();}
