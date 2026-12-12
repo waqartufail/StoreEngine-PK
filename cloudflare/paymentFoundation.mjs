@@ -60,7 +60,6 @@ export async function paymentProviders(state,shop,method,body,env){
   const id=body.id||crypto.randomUUID(),old=rows.find(r=>r.id===id);
   if(body.id&&(!old||old.removedAt))registryError("Provider unavailable.",404);
   if(old&&!shop&&state.stores?.some(s=>(s.subscriptionPayments?.some(p=>p.providerId===id&&["creating","pending","review"].includes(p.status))||s.subscriptionRenewal?.contract?.providerId===id&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))))registryError("Resolve pending subscription payments before changing this gateway.",409);
-  if(shop)assertGatewayCapacity(shop,rows,old);
   if(!old&&rows.filter(r=>!r.removedAt).length>=30)registryError("Maximum 30 integration specifications.",409);
   const name=field(body.name,64);if(!name||rows.some(r=>!r.removedAt&&r.id!==id&&r.name.toLowerCase()===name.toLowerCase()))registryError("Enter a unique provider name.");
   const chosenAdapter=body.adapterId??(old?adapterId(old):adapterId({name}));
@@ -82,6 +81,7 @@ export async function paymentProviders(state,shop,method,body,env){
   const merchantAccountId=field(body.merchantAccountId??old?.merchantAccountId??"",80);if(merchantAccountId&&!/^[A-Za-z0-9_-]+$/.test(merchantAccountId))registryError("Invalid merchant account ID.");
   const connectionVerifiedAt=old&&old.environment===body.environment&&body.credentials===undefined&&body.clearCredentials!==true&&String(old.merchantAccountId||"")===merchantAccountId?old.connectionVerifiedAt:null;
   const record={connectionVerifiedAt,credentialVault,id,name,...(merchantAccountId?{merchantAccountId}:{}),adapterId:chosenAdapter,environment:body.environment,auth:body.auth,checkoutMode,requestedEnabled:body.requestedEnabled,createUrl:endpoint(body.createUrl),verifyUrl:endpoint(body.verifyUrl),refundUrl:endpoint(body.refundUrl),mapping,updatedAt:new Date().toISOString()};
+  if(shop)assertGatewayCapacity(shop,rows,old);
   target.paymentProviders=[...rows.filter(r=>r.id!==id),record];if(shop)shop.version=(shop.version||0)+1;
   return paymentProviders(state,shop,"GET",{},env);
  }

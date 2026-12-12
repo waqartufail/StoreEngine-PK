@@ -690,6 +690,7 @@ const embeddedPreference=await api("/admin/payment-providers","PUT",{...provider
 assert.equal(embeddedPreference.code,200);assert.equal(embeddedPreference.data[0].checkoutMode,"embedded");assert.equal(embeddedPreference.data[0].enabled,false);
 assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,id:modeRecord.id,checkoutMode:"unsupported"},newMerchant.data.token)).code,400);
 assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,name:"Invalid",createUrl:"http://gateway.example.com"},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,name:"Second gateway"},newMerchant.data.token)).code,409);
 const removedGateway=await api("/admin/payment-providers","PUT",{action:"remove",id:modeRecord.id},newMerchant.data.token);assert.equal(removedGateway.code,200);assert.ok(!removedGateway.data.some(p=>p.id===modeRecord.id));assert.ok(!(await api("/admin/payment-providers","GET",undefined,newMerchant.data.token)).data.some(p=>p.id===modeRecord.id));
 
 const platformMethods=(await api("/owner/payment-methods","GET",undefined,owner.data.token)).data;
