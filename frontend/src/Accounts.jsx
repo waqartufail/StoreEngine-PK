@@ -16,6 +16,7 @@ import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from 
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import {ExecutiveChannelRequests} from "./ChannelDirectory";
 import ExecutivePlans from "./ExecutivePlans";
+import ExecutiveUserTree from "./ExecutiveUserTree";
 import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
 import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
@@ -302,7 +303,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
             <StoreSummary store={s}/><span className="executiveStoreOpen">View store details →</span>
           </button>)}</div>{stores?.length===0&&<p>No stores have registered yet.</p>}</>:<>
           <button type="button" className="secondary" onClick={()=>setStoreId(null)}>← Back to stores</button>
-          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/><section className="panel form"><h3>User & role tree</h3><strong>{s.adminName} — Primary Admin · {s.adminAccountStatus||"Active"}</strong><div className="actions">{(s.adminAccountStatus==="Deleted"?[]:s.adminAccountStatus==="Suspended"?["Active","Deleted"]:["Suspended","Deleted"]).map(status=><button key={status} type="button" disabled={a.busy} onClick={()=>{if(confirm("Set primary Admin account to "+status+"? Store data will be retained."))a.run(async()=>{await api("/owner/admin-status","PUT",{storeId:s.id,status,confirm:true});await load(false);});}}>{status==="Active"?"Activate admin":status==="Suspended"?"Suspend admin":"Delete admin access"}</button>)}</div>{(s.staff||[]).map(u=><div key={u.id} style={{marginInlineStart:24,padding:12,borderInlineStart:"2px solid var(--line,#ddd)"}}><strong>{u.name} — {u.roleName}</strong><p>{u.email} · {u.status} · {u.online?"Online":"Offline"}{!u.online&&u.lastSeenAt?" · Last online: "+new Date(u.lastSeenAt).toLocaleString():""}</p><div className="actions">{(u.status==="Active"?["Suspend","Revoke"]:u.status==="Suspended"?["Activate","Revoke"]:u.status==="Invited"?["Revoke"]:u.status==="Revoked"?["Delete"]:[]).map(action=><button type="button" key={action} disabled={a.busy} onClick={()=>{if(confirm(action+" "+u.name+"?"))a.run(async()=>{await api("/owner/staff-status","PUT",{storeId:s.id,staffId:u.id,revision:s.staffRevision,action,confirm:true});await load(false);});}}>{action}</button>)}</div></div>)}{!s.staff?.length&&<p>No sub-users registered.</p>}</section>
+          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/><ExecutiveUserTree key={s.id} store={s} busy={a.busy} onAdmin={status=>{if(confirm("Set primary Admin account to "+status+"? Store data will be retained."))a.run(async()=>{await api("/owner/admin-status","PUT",{storeId:s.id,status,confirm:true});await load(false);});}} onStaff={(u,action)=>{if(confirm(action+" "+u.name+"?"))a.run(async()=>{await api("/owner/staff-status","PUT",{storeId:s.id,staffId:u.id,revision:s.staffRevision,action,confirm:true});await load(false);});}}/>
                           <div className="actions">
                 <Select
                   label="Approval plan"
