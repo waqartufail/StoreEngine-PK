@@ -1,3 +1,4 @@
+import {editPlanCatalog} from "./planCatalog.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
@@ -2315,18 +2316,7 @@ function executiveRoute(state, [, section, arg], method, b) {
     }
     return planPrices(state);
   }
-  if (section === "plans") {
-    if (method === "PUT") {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
-      if (!name || name.length > 60 || builtInPlans.some((p) => p.toLowerCase() === name.toLowerCase()) || !Number.isInteger(b.days) || b.days < 1 || b.days > 3650)
-        fail("Choose a unique custom name and a duration from 1 to 3650 days.");
-      const rows = state.customPlans ??= [];
-      const existing = rows.find((p) => p.name.toLowerCase() === name.toLowerCase());
-      if (existing) existing.days = b.days;
-      else rows.push({ name, days: b.days });
-    }
-    return state.customPlans || [];
-  }
+  if (section === "plans") return editPlanCatalog(state,method,b,builtInPlans);
   if (section === "google") {
     if (method === "PUT") {
       const value = b.clientId?.trim();
