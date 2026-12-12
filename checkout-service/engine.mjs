@@ -1938,16 +1938,19 @@ const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
 function planPaymentMethods(state) {
  const stored=state.planPaymentMethods||[];
  const defaults=planPaymentTypes.map(kind=>({kind,enabled:false,label:{easypaisa:"Easypaisa",jazzcash:"JazzCash",bank:"Bank transfer",card:"Card payment"}[kind],accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...(stored.find(m=>m.kind===kind)||{})}));
- return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind))];
+ const providers=(state.paymentProviders||[]).filter(p=>!p.removedAt&&/^[a-f0-9-]{36}$/.test(p.id));
+ const linked=providers.map(p=>{const kind="custom-"+p.id,previous=stored.find(m=>m.kind===kind);return {kind,type:"hosted",enabled:false,label:p.name.slice(0,60),accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...previous,providerId:p.id};});
+ return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind)&&!m.providerId&&!linked.some(x=>x.kind===m.kind)),...linked];
 }
 function validSubscriptionCheckoutUrl(value){try{const u=new URL(value);return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password;}catch{return false;}}
-function validatePlanPaymentMethods(raw) {
+function validatePlanPaymentMethods(raw,state) {
  if(!Array.isArray(raw)||raw.length<4||raw.length>40||new Set(raw.map(m=>m?.kind)).size!==raw.length||!planPaymentTypes.every(k=>raw.some(m=>m.kind===k)))fail("Keep existing built-in methods and use unique custom IDs.");
  return raw.map(m=>{
   if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
   const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
   if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
-  return {kind:m.kind,type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
+  const provider=(state.paymentProviders||[]).find(p=>!p.removedAt&&m.kind==="custom-"+p.id);if(m.providerId&&!provider)fail("Configured gateway no longer exists.");
+  return {kind:m.kind,...(provider?{providerId:provider.id}:{}),type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
  });
 }
 
@@ -2309,7 +2312,7 @@ function executiveRoute(state, [, section, arg], method, b) {
   if(section==="custom-domains")return executiveDomain(state,method,b);
   if (section === "templates") return executiveTemplates(state, method, b);
   if (section === "payment-methods") {
-    if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods);
+    if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods,state);
     return planPaymentMethods(state);
   }
   if (section === "fees") {
