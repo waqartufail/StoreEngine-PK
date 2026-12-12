@@ -1935,11 +1935,12 @@ function planPrices(state) {
   }));
 }
 const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
+export function subscriptionApiReady(p){return !!(p&&!p.removedAt&&p.adapterId==="safepay"&&p.environment==="sandbox"&&p.credentialVault&&p.connectionVerifiedAt);}
 function planPaymentMethods(state) {
  const stored=state.planPaymentMethods||[];
  const defaults=planPaymentTypes.map(kind=>({kind,enabled:false,label:{easypaisa:"Easypaisa",jazzcash:"JazzCash",bank:"Bank transfer",card:"Card payment"}[kind],accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...(stored.find(m=>m.kind===kind)||{})}));
  const providers=(state.paymentProviders||[]).filter(p=>!p.removedAt&&/^[a-f0-9-]{36}$/.test(p.id));
- const linked=providers.map(p=>{const kind="custom-"+p.id,previous=stored.find(m=>m.kind===kind);return {kind,type:"hosted",enabled:false,label:p.name.slice(0,60),accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...previous,providerId:p.id};});
+ const linked=providers.map(p=>{const kind="custom-"+p.id,previous=stored.find(m=>m.kind===kind);const apiReady=subscriptionApiReady(p);return {kind,type:"hosted",enabled:false,label:p.name.slice(0,60),accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...previous,providerId:p.id,apiReady,connectionVerifiedAt:p.connectionVerifiedAt||null,...(apiReady?{type:"api",enabled:previous?.type==="api"&&previous.enabled===true,checkoutUrl:""}:previous?.type==="api"?{enabled:false}: {})};});
  return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind)&&!m.providerId&&!linked.some(x=>x.kind===m.kind)),...linked];
 }
 function validSubscriptionCheckoutUrl(value){try{const u=new URL(value);return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password;}catch{return false;}}
@@ -1948,8 +1949,8 @@ function validatePlanPaymentMethods(raw,state) {
  return raw.map(m=>{
   if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
   const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
-  if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
-  const provider=(state.paymentProviders||[]).find(p=>!p.removedAt&&m.kind==="custom-"+p.id);if(m.providerId&&!provider)fail("Configured gateway no longer exists.");
+  if(!["manual","hosted","api"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="api"?false:type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
+  const provider=(state.paymentProviders||[]).find(p=>!p.removedAt&&m.kind==="custom-"+p.id);if(m.providerId&&!provider)fail("Configured gateway no longer exists.");if(type==="api"&&m.enabled&&!subscriptionApiReady(provider))fail("Verify a supported gateway connection before enabling API checkout.",409);if(type!=="api"&&subscriptionApiReady(provider))fail("Use automatic API checkout for this verified gateway.",409);
   return {kind:m.kind,...(provider?{providerId:provider.id}:{}),type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
  });
 }
@@ -2429,7 +2430,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
         fail("The plan fee has changed. Refresh and select an available plan.");
       const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
-      if (!method || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
+      if (!method || method.type==="api" || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
         fail("Select an enabled payment method and enter its transaction/reference number.");
       s.requestedPlan = b.name;
       s.requestedFee = b.fee;
@@ -2857,6 +2858,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   fail("Page unavailable.", 404);
 }
 export {
+  planPrices,planExpiry,planPaymentMethods,
   active,
   checkout,
   addExecutive,
