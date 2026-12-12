@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { serviceClient, serviceOrigin, firebaseSettings, requiresEmailVerification } from "../frontend/local/checkoutClient.js";
+import { serviceClient, serviceOrigin, firebaseSettings, requiresEmailVerification, firebaseGoogle, sendPasswordReset } from "../frontend/local/checkoutClient.js";
 
 globalThis.location = new URL("https://waqartufail.github.io/StoreEngine-PK/admin.html");
 globalThis.NATUR_WALA_CHECKOUT_ORIGIN = "https://storeengine-api.samar4250.workers.dev";
@@ -40,6 +40,7 @@ globalThis.fetch = async (input, options) => {
       assert.deepEqual(body, { firebaseIdToken: "temporary-firebase-token" });
     return Response.json({ token: "storeengine-owner-session" });
   }
+  if(url.endsWith("/api/auth/admin/login")) {assert.deepEqual(body,{firebaseIdToken:"temporary-firebase-token",inviteCode:"staff-invite-code"});return Response.json({token:"storeengine-admin-session"});}
   if (url.endsWith("/api/auth/signup")) {
     assert.equal(body.email, "new@example.com");
     assert.equal(body.slug,"new-boutique");
@@ -70,6 +71,23 @@ assert.equal(observed.filter((x) => x.url.includes("sendOobCode")).length, 2);
 assert.match((await client("/auth/password-reset", "POST", { email: "test@example.com" })).message, /password reset link/);
 assert.deepEqual(observed.at(-1).body, { requestType: "PASSWORD_RESET", email: "test@example.com" });
 assert.equal(observed.filter((x) => x.url.endsWith("/api/auth/password-reset")).length, 0);
+// Google credential exchange must never ask for a password or bypass role login.
+const googleToken=await firebaseGoogle("mock-google-access-token");
+assert.equal(googleToken,"temporary-firebase-token");
+assert.match(observed.at(-1).url,/accounts:signInWithIdp/);
+assert.match(observed.at(-1).body.postBody,/providerId=google.com/);
+const startGoogle=observed.length;
+assert.equal((await client("/auth/admin/login","POST",{firebaseIdToken:googleToken,inviteCode:"staff-invite-code"})).token,"storeengine-admin-session");
+assert.equal((await client("/auth/owner/login","POST",{firebaseIdToken:googleToken})).token,"storeengine-owner-session");
+assert.equal(observed.length,startGoogle+2,"Google login must forward the Firebase token directly");
+assert.ok(observed.slice(startGoogle).every(x=>!x.url.includes("identitytoolkit.googleapis.com")&&!Object.hasOwn(x.body,"password")));
+const resetFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async()=>Response.json({error:{message:"EMAIL_NOT_FOUND"}},{status:400});
+ assert.match((await sendPasswordReset("missing@example.com")).message,/If this email/);
+ globalThis.fetch=async()=>Response.json({error:{message:"INTERNAL_ERROR"}},{status:500});
+ await assert.rejects(sendPasswordReset("test@example.com"),/could not be requested/);
+}finally{globalThis.fetch=resetFetch;}
 globalThis.NATUR_WALA_AUTH_MODE = "";
 await client("/auth/owner/login", "POST", {
   email: "test@example.com", password: "legacy-password",
