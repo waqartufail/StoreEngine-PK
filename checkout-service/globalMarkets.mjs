@@ -102,7 +102,7 @@ export function requireRegistrationMarket(state,country){
 }
 export function saveGlobalMarket(state,body){
  if(body.action==="Add"){const country=String(body.country||"").trim().toUpperCase(),currency=String(body.currency||"").trim().toUpperCase(),name=String(body.name||"").trim(),timeZone=String(body.timeZone||"").trim(),phoneCode=String(body.phoneCode||"").trim(),languages=Array.isArray(body.languages)?[...new Set(body.languages.map(x=>String(x).trim().toLowerCase()).filter(Boolean))]:[];
- if(!/^[A-Z]{2}$/.test(country)||["XX","ZZ","EU","UN","T1"].includes(country)||!name||name.length>100||!/^[A-Z]{3}$/.test(currency)||!/^\\+[1-9][0-9]{0,3}$/.test(phoneCode)||!languages.length||languages.length>15||languages.some(x=>! /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(x)))fail("Check country code, name, currency, phone prefix and languages.");
+ if(!/^[A-Z]{2}$/.test(country)||["XX","ZZ","EU","UN","T1"].includes(country)||!name||name.length>100||!/^[A-Z]{3}$/.test(currency)||!/^\+[1-9][0-9]{0,3}$/.test(phoneCode)||!languages.length||languages.length>15||languages.some(x=>! /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(x)))fail("Check country code, name, currency, phone prefix and languages.");
  if(marketPresets(state).some(p=>p[0]===country))fail("Market already exists.",409);
  try{new Intl.DateTimeFormat("en",{timeZone});if(!timeZone)throw Error();if(typeof Intl.supportedValuesOf==="function"&&!Intl.supportedValuesOf("currency").includes(currency))throw Error();}catch{fail("Enter a valid currency and IANA time zone.");}
  if(body.registrationOpen===true)fail("New market must remain closed until runtime certification.",409);
