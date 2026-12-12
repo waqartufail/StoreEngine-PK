@@ -17,7 +17,7 @@ test("built-in protection and invalid values",()=>{
  const s={stores:[]};const apply=(method,b)=>editPlanCatalog(s,method,b,built);
  apply("PUT",{action:"Edit",name:"Monthly",fee:15000,description:"Monthly plan"});
  assert.equal(s.planFees[0].fee,15000);
- assert.throws(()=>apply("DELETE",{name:"Monthly",confirm:true}),{status:409});
+ s.stores=[{plan:"Monthly"}];assert.throws(()=>apply("DELETE",{name:"Monthly",confirm:true}),{status:409});s.stores=[];apply("DELETE",{name:"Monthly",confirm:true});assert.ok(s.deletedBuiltInPlans.includes("Monthly"));apply("PUT",{action:"Add",name:"Monthly",days:45,fee:15000});assert.equal(s.customPlans.find(p=>p.name==="Monthly").days,45);assert.ok(!s.deletedBuiltInPlans.includes("Monthly"));
  assert.throws(()=>apply("PUT",{action:"Edit",name:"Trial",fee:1}));
  assert.throws(()=>apply("PUT",{action:"Add",name:"Bad",days:0,fee:1}));
  assert.throws(()=>apply("PUT",{action:"Add",name:"Bad",days:30,fee:-1}));
