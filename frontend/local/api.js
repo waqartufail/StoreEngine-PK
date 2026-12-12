@@ -1,4 +1,4 @@
-import {editPlanCatalog} from "../../checkout-service/planCatalog.mjs";
+import {editPlanCatalog,availablePlanNames} from "../../checkout-service/planCatalog.mjs";
 import {readDesign} from "../src/storeDesign.js";
 import {merchantDomain,executiveDomain} from "../../checkout-service/domainAddon.mjs";
 import {newExecutive,addExecutive,executiveEmails} from "./executives";
@@ -149,6 +149,7 @@ export function executiveRoute(state, [,section,arg], method, b) {
       if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
       s.status = "Active";
       s.plan = b.plan;
+      if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
       s.expiresAt = planExpiry(b.plan,state.customPlans);
     } else if (["Deactivate", "Reject"].includes(b.action))
       s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";
