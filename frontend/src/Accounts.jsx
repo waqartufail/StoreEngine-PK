@@ -273,7 +273,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
-        {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
+        {page==="Plans & fees" && <ExecutivePlans plans={custom} reload={load}/>}
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
