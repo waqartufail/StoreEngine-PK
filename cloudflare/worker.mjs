@@ -632,6 +632,11 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(/^\/owner\/(payment-methods|payment-providers(?:\/test)?|payment-gateway)$/.test(api)&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required to configure platform payment destinations.",403);
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);const p=state.paymentProviders?.find(x=>x.id===b.id&&!x.removedAt);if(!p)fail("Provider unavailable.",404);const snapshot=JSON.stringify(p);let result;try{result=await testPaymentProvider(state,null,b,env);}catch(e){await txn(true,d=>{const current=d.paymentProviders?.find(x=>x.id===b.id);if(current&&JSON.stringify(current)===snapshot)current.connectionVerifiedAt=null;});throw e;}await txn(true,d=>{const current=d.paymentProviders?.find(x=>x.id===b.id);if(!current||JSON.stringify(current)!==snapshot)fail("Gateway configuration changed. Retest.",409);current.connectionVerifiedAt=result.checkedAt;});return result;}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
+    if(api==="/owner/payment-methods"&&["GET","PUT"].includes(method)){
+      if(method==="PUT"&&!subscriptionRuntime(env)&&b.methods?.some?.(m=>m.type==="api"&&m.enabled))fail("Automatic subscription checkout is unavailable in this environment.",409);
+      const rows=await txn(method==="PUT",d=>executiveRoute(d,["owner","payment-methods"],method,b));
+      return rows.map(m=>m.type==="api"?{...m,apiRuntimeReady:subscriptionRuntime(env)}:m);
+    }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
     if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:"Safepay ("+p.environment+")",amount:p.fee,status:p.status==="paid"?"Verified capture":p.status,reference:p.transactionId||"",createdAt:p.createdAt})))];
     if(api==="/owner/plans"&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);
