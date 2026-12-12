@@ -12,6 +12,8 @@ export function connectedStoreClient(apiOrigin,slug,fetcher=fetch){
       "/stores/" + slug + "/orders",
       "/stores/" + slug + "/payment-status",
       "/stores/" + slug + "/customer/account",
+      "/stores/" + slug + "/customer/google-handoff",
+      "/stores/" + slug + "/customer/presence",
       "/stores/" + slug + "/customer/history",
       "/stores/" + slug + "/customer/addresses",
       "/stores/" + slug + "/customer/payments",

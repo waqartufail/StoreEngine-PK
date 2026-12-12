@@ -28,15 +28,16 @@ export async function api(path, method = "GET", body) {
       throw e;
     }
   }
+  const binary = body instanceof Blob;
   const res = await fetch("/api" + path, {
     method,
     credentials: "same-origin",
     cache: "no-store",
     headers: {
       "X-NW-Request": "portal",
-      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(body ? { "Content-Type": binary ? body.type : "application/json" } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: binary ? body : body ? JSON.stringify(body) : undefined,
   });
   const data = await res.text();
   let result;

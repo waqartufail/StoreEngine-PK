@@ -1,3 +1,5 @@
+import PortalGoogleLogin from "./PortalGoogleLogin";
+import PasswordRecovery from "./PasswordRecovery";
 import WorkspaceHelp from "./WorkspaceHelp";
 import {ManualGuideMenu} from "./ManualGuide";
 import AIProviderSettings from "./AIProviderSettings";
@@ -14,6 +16,7 @@ import {ExecutiveGoogleLogin,executiveUrl,ExecutiveTeam,FeeEditor,feeText} from 
 import { ExecutiveBusinessTemplates } from "./BusinessTemplates";
 import {ExecutiveChannelRequests} from "./ChannelDirectory";
 import ExecutivePlans from "./ExecutivePlans";
+import ExecutiveUserTree from "./ExecutiveUserTree";
 import ExecutivePaymentMethods from "./ExecutivePaymentMethods";
 import {ExecutiveDomains} from "./CustomDomains";
 import { builtInPlans } from "./planTerms";
@@ -30,7 +33,7 @@ import { api, Header, Field, Select, Message, useAction } from "./ui";
 export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
-  const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState("");
+  const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState(""),[recover,setRecover]=useState(null),[inviteCode,setInviteCode]=useState("");
   const [registrationMarkets,setRegistrationMarkets]=useState(null),[marketError,setMarketError]=useState("");
   const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
@@ -94,7 +97,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 dashboard.
               </p>
             )}
-            {challenge?<PortalMfaChallenge role={role} challenge={challenge} onSuccess={onLogin} onCancel={()=>setChallenge(null)}/>:<form className="form" onSubmit={(e) => submit(e, false)}>
+            {recover!==null?<PasswordRecovery initialEmail={recover} onBack={()=>setRecover(null)}/>:challenge?<PortalMfaChallenge role={role} challenge={challenge} onSuccess={onLogin} onCancel={()=>setChallenge(null)}/>:<form className="form" onSubmit={(e) => submit(e, false)}>
               <Field
                 label="Email"
                 name="email"
@@ -113,15 +116,15 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 autoComplete="current-password"
                 required
               />
-              {admin&&firebase&&<><Field label="Staff invitation code (first sign-in only)" name="inviteCode" maxLength="64" autoComplete="off"/><button type="button" className="secondary" disabled={a.busy} onClick={createStaffLogin}>Create invited staff sign-in</button></>}
+              {admin&&firebase&&<><Field label="Staff invitation code (first sign-in only)" name="inviteCode" maxLength="64" autoComplete="off" value={inviteCode} onChange={e=>setInviteCode(e.target.value)}/><button type="button" className="secondary" disabled={a.busy} onClick={createStaffLogin}>Create invited staff sign-in</button></>}
               <button disabled={a.busy} className="cta">
                 Sign in
               </button>
-              {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={resetPassword}>
+              {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={e=>{setRecover(e.currentTarget.closest("form")?.elements.namedItem("email")?.value||"");a.setMessage("");}}>
                 Forgot password? Send reset email
               </button>}
             </form>}
-            <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
+            {recover===null&&!challenge&&(firebase?<PortalGoogleLogin role={role} onSuccess={onLogin} inviteCode={inviteCode} disabled={a.busy}/>:!admin?<ExecutiveGoogleLogin onSuccess={onLogin}/>:null)}
             {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New here? Create your store →</button>}
           </section>}
           {admin && register && (
@@ -169,7 +172,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
   );
 }
 function StoreSummary({store:s}){
- const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status;
+ const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status==="Inactive"?"Suspended":s.status;
  const format=value=>value?new Date(value).toLocaleString():"Not recorded";
  return <div className="executiveStoreSummary"><div className="executiveStoreTitle"><strong>{s.name}</strong><span className={"executivePresence "+(s.adminOnline?"online":"offline")}><i aria-hidden="true"/>{s.adminOnline?"Active · Online":"Offline"}</span></div>
  <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug} · Business country: {s.businessCountry||"PK"}</small>
@@ -179,20 +182,26 @@ function StoreSummary({store:s}){
 }
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
+  const [directory,setDirectory]=useState(null),[directoryError,setDirectoryError]=useState("");
+  const [history,setHistory]=useState([]),[historyNext,setHistoryNext]=useState(null),[historyRole,setHistoryRole]=useState(""),[historyError,setHistoryError]=useState(""),[historyBusy,setHistoryBusy]=useState(false);
+  async function readHistory(role=historyRole,before=null){setHistoryBusy(true);setHistoryError("");try{const q=new URLSearchParams({role});if(before)q.set("before",String(before));const v=await api("/owner/activity-history?"+q);setHistory(old=>before?[...old,...v.rows]:v.rows);setHistoryNext(v.next);}catch(e){setHistoryError(e.message);}finally{setHistoryBusy(false);}}
+  useEffect(()=>{let live=true;const read=()=>api("/owner/presence").then(v=>{if(live){setDirectory(v);setDirectoryError("");}}).catch(e=>{if(live)setDirectoryError(e.message);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
   const [storeId,setStoreId]=useState(null);
+  const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
   const account=useProfile("owner");
   const [menuOpen,setMenuOpen]=useState(false);
   const generation=useRef(0),polling=useRef(false);
+  const [storePresenceError,setStorePresenceError]=useState("");
   const [stores, setStores] = useState(null),
     [plans, setPlans] = useState({});
   const a = useAction();
   const [custom,setCustom] = useState([]);
   const load = async (includePlans=true) => {
     const ticket=++generation.current;
-    const list=await api("/owner/stores");
-    if(ticket===generation.current) setStores(list);
-    if(includePlans){const plans=await api("/owner/plans");if(ticket===generation.current)setCustom(plans);}
+    let list;try{list=await api("/owner/stores");}catch(e){if(ticket===generation.current)setStorePresenceError(e.message);throw e;}
+    if(ticket===generation.current){setStores(list);setStorePresenceError("");}
+    if(includePlans){const [plans,fees]=await Promise.all([api("/owner/plans"),api("/owner/fees")]);if(ticket===generation.current){setCustom(plans);setAvailablePlans(fees.map(p=>p.name));}}
   };
   useEffect(() => {
     let active=true,failures=0,last=0,first=true;
@@ -207,7 +216,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
       !window.confirm(
         (action === "Activate" || action === "Set plan")
           ? "Start " + s.name + " on " + plan + " starting today?"
-          : action + " " + s.name + "?",
+          : action==="Resume"?"Resume "+s.name+" without changing its existing plan or expiry?":action==="Suspend"?"Suspend "+s.name+"? Storefront and Admin access will stop; subscription details will remain.":action + " " + s.name + "?",
       )
     )
       return;
@@ -239,7 +248,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Application Marketplace",label:"Application marketplace",Icon:Settings2},
     {key:"AI Provider",label:"AI provider",Icon:Settings2},
-    {key:"Executive accounts",label:"Executive team",Icon:Users},
+    {key:"Executive accounts",label:"Executive team",Icon:Users},{key:"User presence",label:"User presence",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
     {key:"System Health",label:"System health & recovery",Icon:Settings2},
     {key:"Database Backups",label:"Database backup & recovery",Icon:Settings2},
@@ -273,7 +282,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
-        {page==="Plans & fees" && <><FeeEditor custom={custom}/><ExecutivePlans plans={custom} reload={load}/></>}
+        {page==="User presence"&&<section className="panel form"><h2>Online users & last activity</h2><section className="panel form"><h3>Session activity history</h3><label>Role<select value={historyRole} disabled={historyBusy} onChange={e=>{setHistoryRole(e.target.value);readHistory(e.target.value);}}><option value="">All roles</option>{["executive","admin","staff","customer"].map(role=><option key={role}>{role}</option>)}</select></label><button type="button" disabled={historyBusy} onClick={()=>readHistory()}>Load / refresh history</button><Message text={historyError}/><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Date / time</th><th>User</th><th>Role</th><th>Store</th><th>Event</th></tr></thead><tbody>{history.map(r=><tr key={r.id}><td>{new Date(r.at).toLocaleString()}</td><td>{r.actor}</td><td>{r.role}</td><td>{r.storeName||r.storeId||"Platform"}</td><td>{r.event}</td></tr>)}</tbody></table></div>{historyNext&&<button type="button" disabled={historyBusy} onClick={()=>readHistory(historyRole,historyNext)}>Load more</button>}<small>Session observations are not exact login times. Inactivity is not an explicit logout.</small></section><Message text={directoryError?"Presence unknown — connection failed: "+directoryError:""}/>{!directory&&!directoryError&&<p>Loading presence…</p>}{directory&&<>{[["Executives",directory.executives||[]],["Store Admins",directory.admins||[]],["Staff / sub-users",directory.staff||[]],["Store customers",directory.customers||[]]].map(([label,rows])=><div key={label}><h3>{label}</h3><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Name / Email</th><th>Store</th><th>Role</th><th>Presence</th><th>Last online</th></tr></thead><tbody>{rows.map((u,i)=><tr key={i}><td>{u.name&&<strong>{u.name} · </strong>}{u.email}</td><td>{u.storeId??"Platform"}</td><td>{u.roleName||label}</td><td><span className={"executivePresence "+(u.online?"online":"offline")}><i aria-hidden="true"/>{directoryError?"Unknown":u.online?"Online":"Offline"}</span>{u.status&&<small> · {u.status}</small>}</td><td>{u.lastSeenAt?new Date(u.lastSeenAt).toLocaleString():"Not recorded"}</td></tr>)}</tbody></table></div>{!rows.length&&<p>No records available.</p>}</div>)}</>}</section>}{page==="Plans & fees" && <ExecutivePlans plans={custom} reload={load}/>}
         
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
@@ -295,17 +304,17 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
             <StoreSummary store={s}/><span className="executiveStoreOpen">View store details →</span>
           </button>)}</div>{stores?.length===0&&<p>No stores have registered yet.</p>}</>:<>
           <button type="button" className="secondary" onClick={()=>setStoreId(null)}>← Back to stores</button>
-          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/>
+          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/><ExecutiveUserTree key={s.id} store={s} stale={!!storePresenceError} busy={a.busy} onAdmin={status=>{if(confirm("Set primary Admin account to "+status+"? Store data will be retained."))a.run(async()=>{await api("/owner/admin-status","PUT",{storeId:s.id,status,confirm:true});await load(false);});}} onStaff={(u,action)=>{if(confirm(action+" "+u.name+"?"))a.run(async()=>{await api("/owner/staff-status","PUT",{storeId:s.id,staffId:u.id,revision:s.staffRevision,action,confirm:true});++generation.current;setStores(old=>old.map(x=>x.id!==s.id?x:{...x,staff:(x.staff||[]).filter(v=>action!=="Delete"||v.id!==u.id).map(v=>v.id===u.id?{...v,online:false,status:action==="Suspend"?"Suspended":action==="Activate"?"Active":"Revoked"}:v)}));await load(false);});}}/>
                           <div className="actions">
                 <Select
                   label="Approval plan"
                   value={plans[s.id] || s.requestedPlan || s.plan || "Trial"}
-                  values={[...builtInPlans,...custom.map(p=>p.name)]}
+                  values={availablePlans}
                   onChange={(e) =>
                     setPlans({ ...plans, [s.id]: e.target.value })
                   }
                 />
-                {(s.status === "Active" ? ["Set plan","Deactivate","Reject"] : s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
+                {(s.status === "Active" ? ["Set plan","Suspend","Reject"] : s.status==="Inactive"&&s.plan?["Resume","Activate","Reject"]:s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
                   <button
                     key={action}
                     className={
@@ -321,7 +330,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                     {action}
                   </button>
                 ))}
-                <button className="remove executiveDelete" disabled={a.busy} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
+                <button className="remove executiveDelete" disabled={a.busy||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
 
           </article>:<p>Store unavailable or removed.</p>;})()}</>}

@@ -1,3 +1,4 @@
+import {editPlanCatalog,availablePlanNames} from "../../checkout-service/planCatalog.mjs";
 import {readDesign} from "../src/storeDesign.js";
 import {merchantDomain,executiveDomain} from "../../checkout-service/domainAddon.mjs";
 import {newExecutive,addExecutive,executiveEmails} from "./executives";
@@ -118,18 +119,7 @@ export function executiveRoute(state, [,section,arg], method, b) {
     }
     return planPrices(state);
   }
-  if (section === "plans") {
-    if (method === "PUT") {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
-      if (!name || name.length > 60 || builtInPlans.some(p=>p.toLowerCase()===name.toLowerCase()) || !Number.isInteger(b.days) || b.days < 1 || b.days > 3650)
-        fail("Choose a unique custom name and a duration from 1 to 3650 days.");
-      const rows = state.customPlans ??= [];
-      const existing = rows.find(p=>p.name.toLowerCase()===name.toLowerCase());
-      if (existing) existing.days = b.days;
-      else rows.push({name,days:b.days});
-    }
-    return state.customPlans || [];
-  }
+  if (section === "plans") return editPlanCatalog(state,method,b,builtInPlans);
     if (section === "google") {
       if(method==="PUT"){
         const value=b.clientId?.trim();
@@ -159,6 +149,7 @@ export function executiveRoute(state, [,section,arg], method, b) {
       if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
       s.status = "Active";
       s.plan = b.plan;
+      if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
       s.expiresAt = planExpiry(b.plan,state.customPlans);
     } else if (["Deactivate", "Reject"].includes(b.action))
       s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";

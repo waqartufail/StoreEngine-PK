@@ -60,6 +60,7 @@ export async function changeStaffAccess(state,s,b,now=Date.now()){
   else if(b.action==="Suspend"){if(row.status!=="Active")fail("Only active staff can be suspended.");row.status="Suspended";row.epoch=uuid();}
   else if(b.action==="Activate"){if(row.status!=="Suspended"||!row.uid||!m.roles.some(r=>r.id===row.roleId))fail("Staff cannot be activated.");row.status="Active";row.epoch=uuid();}
   else if(b.action==="Revoke"){if(row.status==="Revoked")fail("Already revoked.");row.status="Revoked";row.epoch=uuid();delete row.inviteHash;delete row.expiresAt;}
+  else if(b.action==="Delete"){if(row.status!=="Revoked")fail("Revoke staff before permanent deletion.",409);m.staff=m.staff.filter(x=>x.id!==row.id);}
   else if(b.action==="RevokeSessions"){if(row.status!=="Active")fail("Staff not active.");row.epoch=uuid();}
   else fail("Unknown team operation.");
  }

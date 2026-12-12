@@ -1,3 +1,4 @@
+import {customerGoogleGateway} from "./customerGoogleGateway.js";
 import {mobileManifest,mobileAssets,iconMediaId} from "../checkout-service/mobileApp.mjs";
 import {customStoreApiAllowed} from "../cloudflare/customDomains.mjs";
 import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolveProduct,seoRedirect,robotsText} from "../checkout-service/seoPublic.mjs";
@@ -9,6 +10,7 @@ const valid=s=>typeof s==="string"&&/^[a-z0-9-]{1,100}$/.test(s);
 export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
  const platform=/^(?:[a-z0-9-]+\.)?(?:storeengine-dev-web|storeengine-qa-web|storeenginepk)\.pages\.dev$/.test(u.hostname);
+ if(platform&&u.pathname==="/customer-google-auth")return customerGoogleGateway(request,env);
  const lookup=async(q)=>api(env,u,"/domain-route?"+new URLSearchParams(q));
  const manifest=data=>Response.json(data,{headers:{...headers,"Content-Type":"application/manifest+json; charset=utf-8"}});
  const mobileAsset=async()=>{if(request.method!=="GET")return new Response("Unavailable",{status:405,headers});const asset=await env.ASSETS.fetch(new Request(new URL(u.pathname,u.origin)));if(!asset.ok)return new Response("Unavailable",{status:404,headers});const h=new Headers(asset.headers);h.set("Cache-Control","no-cache");h.set("X-Content-Type-Options","nosniff");if(u.pathname.endsWith(".js")){h.set("Content-Type","application/javascript; charset=utf-8");h.set("Service-Worker-Allowed","/");}return new Response(asset.body,{status:asset.status,headers:h});};

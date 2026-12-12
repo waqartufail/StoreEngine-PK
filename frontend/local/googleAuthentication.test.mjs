@@ -1,0 +1,6 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {exchangeGoogleToken} from "./googleAuthentication.mjs";
+const config={apiKey:"test",origin:"https://example.test"};
+test("Google access token is exchanged for Firebase identity only",async()=>{const result=await exchangeGoogleToken("google-token",{...config,fetcher:async(url,options)=>{assert.match(url,/accounts:signInWithIdp/);const body=JSON.parse(options.body);assert.equal(body.requestUri,config.origin);assert.equal(new URLSearchParams(body.postBody).get("providerId"),"google.com");assert.equal(new URLSearchParams(body.postBody).get("access_token"),"google-token");return Response.json({idToken:"firebase-token"});}});assert.equal(result,"firebase-token");});
+test("Google cancellation, linking and network failure cannot produce a login token",async()=>{await assert.rejects(()=>exchangeGoogleToken("",config));await assert.rejects(()=>exchangeGoogleToken("token",{...config,fetcher:async()=>Response.json({needConfirmation:true,idToken:"unconfirmed"})}));await assert.rejects(()=>exchangeGoogleToken("token",{...config,fetcher:async()=>Response.json({error:{}},{status:400})}));await assert.rejects(()=>exchangeGoogleToken("token",{...config,fetcher:async()=>{throw Error("offline");}}),/unreachable/);});

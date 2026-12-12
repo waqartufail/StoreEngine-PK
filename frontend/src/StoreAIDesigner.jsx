@@ -226,7 +226,7 @@ export default function StoreAIDesigner({brand,products=[],onOpenCanvas}){
       </div>
      </div>
      {knownStarter&&<button type="button" className="bzAIBack" disabled={busy||imageBusy} onClick={useStarter}>Use reviewed starter instead (not AI)</button>}
-     <p className="bzAIPrivacy" id={noteId}>Generate sends your prompt{current?" and current proposal":""} to {providerPool?.length?providerPool.map(p=>p.id==="openrouter"?"OpenRouter and its model providers":p.label).join(", ")+" as needed":engine||"AI"}, not your store records. <span>Ctrl/⌘ + Enter to send.</span></p>
+     <p className="bzAIPrivacy" id={noteId}>Generate sends your prompt{current?" and current proposal":""} to third-party AI providers as needed, not your store records. <span>Ctrl/⌘ + Enter to send.</span></p>
      {available===false&&<p className="bzAIFeedback">{providerPool?"No design providers are configured. Check Executive → AI provider.":engine==="OpenAI"?"OpenAI isn’t connected for Buildzy Design. The platform owner can configure it in Executive → AI provider.":"AI is unavailable right now."}</p>}
      {message&&<p role="status" className="bzAIFeedback">{message}</p>}
     </form>

@@ -1,0 +1,56 @@
+/* Scoped layout fixes for support, marketplace and template studio. */
+.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace,.bzExecutiveTemplates{box-sizing:border-box;width:100%;min-width:0;max-width:100%;overflow-wrap:anywhere}
+:is(.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace,.bzExecutiveTemplates) :is(.panel,.form,fieldset,label,article,section,details){min-width:0;max-width:100%;box-sizing:border-box}
+:is(.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace,.bzExecutiveTemplates) label:not(.check){display:grid;gap:6px;align-content:start}
+:is(.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace,.bzExecutiveTemplates) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+:is(.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace) textarea{min-height:100px;resize:vertical}
+:is(.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace,.bzExecutiveTemplates) .actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0}
+:is(.bzMerchantSupport,.bzSupportDesk,.bzAppMarketplace) button{max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:36px}
+.bzSupportMerchantToolbar,.bzSupportFilters,.bzMarketFilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;align-items:end}
+.bzSupportMerchantToolbar{grid-template-columns:minmax(0,1fr) auto}
+.bzSupportMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+.bzSupportMetrics>*{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);min-width:0}
+.bzSupportMetrics b{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.bzSupportDesk .bzGrowthTableScroll,.bzAppMarketplace .bzGrowthTableScroll{min-width:0;max-width:100%;overflow-x:auto}
+.bzSupportDesk .bzGrowthTable{min-width:780px;table-layout:fixed}
+.bzSupportDesk .bzGrowthTable :is(th,td),.bzAppMarketplace .bzGrowthTable :is(th,td){text-align:start;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;padding:12px}
+.bzSupportDesk .bzGrowthTable :is(th,td):nth-child(1){width:23%}
+.bzSupportDesk .bzGrowthTable :is(th,td):nth-child(2){width:20%}
+.bzSupportDesk .bzGrowthTable :is(th,td):nth-child(7){width:10%}
+.bzSupportDesk td small{display:block;margin-top:4px}
+.bzSupportDetail{display:grid;gap:14px}
+.bzSupportConversation{display:grid;gap:10px;max-height:450px;overflow:auto;padding:4px}
+.bzSupportConversation article{margin:0}
+.bzSupportConversation small{display:block;margin:5px 0}
+.bzSupportReplyActions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.bzMarketTabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.bzMarketTabs button{flex:0 1 auto;text-transform:capitalize}
+.bzMarketTabs button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.bzMarketTabs .bzMarketRefresh{margin-inline-start:auto}
+.bzMarketCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px;align-items:start}
+.bzMarketCards>article{display:flex;flex-direction:column;gap:10px;margin:0;height:100%}
+.bzMarketCards>article>button:last-child{margin-top:auto}
+.bzMarketRecords{display:grid;gap:14px}
+.bzMarketRecords>article{display:grid;gap:10px;margin:0}
+.bzMarketRecords>article>button{justify-self:start}
+.bzAppMarketplace fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;padding:14px}
+.bzAppMarketplace fieldset legend{padding:0 6px}
+.bzAppMarketplace code{white-space:normal;overflow-wrap:anywhere}
+.bzAppMarketplace .bzGrowthTable{min-width:560px}
+.bzStudioEditOverlay{box-sizing:border-box;overflow:hidden;padding:clamp(8px,2vw,24px)}
+.bzStudioEditOverlay .businessTemplateStudioDialog{display:flex;flex-direction:column;width:min(1100px,100%);max-width:100%;max-height:calc(100dvh - 2 * clamp(8px,2vw,24px));min-height:0;overflow:hidden;box-sizing:border-box}
+.bzStudioEditOverlay .businessTemplateToolbar{position:static;flex:0 0 auto;min-width:0}
+.bzStudioEditOverlay .businessTemplateToolbar>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.bzStudioEditOverlay .businessTemplateStudioForm{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;gap:0;padding:0;overflow:hidden}
+.bzStudioEditBody{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;min-height:0;overflow:auto;padding:20px;align-items:start}
+.bzStudioEditOverlay .businessTemplateStudioFields{min-width:0;align-items:start;gap:14px}
+.bzStudioEditOverlay .businessTemplateStudioFields label{min-width:0;overflow-wrap:anywhere}
+.bzStudioEditOverlay .businessTemplateStudioFields :is(input,select){box-sizing:border-box;min-width:0;width:100%;max-width:100%}
+.bzStudioEditOverlay .businessTemplateStudioPreview{min-width:0;max-width:100%;order:0}
+.bzStudioEditOverlay .bzTemplateSite{min-width:0;max-width:100%;width:100%;box-sizing:border-box;overflow:hidden}
+.bzStudioEditFooter{flex:0 0 auto;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--line);background:var(--paper)}
+.bzExecutiveTemplates .businessTemplateStudioGrid>article{min-width:0}
+@media(max-width:800px){.bzStudioEditBody{grid-template-columns:minmax(0,1fr);padding:12px}.bzStudioEditOverlay .businessTemplateStudioPreview{order:0}.bzSupportMerchantToolbar{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:500px){.bzStudioEditOverlay .businessTemplateStudioFields{grid-template-columns:minmax(0,1fr)}.bzStudioEditFooter{padding:10px}.bzMarketTabs .bzMarketRefresh{margin-inline-start:0}}
+
+.bzSupportSettingsGroup{display:grid;gap:12px;margin-block:18px;min-width:0}.bzSupportSettingsGroup>button{justify-self:start}.bzSupportSettingsFooter{display:flex;justify-content:flex-end;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}.bzGlobalMarkets,.bzGlobalMarketAdd{min-width:0;max-width:100%;width:100%;box-sizing:border-box}.bzGlobalMarketFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px}.bzGlobalMarketFields label{display:grid;gap:6px;min-width:0}.bzGlobalMarketFields input{width:100%;min-width:0;box-sizing:border-box}.bzGlobalMarkets .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}

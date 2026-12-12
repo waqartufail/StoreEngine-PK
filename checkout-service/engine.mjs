@@ -1,3 +1,4 @@
+import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
@@ -1893,7 +1894,7 @@ function session(role, value) {
 
 // local/executives.js
 function executiveEmails(state, primary) {
-  return [primary, ...(state.executives || []).map((x) => x.email)];
+  return [primary, ...(state.executives || []).filter(x=>!["Suspended","Deleted"].includes(x.status)).map((x) => x.email)];
 }
 async function newExecutive(input) {
   const email = String(input.email || "").toLowerCase().trim();
@@ -1902,7 +1903,7 @@ async function newExecutive(input) {
   return { email, identity: await hash(input.password) };
 }
 function addExecutive(state, primary, entry) {
-  if (executiveEmails(state, primary).includes(entry.email)) throw Object.assign(Error("Executive already exists."), { status: 409 });
+  if (entry.email===primary||(state.executives||[]).some(x=>x.email===entry.email)) throw Object.assign(Error("Executive already exists."), { status: 409 });
   (state.executives ??= []).push(entry);
 }
 
@@ -1911,7 +1912,7 @@ var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime"];
 function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
   const term = custom?.find((p) => p.name === name);
   if (!term && !builtInPlans.includes(name)) throw Object.assign(Error("Choose a configured plan."), { status: 400 });
-  if (name === "Lifetime") return null;
+  if (name === "Lifetime" && !term?.days) return null;
   const d = new Date(now2);
   if (term || name === "Trial") d.setUTCDate(d.getUTCDate() + (term?.days ?? 14));
   else {
@@ -1926,9 +1927,11 @@ function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
 }
 function planPrices(state) {
   const fees = state.planFees || [];
-  return [...builtInPlans, ...(state.customPlans || []).map((p) => p.name)].map((name) => ({
+  return availablePlanNames(state).map((name) => ({
     name,
-    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null
+    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null,
+    days: state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),
+    description: state.planDescriptions?.find(p=>p.name===name)?.description||""
   }));
 }
 const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
@@ -1937,13 +1940,14 @@ function planPaymentMethods(state) {
  const defaults=planPaymentTypes.map(kind=>({kind,enabled:false,label:{easypaisa:"Easypaisa",jazzcash:"JazzCash",bank:"Bank transfer",card:"Card payment"}[kind],accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...(stored.find(m=>m.kind===kind)||{})}));
  return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind))];
 }
+function validSubscriptionCheckoutUrl(value){try{const u=new URL(value);return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password;}catch{return false;}}
 function validatePlanPaymentMethods(raw) {
  if(!Array.isArray(raw)||raw.length<4||raw.length>40||new Set(raw.map(m=>m?.kind)).size!==raw.length||!planPaymentTypes.every(k=>raw.some(m=>m.kind===k)))fail("Keep existing built-in methods and use unique custom IDs.");
  return raw.map(m=>{
   if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
   const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
-  if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!isHttps(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
-  return {kind:m.kind,type,enabled:m.enabled,label:m.label.trim(),accountName:m.accountName.trim(),accountNumber:m.accountNumber.trim(),checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
+  if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
+  return {kind:m.kind,type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
  });
 }
 
@@ -2315,18 +2319,7 @@ function executiveRoute(state, [, section, arg], method, b) {
     }
     return planPrices(state);
   }
-  if (section === "plans") {
-    if (method === "PUT") {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
-      if (!name || name.length > 60 || builtInPlans.some((p) => p.toLowerCase() === name.toLowerCase()) || !Number.isInteger(b.days) || b.days < 1 || b.days > 3650)
-        fail("Choose a unique custom name and a duration from 1 to 3650 days.");
-      const rows = state.customPlans ??= [];
-      const existing = rows.find((p) => p.name.toLowerCase() === name.toLowerCase());
-      if (existing) existing.days = b.days;
-      else rows.push({ name, days: b.days });
-    }
-    return state.customPlans || [];
-  }
+  if (section === "plans") return editPlanCatalog(state,method,b,builtInPlans);
   if (section === "google") {
     if (method === "PUT") {
       const value = b.clientId?.trim();
@@ -2359,17 +2352,28 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (method === "DELETE") {
     if (b.action !== "Delete" || b.confirmationSlug !== s.slug || b.confirmationName !== s.name)
       fail("Enter the exact store name and store link to permanently delete it.", 409);
+    if(s.status==="Active")fail("Suspend the store before permanent deletion.",409);
+    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending"))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
+  }
+  if(b.action==="Suspend"||b.action==="Deactivate"){
+    if(s.status!=="Active")fail("Only active stores can be suspended.",409);
+    s.status="Inactive";s.sessionVersion++;return;
+  }
+  if(b.action==="Resume"){
+    if(s.status!=="Inactive"||!s.plan)fail("Only previously active stores can resume.",409);
+    requireStoreActivation(state,s);s.status="Active";s.sessionVersion++;return;
   }
   if (b.action === "Activate" || b.action === "Set plan") {
     if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
     if(b.action==="Activate")requireStoreActivation(state,s);
     s.status = "Active";
     s.plan = b.plan;
+    if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
     s.expiresAt = planExpiry(b.plan, state.customPlans);
-  } else if (["Deactivate", "Reject"].includes(b.action))
-    s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";
+  } else if (b.action==="Reject")
+    s.status = "Rejected";
   else fail("Invalid action.");
   s.requestedPlan = null;
   s.requestedFee = null;

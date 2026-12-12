@@ -29,12 +29,12 @@ export function tenantBackupQueries(columns,storeId,{strict=false}={}){
  const queries=[],unclassified=[],excluded=[],coverage=[];
  for(const [name,cols] of tables){
   if(tenantExcluded.has(name)||derivedTenantTables.has(name)){excluded.push(name);coverage.push({name,policy:"Protected or derived; not included"});continue;}
-  if(name==="public_media"&&tables.get("store_media")?.has("store_id")&&tables.get("store_media")?.has("id")){queries.push({name,sql:"SELECT p.* FROM public_media p WHERE EXISTS (SELECT 1 FROM store_media m WHERE m.id=p.id AND m.store_id=?) LIMIT 10001",args:[storeId]});continue;}
+  if(name==="public_media"&&tables.get("store_media")?.has("store_id")&&tables.get("store_media")?.has("id")){queries.push({name,sql:"SELECT p.* FROM store_media m JOIN public_media p ON p.id>=m.id AND p.id<m.id||'/' WHERE m.store_id=? LIMIT 10001",args:[String(storeId)]});continue;}
   if(tenantChildren.has(name)){
    if(!cols.has("run_id")||!tables.get("account_enum_runs")?.has("store_id")||!tables.get("account_enum_runs")?.has("run_id"))fail("Tenant evidence ownership unavailable.",409);
    queries.push({name,sql:"SELECT c.* FROM "+ident(name)+" c WHERE EXISTS (SELECT 1 FROM account_enum_runs p WHERE p.run_id=c.run_id AND p.store_id=?) AND NOT EXISTS (SELECT 1 FROM account_enum_runs p WHERE p.run_id=c.run_id AND p.store_id<>?) LIMIT 10001",args:[storeId,storeId]});continue;
   }
-  if(cols.has("store_id")){if(strict&&!restorableTenantTables.has(name)&&!preservedTenantTables.has(name))fail("Unclassified tenant-owned table: "+name,409);queries.push({name,sql:"SELECT * FROM "+ident(name)+" WHERE store_id=? LIMIT 10001",args:[storeId]});}
+  if(cols.has("store_id")){if(strict&&!restorableTenantTables.has(name)&&!preservedTenantTables.has(name))fail("Unclassified tenant-owned table: "+name,409);queries.push({name,sql:"SELECT * FROM "+ident(name)+" WHERE store_id=? LIMIT 10001",args:[name==="store_media"?String(storeId):storeId]});}
   else unclassified.push(name);
  }
  return {queries,unclassified,excluded,coverage:[...coverage,...queries.map(q=>({name:q.name,policy:restorableTenantTables.has(q.name)?"Tenant-owned or ownership-joined; restorable":"Tenant-owned; protected from automatic restore"})),...unclassified.map(name=>({name,policy:"Global or unclassified; full SQL archive only"}))]};

@@ -229,6 +229,45 @@ assert.ok(menuValidationError({ ...savedMenu,items:[{label:"Unsafe",kind:"extern
  assert.equal(head.headers.get("Accept-Ranges"),"bytes");assert.equal(head.headers.get("Content-Length"),"16");
  assert.equal((await worker.fetch(new Request(mediaUrl,{headers:{Range:"bytes=100-"}}),env)).status,416);
  assert.equal((await api("/admin/media","GET",undefined,merchant.data.token)).data.items.some(x=>x.id===upload.data.id),false);
+ // Exercise the real media route and multi-row storage at the Canvas upload limit.
+ const limit=15*1024*1024,large=Buffer.alloc(limit,0x41),part=960*1024;
+ bytes.copy(large);large[part-1]=0x42;large[part]=0x43;large[limit-1]=0x44;
+ const send=(body,token=merchant.data.token,headers={})=>worker.fetch(new Request("https://storeengine-api.test/api/admin/media?name=large.mp4",{
+   method:"POST",headers:{Origin:env.PAGES_ORIGIN,"X-NW-Request":"portal","Content-Type":"video/mp4",...(token?{Authorization:"Bearer "+token}:{}),...headers},body,duplex:"half"
+ }),env);
+ assert.equal((await send(bytes,"")).status,401);
+ assert.equal((await send(bytes,undefined,{"Content-Length":String(limit+1)})).status,413);
+ const overflow=new ReadableStream({start(c){c.enqueue(large);c.enqueue(Uint8Array.of(1));c.close();}});
+ assert.equal((await send(overflow)).status,413);
+ assert.equal((await send(Buffer.alloc(24))).status,400);
+ const result=await send(large);
+ assert.equal(result.status,200);
+ const object=await result.json(),url="https://storeengine-api.test/api/media/"+object.id;
+ const rows=database.db.prepare("SELECT id,LENGTH(content) AS n FROM public_media WHERE id>=? AND id<? ORDER BY id").all(object.id,object.id+"/");
+ assert.equal(rows.length,17);
+ assert.ok(rows.every(r=>r.n<2_000_000));
+ const header=await worker.fetch(new Request(url,{method:"HEAD"}),env);
+ assert.equal(header.headers.get("Content-Length"),String(limit));
+ const crossing=await worker.fetch(new Request(url,{headers:{Range:"bytes="+(part-2)+"-"+(part+1)}}),env);
+ assert.equal(crossing.status,206);assert.deepEqual(Buffer.from(await crossing.arrayBuffer()),large.subarray(part-2,part+2));
+ const suffix=await worker.fetch(new Request(url,{headers:{Range:"bytes=-4"}}),env);
+ assert.deepEqual(Buffer.from(await suffix.arrayBuffer()),large.subarray(-4));
+ const complete=await worker.fetch(new Request(url),env);
+ assert.equal(complete.status,200);assert.deepEqual(Buffer.from(await complete.arrayBuffer()),large);
+ assert.equal((await worker.fetch(new Request(url+".00"),env)).status,404);
+ const {tenantBackupQueries}=await import("./workspaceBackups.mjs");
+ const {tenantAssetStatements}=await import("./tenantAssetRecovery.mjs");
+ const backupPlan=tenantBackupQueries(["store_media","public_media"].flatMap(table_name=>database.db.prepare("SELECT name AS column_name FROM pragma_table_info(?)").all(table_name).map(col=>({...col,table_name}))),shop.id);
+ const tables=Object.fromEntries(backupPlan.queries.map(q=>[q.name,database.db.prepare(q.sql).all(...q.args).filter(row=>row.id===object.id||row.id.startsWith(object.id+"."))]));
+ assert.equal(tables.public_media.length,17);assert.equal(tables.store_media.length,1);
+ const archived={tables},empty={tables:{store_media:[],store_fonts:[]}},restore=new TestD1();
+ for(const name of ["public_media","store_media"])restore.db.exec(database.db.prepare("SELECT sql FROM sqlite_master WHERE name=?").get(name).sql);
+ await assert.rejects(()=>tenantAssetStatements(restore,shop.id,{tables:{...tables,public_media:tables.public_media.slice(0,-1)}},empty),/Archived media content digest differs/);
+ await restore.batch(await tenantAssetStatements(restore,shop.id,archived,empty));
+ const {serveMedia}=await import("./media-storage.mjs");
+ assert.deepEqual(Buffer.from(await (await serveMedia(restore,object.id)).arrayBuffer()),large);
+
+
 }
 
 const menuSettings=(await api("/admin/settings","GET",undefined,merchant.data.token)).data;
@@ -589,6 +628,9 @@ assert.equal((await api("/stores/"+devSignup.data.slug,"GET",undefined,undefined
 Object.assign(env,originalAuthEnv);
 const devTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug===devSignup.data.slug);
 assert.equal(devTrial.status,"Active");assert.equal(devTrial.plan,"Trial");
+// Permanent deletion requires an explicit suspension; retain the active-store safety guard.
+assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,409);
+assert.equal((await api("/owner/stores/"+devTrial.id,"PUT",{action:"Suspend"},owner.data.token)).code,204);
 assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,200);
 assert.equal((await api("/stores/new-shop","GET")).code,404);
 users.get("new-1").emailVerified=true;
@@ -1193,6 +1235,9 @@ assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSe
 assert.equal((await api("/stores/new-boutique","GET")).code,200);
 assert.equal((await api("/stores/new-shop","GET")).code,200); // old link keeps working
 assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"wrong",confirmationSlug:"new-boutique"},owner.data.token)).code,409);
+// Permanent deletion requires an explicit suspension; retain the active-store safety guard.
+assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"New Shop",confirmationSlug:"new-boutique"},owner.data.token)).code,409);
+assert.equal((await api("/owner/stores/"+autoTrial.id,"PUT",{action:"Suspend"},owner.data.token)).code,204);
 assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"New Shop",confirmationSlug:"new-boutique"},owner.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,404);
 assert.equal((await api("/stores/new-shop","GET")).code,404);

@@ -1,3 +1,5 @@
+import {exchangeGoogleToken} from "./googleAuthentication.mjs";
+import {requestPasswordReset} from "./passwordRecovery.mjs";
 import {createOfflineSync,offlineEdit} from "./offlineSync.js";
 export function serviceOrigin() {
   // DEV Pages (including its previews) must never use a production API URL
@@ -71,14 +73,7 @@ export async function firebasePassword(action, email, password) {
   }
   return data.idToken;
 }
-export async function firebaseGoogle(accessToken) {
- const {apiKey}=firebaseSettings();
- if(!apiKey||typeof accessToken!=="string"||!accessToken)throw Error("Google sign-in is not configured.");
- const response=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",signal:AbortSignal.timeout(25000),body:JSON.stringify({postBody:new URLSearchParams({access_token:accessToken,providerId:"google.com"}).toString(),requestUri:location.origin,returnSecureToken:true})});
- const data=await response.json().catch(()=>({}));
- if(!response.ok||!data.idToken)throw Error("Google sign-in could not be completed. Check the Firebase Google provider, authorized domain and OAuth client configuration, or use email sign-in.");
- return data.idToken;
-}
+export async function firebaseGoogle(accessToken) {return exchangeGoogleToken(accessToken,{apiKey:firebaseSettings().apiKey,origin:location.origin});}
 export async function sendVerificationEmail(idToken) {
   if(!requiresEmailVerification())return;
   try {
@@ -96,36 +91,9 @@ export async function sendVerificationEmail(idToken) {
 }
 
 export async function sendPasswordReset(email) {
-  const apiKey = firebaseSettings().apiKey;
-  if (typeof apiKey !== "string" || !apiKey.trim())
-    throw Error("Firebase email/password login is not configured.");
-  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-    throw Error("Enter your email address to reset your password.");
-  let response;
-  try {
-    response = await fetch(
-      "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" + encodeURIComponent(apiKey),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ requestType: "PASSWORD_RESET", email: email.trim() }),
-        signal: AbortSignal.timeout(15000),
-      }
-    );
-  } catch {
-    throw Error("Firebase Authentication is unreachable. Try again.");
-  }
-  // Deliberately do not reveal whether the address exists in Firebase.
-  if (!response.ok) {
-    const code = (await response.json().catch(() => ({}))).error?.message || "";
-    if (code.includes("OPERATION_NOT_ALLOWED") || code.includes("API_KEY_INVALID"))
-      throw Error("Check the Firebase Email/Password setup.");
-    if (response.status === 429 || code.includes("TOO_MANY_ATTEMPTS"))
-      throw Error("Please try again later.");
-  }
-  return { message: "If this email has a Firebase account, you will receive a password reset link." };
+  return requestPasswordReset(email,{apiKey:firebaseSettings().apiKey});
 }
+
 
 export function requestOrigin(origin, hostname=globalThis.location?.hostname||"") {
   const test=hostname==="storeengine-dev-web.pages.dev"||hostname.endsWith(".storeengine-dev-web.pages.dev")?"dev":hostname==="storeengine-qa-web.pages.dev"||hostname.endsWith(".storeengine-qa-web.pages.dev")?"qa":"";
@@ -156,7 +124,7 @@ export function serviceClient(origin, merchant = false) {
     let verificationToken, loginIdToken;
     if (firebaseMode() && method === "POST") {
       if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
-        loginIdToken = await firebasePassword("signInWithPassword", body?.email, body?.password);
+        loginIdToken = typeof body?.firebaseIdToken==="string"&&body.firebaseIdToken ? body.firebaseIdToken : await firebasePassword("signInWithPassword", body?.email, body?.password);
         body = { firebaseIdToken: loginIdToken,...(path==="/auth/admin/login"?{inviteCode:body?.inviteCode||""}:{}) };
       } else if (path === "/auth/signup") {
         verificationToken = await firebasePassword("signUp", body?.email, body?.password);
@@ -169,7 +137,8 @@ export function serviceClient(origin, merchant = false) {
     const role=/^\/(?:auth\/)?owner(?:\/|$)/.test(path) ? "owner" : "admin";
     const key=roleKey(role);if(merchant&&method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path)){try{body={...body,trustedDevice:localStorage.getItem(key+".trusted")||""};}catch{}}
     const headers = method === "GET" && path!=="/admin/media" ? {} : { "X-NW-Request": "portal" };
-    if (body) headers["Content-Type"] = "application/json";
+    const binary=body instanceof Blob;
+    if (body) headers["Content-Type"] = binary ? body.type : "application/json";
     const loginRequest=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path);
     if (merchant && !loginRequest && !(method==="GET"&&path==="/auth/owner/google") && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
@@ -179,7 +148,7 @@ export function serviceClient(origin, merchant = false) {
     const routePath=path.split("?")[0];
     const aiDesign=method==="POST"&&routePath==="/admin/workspace-help"&&["design","revise-design"].includes(body?.mode);
     const aiProbe=method==="POST"&&routePath==="/owner/ai-provider"&&["probe-design","probe-design-pool"].includes(body?.operation);
-    const waitMs=aiDesign?65_000:aiProbe?45_000:25_000;
+    const waitMs=binary&&routePath==="/admin/media"?180_000:aiDesign?65_000:aiProbe?45_000:25_000;
     let res;
     try {
       const send=()=>fetch(endpoint + "/api" + path, {
@@ -188,7 +157,7 @@ export function serviceClient(origin, merchant = false) {
         cache: "no-store",
         credentials: "omit",
         signal: AbortSignal.timeout(waitMs),
-        body: body ? JSON.stringify(body) : undefined,
+        body: binary ? body : body ? JSON.stringify(body) : undefined,
       });
       try{res=await send();}catch(error){if(method!=="GET"||endpoint===origin||error?.name==="TimeoutError"||error?.name==="AbortError")throw error;await new Promise(resolve=>setTimeout(resolve,350));res=await send();}
     } catch (error) {

@@ -1,3 +1,4 @@
+import "./portalAlignment.css";
 import {useProgressiveList} from "./useProgressiveList.js";
 import {applyTemplateArtwork,templateArtwork} from "../../checkout-service/templateArtwork.mjs";
 import {templatePhotography,templateTierLabel,templateTiers} from "../../checkout-service/templatePhotography.mjs";
@@ -242,13 +243,14 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
   const edit = (key, value) => setItem(old => ({ ...old, [key]: value }));
   const editNested = (group, key, value) => setItem(old => ({ ...old, [group]: { ...old[group], [key]: value } }));
   const style = item.experience?.style || "classic";
-  return <div className="businessTemplateOverlay" onMouseDown={e => {
+  useEffect(()=>{const old=document.body.style.overflow;document.body.style.overflow="hidden";return()=>{document.body.style.overflow=old;};},[]);
+  return createPortal(<div className="businessTemplateOverlay bzStudioEditOverlay" onMouseDown={e => {
     if (e.target === e.currentTarget) onClose();
   }}>
     <section className="businessTemplateDialog businessTemplateStudioDialog" role="dialog" aria-modal="true" aria-label="Template Studio editor">
       <div className="businessTemplateToolbar">
         <div><strong>{current.id ? "Edit template" : "Create template"}</strong><small>Changes affect future applications only. Products, orders and previous designs stay intact.</small></div>
-        <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>Close</button>
       </div>
       <form className="businessTemplateStudioForm" onSubmit={e => {
         e.preventDefault();
@@ -256,7 +258,7 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
         if(amount!==null&&(!Number.isFinite(amount)||amount<=0)){alert("Enter a positive price or leave blank for Free.");return;}
         onSave({ ...item, experience: { ...item.experience, style } }, amount);
       }}>
-        <div className="businessTemplateStudioFields">
+        <div className="bzStudioEditBody"><div className="businessTemplateStudioFields">
           <label>Name<input maxLength="80" required value={item.name} onChange={e => edit("name", e.target.value)}/></label>
           <label>Business category<input maxLength="70" required value={item.industry} onChange={e => edit("industry", e.target.value)}/></label>
           <label>Color theme<select value={item.theme} onChange={e => edit("theme", e.target.value)}>
@@ -293,11 +295,10 @@ function TemplateStudioEditor({ current, busy, onSave, onClose }) {
           <TemplateSiteCard item={item}/>
           <small>Instant palette preview. Admin Preview shows the complete live storefront before applying.</small>
           <p><strong>{item.free ? "Free" : fee ? price(Number(fee)) : "Free until priced"}</strong> · {item.published ? "Published" : "Draft"}</p>
-          <button type="submit" className="cta" disabled={busy}>{busy ? "Saving…" : "Save template"}</button>
-        </div>
+          </div></div><div className="bzStudioEditFooter"><button type="button" className="secondary" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="cta" disabled={busy}>{busy ? "Saving…" : "Save template"}</button></div>
       </form>
     </section>
-  </div>;
+  </div>,document.body);
 }
 
 export function ExecutiveBusinessTemplates() {
@@ -338,7 +339,7 @@ export function ExecutiveBusinessTemplates() {
     setEditor(null);
     a.setMessage("Template saved. Check its preview in Admin before applying it to a live store.");
   });
-  return <section className="panel">
+  return <section className="panel bzExecutiveTemplates">
     <div className="businessTemplateStudioHeading">
       <div><h2>Template Studio · Executive</h2>
         <p>{catalog.length} designs · {catalog.filter(t=>t.free).length} Free · {paid.length} Paid · {catalog.filter(t=>t.collection==="premium").length} Gold. Set a Silver/Gold price or leave it free.</p></div>
