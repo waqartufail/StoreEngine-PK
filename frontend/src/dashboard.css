@@ -107,3 +107,7 @@
 .executiveWorkspace :is(.statusPill,.domainNotice,.domainPrice,.planPaymentInstructions){background:var(--soft);color:var(--ink);border-color:var(--glass-line);}
 @media(max-width:850px){.executiveWorkspace .executiveNavigation[data-open=true]{background:var(--paper);color:var(--ink);border-color:var(--glass-line);}}
 @supports not (backdrop-filter:blur(1px)){:root[data-glass="true"][data-store-theme] .executiveWorkspace :is(.panel,.businessTemplateCard,.themeChoice,.executiveRail){background:var(--surface);}}
+
+/* Full available workspace width, excluding the navigation rail. */
+.bzWorkspace.merchantShell .merchantMain,.bzWorkspace.executiveWorkspace .executiveContent.wrap{width:100%;max-width:none;min-width:0;margin-inline:0;box-sizing:border-box;padding-inline:clamp(12px,2vw,32px)}
+.bzWorkspace :is(.merchantMain,.executiveContent)>:is(.panel,.form){width:100%;max-width:100%;min-width:0;box-sizing:border-box}
