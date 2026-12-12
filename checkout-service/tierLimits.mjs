@@ -1,0 +1,8 @@
+// Commercial package limits, independent of provider/region eligibility.
+export const builtinChannels=["daraz","meta","google","amazon","tiktok","ebay"];
+export const tierLimits={Launch:{gateways:1,channels:1,customChannels:false},Momentum:{gateways:3,channels:3,customChannels:false},Scale:{gateways:6,channels:6,customChannels:false},Apex:{gateways:null,channels:6,customChannels:true}};
+export function planLimits(name){return tierLimits[name]||null;}
+export function defaultChannelAllowed(name,channel){const l=planLimits(name);return !l||builtinChannels.slice(0,l.channels).includes(channel)||l.customChannels&&["custom","new"].includes(channel);}
+export function assertGatewayCapacity(shop,rows,old){const limit=planLimits(shop?.plan)?.gateways;if(limit!=null&&!old&&rows.filter(r=>!r.removedAt).length>=limit)throw Object.assign(Error("Your "+shop.plan+" plan includes "+limit+" payment gateway configuration(s). Remove an unused configuration or upgrade your plan."),{status:409,code:"PACKAGE_GATEWAY_LIMIT"});}
+export function channelAllowedByGrants(grants,channel){return grants?.["navigation.channel-"+(builtinChannels.includes(channel)?channel:"custom")]!==false&&grants?.channels!==false&&grants?.["channels.marketplaces"]!==false&&grants?.["navigation.commerceChannels"]!==false;}
+export function channelFromSection(section){return section.startsWith("amazon-")?"amazon":section.startsWith("daraz-")?"daraz":section.startsWith("tiktok-")?"tiktok":section.startsWith("ebay-")?"ebay":section.startsWith("meta-")?"meta":["google-merchant","google-catalog-sync"].includes(section)?"google":null;}

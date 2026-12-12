@@ -1,4 +1,5 @@
 import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
+import {planLimits} from "./tierLimits.mjs";
 import {pricePresentation,assertPlanPriceEditable,tierNames,isTier,freeDays,tierDuration,tierPurchaseAllowed,markTierPaid} from "./planPresentation.mjs";
 import {assertPlanPurchaseAllowed,samePlanActive} from "./planPurchaseEligibility.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
@@ -1932,7 +1933,7 @@ function planPrices(state) {
   return availablePlanNames(state).map((name) => ({
     name,
     ...pricePresentation(name==="Trial"?{fee:0}:fees.find(item=>item.name===name)),
-    days: isTier(name)?tierDuration(state,name):state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),freeDays:freeDays(state,name),
+    days: isTier(name)?tierDuration(state,name):state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),freeDays:freeDays(state,name),limits:planLimits(name),
     description: state.planDescriptions?.find(p=>p.name===name)?.description||""
   }));
 }

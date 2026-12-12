@@ -5,6 +5,7 @@ import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
 import {ensurePackagePolicy,savePackageChanges} from "./packagePolicy.mjs";
 import {startTierTrial,isTier} from "../checkout-service/planPresentation.mjs";
+import {planLimits,channelAllowedByGrants,channelFromSection} from "../checkout-service/tierLimits.mjs";
 import {samePlanActive} from "../checkout-service/planPurchaseEligibility.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
@@ -787,6 +788,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     }
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
     if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
+    if(planLimits(accessShop.plan)){const section=api.split("/")[2],ch=channelFromSection(section)||(["marketplaces","marketplace-read","marketplace-oauth","channel-orders","channel-reconciliation","channel-listing-create","channel-price-policy","channel-reservations","channel-stock-ledger","marketplace-replenishment","channel-finance-sync"].includes(section)?b.channel||url.searchParams.get("channel"):null);if(ch&&!channelAllowedByGrants(grants,ch)&&!b.clear&&b.action!=="disconnect"&&b.action!=="confirmRevocation")fail("Channel disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");if(api==="/admin/workspace-help"&&method==="POST"&&!featureAllowed(grants,"developers.ai-center"))fail("AI is not included in your current package.",403,"PACKAGE_FEATURE_DISABLED");if(api==="/admin/brand"&&method==="PUT"&&!featureAllowed(grants,"design.launch-studio")&&b.homepage?.layout!==undefined){let next,prior;try{next=JSON.parse(b.homepage.layout||"{}");prior=JSON.parse(accessShop.brand.homepage?.layout||"{}");}catch{fail("Invalid layout.");}if(JSON.stringify(next.canvas??null)!==JSON.stringify(prior.canvas??null))fail("Buildzy Canvas is not included in your current package.",403,"PACKAGE_FEATURE_DISABLED");}}
     if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
     if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
@@ -1044,7 +1046,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       });
     }
     const result=await txn(method !== "GET", (d) => {const shop=authorized(d,session,renewal);if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);});
-    if(api==="/admin/plans"&&method==="GET"){const policy=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];return {...result,plans:result.plans.map(p=>({...p,permissions:packageGrants(policy,p.name)})),paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};}
+    if(api==="/admin/plans"&&method==="GET"){const policy=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];return {...result,plans:result.plans.map(p=>({...p,limits:planLimits(p.name),permissions:packageGrants(policy,p.name)})),paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};}
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
