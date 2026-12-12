@@ -133,7 +133,7 @@ export function Admin({ settings, refresh, logout }) {
   const [canvasOpen,setCanvasOpen]=useState(false),[canvasHelpPage,setCanvasHelpPage]=useState("home");
   const canvasLauncher=useRef(null),canvasScroll=useRef(null),studioMenu=useRef(null);
   const canvasAction=useAction();
-  const [tab, setTab] = useState(certificateDetail?"profile":new URLSearchParams(location.search).get("developer_auth")==="1"?"developerCenter":tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
+  const [tab, setTab] = useState(new URLSearchParams(location.search).has("subscriptionPayment")?"plan":certificateDetail?"profile":new URLSearchParams(location.search).get("developer_auth")==="1"?"developerCenter":tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
   const [packageAccess,setPackageAccess]=useState(null);
   useEffect(()=>{let live=true;const read=()=>api("/admin/package-access").then(v=>{if(live)setPackageAccess(v)}).catch(()=>{});read();const t=setInterval(read,30000);return()=>{live=false;clearInterval(t)};},[settings.brand.slug]);
   const tabAllowed=key=>{const group=menuGroups.find(g=>g.items.includes(key))?.id;const feature=key==="staffAccess"?"staff":key==="mobileApp"?"mobile":group==="launch"?"design":group;return packageAccess?.[feature]!==false;};
@@ -460,7 +460,7 @@ export function AccountPortal({ role, Dashboard }) {
   if (!ready) return <PortalLoading role={role} theme={executiveTheme} merchant={role==="admin"?cachedAdminBrand():null}/>;
   if (!session) return <LoginPage role={role} theme={role==="owner"?executiveTheme:cachedAdminBrand()?.theme} reason={reason} onLogin={async () => {
     if (role === "admin") {
-      if(new URLSearchParams(location.search).get("developer_auth")==="1"){setTabLocation("developerCenter");}else{if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
+      if(new URLSearchParams(location.search).has("subscriptionPayment")){setTabLocation("plan");}else if(new URLSearchParams(location.search).get("developer_auth")==="1"){setTabLocation("developerCenter");}else{if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
       setTabLocation("dashboard");}
     }
     await load();

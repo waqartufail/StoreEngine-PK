@@ -2429,7 +2429,8 @@ function route(state, parts, query, method, b, authorizedShop) {
     if (method === "PUT") {
       if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
         fail("The plan fee has changed. Refresh and select an available plan.");
-      const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
+      if(s.subscriptionPayments?.some(p=>["creating","pending","review"].includes(p.status)))fail("Resolve the existing subscription payment before submitting another.",409);
+       const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
       if (!method || method.type==="api" || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
         fail("Select an enabled payment method and enter its transaction/reference number.");
       s.requestedPlan = b.name;
