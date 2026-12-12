@@ -367,7 +367,7 @@ try{
   assert.equal(await button("Use reviewed starter instead (not AI)",studio).isEnabled(),true);
   poolMode=true;
   await page.goto("https://help.test/admin?pool=1#launchStudioAI");
-  await studio.getByText(/Cloudflare Qwen, Google Gemini, Groq, OpenRouter and its model providers/).waitFor();
+  await studio.getByText("Generate sends your prompt to third-party AI providers as needed, not your store records. Ctrl/⌘ + Enter to send.",{exact:true}).waitFor();
   const cosmeticBrief="I have cosmetic store i want to design the store unique style";
   await studio.getByRole("textbox",{name:"Describe your store"}).fill(cosmeticBrief);
   await button("Generate design",studio).click();
@@ -376,7 +376,7 @@ try{
   assert.equal(await studio.getByText("AI-generated design",{exact:true}).count(),1,"No provider-switch popup");
   const naturePrompt="Mera Organic Products ka store he Nature Wala k naam se us k liye mujhe unique design bnana he store ka";
   await page.goto("https://help.test/admin?pool=quota#launchStudioAI");
-  await studio.getByText(/Cloudflare Qwen, Google Gemini, Groq, OpenRouter and its model providers/).waitFor();
+  await studio.getByText("Generate sends your prompt to third-party AI providers as needed, not your store records. Ctrl/⌘ + Enter to send.",{exact:true}).waitFor();
   const natureInput=studio.getByRole("textbox",{name:"Describe your store"});
   for(const [code,copy] of [["design-store-limit",/This store reached its daily AI design request limit/],
       ["design-platform-limit",/Buildzy reached its shared daily AI provider limit/],["design-minute-limit",/Wait up to 60 seconds/]]){
