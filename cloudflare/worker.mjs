@@ -1,3 +1,4 @@
+import {packageFeatures,routeFeature,packageGrants,featureAllowed} from "../checkout-service/packageFeatures.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
@@ -300,10 +301,10 @@ async function storePresence(db,stores,state){
   for(const row of rows){if(!byStore.has(row.store_id))byStore.set(row.store_id,[]);byStore.get(row.store_id).push(row);}
   return stores.map(s=>{
     const shop=shops.get(s.id),history=byStore.get(s.id)||[];
-    const online=Boolean(shop&&active(shop)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
+    const online=Boolean(shop&&active(shop)&&!["Suspended","Deleted"].includes(shop.adminAccountStatus)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
     const primary=history.filter(r=>!staffIdFromVersion(r.session_version));
     const lastSeen=Math.max(0,...primary.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...primary.map(r=>r.last_logout||0));
-    return {...s,staff:shop?staffPresence(shop,history):[],staffRevision:shop?staffView(shop).revision:null,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
+    return {...s,adminAccountStatus:shop?.adminAccountStatus||"Active",staff:shop?staffPresence(shop,history):[],staffRevision:shop?staffView(shop).revision:null,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
   });
 }
 function staffPresence(shop,history){return staffView(shop).staff.map(r=>{const matches=history.filter(h=>staffIdFromVersion(h.session_version)===r.id);const last=Math.max(0,...matches.map(h=>Math.max(h.last_seen||0,h.last_logout||0)));return {id:r.id,name:r.name,email:r.email,roleId:r.roleId,roleName:staffView(shop).roles.find(x=>x.id===r.roleId)?.name||"Unassigned",status:r.status,online:active(shop)&&matches.some(h=>h.online&&!!staffPrincipal(shop,{role:"admin",store_id:shop.id,session_version:h.session_version})),lastSeenAt:last?new Date(last).toISOString():null};});}
@@ -342,7 +343,7 @@ function bySlug(state, slug) {
 function authorized(data, session, renewal = false) {
   const shop = session?.role === "admin" && data.stores.find((s) => s.id === session.store_id);
   if (!shop || session.expires_at < Date.now() ||
-      (isStaffSession(session)?!staffPrincipal(shop,session):session.session_version !== shop.sessionVersion) ||
+      (isStaffSession(session)?!staffPrincipal(shop,session):session.session_version !== shop.sessionVersion||["Suspended","Deleted"].includes(shop.adminAccountStatus)) ||
       (!active(shop) && !(renewal && !isStaffSession(session) && shop.status === "Active")))
     fail("Please sign in to an active store.", 401);
   return shop;
@@ -510,6 +511,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const account = [state.executive, ...(state.executives || [])].find((x) => x?.email === user.email);
     if (!account)
       fail("Check the executive email and password.", 401);
+    if(["Suspended","Deleted"].includes(shop.adminAccountStatus))fail("Admin account access disabled.",403);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
     return login("executive",null,user.email);
   }
@@ -520,9 +522,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/admin-status"&&method==="PUT"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(!Number.isSafeInteger(b.storeId)||!["Active","Suspended","Deleted"].includes(b.status)||b.confirm!==true)fail("Confirm account status change.",400);
+      return withTenantOperation(db,b.storeId,"executive",()=>txn(true,d=>{const shop=d.stores.find(s=>s.id===b.storeId);if(!shop)fail("Store unavailable.",404);if(shop.adminAccountStatus==="Deleted")fail("Deleted account requires ownership recovery.",409);shop.adminAccountStatus=b.status;shop.sessionVersion++;return {status:b.status};}));
+    }
     if(api==="/owner/staff-status"&&method==="PUT"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
-      if(!Number.isSafeInteger(b.storeId)||!["Suspend","Activate","Revoke"].includes(b.action)||b.confirm!==true)fail("Confirm a valid staff operation.",400);
+      if(!Number.isSafeInteger(b.storeId)||!["Suspend","Activate","Revoke","Delete"].includes(b.action)||b.confirm!==true)fail("Confirm a valid staff operation.",400);
       return withTenantOperation(db,b.storeId,"executive",()=>txn(true,d=>{const shop=d.stores.find(s=>s.id===b.storeId);if(!shop)fail("Store unavailable.",404);return changeStaffAccess(d,shop,{action:b.action,staffId:b.staffId,revision:b.revision,confirm:true});}));
     }
     if(api==="/owner/package-features"&&["GET","PUT"].includes(method)){
@@ -531,11 +538,11 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const plans=availablePlanNames(state);
       await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
       if(method==="PUT"){
-        if(!plans.includes(b.plan)||b.feature!=="certificates"||typeof b.enabled!=="boolean")fail("Invalid package feature configuration.",400);
+        if(!plans.includes(b.plan)||!packageFeatures.some(f=>f.key===b.feature)||typeof b.enabled!=="boolean")fail("Invalid package feature configuration.",400);
         await db.prepare("INSERT INTO package_feature_policy(plan,feature,enabled) VALUES(?,?,?) ON CONFLICT(plan,feature) DO UPDATE SET enabled=excluded.enabled").bind(b.plan,b.feature,Number(b.enabled)).run();
       }
       const rows=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];
-      return {plans:plans.map(name=>({name,features:{certificates:rows.find(r=>r.plan===name&&r.feature==="certificates")?.enabled!==0}})),features:[{key:"certificates",label:"Certificates"}]};
+      return {plans:plans.map(name=>({name,features:packageGrants(rows,name)})),features:packageFeatures};
     }
     if(api==="/owner/ai-provider"&&["GET","POST"].includes(method)){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
@@ -684,6 +691,10 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans");
     const accessShop=authorized(state, session, renewal);
+    await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+    const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
+    if(!featureAllowed(grants,routeFeature(api)))fail("Functionality disabled for your current package.",403);
+    if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
     if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck","/admin/manual-progress","/admin/profile"].includes(api)&&!isStaffSession(session)){
       await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
