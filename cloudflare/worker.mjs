@@ -309,11 +309,15 @@ async function storePresence(db,stores,state){
 }
 function staffPresence(shop,history){return staffView(shop).staff.map(r=>{const matches=history.filter(h=>staffIdFromVersion(h.session_version)===r.id);const last=Math.max(0,...matches.map(h=>Math.max(h.last_seen||0,h.last_logout||0)));return {id:r.id,name:r.name,email:r.email,roleId:r.roleId,roleName:staffView(shop).roles.find(x=>x.id===r.roleId)?.name||"Unassigned",status:r.status,online:active(shop)&&matches.some(h=>h.online&&!!staffPrincipal(shop,{role:"admin",store_id:shop.id,session_version:h.session_version})),lastSeenAt:last?new Date(last).toISOString():null};});}
 async function teamPresence(db,shop){return (await storePresence(db,[{id:shop.id}],{stores:[shop]}))[0].staff;}
+async function extraPresenceTable(db){await db.prepare("CREATE TABLE IF NOT EXISTS user_presence (role TEXT NOT NULL, store_id INTEGER NOT NULL, actor TEXT NOT NULL, session_key TEXT NOT NULL,last_seen INTEGER NOT NULL, PRIMARY KEY(role,store_id,actor,session_key))").run();}
+async function extraPresence(db,role,id,actor,key){await extraPresenceTable(db);await db.prepare("INSERT INTO user_presence VALUES(?,?,?,?,?) ON CONFLICT(role,store_id,actor,session_key) DO UPDATE SET last_seen=excluded.last_seen").bind(role,id,String(actor),key,Date.now()).run();}
+async function presenceDirectory(db,state){await extraPresenceTable(db);const rows=(await db.prepare("SELECT p.role,p.store_id,p.actor,MAX(p.last_seen) AS last_seen,MAX(CASE WHEN p.last_seen>=? AND (p.role='customer' OR a.expires_at>?) THEN 1 ELSE 0 END) AS online FROM user_presence p LEFT JOIN auth_sessions a ON a.token_hash=p.session_key GROUP BY p.role,p.store_id,p.actor").bind(Date.now()-90000,Date.now()).all()).results||[];const view=(role,id,actor)=>{const r=rows.find(x=>x.role===role&&x.store_id===id&&x.actor===actor);return {online:!!r?.online,lastSeenAt:r?.last_seen?new Date(r.last_seen).toISOString():null};};return {executives:executiveEmails(state,state.executive.email).map(email=>({email,...view("executive",0,email)})),customers:state.stores.flatMap(s=>(s.customerAccounts||[]).map(a=>({storeId:s.id,email:a.email,...view("customer",s.id,a.uid)})))};}
 async function createSession(db, role, storeId = null, sessionVersion = null) {
   const token = byteToken(), digest = await tokenHash(token);
   await db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(Date.now()).run();
   await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)")
     .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
+  if(role==="executive")await extraPresence(db,role,0,sessionVersion,digest);
   if(role==="admin")await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
   return { token };
 }
@@ -522,6 +526,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now())
       fail("Executive login required.", 401);
+    if(api==="/owner/presence"&&method==="GET"){await extraPresence(db,"executive",0,session.session_version,await tokenHash(token));if(session.session_version!==state.executive.email)return {executives:[],customers:[]};return presenceDirectory(db,state);}
     if(api==="/owner/admin-status"&&method==="PUT"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(!Number.isSafeInteger(b.storeId)||!["Active","Suspended","Deleted"].includes(b.status)||b.confirm!==true)fail("Confirm account status change.",400);
@@ -659,7 +664,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const result=await login("admin",shop.id,shop.sessionVersion);return result?.token?{...result,region:merchantRegion(state,shop,request)}:result;
   }
   if (api === "/auth/admin/logout" && method === "POST") {
-    if(session?.role==="admin"&&!isStaffSession(session)&&session.expires_at>Date.now()){
+    if(session?.role==="admin"&&session.expires_at>Date.now()){
       await presenceTable(db);
       await db.prepare("INSERT INTO admin_presence(token_hash,store_id,session_version,last_seen,last_logout) VALUES(?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET last_logout=excluded.last_logout WHERE admin_presence.last_logout IS NULL").bind(await tokenHash(token),session.store_id,session.session_version,Date.now(),Date.now()).run();
     }
@@ -953,7 +958,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|wholesale|support|mobile-push|ai-shopper|ai-support|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/presence|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|wholesale|support|mobile-push|ai-shopper|ai-support|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -1006,6 +1011,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(action==="cart-observation"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"cart-observation:"+shop.id,240);return recordCart(db,shop,b);}
   if(action==="performance-event"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"performance:"+shop.id,240);return recordPerformance(db,shop,b);}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
+  if(action==="customer/presence"&&method==="POST"){const shop=bySlug(state,slug),user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!user.verified||!shop.customerAccounts?.some(a=>a.uid===user.uid))fail("Sign in to this store first.",401);await throttle(db,"presence:"+shop.id+":"+user.uid,12);await extraPresence(db,"customer",shop.id,user.uid,await tokenHash(b.firebaseIdToken));return {recorded:true};}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
