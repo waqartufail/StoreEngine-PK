@@ -628,6 +628,9 @@ assert.equal((await api("/stores/"+devSignup.data.slug,"GET",undefined,undefined
 Object.assign(env,originalAuthEnv);
 const devTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug===devSignup.data.slug);
 assert.equal(devTrial.status,"Active");assert.equal(devTrial.plan,"Trial");
+// Permanent deletion requires an explicit suspension; retain the active-store safety guard.
+assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,409);
+assert.equal((await api("/owner/stores/"+devTrial.id,"PUT",{action:"Suspend"},owner.data.token)).code,204);
 assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,200);
 assert.equal((await api("/stores/new-shop","GET")).code,404);
 users.get("new-1").emailVerified=true;
@@ -1232,6 +1235,9 @@ assert.equal((await api("/admin/slug","PUT",{slug:"new-boutique",version:freshSe
 assert.equal((await api("/stores/new-boutique","GET")).code,200);
 assert.equal((await api("/stores/new-shop","GET")).code,200); // old link keeps working
 assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"wrong",confirmationSlug:"new-boutique"},owner.data.token)).code,409);
+// Permanent deletion requires an explicit suspension; retain the active-store safety guard.
+assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"New Shop",confirmationSlug:"new-boutique"},owner.data.token)).code,409);
+assert.equal((await api("/owner/stores/"+autoTrial.id,"PUT",{action:"Suspend"},owner.data.token)).code,204);
 assert.equal((await api("/owner/stores/"+autoTrial.id,"DELETE",{action:"Delete",confirmationName:"New Shop",confirmationSlug:"new-boutique"},owner.data.token)).code,200);
 assert.equal((await api("/stores/new-boutique","GET")).code,404);
 assert.equal((await api("/stores/new-shop","GET")).code,404);
