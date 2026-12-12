@@ -2359,11 +2359,11 @@ function executiveRoute(state, [, section, arg], method, b) {
   }
   if(b.action==="Suspend"||b.action==="Deactivate"){
     if(s.status!=="Active")fail("Only active stores can be suspended.",409);
-    s.status="Inactive";s.sessionVersion++;return {status:s.status,plan:s.plan,expiresAt:s.expiresAt};
+    s.status="Inactive";s.sessionVersion++;return;
   }
   if(b.action==="Resume"){
     if(s.status!=="Inactive"||!s.plan)fail("Only previously active stores can resume.",409);
-    requireStoreActivation(state,s);s.status="Active";s.sessionVersion++;return {status:s.status,plan:s.plan,expiresAt:s.expiresAt};
+    requireStoreActivation(state,s);s.status="Active";s.sessionVersion++;return;
   }
   if (b.action === "Activate" || b.action === "Set plan") {
     if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
