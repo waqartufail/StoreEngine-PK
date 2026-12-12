@@ -1,4 +1,4 @@
-import {editPlanCatalog} from "./planCatalog.mjs";
+import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
@@ -1912,7 +1912,7 @@ var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime"];
 function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
   const term = custom?.find((p) => p.name === name);
   if (!term && !builtInPlans.includes(name)) throw Object.assign(Error("Choose a configured plan."), { status: 400 });
-  if (name === "Lifetime") return null;
+  if (name === "Lifetime" && !term?.days) return null;
   const d = new Date(now2);
   if (term || name === "Trial") d.setUTCDate(d.getUTCDate() + (term?.days ?? 14));
   else {
@@ -1927,7 +1927,7 @@ function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
 }
 function planPrices(state) {
   const fees = state.planFees || [];
-  return [...builtInPlans, ...(state.customPlans || []).map((p) => p.name)].map((name) => ({
+  return availablePlanNames(state).map((name) => ({
     name,
     fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null,
     days: state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),
@@ -2359,6 +2359,7 @@ function executiveRoute(state, [, section, arg], method, b) {
     if(b.action==="Activate")requireStoreActivation(state,s);
     s.status = "Active";
     s.plan = b.plan;
+    if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
     s.expiresAt = planExpiry(b.plan, state.customPlans);
   } else if (["Deactivate", "Reject"].includes(b.action))
     s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";
