@@ -87,7 +87,7 @@ import {uploadFont,serveFont} from "./storeFonts.mjs";
 import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
-import {parseImage,saveMedia,serveMedia,listMedia,removeMediaReference} from "./media-storage.mjs";
+import {parseImage,saveMedia,serveMedia,listMedia,removeMediaReference,isPromoVideo,readPromoVideo,savePromoVideo} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition,partitionWriteStatements} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
@@ -1191,6 +1191,17 @@ const worker = {
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
         if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
+        const mime=request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+        if(isPromoVideo(mime)){
+          await throttle(env.DB,"media-video:"+shop.id,6);
+          await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt",env,request);
+          try{
+            const bytes=await readPromoVideo(request,mime);
+            const result=await savePromoVideo(env.DB,bytes,mime,env.PAGES_ORIGIN,shop.id,url.searchParams.get("name")||"");
+            await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned",env,request);
+            return Response.json(result,{headers:cors(origin,allowed)});
+          }catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected",env,request);throw e;}
+        }
         const body=await readBody(request,1500000);
         await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Attempt",env,request);try{const result=await saveMedia(env.DB,body.promo??body.image,env.PAGES_ORIGIN,shop.id,body.name,body.promo!==undefined);await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"POST /api/admin/media","Rejected",env,request);throw e;}
       }

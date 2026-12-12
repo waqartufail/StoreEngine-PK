@@ -169,7 +169,8 @@ export function serviceClient(origin, merchant = false) {
     const role=/^\/(?:auth\/)?owner(?:\/|$)/.test(path) ? "owner" : "admin";
     const key=roleKey(role);if(merchant&&method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google"].includes(path)){try{body={...body,trustedDevice:localStorage.getItem(key+".trusted")||""};}catch{}}
     const headers = method === "GET" && path!=="/admin/media" ? {} : { "X-NW-Request": "portal" };
-    if (body) headers["Content-Type"] = "application/json";
+    const binary=body instanceof Blob;
+    if (body) headers["Content-Type"] = binary ? body.type : "application/json";
     const loginRequest=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path);
     if (merchant && !loginRequest && !(method==="GET"&&path==="/auth/owner/google") && sessionStorage.getItem(key))
       headers.Authorization = "Bearer " + sessionStorage.getItem(key);
@@ -179,7 +180,7 @@ export function serviceClient(origin, merchant = false) {
     const routePath=path.split("?")[0];
     const aiDesign=method==="POST"&&routePath==="/admin/workspace-help"&&["design","revise-design"].includes(body?.mode);
     const aiProbe=method==="POST"&&routePath==="/owner/ai-provider"&&["probe-design","probe-design-pool"].includes(body?.operation);
-    const waitMs=aiDesign?65_000:aiProbe?45_000:25_000;
+    const waitMs=binary&&routePath==="/admin/media"?180_000:aiDesign?65_000:aiProbe?45_000:25_000;
     let res;
     try {
       const send=()=>fetch(endpoint + "/api" + path, {
@@ -188,7 +189,7 @@ export function serviceClient(origin, merchant = false) {
         cache: "no-store",
         credentials: "omit",
         signal: AbortSignal.timeout(waitMs),
-        body: body ? JSON.stringify(body) : undefined,
+        body: binary ? body : body ? JSON.stringify(body) : undefined,
       });
       try{res=await send();}catch(error){if(method!=="GET"||endpoint===origin||error?.name==="TimeoutError"||error?.name==="AbortError")throw error;await new Promise(resolve=>setTimeout(resolve,350));res=await send();}
     } catch (error) {

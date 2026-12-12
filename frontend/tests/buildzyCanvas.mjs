@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-import {cleanBuildzyCanvas} from "../../checkout-service/buildzyCanvas.mjs";
+import {cleanBuildzyCanvas,promoVideoMaxBytes} from "../../checkout-service/buildzyCanvas.mjs";
 
 const entry=String.raw`
 import React,{useState} from "react";
 import {createRoot} from "react-dom/client";
+import {serviceClient} from "./local/checkoutClient.js";
 import {Admin} from "./src/Management.jsx";
 import Store from "./src/Store.jsx";
 import {api} from "./src/ui.jsx";
+window.__uploadThroughPortal=(bytes)=> {
+  const origin=location.origin;
+  sessionStorage.setItem("storeengine.session./."+origin+".admin","canvas-test-token");
+  return serviceClient(origin,true)("/admin/media?name=transport.webm","POST",new Blob([bytes],{type:"video/webm"}));
+};
 import "./src/style.css";
 function Fixture(){
   const [settings,setSettings]=useState({brand:window.__canvasFixtureBrand||{slug:"canvas-test",name:"Canvas Test",theme:"royal",homepage:{}},config:{},version:1});
@@ -21,6 +27,7 @@ const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});
 const promoVideo=Buffer.from("GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAALREU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggK77AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIHU54PElvm9OcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QF9eEA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIHU54PElvm9NnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QRLngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAGQAsQEABRCsABgAGFgv9AAIcACjlYEAyACxAQAFEKwAGAAYWC/0AAhwAKOVgQEsALEBAAUQrAAYABhYL/QACHAAo5WBAZAAsQEABRCsABgAGFgv9AAIcACjlYEB9ACxAQAFEKwAGAAYWC/0AAhwAKOVgQJYALEBAAUQrAAYABhYL/QACHAAo5WBArwAsQEABRAQFGAAYWC/0AAhwACjlYEDIACxAQAFEKwAGAAYWC/0AAhwAKOVgQOEALEBAAUQrAAYABhYL/QACHAAHFO7a5G7j7OBALeK94EB8YIBo/CBAw==","base64");
+const largePromo=Buffer.alloc(promoVideoMaxBytes);promoVideo.copy(largePromo);
 const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>';
 function canonical(layout){return {...layout,canvas:cleanBuildzyCanvas(layout.canvas)};}
 try{
@@ -41,9 +48,17 @@ try{
       const {pathname}=new URL(route.request().url()),method=route.request().method();
       if(pathname==="/admin"||pathname==="/store/canvas-test")return route.fulfill({contentType:"text/html",body:html});
       if(pathname==="/api/admin/media"&&method==="POST"){
-        const {promo,name}=route.request().postDataJSON();
-        assert.equal(name,"promo.webm");
-        assert.equal(promo,"data:video/webm;base64,"+promoVideo.toString("base64"));
+        if(width>600){
+          const name=new URL(route.request().url()).searchParams.get("name");
+          assert.ok(name==="promo.webm"||name==="transport.webm");
+          assert.equal(route.request().headers()["content-type"],"video/webm");
+          if(name==="transport.webm")assert.equal(route.request().headers().authorization,"Bearer canvas-test-token");
+          assert.deepEqual(route.request().postDataBuffer(),largePromo);
+        }else{
+          const {promo,name}=route.request().postDataJSON();
+          assert.equal(name,"promo.webm");
+          assert.equal(promo,"data:video/webm;base64,"+promoVideo.toString("base64"));
+        }
         uploads++;
         return route.fulfill({json:{url:"https://canvas.example"+storedPath}});
       }
@@ -230,10 +245,24 @@ try{
     await heroEffect.selectOption("flip-vertical");
 
     const media=props.getByLabel("Promo media HTTPS URL",{exact:true});await media.fill("https://canvas.example/assets/promo.webm");await media.press("Tab");
-    await props.getByLabel("Upload video",{exact:true}).setInputFiles({name:"promo.webm",mimeType:"video/webm",buffer:promoVideo});
+    await props.getByText(/MP4 or WebM video up to 15 MB/).waitFor();
+    const picker=props.getByLabel("Upload video",{exact:true});
+    if(width>600){
+      await picker.setInputFiles({name:"too-large.webm",mimeType:"video/webm",buffer:Buffer.alloc(promoVideoMaxBytes+1)});
+      await canvas.getByText("Choose an MP4 or WebM up to 15 MB.",{exact:true}).first().waitFor();
+      assert.equal(uploads,0);
+    }
+    await picker.setInputFiles({name:"promo.webm",mimeType:"video/webm",buffer:width>600?largePromo:promoVideo});
     await canvas.getByText("Promo uploaded. Preview it before publishing.",{exact:true}).first().waitFor();
     assert.equal(uploads,1);
     assert.equal(await media.inputValue(),"https://canvas.example"+storedPath);
+    if(width>600){
+      const result=await page.evaluate(({head,size})=>{
+        const bytes=new Uint8Array(size);bytes.set(Uint8Array.fromBase64(head));return window.__uploadThroughPortal(bytes);
+      },{head:promoVideo.toString("base64"),size:promoVideoMaxBytes});
+      assert.equal(result.url,"https://canvas.example"+storedPath);
+      assert.equal(uploads,2);
+    }
     await toolbox.getByRole("button",{name:"Products",exact:true}).click();
     await toolbox.getByRole("button",{name:"Product card",exact:true}).click();await props.getByLabel("Shape",{exact:true}).selectOption("circle");
     assert.deepEqual(await props.getByLabel("Hover effect",{exact:true}).locator("option").evaluateAll(options=>options.map(x=>x.value)),effectOptions);

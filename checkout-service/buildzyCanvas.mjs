@@ -7,7 +7,8 @@ import {sanitizeDesignRich} from "./designRichText.mjs";
 import {canvasEffects,cleanAppearance,cleanEffect,safeHex} from "./canvasAppearance.mjs";
 import {readStoreMenu,menuValidationError} from "./storeMenu.mjs";
 // Shared between checkout Worker, the live storefront and Canvas Studio.
-export const promoMaxBytes=1024*1024;
+export const promoMaxBytes=1024*1024; // Legacy JSON promo uploads and animated GIFs.
+export const promoVideoMaxBytes=15*1024*1024;
 export const promoFileTypes={mp4:"video/mp4",webm:"video/webm",gif:"image/gif"};
 export const canvasPages={home:"Home",product:"Product details",bag:"Cart",checkout:"One-page checkout",customer:"Customer information",shipping:"Shipping",discounts:"Promotions",review:"Review",payment:"Payment",receipt:"Thank you"};
 export const canvasAnnouncementPages={...canvasPages,collection:"Collections",wishlist:"Wishlist",blog:"Blog and articles"};

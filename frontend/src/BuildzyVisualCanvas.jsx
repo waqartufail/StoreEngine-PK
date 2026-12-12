@@ -7,7 +7,7 @@ import {customerAuthAppearance} from "../../checkout-service/customerAuthDesign.
 import {CanvasAccountControls,CanvasAccountPreview} from "./CanvasAccountDesigner";
 import React,{useEffect,useRef,useState} from "react";
 import {ArrowLeft,ArrowDown,ArrowUp,Plus,GripVertical,Undo2,Redo2,Monitor,Smartphone,Trash2,Layers,Image as ImageIcon,Type,MousePointer,Images,Package,PanelBottom,PanelTop,Sparkles,ChevronDown,LayoutGrid,Compass,List as ListIcon,Maximize2,Minimize2,PanelLeft,PanelRight,SlidersHorizontal,Box,Paintbrush,Link2,Search,Tag,Share2} from "lucide-react";
-import {canvasFooterCopyLimits,canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,canvasProductsSettings,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
+import {canvasFooterCopyLimits,canvasPromo,canvasAnnouncementPages,canvasAnnouncementFor,canvasSearchSlots,canvasHeaderSearchIcon,canvasHeaderActionLimit,canvasStoreActions,canvasLink,canvasCompositions,canvasRichLimit,canvasCartRows,cleanCanvasCart,canvasCardSlot,canvasCardForSlot,canvasCardForEditor,canvasRuleKey,canvasRuleLimit,promoMaxBytes,promoVideoMaxBytes,promoFileTypes,canvasBlocks,canvasPanelModes,canvasButtonStyles,canvasChildren,canvasCanPlace,reparentCanvasControl,removeCanvasControl,canvasPages,canvasIcons,canvasSocial,cleanBuildzyCanvas,cleanCanvasBlock,cleanCanvasCard,canvasCardBadgeStyles,cleanCanvasCardBadge,cleanCanvasCardTemplates,canvasCardTemplateLimit,canvasProductsSettings,cleanCanvasHeader,canvasUrl,recommendCanvasLogo} from "../../checkout-service/buildzyCanvas.mjs";
 import {api,Message,money,engineFavicon} from "./ui";
 import {readDesign} from "./storeDesign";
 import {readJourney} from "./checkoutJourney";
@@ -538,13 +538,18 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    if(op.current)return;
    const extension=file.name.split(".").at(-1)?.toLowerCase();
    const mime=Object.hasOwn(promoFileTypes,extension)?promoFileTypes[extension]:"";
-   if(!mime||(kind==="gif")!==(mime===promoFileTypes.gif)||file.size>promoMaxBytes||!file.size){
-     B(kind==="gif"?"Choose a GIF up to 1 MiB.":"Choose an MP4 or WebM up to 1 MiB.");return;
+   if(!mime||(kind==="gif")!==(mime===promoFileTypes.gif)||file.size>(kind==="gif"?promoMaxBytes:promoVideoMaxBytes)||!file.size){
+     B(kind==="gif"?"Choose a GIF up to 1 MiB.":"Choose an MP4 or WebM up to 15 MB.");return;
    }
    op.current=true;I(true);B("");
    try{
-     const raw=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not read the promo file."));reader.readAsDataURL(file);});
-     const result=await api("/admin/media","POST",{promo:"data:"+mime+";base64,"+String(raw).split(",")[1],name:file.name});
+     let result;
+     if(file.size>promoMaxBytes){
+       result=await api("/admin/media?name="+encodeURIComponent(file.name.slice(0,120)),"POST",file.slice(0,file.size,mime));
+     }else{
+       const raw=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not read the promo file."));reader.readAsDataURL(file);});
+       result=await api("/admin/media","POST",{promo:"data:"+mime+";base64,"+String(raw).split(",")[1],name:file.name});
+     }
      const url=canvasUrl(result.url);if(!url)throw Error("Upload did not return a usable HTTPS URL.");
      done(url);B("Promo uploaded. Preview it before publishing.");
    }catch(e){B(e.message||"Promo upload failed.");}
@@ -903,7 +908,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          </>}
          {tab==="Interaction"&&<>
            <EffectControl value={block.hover} edit={v=>patchBlock("hover",v)}/>
-           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source key={block.mediaKind} label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)} validator={v=>canvasPromo(v,block.mediaKind)?canvasUrl(v):""} upload={(file,done)=>uploadPromo(file,done,block.mediaKind)} uploadLabel={block.mediaKind==="gif"?"Upload GIF":"Upload video"} accept={block.mediaKind==="gif"?"image/gif,.gif":"video/mp4,video/webm,.mp4,.webm"}/><p>Upload a public promo file up to 1 MiB, or paste a direct MP4, WebM or GIF link. YouTube and Vimeo links must allow embedding. On mobile, tap the banner to reveal the promo.</p></>}
+           {block.type==="hero"&&<><Select label="Trigger" value={block.trigger} choices={["hover","click"]} edit={v=>patchBlock("trigger",v)}/><Select label="Reveal" value={block.mediaKind} choices={{video:"Video",gif:"GIF"}} edit={v=>patchBlock("mediaKind",v)}/><Source key={block.mediaKind} label="Promo media HTTPS URL" value={block.media} edit={v=>patchBlock("media",v)} validator={v=>canvasPromo(v,block.mediaKind)?canvasUrl(v):""} upload={(file,done)=>uploadPromo(file,done,block.mediaKind)} uploadLabel={block.mediaKind==="gif"?"Upload GIF":"Upload video"} accept={block.mediaKind==="gif"?"image/gif,.gif":"video/mp4,video/webm,.mp4,.webm"}/><p>Upload a public {block.mediaKind==="gif"?"GIF up to 1 MiB":"MP4 or WebM video up to 15 MB"}, or paste a direct MP4, WebM or GIF link. YouTube and Vimeo links must allow embedding. On mobile, tap the banner to reveal the promo.</p></>}
            {block.type==="gallery"&&<Select label="On click" value={block.click} choices={{lightbox:"Open full screen",none:"Do nothing"}} edit={v=>patchBlock("click",v)}/>}
          </>}
          <div className="bzVisualTabs"><button type="button" aria-label="Move up" disabled={locked||controlIndex<1} onClick={()=>moveSibling(-1)}><ArrowUp size={16}/></button><button type="button" aria-label="Move down" disabled={locked||controlIndex>=siblings.length-1} onClick={()=>moveSibling(1)}><ArrowDown size={16}/></button><button type="button" aria-label="Delete control" title={block.type==="panel"?"Remove panel and keep its controls":undefined} disabled={locked} onClick={()=>{pageAt(page,p=>({...p,blocks:removeCanvasControl(p.blocks,block.id)}));K(null);pick("page");}}><Trash2 size={16}/></button></div>
