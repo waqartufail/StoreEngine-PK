@@ -102,7 +102,7 @@ jobs:
           python3 -m unittest discover -s developer-sdk -p test_sdk.py
       - name: Tenant restoration integration and schema coverage tests
         if: ${{ !cancelled() }}
-        run: node --test frontend/local/googleAuthentication.test.mjs frontend/local/passwordRecovery.test.mjs checkout-service/packageFeatures.test.mjs checkout-service/planCatalog.test.mjs cloudflare/tenantAssetRecovery.test.mjs cloudflare/tenantEnumerationRecovery.test.mjs cloudflare/tenantRecoveryCompletion.test.mjs cloudflare/tenantRecoveryIntegration.test.mjs cloudflare/tenantMaintenance.test.mjs cloudflare/recoveryIntegrity.test.mjs cloudflare/recoveryProviderReads.test.mjs cloudflare/recoveryExternalQueues.test.mjs
+        run: node --test cloudflare/customerGoogleHandoff.test.mjs frontend/local/googleAuthentication.test.mjs frontend/local/passwordRecovery.test.mjs checkout-service/packageFeatures.test.mjs checkout-service/planCatalog.test.mjs cloudflare/tenantAssetRecovery.test.mjs cloudflare/tenantEnumerationRecovery.test.mjs cloudflare/tenantRecoveryCompletion.test.mjs cloudflare/tenantRecoveryIntegration.test.mjs cloudflare/tenantMaintenance.test.mjs cloudflare/recoveryIntegrity.test.mjs cloudflare/recoveryProviderReads.test.mjs cloudflare/recoveryExternalQueues.test.mjs
       - name: Automated isolated disaster recovery drill
         run: node --test cloudflare/disasterRecoveryDrill.test.mjs && node cloudflare/disasterRecoveryDrill.mjs
       - name: Worker and checkout integration tests
