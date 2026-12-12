@@ -311,6 +311,9 @@ function staffPresence(shop,history){return staffView(shop).staff.map(r=>{const 
 async function teamPresence(db,shop){return (await storePresence(db,[{id:shop.id}],{stores:[shop]}))[0].staff;}
 async function extraPresenceTable(db){await db.prepare("CREATE TABLE IF NOT EXISTS user_presence (role TEXT NOT NULL, store_id INTEGER NOT NULL, actor TEXT NOT NULL, session_key TEXT NOT NULL,last_seen INTEGER NOT NULL, PRIMARY KEY(role,store_id,actor,session_key))").run();}
 async function extraPresence(db,role,id,actor,key){await extraPresenceTable(db);await db.prepare("INSERT INTO user_presence VALUES(?,?,?,?,?) ON CONFLICT(role,store_id,actor,session_key) DO UPDATE SET last_seen=excluded.last_seen").bind(role,id,String(actor),key,Date.now()).run();}
+async function activityTable(db){await db.prepare("CREATE TABLE IF NOT EXISTS user_activity_history (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, store_id INTEGER NOT NULL, actor TEXT NOT NULL, event TEXT NOT NULL, occurred_at INTEGER NOT NULL)").run();await db.prepare("CREATE INDEX IF NOT EXISTS user_activity_history_time ON user_activity_history(occurred_at,id)").run();}
+async function recordActivity(db,role,storeId,actor,event){await activityTable(db);await db.prepare("INSERT INTO user_activity_history(role,store_id,actor,event,occurred_at) VALUES(?,?,?,?,?)").bind(role,storeId||0,String(actor),event,Date.now()).run();}
+async function activityHistory(db,q){await activityTable(db);const before=Number(q.get("before")||Number.MAX_SAFE_INTEGER),role=q.get("role")||"";if(!Number.isSafeInteger(before)||before<1||!["","executive","admin","staff","customer"].includes(role))fail("Invalid history filter.",400);const rows=(await db.prepare("SELECT id,role,store_id,actor,event,occurred_at FROM user_activity_history WHERE id<? AND (?=\x27\x27 OR role=?) ORDER BY id DESC LIMIT 51").bind(before,role,role).all()).results||[];return {rows:rows.slice(0,50).map(r=>({id:r.id,role:r.role,storeId:r.store_id||null,actor:r.actor,event:r.event,at:new Date(r.occurred_at).toISOString()})),next:rows.length>50?rows[49].id:null};}
 async function presenceDirectory(db,state){await extraPresenceTable(db);const rows=(await db.prepare("SELECT p.role,p.store_id,p.actor,MAX(p.last_seen) AS last_seen,MAX(CASE WHEN p.last_seen>=? AND (p.role='customer' OR a.expires_at>?) THEN 1 ELSE 0 END) AS online FROM user_presence p LEFT JOIN auth_sessions a ON a.token_hash=p.session_key GROUP BY p.role,p.store_id,p.actor").bind(Date.now()-90000,Date.now()).all()).results||[];const view=(role,id,actor)=>{const r=rows.find(x=>x.role===role&&x.store_id===id&&x.actor===actor);return {online:!!r?.online,lastSeenAt:r?.last_seen?new Date(r.last_seen).toISOString():null};};const stores=await storePresence(db,state.stores.map(s=>({id:s.id})),state);
 return {executives:[state.executive,...(state.executives||[])].map(a=>({email:a.email,status:a.status||"Active",...view("executive",0,a.email),online:!["Suspended","Deleted"].includes(a.status)&&view("executive",0,a.email).online})),admins:stores.map(s=>{const shop=state.stores.find(x=>x.id===s.id);return {storeId:s.id,email:shop.email,name:shop.adminName,status:s.adminAccountStatus,online:s.adminOnline,lastSeenAt:s.lastSeenAt};}),staff:stores.flatMap(s=>s.staff.map(u=>({...u,storeId:s.id}))),customers:state.stores.flatMap(s=>(s.customerAccounts||[]).map(a=>({storeId:s.id,email:a.email,...view("customer",s.id,a.uid),online:active(s)&&view("customer",s.id,a.uid).online})))};}
 async function createSession(db, role, storeId = null, sessionVersion = null) {
@@ -320,6 +323,7 @@ async function createSession(db, role, storeId = null, sessionVersion = null) {
     .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
   if(role==="executive")await extraPresence(db,role,0,sessionVersion,digest);
   if(role==="admin")await markPresence(db,token,{store_id:storeId,session_version:sessionVersion});
+  await recordActivity(db,role==="admin"&&staffIdFromVersion(sessionVersion)?"staff":role,storeId,role==="admin"?(staffIdFromVersion(sessionVersion)||"primary-admin"):sessionVersion,"Login");
   return { token };
 }
 async function readSession(db, token) {
@@ -520,12 +524,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     return login("executive",null,user.email);
   }
   if (api === "/auth/owner/logout" && method === "POST") {
-    if(session?.role==="executive")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);await deleteSession(db, token);
+    if(session?.role==="executive"){await recordActivity(db,"executive",0,session.session_version,"Logout");await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);}await deleteSession(db, token);
     return;
   }
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now() || !executiveEmails(state,state.executive.email).includes(session.session_version))
       fail("Executive login required.", 401);
+    if(api==="/owner/activity-history"&&method==="GET"){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);const result=await activityHistory(db,url.searchParams);return {...result,rows:result.rows.map(r=>{const s=state.stores.find(x=>x.id===r.storeId),staff=s?.staffAccess?.staff?.find(x=>x.id===r.actor),customer=s?.customerAccounts?.find(x=>x.uid===r.actor);return {...r,actor:r.role==="admin"?s?.email||r.actor:r.role==="staff"?staff?.email||r.actor:r.role==="customer"?customer?.email||r.actor:r.actor,storeName:s?.name||null};})};}
     if(api==="/owner/presence"&&method==="GET"){await extraPresence(db,"executive",0,session.session_version,await tokenHash(token));if(session.session_version!==state.executive.email)return {executives:[],admins:[],staff:[],customers:[]};return presenceDirectory(db,state);}
     if(api==="/owner/admin-status"&&method==="PUT"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
@@ -683,7 +688,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       await presenceTable(db);
       await db.prepare("INSERT INTO admin_presence(token_hash,store_id,session_version,last_seen,last_logout) VALUES(?,?,?,?,?) ON CONFLICT(token_hash) DO UPDATE SET last_logout=excluded.last_logout WHERE admin_presence.last_logout IS NULL").bind(await tokenHash(token),session.store_id,session.session_version,Date.now(),Date.now()).run();
     }
-    if(session?.role==="admin")await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);await deleteSession(db, token);
+    if(session?.role==="admin"){await recordActivity(db,staffIdFromVersion(session.session_version)?"staff":"admin",session.store_id,staffIdFromVersion(session.session_version)||"primary-admin","Logout");await audit(db,session.role,session.store_id,session.session_version,"Logout","Success",env,request);}await deleteSession(db, token);
     return;
   }
   if(api==="/mobile-pair"&&method==="POST"){await throttle(db,"native-mobile-pair",120);return createNativePair(db,env,b);}
@@ -1027,7 +1032,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(action==="cart-observation"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"cart-observation:"+shop.id,240);return recordCart(db,shop,b);}
   if(action==="performance-event"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"performance:"+shop.id,240);return recordPerformance(db,shop,b);}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
-  if(action==="customer/presence"&&method==="POST"){const shop=bySlug(state,slug),user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!active(shop)||!user.verified||!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider)||!shop.customerAccounts?.some(a=>a.uid===user.uid))fail("Sign in to this store first.",401);await throttle(db,"presence:"+shop.id+":"+user.uid,12);await extraPresence(db,"customer",shop.id,user.uid,await tokenHash(b.firebaseIdToken));return {recorded:true};}
+  if(action==="customer/presence"&&method==="POST"){const shop=bySlug(state,slug),user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!active(shop)||!user.verified||!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider)||!shop.customerAccounts?.some(a=>a.uid===user.uid))fail("Sign in to this store first.",401);await throttle(db,"presence:"+shop.id+":"+user.uid,12);const key=await tokenHash(b.firebaseIdToken);await extraPresenceTable(db);if(b.operation==="logout"){await db.prepare("DELETE FROM user_presence WHERE role=? AND store_id=? AND actor=? AND session_key=?").bind("customer",shop.id,user.uid,key).run();await recordActivity(db,"customer",shop.id,user.uid,"Logout");return {recorded:true};}const prior=await db.prepare("SELECT last_seen FROM user_presence WHERE role=? AND store_id=? AND actor=? AND session_key=?").bind("customer",shop.id,user.uid,key).first();if(!prior)await recordActivity(db,"customer",shop.id,user.uid,"Session observed");await extraPresence(db,"customer",shop.id,user.uid,key);return {recorded:true};}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {
     if(method!=="POST")fail("Unavailable.",404);
     await throttle(db,"customer:"+slug,120);
