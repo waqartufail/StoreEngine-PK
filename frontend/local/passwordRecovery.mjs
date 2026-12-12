@@ -10,5 +10,5 @@ export async function requestPasswordReset(email,{apiKey,fetcher=fetch}={}){
   if(code.includes("OPERATION_NOT_ALLOWED")||code.includes("API_KEY_INVALID"))throw Error("Password recovery is not configured. Contact support.");
   if(!["EMAIL_NOT_FOUND","USER_NOT_FOUND","USER_DISABLED"].includes(code))throw Error("Password reset could not be requested. Try again.");
  }
- return {message:"If an eligible account exists for this email, a password reset link will be sent. Check your inbox and spam folder."};
+ return {message:"If this email is associated with an eligible account, a password reset link will be sent. Check your inbox and spam folder."};
 }
