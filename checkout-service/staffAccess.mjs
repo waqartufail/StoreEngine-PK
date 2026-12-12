@@ -31,7 +31,9 @@ export async function validStaffInvite(state,email,code,now=Date.now()){
 }
 export async function acceptStaffLogin(state,user,code,now=Date.now()){
  const found=staffCandidate(state,user.email);if(!found||!user.verified||typeof user.uid!=="string"||!user.uid)fail("Check your email and password.",401);
- const {shop,row}=found,m=model(shop),role=m.roles.find(r=>r.id===row.roleId);if(shop.status!=="Active"||!role||!staffSeatEntitled(shop,row,m.staff))fail("Staff access unavailable.",403);
+ const {shop,row}=found,m=model(shop),role=m.roles.find(r=>r.id===row.roleId);if(shop.status!=="Active"||!role)fail("Staff access unavailable.",403);
+ if(!["Invited","Active"].includes(row.status))fail("Staff access unavailable.",401);
+ if(!staffSeatEntitled(shop,row,m.staff))fail("Staff access unavailable for this plan.",403);
  if(row.status==="Invited"){await validStaffInvite(state,user.email,code,now);row.status="Active";row.uid=user.uid;row.acceptedAt=new Date(now).toISOString();delete row.inviteHash;delete row.expiresAt;row.epoch=uuid();m.revision++;}
  else if(row.status!=="Active"||row.uid!==user.uid)fail("Staff access unavailable.",401);
  return {shopId:shop.id,version:staffVersion(shop,row,role)};
