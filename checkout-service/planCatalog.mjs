@@ -14,6 +14,7 @@ export function editPlanCatalog(state,method,b,builtInPlans){
   if(state.stores.some(s=>s.plan===existing.name||s.requestedPlan===existing.name))fail("Reassign stores and resolve pending plan requests before deleting.",409);
   state.customPlans=rows.filter(p=>p!==existing);
   state.planFees=(state.planFees||[]).filter(p=>p.name!==existing.name);
+  state.planDescriptions=(state.planDescriptions||[]).filter(p=>p.name!==existing.name);
   return state.customPlans;
  }
  if(method!=="PUT")fail("Unsupported operation.",405);
