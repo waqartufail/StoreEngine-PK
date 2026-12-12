@@ -1,5 +1,5 @@
 import {staffPresence} from "./staffPresence.mjs";
-import {packageFeatures,routeFeature,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
+import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
@@ -719,7 +719,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const accessShop=authorized(state, session, renewal);
     await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
-    if(!featureAllowed(grants,routeFeature(api)))fail("Functionality disabled for your current package.",403);
+    if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403);
     if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403);
     if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
@@ -1317,7 +1317,10 @@ const worker = {
         // Both projections must match the same authoritative revision.
         const metadata=await readStoreModel(env.DB);
         if(metadata){
-          authorized(metadata,session);
+          const packageShop=authorized(metadata,session);
+          await env.DB.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+          const cachedGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(packageShop.plan||"").all()).results||[],packageShop.plan);
+          if(!routeAllowed(cachedGrants,url.pathname))fail("Functionality disabled for your current package.",403);
           const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination);
           const confirmed=await readStoreModel(env.DB);
           if(cached&&confirmed&&JSON.stringify(metadata)===JSON.stringify(confirmed)){
