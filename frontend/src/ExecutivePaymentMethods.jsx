@@ -25,12 +25,12 @@ export default function ExecutivePaymentMethods() {
     <Message text={a.message}/>{saved&&<p role="status">{saved.filter(m=>m.enabled).length} of {saved.length} saved payment methods enabled · {JSON.stringify(saved)!==JSON.stringify(rows)?"Unsaved changes":"Configuration saved"}</p>}
     {!rows && <p>Loading payment methods…</p>}
     {rows && <form className="form" onSubmit={save}>
-      <button type="button" className="secondary" disabled={rows.length>=40} onClick={()=>setRows(old=>[...old,{kind:"custom-"+crypto.randomUUID(),type:"manual",enabled:false,label:"New payment method",accountName:"",accountNumber:"",checkoutUrl:"",instructions:""}])}>+ Add payment method</button><div className="execPaymentGrid">
+      <div className="actions"><button type="button" className="secondary" disabled={a.busy||JSON.stringify(saved)!==JSON.stringify(rows)} onClick={()=>a.run(read)}>Refresh configured gateways</button><button type="button" className="secondary" disabled={rows.length>=40} onClick={()=>setRows(old=>[...old,{kind:"custom-"+crypto.randomUUID(),type:"manual",enabled:false,label:"New payment method",accountName:"",accountNumber:"",checkoutUrl:"",instructions:""}])}>+ Add payment method</button></div><p>Configured gateways automatically appear below with their saved names. Enable each separately after entering its public payment destination.</p><div className="execPaymentGrid">
         {rows.map(row => row.kind).map(kind => {
           const item = rows.find(row => row.kind === kind);
           if (!item) return null;
           return <fieldset className="execPaymentCard" key={kind}>
-            <legend>{LABELS[kind]||item.label} · {item.enabled?"Enabled":"Disabled"}</legend>{!TYPES.includes(kind)&&<><label>Payment type<select value={item.type} onChange={e=>change(kind,"type",e.target.value)}><option value="manual">Manual / bank / wallet</option><option value="hosted">Hosted payment link</option></select></label><button type="button" className="remove" onClick={()=>{if(confirm("Remove this payment method? Existing submitted references remain recorded."))setRows(old=>old.filter(r=>r.kind!==kind));}}>Remove custom method</button></>}
+            <legend>{LABELS[kind]||item.label} · {item.enabled?"Enabled":"Disabled"}</legend>{item.providerId&&<p className="muted">Configured gateway · Subscription payment destination</p>}{!TYPES.includes(kind)&&<><label>Payment type<select value={item.type} onChange={e=>change(kind,"type",e.target.value)}><option value="manual">Manual / bank / wallet</option><option value="hosted">Hosted payment link</option></select></label>{!item.providerId&&<button type="button" className="remove" onClick={()=>{if(confirm("Remove this payment method? Existing submitted references remain recorded."))setRows(old=>old.filter(r=>r.kind!==kind));}}>Remove custom method</button>}</>}
             <label className="check execPaymentEnabled"><input type="checkbox" checked={item.enabled} onChange={e => change(kind, "enabled", e.target.checked)}/> Enable {LABELS[kind]||item.label}</label>
             <label>Display label<input maxLength="60" required value={item.label} onChange={e => change(kind, "label", e.target.value)}/></label>
             {kind === "card" || item.type==="hosted" ? <label>Hosted HTTPS checkout URL<input type="url" maxLength="2048" placeholder="https://your-approved-gateway.example/pay" required={item.enabled}
@@ -42,7 +42,7 @@ export default function ExecutivePaymentMethods() {
           </fieldset>;
         })}
       </div>
-      <p className="muted">Card payments must use your gateway's hosted payment page. Do not enter card numbers, CVVs or secret API keys here. Activation requires Executive payment verification; no automatic payment confirmation is claimed.</p>
+      <p className="muted">Hosted payments must use a public customer payment page, not an API endpoint. Do not enter card numbers, CVVs or secret API keys here. Activation requires Executive payment verification; no automatic payment confirmation is claimed.</p>
       <div className="actions"><button type="button" className="secondary" disabled={a.busy} onClick={()=>setRows(saved)}>Discard unsaved changes</button><button className="cta" type="submit" disabled={a.busy||JSON.stringify(saved)===JSON.stringify(rows)}>{a.busy ? "Saving…" : "Save payment methods"}</button></div>
     </form>}
   </section>;
