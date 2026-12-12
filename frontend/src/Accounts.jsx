@@ -295,7 +295,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
             <StoreSummary store={s}/><span className="executiveStoreOpen">View store details →</span>
           </button>)}</div>{stores?.length===0&&<p>No stores have registered yet.</p>}</>:<>
           <button type="button" className="secondary" onClick={()=>setStoreId(null)}>← Back to stores</button>
-          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/>
+          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/><section className="panel form"><h3>User & role tree</h3><strong>{s.adminName} — Primary Admin</strong>{(s.staff||[]).map(u=><div key={u.id} style={{marginInlineStart:24,padding:12,borderInlineStart:"2px solid var(--line,#ddd)"}}><strong>{u.name} — {u.roleName}</strong><p>{u.email} · {u.status} · {u.online?"Online":"Offline"}{!u.online&&u.lastSeenAt?" · Last online: "+new Date(u.lastSeenAt).toLocaleString():""}</p><div className="actions">{(u.status==="Active"?["Suspend","Revoke"]:u.status==="Suspended"?["Activate","Revoke"]:u.status==="Invited"?["Revoke"]:[]).map(action=><button type="button" key={action} disabled={a.busy} onClick={()=>{if(confirm(action+" "+u.name+"?"))a.run(async()=>{await api("/owner/staff-status","PUT",{storeId:s.id,staffId:u.id,revision:s.staffRevision,action,confirm:true});await load(false);});}}>{action}</button>)}</div></div>)}{!s.staff?.length&&<p>No sub-users registered.</p>}</section>
                           <div className="actions">
                 <Select
                   label="Approval plan"
