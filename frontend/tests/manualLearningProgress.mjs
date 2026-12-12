@@ -7,7 +7,11 @@ const state={globalMarkets:[{country:"PK",paymentGateways:["safepay","stripe"],m
 const shop={id:1,businessCountry:"PK",paymentProviders:[{id:"a",name:"Safepay A",adapterId:"safepay",environment:"sandbox"},{id:"b",name:"Safepay B",adapterId:"safepay",environment:"live"},{id:"c",name:"Stripe",adapterId:"stripe",environment:"sandbox",removedAt:"2026-01-01"},{id:"d",name:"PayPal",adapterId:"paypal",environment:"sandbox"}]};
 const empty=manualLearningProgress(state,shop,{});
 assert.equal(empty.overall.completed,0);
-assert.equal(empty.screens.length,89);
+assert.deepEqual(empty.screens.map(r=>r.screen),manualScreenInventory.map(r=>r.screen));
+assert.equal(empty.screens.find(r=>r.screen==="plans").total,3);
+const planProgress=manualLearningProgress(state,shop,{"plans:0":true});
+assert.equal(planProgress.screens.find(r=>r.screen==="plans").completed,1);
+assert.equal(planProgress.overall.completed,1);
 assert.equal(empty.modules.length,15);
 assert.equal(empty.certificates.length,30);
 assert.equal(empty.scope.activePaymentConfigurations,2);
@@ -43,4 +47,4 @@ assert.deepEqual(summarizeGuideMarks(["one","one",null,""],{one:true}),{complete
 assert.equal(summarizeGuideMarks(["one"],Object.create({one:true})).completed,0);
 assert.equal(summarizeGuideMarks([],{}).percent,null);
 assert.equal(summarizeGuideMarks(["one"],{one:"true"}).completed,0);
-console.log("CERT-09-D: overall, 89 screens, 15 modules, 30 certificate scopes, unique shared keys, provider applicability and exact completion regression assertions passed.");
+console.log("CERT-09-D: overall, "+empty.screens.length+" screens, 15 modules, 30 certificate scopes, unique shared keys, provider applicability and exact completion regression assertions passed.");
