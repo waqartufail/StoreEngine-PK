@@ -194,6 +194,7 @@ export default function Store({ slug, productId: requestedProduct }) {
   const [giftInput,setGiftInput]=useState(""),[giftQuote,setGiftQuote]=useState(null),[recoveryConsent,setRecoveryConsent]=useState(false),[smsConsent,setSmsConsent]=useState(false);
   const [rewardBalance,setRewardBalance]=useState(0),[requestedPoints,setRequestedPoints]=useState(0);
   const [customerAccount,setCustomerAccount]=useState(null),[customerMode,setCustomerMode]=useState("");
+  useEffect(()=>{if(!customerAccount?.token)return;const ping=()=>api("/stores/"+encodeURIComponent(slug)+"/customer/presence","POST",{firebaseIdToken:customerAccount.token}).catch(()=>{});ping();const timer=setInterval(ping,30000);return()=>clearInterval(timer);},[slug,customerAccount?.token]);
   const [welcomeBusy,setWelcomeBusy]=useState(false);
   useEffect(()=>{let live=true;setRewardBalance(0);setRequestedPoints(0);if(customerAccount&&data?.rewards)api(path+"/customer/rewards","POST",{operation:"list",firebaseIdToken:customerAccount.token}).then(r=>{if(live)setRewardBalance(r.balance||0);}).catch(()=>{});return()=>{live=false;};},[customerAccount?.token,path,data?.rewards?.redeem]);
   const socialSource=()=>{if(window.NW_LOCAL?.preview||window.NW_LOCAL?.simulated||!data?.brand)return null;const allowed=data.metaCheckout?.enabled!==false&&analyticsAllowed(slug,data.brand.homepage?.advancedStore?.consent?.enabled);let storage;try{storage=sessionStorage;}catch{}return sessionSocialAttribution({href:location.href,referrer:document.referrer,store:slug,allowed,storage});};
