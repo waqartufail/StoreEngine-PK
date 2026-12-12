@@ -2322,12 +2322,12 @@ function executiveRoute(state, [, section, arg], method, b) {
   }
   if (section === "fees") {
     if (method === "PUT") {
-      if (!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
+      if (!isTier(b.name)||!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
       const previous=state.planFees?.find(p=>p.name===b.name),next={...previous,name:b.name,fee:b.fee};if(next.promotion?.enabled&&next.promotion.fee>=next.fee)fail("Update promotional pricing in Subscription plans first.");assertPlanPriceEditable(state,b.name,next);state.planFees=[...(state.planFees||[]).filter(p=>p.name!==b.name),next];
     }
-    return planPrices(state);
+    return planPrices(state).filter(p=>isTier(p.name));
   }
-  if (section === "plans") return editPlanCatalog(state,method,b,builtInPlans);
+  if (section === "plans"){if(method==="GET")return [];if(!isTier(b.name))fail("Only current subscription tiers can be configured.");return editPlanCatalog(state,method,b,builtInPlans);}
   if (section === "google") {
     if (method === "PUT") {
       const value = b.clientId?.trim();
@@ -2379,8 +2379,8 @@ function executiveRoute(state, [, section, arg], method, b) {
     if(b.action==="Activate")requireStoreActivation(state,s);
     s.status = "Active";
     s.plan = b.plan;
-    if(!availablePlanNames(state).includes(b.plan)||!tierPurchaseAllowed(s,b.plan))fail("Choose an available plan.");
-    s.expiresAt = planExpiry(b.plan, state.customPlans);if(s.tierOnboarding)markTierPaid(s);
+    if(!availablePlanNames(state).includes(b.plan)||!tierPurchaseAllowed(s,b.plan)&&!(s.requestedPlan===b.plan&&s.requestedPayment))fail("Choose an available plan.");
+    s.expiresAt = planExpiry(b.plan, state.customPlans);if(isTier(b.plan)){s.tierOnboarding=true;markTierPaid(s);}
   } else if (b.action==="Reject")
     s.status = "Rejected";
   else fail("Invalid action.");

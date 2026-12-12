@@ -334,7 +334,7 @@ assert.equal(methods.length, 4);
 assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(row=>row.kind === "easypaisa" ? {
   ...row, enabled:true, accountName:"Store Engine", accountNumber:"03001234567", instructions:"Transfer then submit reference",
 }:row)},owner.data.token)).code,200);
-assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.data.token)).code,200);
+assert.equal((await api("/owner/fees", "PUT", {name:"Scale",fee:499},owner.data.token)).code,200);
 // One-time domain entitlement cannot be granted or bypassed by merchant.
 const domainPath="/admin/custom-domains", ownerDomain="/owner/custom-domains";
 const adminDomain=(b)=>api(domainPath,"PUT",b,merchant.data.token);
@@ -461,10 +461,10 @@ try{
 }
 const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
 assert.equal(availablePlans.paymentMethods.length,1);
-assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
-assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"easypaisa",paymentReference:"EASY1234"},merchant.data.token)).code,200);
+assert.equal((await api("/admin/plans", "PUT", {name:"Scale",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
+assert.equal((await api("/admin/plans", "PUT", {name:"Scale",fee:499,paymentMethod:"easypaisa",paymentReference:"EASY1234"},merchant.data.token)).code,200);
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].requestedPayment.reference,"EASY1234");
-assert.equal((await api("/owner/stores/1", "PUT", {action:"Set plan",plan:"Monthly"},owner.data.token)).code,204);
+assert.equal((await api("/owner/stores/1", "PUT", {action:"Set plan",plan:"Scale"},owner.data.token)).code,204);
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].requestedPayment,null);
 merchant=await withUser("merchant-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));
 assert.equal(merchant.code,200);

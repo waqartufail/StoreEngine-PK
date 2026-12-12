@@ -6,7 +6,7 @@ export const tierNames=suggestedTiers.map(t=>t.name);
 export const isTier=name=>tierNames.includes(name);
 export const freeDays=(state,name)=>name==="Apex"||!isTier(name)?0:state.customPlans?.find(p=>p.name===name)?.freeDays??3;
 export const tierDuration=(state,name)=>state.customPlans?.find(p=>p.name===name)?.days??30;
-export function tierPurchaseAllowed(shop,name){return !shop.tierOnboarding||isTier(name);}
+export function tierPurchaseAllowed(shop,name){return isTier(name);}
 export function markTierPaid(shop){shop.planSelectionRequired=false;shop.tierTrialActive=false;shop.tierTrialUsed=true;}
 export function startTierTrial(state,shop,name,now=Date.now()){
  const fail=(message)=>{throw Object.assign(Error(message),{status:409});};
@@ -15,3 +15,6 @@ export function startTierTrial(state,shop,name,now=Date.now()){
  if(shop.requestedPlan||shop.requestedPayment||shop.subscriptionPayments?.some(p=>["creating","pending","review"].includes(p.status))||shop.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(shop.subscriptionRenewal.contract.status))fail("Resolve existing subscription payments first.");
  shop.plan=name;shop.expiresAt=new Date(now+days*86400000).toISOString();shop.planSelectionRequired=false;shop.tierTrialActive=true;shop.tierTrialUsed=true;shop.tierTrialStartedAt=new Date(now).toISOString();return {plan:shop.plan,expiresAt:shop.expiresAt};
 }
+
+export const tierHighlights=[{label:"Loyalty points & redemption",description:"Reward eligible purchases and let customers redeem points at checkout.",keys:["marketing.growth"]},{label:"Customer referral programs",description:"Encourage existing customers to bring new shoppers through supported referral workflows.",keys:["marketing.growth"]},{label:"Affiliate commission management",description:"Manage affiliate records, attribution and supported commission workflows directly in your workspace.",keys:["marketing.growth","marketing.affiliates"]},{label:"Direct supplier integration",description:"Connect supported suppliers and manage procurement operations through configured supplier APIs.",keys:["products.supplier-procurement","products.supplier-api","products.supplier-api-orders"]},{label:"Automatic channel replenishment",description:"Manage supported stock replenishment for eligible connected commerce channels.",keys:["channels.marketplace-replenishment"]}];
+export function includedTierHighlights(plan){if(!plan?.permissions)return [];const count=plan.name==="Launch"?3:plan.name==="Momentum"?5:0;return tierHighlights.slice(0,count).filter(h=>h.keys.every(k=>plan.permissions[k]!==false&&plan.permissions[k.split(".")[0]]!==false));}

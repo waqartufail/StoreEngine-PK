@@ -553,7 +553,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/package-features"&&["GET","PUT"].includes(method)){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Package features require a live connection.",409);
-      const plans=availablePlanNames(state);
+      const plans=availablePlanNames(state).filter(isTier);
       await ensurePackagePolicy(db,env);
       if(method==="PUT"){
         await savePackageChanges(db,plans,b.changes??[{plan:b.plan,feature:b.feature,enabled:b.enabled}]);

@@ -1,6 +1,6 @@
 // Shared menu metadata: sidebar and Executive entitlement tree use the same ordering.
 export const adminModules=[
- {id:"home",name:"Overview",items:["dashboard","plan","plans"]},
+ {id:"home",name:"Overview",items:["dashboard","plans"]},
  {id:"launch",name:"Launch Studio",items:["launchStudio"]},
  {id:"products",name:"Products",items:["products","details","warehouses"]},
  {id:"channels",name:"Commerce Channels",items:["commerceChannels"]},
@@ -38,7 +38,7 @@ export const adminTabLabels = {
   productPerformance:"Best-selling Products",acquisitionReports:"Customer Acquisition",conversionReports:"Conversion Analytics",averageOrderValue:"Average Order Value",trafficSources:"Traffic Sources",abandonedReports:"Abandoned Carts",
   returningCustomers:"Returning Customers",customReportBuilder:"Custom Report Builder",
   traffic: "Traffic report",
-  plan: "Active plan",plans:"Plans",
+  plans:"Plans",
   businessTemplates: "Business Templates",
   shipping: "Courier Configuration",
   payments: "Payment Gateways",

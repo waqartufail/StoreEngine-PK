@@ -45,7 +45,7 @@ assert.deepEqual(data.screens.map(r=>r.screen),manualScreenInventory.map(r=>r.sc
 assert.equal(data.screens.length,assertManualCertificationInventory().screens);
 const plansScope=sectionLearningProgress(data,"plans");
 assert.equal(plansScope.moduleId,"home");assert.equal(plansScope.current.total,3);assert.equal(plansScope.current.completed,0);
-assert.deepEqual(plansScope.screens.map(r=>r.screen),["dashboard","plan","plans"]);
+assert.deepEqual(plansScope.screens.map(r=>r.screen),["dashboard","plans"]);
 assert.deepEqual(resolveManualGuideMapping("plans").steps.map(s=>s.progressKey),["plans:0","plans:1","plans:2"]);
 assert.equal(data.certificates.length,30);
 console.log("Manual Guide scope: all "+data.screens.length+" screens, Plans checklist, isolated Products 14/14 progress and provider instance filtering passed.");
