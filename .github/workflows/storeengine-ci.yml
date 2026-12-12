@@ -120,6 +120,9 @@ jobs:
       - name: Verify subscription payment layout and button spacing
         working-directory: frontend
         run: node tests/subscriptionPaymentLayout.mjs && node tests/paymentIdentity.mjs && node tests/subscriptionEmbeddedFlow.mjs
+      - name: Verify platform support rich messages and ticket history
+        working-directory: frontend
+        run: node tests/supportTicketEditor.mjs
       - name: Verify permission tree draft and explicit save
         working-directory: frontend
         run: node tests/packagePermissionTree.mjs

@@ -43,7 +43,7 @@ async function access(s,b,user){
 export async function customerSupport(s,b,user=null,now=Date.now()){
  const policy=supportPolicy(s),op=b.operation;
  if(op==="info")return supportPublic(s);
- if(op==="list"){if(!user?.uid)fail("Sign in to list tickets.",401);return rows(s).filter(t=>t.uid===user.uid).slice(0,100).map(t=>{const p=projection(t,false,now);if(s.platformSupport){delete p.messages;delete p.history;}return p;});}
+ if(op==="list"){if(!user?.uid)fail("Sign in to list tickets.",401);return rows(s).filter(t=>t.uid===user.uid).slice(0,s.platformSupport?1000:100).map(t=>{const p=projection(t,false,now);if(s.platformSupport){delete p.messages;delete p.history;}return p;});}
  if(op==="create"){
   if(!policy.enabled)fail("Online support is unavailable.",409);
   if(!uuid(b.id)||!hex(b.key)||!uuid(b.messageId))fail("Invalid ticket request.");
