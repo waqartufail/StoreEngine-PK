@@ -5,6 +5,7 @@ import {sandboxMethods,sandboxAvailable,providerCheckoutMode} from "./sandboxPay
 // Merchant credentials are encrypted; platform encryption key stays in Worker secrets.
 export function gatewayConfig(state,shop,method,body){
  const target=shop||state;
+ if(shop&&!gatewayConfigurationAllowed(state,shop,"safepay")){if(method==="PUT")throw Object.assign(Error("Safepay is not enabled for your business country."),{status:409});return {configurationAllowed:false,enabled:false,connectionStatus:"Unavailable for business country"};}
  if(method==="PUT"){
   if(!["sandbox","live"].includes(body.environment)||typeof body.requestedEnabled!=="boolean")throw Object.assign(Error("Check gateway configuration."),{status:400});
   target.gatewayConfig={provider:"Safepay",environment:body.environment,requestedEnabled:body.requestedEnabled};
