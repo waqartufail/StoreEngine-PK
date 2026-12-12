@@ -1,3 +1,4 @@
+import {requestPasswordReset} from "./passwordRecovery.mjs";
 import {createOfflineSync,offlineEdit} from "./offlineSync.js";
 export function serviceOrigin() {
   // DEV Pages (including its previews) must never use a production API URL
@@ -96,37 +97,9 @@ export async function sendVerificationEmail(idToken) {
 }
 
 export async function sendPasswordReset(email) {
-  const apiKey = firebaseSettings().apiKey;
-  if (typeof apiKey !== "string" || !apiKey.trim())
-    throw Error("Firebase email/password login is not configured.");
-  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-    throw Error("Enter your email address to reset your password.");
-  let response;
-  try {
-    response = await fetch(
-      "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" + encodeURIComponent(apiKey),
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ requestType: "PASSWORD_RESET", email: email.trim() }),
-        signal: AbortSignal.timeout(15000),
-      }
-    );
-  } catch {
-    throw Error("Firebase Authentication is unreachable. Try again.");
-  }
-  // Deliberately do not reveal whether the address exists in Firebase.
-  if (!response.ok) {
-    const code = (await response.json().catch(() => ({}))).error?.message || "";
-    if (code.includes("OPERATION_NOT_ALLOWED") || code.includes("API_KEY_INVALID"))
-      throw Error("Check the Firebase Email/Password setup.");
-    if (response.status === 429 || code.includes("TOO_MANY_ATTEMPTS"))
-      throw Error("Please try again later.");
-    if(!["EMAIL_NOT_FOUND","USER_NOT_FOUND","USER_DISABLED"].includes(code))throw Error("Password reset could not be requested. Try again.");
-  }
-  return { message: "If this email has a Firebase account, you will receive a password reset link." };
+  return requestPasswordReset(email,{apiKey:firebaseSettings().apiKey});
 }
+
 
 export function requestOrigin(origin, hostname=globalThis.location?.hostname||"") {
   const test=hostname==="storeengine-dev-web.pages.dev"||hostname.endsWith(".storeengine-dev-web.pages.dev")?"dev":hostname==="storeengine-qa-web.pages.dev"||hostname.endsWith(".storeengine-qa-web.pages.dev")?"qa":"";
