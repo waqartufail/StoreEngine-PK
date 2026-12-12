@@ -1,3 +1,5 @@
+import {navigationAllowed} from "../../checkout-service/packageNavigation.mjs";
+import {featureAllowed} from "../../checkout-service/packageFeatures.mjs";
 import {AnalyticsTable} from "./AnalyticsTable";
 import React, { useEffect, useState } from "react";
 import { Activity, ArrowUpRight, Box, CreditCard, PackageCheck, ShieldCheck, Truck, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
@@ -51,18 +53,19 @@ function CarouselTile({slides, ...props}) {
 }
 const number = value => value?.toLocaleString() ?? "…";
 const planName = plan => plan || "Unassigned";
-export function Overview({settings,go}) {
+export function Overview({settings,go,packageAccess}) {
+  const allowed=page=>packageAccess!=null&&navigationAllowed(packageAccess,page);
   const {data,error} = useReport("/admin/overview",settings.brand.slug);
   const products = data?.products || [];
   const enabled = list => list.filter(x=>x.enabled).map(x=>x.name).join(" · ") || "None enabled";
   return <>{error && <p role="alert">{error}</p>}<div className="metricGrid">
-    <Tile label="Total orders" icon={PackageCheck} go={()=>go("orders")}><strong>{number(data?.totalOrders)}</strong><small>View order status</small></Tile>
-    <CarouselTile label="Products" icon={Box} go={()=>go("products")} slides={products.length ? products.map(p=><React.Fragment key={p.id}><strong>{p.name}</strong><small>Available stock · {number(p.stock)}</small></React.Fragment>) : [<strong key="empty">{data?"No products yet":"…"}</strong>]}/>
-    <CarouselTile label="Traffic" icon={Activity} go={()=>go("traffic")} slides={["Current traffic","Maximum traffic"].map((label,i)=><React.Fragment key={label}><strong>{number(i?data?.maximum:data?.current)}</strong><small>{label} · active sessions</small></React.Fragment>)}/>
-    <Tile label="Courier" icon={Truck} go={()=>go("shipping")}><strong>{enabled(settings.config.couriers)}</strong><small>Enabled courier services</small></Tile>
-    <Tile label="Payment" icon={CreditCard} go={()=>go("payments")}><strong>{enabled(settings.config.payments)}</strong><small>Enabled payment methods</small></Tile>
+    {allowed("orders")&&<Tile label="Total orders" icon={PackageCheck} go={()=>go("orders")}><strong>{number(data?.totalOrders)}</strong><small>View order status</small></Tile>}
+    {allowed("products")&&<CarouselTile label="Products" icon={Box} go={()=>go("products")} slides={products.length ? products.map(p=><React.Fragment key={p.id}><strong>{p.name}</strong><small>Available stock · {number(p.stock)}</small></React.Fragment>) : [<strong key="empty">{data?"No products yet":"…"}</strong>]}/>}
+    {allowed("traffic")&&<CarouselTile label="Traffic" icon={Activity} go={()=>go("traffic")} slides={["Current traffic","Maximum traffic"].map((label,i)=><React.Fragment key={label}><strong>{number(i?data?.maximum:data?.current)}</strong><small>{label} · active sessions</small></React.Fragment>)}/>}
+    {allowed("shipping")&&<Tile label="Courier" icon={Truck} go={()=>go("shipping")}><strong>{enabled(settings.config.couriers)}</strong><small>Enabled courier services</small></Tile>}
+    {allowed("payments")&&<Tile label="Payment" icon={CreditCard} go={()=>go("payments")}><strong>{enabled(settings.config.payments)}</strong><small>Enabled payment methods</small></Tile>}
     <Tile label="Active plan" icon={ShieldCheck} go={()=>go("plan")}><strong>{planName(settings.plan)}</strong><small>{settings.expiresAt?"Expires "+new Date(settings.expiresAt).toLocaleDateString():"View plan details"}</small></Tile>
-  </div><PinnedReports key={settings.brand.slug} go={go}/></>;
+  </div>{allowed("customReportBuilder")&&featureAllowed(packageAccess,"analytics.custom-reports")&&<PinnedReports key={settings.brand.slug} go={go}/>}</>;
 }
 
 function chartRows(days, group, month, year) {

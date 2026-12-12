@@ -139,8 +139,8 @@ const adminRoutes = {
   PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
 };
 
-function fail(message, status = 400) {
-  throw Object.assign(new Error(message), { status });
+function fail(message, status = 400, code) {
+  throw Object.assign(new Error(message), { status, code });
 }
 function splitJson(data) {
   const json = JSON.stringify(data);
@@ -755,8 +755,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p)fail("Payment unavailable.",404);return activateSubscription(d,shop,p,evidence,env);});
     }
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
-    if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403);
-    if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403);
+    if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
+    if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
     if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
     if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck","/admin/manual-progress","/admin/profile"].includes(api)&&!isStaffSession(session)){
@@ -1275,7 +1275,7 @@ const worker = {
       }
       if(url.pathname.startsWith("/api/v1/")){
         const requestId=crypto.randomUUID(),started=Date.now(),headers=new Headers({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Request-Id":requestId,"X-Buildzy-Environment":deploymentEnvironment});let key,target,status=500;
-        try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("API unavailable on customer domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);if(url.pathname==="/api/v1/openapi.json"&&request.method==="GET"){status=200;return Response.json(publicApiSpec(env.PAGES_ORIGIN||url.origin),{headers});}key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);await gate(key.store_id,true);key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);const quota=await reserveApiQuota(env.DB,key);headers.set("X-RateLimit-Limit",String(quota.limit));headers.set("X-RateLimit-Remaining",String(quota.remaining));headers.set("X-RateLimit-Reset",String(quota.reset));await throttle(env.DB,"public-api-tenant:"+key.store_id,key.tenantRate);target=apiTarget(url.pathname,request.method);if(!key.scopes.includes(target.scope))fail("API scope denied.",403);const body=target.write||target.body?await readBody(request,65536):{};const result=await transaction(env.DB,target.write,d=>{const shop=d.stores.find(s=>s.id===key.store_id);if(!active(shop))fail("Store unavailable.",403);return executePublicApi(d,shop,key,target,url.searchParams,body);},{id:key.store_id});status=200;return Response.json(result,{headers});}catch(e){status=Number.isInteger(e.status)?e.status:500;if(status===429||e.tenantMaintenance)headers.set("Retry-After","60");if(status===401)headers.set("WWW-Authenticate",'Bearer realm="Buildzy Public API"');return Response.json({error:{code:status,message:status===500?"API service unavailable.":e.message,requestId},...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});}finally{if(key)try{await logPublicApi(env.DB,key,requestId,request.method,target?.resource||"unknown",status,started);}catch{console.error("Public API audit unavailable");}}
+        try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("API unavailable on customer domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);if(url.pathname==="/api/v1/openapi.json"&&request.method==="GET"){status=200;return Response.json(publicApiSpec(env.PAGES_ORIGIN||url.origin),{headers});}key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);await gate(key.store_id,true);key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);const quota=await reserveApiQuota(env.DB,key);headers.set("X-RateLimit-Limit",String(quota.limit));headers.set("X-RateLimit-Remaining",String(quota.remaining));headers.set("X-RateLimit-Reset",String(quota.reset));await throttle(env.DB,"public-api-tenant:"+key.store_id,key.tenantRate);target=apiTarget(url.pathname,request.method);if(!key.scopes.includes(target.scope))fail("API scope denied.",403);const body=target.write||target.body?await readBody(request,65536):{};const result=await transaction(env.DB,target.write,d=>{const shop=d.stores.find(s=>s.id===key.store_id);if(!active(shop))fail("Store unavailable.",403);return executePublicApi(d,shop,key,target,url.searchParams,body);},{id:key.store_id});status=200;return Response.json(result,{headers});}catch(e){status=Number.isInteger(e.status)?e.status:500;if(status===429||e.tenantMaintenance)headers.set("Retry-After","60");if(status===401)headers.set("WWW-Authenticate",'Bearer realm="Buildzy Public API"');return Response.json({error:{code:status,message:status===500?"API service unavailable.":e.message,requestId},...(e.tenantMaintenance?{status:"tenant-maintenance"}:{}),...(e.code==="PACKAGE_FEATURE_DISABLED"?{code:e.code}:{})},{status,headers});}finally{if(key)try{await logPublicApi(env.DB,key,requestId,request.method,target?.resource||"unknown",status,started);}catch{console.error("Public API audit unavailable");}}
       }
 
       const revokeHook=url.pathname.match(/^\/api\/webhooks\/marketplace\/(meta|tiktok|ebay)(?:\/(sandbox))?$/);if(revokeHook){if(revokeHook[2]&&revokeHook[1]!=="ebay")fail("Unavailable.",404);if(env.MARKETPLACE_WEBHOOK_ORIGIN!==url.origin)fail("Webhook origin unavailable.",404);return await revocationWebhook(request,env,revokeHook[1],revokeHook[2]||"production");}
@@ -1290,7 +1290,7 @@ const worker = {
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);await gate(shop.id,request.method!=="GET");
         await ensurePackagePolicy(env.DB,env);
         const mediaGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(shop.plan||"").all()).results||[],shop.plan);
-        if(!mediaAllowed(mediaGrants))fail("Media access disabled for your current package.",403);
+        if(!mediaAllowed(mediaGrants))fail("Media access disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
         if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
@@ -1370,7 +1370,7 @@ const worker = {
           const packageShop=authorized(metadata,session);
           await ensurePackagePolicy(env.DB,env);
           const cachedGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(packageShop.plan||"").all()).results||[],packageShop.plan);
-          if(!routeAllowed(cachedGrants,url.pathname))fail("Functionality disabled for your current package.",403);
+          if(!routeAllowed(cachedGrants,url.pathname))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
           const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination);
           const confirmed=await readStoreModel(env.DB);
           if(cached&&confirmed&&JSON.stringify(metadata)===JSON.stringify(confirmed)){
