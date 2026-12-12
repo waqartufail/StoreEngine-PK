@@ -1,5 +1,5 @@
 import {renewalView,setRenewalPreference,renewalConfig,reviewRenewalMapping,saveRenewalMapping,reserveRenewal,contractAdapter,renewalStoreId,applyRenewalEvent} from "./subscriptionRenewal.mjs";
-import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,isUnsubmittedEmbedded,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -644,7 +644,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const mapping=await reviewRenewalMapping(state,b,env);return txn(true,d=>{saveRenewalMapping(d,mapping);return renewalConfig(d,env);});
     }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
-    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status==="discarded_sandbox"?"Cleared sandbox session":p.status,reference:p.transactionId||"",createdAt:p.createdAt,storeId:s.id,subscription:true,canClear:session.session_version===state.executive.email&&canDiscardSandboxSubscription(p,env)})))];
+    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status==="discarded_sandbox"?"Cleared sandbox session":isUnsubmittedEmbedded(p)?"Ready to pay — not submitted":p.status,reference:p.transactionId||"",createdAt:p.createdAt,storeId:s.id,subscription:true,canClear:session.session_version===state.executive.email&&canDiscardSandboxSubscription(p,env)})))];
     if(api==="/owner/subscription-payments"&&method==="POST"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Live connection required.",409);
@@ -767,11 +767,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
       if(["paid","closed_unpaid","discarded_sandbox"].includes(row.status))return subscriptionView(row,state);
       if(row.status!=="pending")fail("Payment requires Executive review.",409);
+      if(b.action==="cancelDraft"){if(!isUnsubmittedEmbedded(row)||!canDiscardSandboxSubscription(row,env))fail("Only an unsubmitted DEV sandbox session can be closed.",409);const evidence=await subscriptionEvidence(state,row,env);return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!isUnsubmittedEmbedded(p)||p.transactionId!==row.transactionId)fail("Payment changed.",409);return discardSandboxSubscription(p,evidence,env,"Admin");});}
       if(b.action==="resume"||b.action==="startEmbedded"){
         if(!subscriptionResumeModeMatches(state,row))fail("Checkout mode changed. Verify the existing payment first. A new session is allowed only after Safepay confirms cancellation or expiry.",409);
         if(row.checkoutMode==="embedded"||b.action==="startEmbedded"){
           if(!await subscriptionEmbeddedReady(state,row,env))fail("Existing card payment cannot be resumed safely. Verify payment status; do not pay again.",409);
-          if(b.action==="startEmbedded")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);p.embeddedSubmitted=true;return {started:true};});
+          if(b.action==="startEmbedded"){if(b.confirmPay!==true)fail("Explicit Pay confirmation required.",400);return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);if(shop.plan===p.plan&&p.plan!=="Trial"&&(!shop.expiresAt||Date.parse(shop.expiresAt)>Date.now()))fail("Plan already active.",409);p.embeddedSubmitted=true;p.submittedAt=new Date().toISOString();return {started:true};});}
         }
         return descriptor(row);
       }
