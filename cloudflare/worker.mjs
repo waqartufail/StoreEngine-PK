@@ -1,3 +1,4 @@
+import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
@@ -503,7 +504,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(api==="/registration-markets"&&method==="GET")return registrationMarkets(state);
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
   if (api === "/auth/owner/google" && method === "GET")
-    return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "" };
+    return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "", authOrigin:env.PAGES_ORIGIN||"",firebaseApiKey:env.FIREBASE_API_KEY||"" };
   if (api === "/auth/owner/google" && method === "POST") {
     await throttle(db, "executive-google", 40);
     const clientId = state.googleClientId || env.GOOGLE_CLIENT_ID;
@@ -980,7 +981,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
-  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/presence|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|wholesale|support|mobile-push|ai-shopper|ai-support|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
+  const match = api.match(/^\/stores\/([a-z0-9-]+)(?:\/(revision|seo|events|orders|traffic|affiliate-click|search-analytics|performance-event|cart-observation|newsletter|coupon|customer\/google-handoff|customer\/presence|customer\/account|customer\/history|customer\/addresses|customer\/payments|customer\/wishlist|customer\/rewards|customer\/marketing|wholesale|support|mobile-push|ai-shopper|ai-support|abandoned|gift-card|tracking|payment-status|payment-webhook|products\/\d+\/rating))?$/);
   if (!match) fail("Unavailable.", 404);
   const [, slug, action] = match;
   if (!active(bySlug(state, slug))) fail("Store unavailable.", 404);
@@ -1033,6 +1034,19 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(action==="cart-observation"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"cart-observation:"+shop.id,240);return recordCart(db,shop,b);}
   if(action==="performance-event"&&method==="POST"){const shop=bySlug(state,slug);if(!active(shop))fail("Store unavailable.",404);await throttle(db,"performance:"+shop.id,240);return recordPerformance(db,shop,b);}
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
+  if(action==="customer/google-handoff"&&method==="POST"){
+    const shop=bySlug(state,slug),origin=handoffOrigin(b.origin),host=origin?new URL(origin).hostname:"",addon=shop.domainAddon;
+    const entitled=selfService||addon?.license?.status==="Approved";
+    const primary=entitled?(addon?.domain?.status==="Active"?addon.domain.hostname:addon?.previousActive?.hostname||""):"";
+    const region=host?regionalHostRoute(state,host,selfService):null;
+    const allowed=active(shop)&&shop.brand.homepage?.customerAuth?.enabled!==false&&cleanCustomerAuth(shop.brand.homepage?.customerAuth).googleEnabled&&!!origin&&!!host&&((primary===host)||(region?.shop?.id===shop.id&&region.hostname===host));
+    if(!allowed)fail("Google sign-in is unavailable for this store domain.",403);
+    await throttle(db,"google-handoff:"+shop.id+":"+String(request.headers.get("CF-Connecting-IP")||"unknown").slice(0,80),30);
+    if(b.operation==="issue"){if(url.origin!==env.PAGES_ORIGIN)fail("Use the platform authentication gateway.",403);const user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!user.verified||user.provider!=="google.com")fail("Google identity could not be verified.",401);}
+    else if(b.operation==="redeem"){if(url.origin!==origin)fail("Return domain mismatch.",403);}
+    else fail("Invalid Google sign-in operation.",400);
+    return customerGoogleHandoff(db,{operation:b.operation,storeId:shop.id,origin,verifier:b.verifier,code:b.code,token:b.firebaseIdToken,allowed});
+  }
   if(action==="customer/presence"&&method==="POST"){const shop=bySlug(state,slug),user=await verifiedFirebaseUser(env,b.firebaseIdToken);if(!active(shop)||!user.verified||!googleCustomerAllowed(shop.brand.homepage?.customerAuth,user.provider)||!shop.customerAccounts?.some(a=>a.uid===user.uid))fail("Sign in to this store first.",401);await throttle(db,"presence:"+shop.id+":"+user.uid,12);const key=await tokenHash(b.firebaseIdToken);await extraPresenceTable(db);if(b.operation==="logout"){await db.prepare("DELETE FROM user_presence WHERE role=? AND store_id=? AND actor=? AND session_key=?").bind("customer",shop.id,user.uid,key).run();await recordActivity(db,"customer",shop.id,user.uid,"Logout");return {recorded:true};}const prior=await db.prepare("SELECT last_seen FROM user_presence WHERE role=? AND store_id=? AND actor=? AND session_key=?").bind("customer",shop.id,user.uid,key).first();if(!prior)await recordActivity(db,"customer",shop.id,user.uid,"Session observed");await extraPresence(db,"customer",shop.id,user.uid,key);return {recorded:true};}
   if (action==="customer/account" || action==="customer/history" || action==="customer/addresses" || action==="customer/payments" || action==="customer/wishlist" || action==="customer/rewards" || action==="customer/marketing") {
     if(method!=="POST")fail("Unavailable.",404);
@@ -1188,7 +1202,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(method==="GET"&&action==="seo"&&hostMarket){const shop=bySlug(state,slug),rule=shop.marketRules?.find(r=>r.country===hostMarket&&r.enabled);if(rule){result.products=(result.products||[]).filter(p=>marketProductAllowed(rule,p.id)).map(p=>({...p,salePrice:marketPrice(rule,p)}));}}
     if(method==="GET"&&!action&&result?.brand){result.regionalDomainCountry=hostMarket;const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
     if(method==="GET"&&!action&&result?.brand){const shop=bySlug(state,slug);result.aiShopperAvailable=await shopperEnabled(env,shop.id);result.aiSupportAvailable=await supportAIEnabled(env,shop);}
-    if(method==="GET"&&!action&&result?.brand)result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(state.googleClientId||env.GOOGLE_CLIENT_ID||""):"";
+    if(method==="GET"&&!action&&result?.brand){result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(state.googleClientId||env.GOOGLE_CLIENT_ID||""):"";result.brand.customerGoogleAuthOrigin=env.PAGES_ORIGIN||"";}
     return result;
   }
   fail("Unavailable.", 404);
