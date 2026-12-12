@@ -1,0 +1,17 @@
+import React,{useState} from "react";
+import {Store,ShieldCheck,Users,UserRound} from "lucide-react";
+import "./executiveUserTree.css";
+const time=v=>v?new Date(v).toLocaleString():"Not recorded";
+const norm=v=>String(v??"").toLowerCase();
+function Presence({online,lastSeenAt}){return <span className={"executivePresence "+(online?"online":"offline")}><i aria-hidden="true"/>{online?"Online":"Offline"}{!online&&<small> · Last online: {time(lastSeenAt)}</small>}</span>;}
+export default function ExecutiveUserTree({store:s,busy,onAdmin,onStaff}){
+ const [query,Q]=useState(""),[filter,F]=useState("all");
+ const staff=s.staff||[],roles=new Map((s.staffRoles||[]).map(r=>[r.id,{...r,staff:[]}]));
+ for(const u of staff){const id=u.roleId||"unassigned";if(!roles.has(id))roles.set(id,{id,name:u.roleName||"Unassigned",staff:[]});roles.get(id).staff.push(u);}
+ const matches=(u,r)=>[u.name,u.email,r.name,u.status].some(v=>norm(v).includes(norm(query)))&&(filter==="all"||(filter==="online"?u.online:!u.online));
+ const actions=u=>u.status==="Active"?["Suspend","Revoke"]:u.status==="Suspended"?["Activate","Revoke"]:u.status==="Invited"?["Revoke"]:u.status==="Revoked"?["Delete"]:[];
+ return <section className="panel form bzExecutiveUserTree"><h3>User & role tree</h3><div className="actions"><label>Search staff or role<input value={query} onChange={e=>Q(e.target.value)} placeholder="Name, email or role"/></label><label>Presence<select value={filter} onChange={e=>F(e.target.value)}><option value="all">All users</option><option value="online">Online</option><option value="offline">Offline</option></select></label></div>
+ <div className="bzTreeNode"><Store aria-hidden="true"/><div><strong>{s.name}</strong><small>{staff.length} sub-users · {staff.filter(u=>u.online).length} online</small></div></div>
+ <div className="bzTreeBranch"><div className="bzTreeNode"><ShieldCheck aria-hidden="true"/><div><strong>{s.adminName} — Primary Admin</strong><small>{s.email} · {s.adminAccountStatus||"Active"}</small><Presence online={s.adminOnline} lastSeenAt={s.lastSeenAt}/><div className="actions">{(s.adminAccountStatus==="Deleted"?[]:s.adminAccountStatus==="Suspended"?["Active","Deleted"]:["Suspended","Deleted"]).map(status=><button key={status} type="button" disabled={busy} onClick={()=>onAdmin(status)}>{status==="Active"?"Activate admin":status==="Suspended"?"Suspend admin":"Delete admin access"}</button>)}</div></div></div>
+ <div className="bzTreeBranch">{[...roles.values()].sort((a,b)=>a.name.localeCompare(b.name)).map(r=>{const rows=r.staff.filter(u=>matches(u,r));if(!rows.length&&(query||filter!=="all"))return null;return <details key={r.id} open className="bzTreeRole"><summary><Users aria-hidden="true"/><strong>{r.name}</strong><small>{rows.length}/{r.staff.length} users · {r.staff.filter(u=>u.online).length} online</small></summary><div className="bzTreeBranch">{rows.map(u=><div key={u.id} className="bzTreeNode"><UserRound aria-hidden="true"/><div><strong>{u.name}</strong><small>{u.email} · {u.status}</small><Presence online={u.online} lastSeenAt={u.lastSeenAt}/><div className="actions">{actions(u).map(action=><button key={action} type="button" disabled={busy} onClick={()=>onStaff(u,action)}>{action}</button>)}</div></div></div>)}{!rows.length&&<p>No sub-users assigned.</p>}</div></details>;})}{!roles.size&&<p>No roles or sub-users registered.</p>}{roles.size>0&&(query||filter!=="all")&&!staff.some(u=>matches(u,roles.get(u.roleId||"unassigned")))&&<p>No matching sub-users.</p>}</div></div></section>;
+}
