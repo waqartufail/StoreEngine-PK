@@ -1894,7 +1894,7 @@ function session(role, value) {
 
 // local/executives.js
 function executiveEmails(state, primary) {
-  return [primary, ...(state.executives || []).map((x) => x.email)];
+  return [primary, ...(state.executives || []).filter(x=>!["Suspended","Deleted"].includes(x.status)).map((x) => x.email)];
 }
 async function newExecutive(input) {
   const email = String(input.email || "").toLowerCase().trim();
@@ -1903,7 +1903,7 @@ async function newExecutive(input) {
   return { email, identity: await hash(input.password) };
 }
 function addExecutive(state, primary, entry) {
-  if (executiveEmails(state, primary).includes(entry.email)) throw Object.assign(Error("Executive already exists."), { status: 409 });
+  if (entry.email===primary||(state.executives||[]).some(x=>x.email===entry.email)) throw Object.assign(Error("Executive already exists."), { status: 409 });
   (state.executives ??= []).push(entry);
 }
 
