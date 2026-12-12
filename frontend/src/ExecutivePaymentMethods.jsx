@@ -1,4 +1,5 @@
 import PaymentIdentity from "./PaymentIdentity";
+import RecurringGatewayConfig from "./RecurringGatewayConfig";
 import React, { useEffect, useState } from "react";
 import { api, Message, useAction } from "./ui";
 
@@ -47,5 +48,6 @@ export default function ExecutivePaymentMethods() {
       <p className="muted">Hosted payments must use a public customer payment page, not an API endpoint. Do not enter card numbers, CVVs or secret API keys here. Manual methods require Executive verification. API checkout activates a plan only after the server verifies a matching capture.</p>
       <div className="actions"><button type="button" className="secondary" disabled={a.busy} onClick={()=>setRows(saved)}>Discard unsaved changes</button><button className="cta" type="submit" disabled={a.busy||JSON.stringify(saved)===JSON.stringify(rows)}>{a.busy ? "Saving…" : "Save payment methods"}</button></div>
     </form>}
+    <RecurringGatewayConfig/>
   </section>;
 }
