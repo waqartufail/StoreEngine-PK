@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {packageFeatures,packageGrants,featureAllowed,routeFeature,staffModuleFeature,mediaAllowed} from "./packageFeatures.mjs";
+import {packageFeatures,packageGrants,featureAllowed,routeFeature,routeAllowed,staffModuleFeature,mediaAllowed} from "./packageFeatures.mjs";
 test("plan grants remain isolated and revocation is reversible",()=>{
  const rows=[{plan:"Trial",feature:"products",enabled:0}];
- assert.equal(packageFeatures.length,15);
+ assert.equal(packageFeatures.filter(f=>!f.parent).length,15);
  assert.equal(featureAllowed(packageGrants(rows,"Trial"),"products"),false);
  assert.equal(featureAllowed(packageGrants(rows,"Monthly"),"products"),true);
  rows[0].enabled=1;
@@ -21,3 +21,5 @@ test("delegated staff access requires underlying module",()=>{
  assert.equal(mediaAllowed({design:false,products:false,marketing:false}),false);
  assert.equal(mediaAllowed({design:false,products:true,marketing:false}),true);
 });
+
+test("child grants are isolated, inherited and retained after parent revocation",()=>{const rows=[{plan:"Trial",feature:"products.warehouses",enabled:0},{plan:"Trial",feature:"products",enabled:0}];let g=packageGrants(rows,"Trial");assert.equal(routeAllowed(g,"/admin/products"),false);assert.equal(routeAllowed(g,"/admin/warehouses"),false);assert.equal(routeAllowed(packageGrants(rows,"Monthly"),"/admin/warehouses"),true);rows[1].enabled=1;g=packageGrants(rows,"Trial");assert.equal(routeAllowed(g,"/admin/products"),true);assert.equal(routeAllowed(g,"/admin/warehouses"),false);assert.equal(routeAllowed(g,"/api/admin/warehouses"),false);});
