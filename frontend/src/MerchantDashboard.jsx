@@ -52,7 +52,7 @@ function CarouselTile({slides, ...props}) {
     </div>}>{slides[i]}</Tile>;
 }
 const number = value => value?.toLocaleString() ?? "…";
-const planName = plan => plan || "Unassigned";
+const planName = plan => ["Launch","Momentum","Scale","Apex"].includes(plan)?plan:plan?"Previous subscription":"Unassigned";
 export function Overview({settings,go,packageAccess}) {
   const allowed=page=>packageAccess!=null&&navigationAllowed(packageAccess,page);
   const {data,error} = useReport("/admin/overview",settings.brand.slug);
@@ -64,7 +64,7 @@ export function Overview({settings,go,packageAccess}) {
     {allowed("traffic")&&<CarouselTile label="Traffic" icon={Activity} go={()=>go("traffic")} slides={["Current traffic","Maximum traffic"].map((label,i)=><React.Fragment key={label}><strong>{number(i?data?.maximum:data?.current)}</strong><small>{label} · active sessions</small></React.Fragment>)}/>}
     {allowed("shipping")&&<Tile label="Courier" icon={Truck} go={()=>go("shipping")}><strong>{enabled(settings.config.couriers)}</strong><small>Enabled courier services</small></Tile>}
     {allowed("payments")&&<Tile label="Payment" icon={CreditCard} go={()=>go("payments")}><strong>{enabled(settings.config.payments)}</strong><small>Enabled payment methods</small></Tile>}
-    <Tile label="Active plan" icon={ShieldCheck} go={()=>go("plan")}><strong>{planName(settings.plan)}</strong><small>{settings.expiresAt?"Expires "+new Date(settings.expiresAt).toLocaleDateString():"View plan details"}</small></Tile>
+    <Tile label="Plans" icon={ShieldCheck} go={()=>go("plans")}><strong>{planName(settings.plan)}</strong><small>{settings.expiresAt?"Expires "+new Date(settings.expiresAt).toLocaleDateString():"View plan details"}</small></Tile>
   </div>{allowed("customReportBuilder")&&featureAllowed(packageAccess,"analytics.custom-reports")&&<PinnedReports key={settings.brand.slug} go={go}/>}</>;
 }
 
