@@ -1,4 +1,4 @@
-import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches} from "./subscriptionPayments.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,hostedTokenDeadline} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -730,11 +730,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Subscription checkout requires a live connection.",409);
       if(method==="GET")return (accessShop.subscriptionPayments||[]).map(p=>subscriptionView(p,state)).reverse();
       await throttle(db,"subscription-payment:"+accessShop.id,20);
+      const descriptor=async row=>{const issuedAt=Date.now(),details=await subscriptionDescriptor(state,row,env);if(!details.checkoutUrl)return {...subscriptionView(row,state),...details};return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.transactionId!==row.transactionId)fail("Payment state changed. Refresh.",409);p.hostedTokenExpiresAt=hostedTokenDeadline(issuedAt);return {...subscriptionView(p,d),...details};});};
       if(b.action==="create"){
         const row=await txn(true,d=>reserveSubscription(d,authorized(d,session,true),b,env));
         let gatewaySession;try{gatewaySession=await createSubscriptionCheckout(state,row,env);}catch(e){await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status==="creating")p.status="review";});throw e;}
         const pending=await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status!=="creating")fail("Payment reservation changed.",409);p.transactionId=gatewaySession.transactionId;if(gatewaySession.providerShopperId)p.providerShopperId=gatewaySession.providerShopperId;p.status="pending";return {...p};});
-        return {...subscriptionView(pending),...await subscriptionDescriptor(state,pending,env)};
+        return descriptor(pending);
       }
       const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
       if(["paid","closed_unpaid"].includes(row.status))return subscriptionView(row,state);
@@ -745,10 +746,11 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
           if(!await subscriptionEmbeddedReady(state,row,env))fail("Existing card payment cannot be resumed safely. Verify payment status; do not pay again.",409);
           if(b.action==="startEmbedded")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);p.embeddedSubmitted=true;return {started:true};});
         }
-        return {...subscriptionView(row),...await subscriptionDescriptor(state,row,env)};
+        return descriptor(row);
       }
       if(b.action!=="verify")fail("Unknown payment action.",400);
       const evidence=await subscriptionEvidence(state,row,env);if(!evidence)return subscriptionView(row,state);
+      if(evidence.status==="pending")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.transactionId!==evidence.transactionId)fail("Payment state changed. Refresh.",409);if(p.status==="pending"){p.lastCheckedAt=new Date().toISOString();p.providerState=evidence.providerState;p.nextAction=evidence.nextAction;p.capturePresent=evidence.capturePresent;p.unstarted=evidence.unstarted;}return subscriptionView(p,d);});
       if(evidence.status==="closed_unpaid")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.transactionId!==evidence.transactionId)fail("Payment state changed. Refresh.",409);p.status="closed_unpaid";p.verifiedAt=new Date().toISOString();return subscriptionView(p,d);});
       return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p)fail("Payment unavailable.",404);return activateSubscription(d,shop,p,evidence,env);});
     }
