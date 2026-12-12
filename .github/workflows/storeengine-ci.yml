@@ -117,6 +117,9 @@ jobs:
       - name: Verify admin import and table alignment
         working-directory: frontend
         run: node tests/adminTableLayout.mjs
+      - name: Verify subscription payment layout and button spacing
+        working-directory: frontend
+        run: node tests/subscriptionPaymentLayout.mjs
       - name: Verify Buildzy Canvas launch and exit
         working-directory: frontend
         run: node tests/buildzyCanvas.mjs && node tests/canvasWorkspace.mjs && node tests/canvasIcons.mjs
