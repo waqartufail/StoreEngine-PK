@@ -1,3 +1,5 @@
+import PortalGoogleLogin from "./PortalGoogleLogin";
+import PasswordRecovery from "./PasswordRecovery";
 import WorkspaceHelp from "./WorkspaceHelp";
 import {ManualGuideMenu} from "./ManualGuide";
 import AIProviderSettings from "./AIProviderSettings";
@@ -30,7 +32,7 @@ import { api, Header, Field, Select, Message, useAction } from "./ui";
 export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
-  const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState("");
+  const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState(""),[recover,setRecover]=useState(null),[inviteCode,setInviteCode]=useState("");
   const [registrationMarkets,setRegistrationMarkets]=useState(null),[marketError,setMarketError]=useState("");
   const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
@@ -94,7 +96,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 dashboard.
               </p>
             )}
-            {challenge?<PortalMfaChallenge role={role} challenge={challenge} onSuccess={onLogin} onCancel={()=>setChallenge(null)}/>:<form className="form" onSubmit={(e) => submit(e, false)}>
+            {recover!==null?<PasswordRecovery initialEmail={recover} onBack={()=>setRecover(null)}/>:challenge?<PortalMfaChallenge role={role} challenge={challenge} onSuccess={onLogin} onCancel={()=>setChallenge(null)}/>:<form className="form" onSubmit={(e) => submit(e, false)}>
               <Field
                 label="Email"
                 name="email"
@@ -113,15 +115,15 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 autoComplete="current-password"
                 required
               />
-              {admin&&firebase&&<><Field label="Staff invitation code (first sign-in only)" name="inviteCode" maxLength="64" autoComplete="off"/><button type="button" className="secondary" disabled={a.busy} onClick={createStaffLogin}>Create invited staff sign-in</button></>}
+              {admin&&firebase&&<><Field label="Staff invitation code (first sign-in only)" name="inviteCode" maxLength="64" autoComplete="off" value={inviteCode} onChange={e=>setInviteCode(e.target.value)}/><button type="button" className="secondary" disabled={a.busy} onClick={createStaffLogin}>Create invited staff sign-in</button></>}
               <button disabled={a.busy} className="cta">
                 Sign in
               </button>
-              {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={resetPassword}>
+              {firebase && <button type="button" className="secondary" disabled={a.busy} onClick={e=>{setRecover(e.currentTarget.closest("form")?.elements.namedItem("email")?.value||"");a.setMessage("");}}>
                 Forgot password? Send reset email
               </button>}
             </form>}
-            <ExecutiveGoogleLogin onSuccess={async()=>{if(admin) location.assign(executiveUrl()); else await onLogin();}}/>
+            {recover===null&&!challenge&&(firebase?<PortalGoogleLogin role={role} onSuccess={onLogin} inviteCode={inviteCode} disabled={a.busy}/>:!admin?<ExecutiveGoogleLogin onSuccess={onLogin}/>:null)}
             {admin && <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(true);}}>New here? Create your store →</button>}
           </section>}
           {admin && register && (
