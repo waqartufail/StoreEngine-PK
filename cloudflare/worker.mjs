@@ -304,7 +304,7 @@ async function storePresence(db,stores,state){
     const online=Boolean(shop&&active(shop)&&!["Suspended","Deleted"].includes(shop.adminAccountStatus)&&history.some(r=>r.session_version===shop.sessionVersion&&r.online));
     const primary=history.filter(r=>!staffIdFromVersion(r.session_version));
     const lastSeen=Math.max(0,...primary.map(r=>r.last_seen||0)),lastLogout=Math.max(0,...primary.map(r=>r.last_logout||0));
-    return {...s,adminAccountStatus:shop?.adminAccountStatus||"Active",staff:shop?staffPresence(shop,history):[],staffRevision:shop?staffView(shop).revision:null,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
+    return {...s,adminAccountStatus:shop?.adminAccountStatus||"Active",staff:shop?staffPresence(shop,history):[],staffRoles:shop?staffView(shop).roles.map(r=>({id:r.id,name:r.name})):[],staffRevision:shop?staffView(shop).revision:null,adminOnline:online,lastSeenAt:lastSeen?new Date(lastSeen).toISOString():null,lastLogoutAt:lastLogout?new Date(lastLogout).toISOString():null};
   });
 }
 function staffPresence(shop,history){return staffView(shop).staff.map(r=>{const matches=history.filter(h=>staffIdFromVersion(h.session_version)===r.id);const last=Math.max(0,...matches.map(h=>Math.max(h.last_seen||0,h.last_logout||0)));return {id:r.id,name:r.name,email:r.email,roleId:r.roleId,roleName:staffView(shop).roles.find(x=>x.id===r.roleId)?.name||"Unassigned",status:r.status,online:active(shop)&&matches.some(h=>h.online&&!!staffPrincipal(shop,{role:"admin",store_id:shop.id,session_version:h.session_version})),lastSeenAt:last?new Date(last).toISOString():null};});}
