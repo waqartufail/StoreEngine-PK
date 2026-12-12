@@ -10,6 +10,8 @@ const presets=[
  ["US","United States","USD","America/New_York","+1",["en"]],
  ["IN","India","INR","Asia/Kolkata","+91",["en","hi"]]
 ];
+const extraPresets=state=>(state?.globalMarkets||[]).filter(r=>r.custom===true&&!presets.some(p=>p[0]===r.country)).map(r=>[r.country,r.name,r.currency,r.timeZone,r.phoneCode,r.languages]);
+const marketPresets=state=>[...presets,...extraPresets(state)];
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 export const businessCountry=shop=>shop?.businessCountry||"PK";
 export const regionalCourierCatalog=Object.freeze([
@@ -23,7 +25,7 @@ export function regionalCourierId(name){
  return regionalCourierCatalog.some(c=>c.id===n)?n:"custom";
 }
 export function allowedCourierIds(state,country){
- if(!presets.some(p=>p[0]===country))return [];
+ if(!marketPresets(state).some(p=>p[0]===country))return [];
  const saved=state?.globalMarkets?.find(r=>r.country===country)?.couriers;
  return Array.isArray(saved)?[...new Set(saved.filter(id=>regionalCourierCatalog.some(c=>c.id===id)))]:country==="PK"?["postex","tcs","leopards","mp","dhl","fedex","ups","aramex","custom"]:[];
 }
@@ -60,7 +62,7 @@ export function validateRegionalCourierSettings(state,shop,config){
 }
 export const regionalMarketplaceCatalog=Object.freeze([{id:"daraz",name:"Daraz"},{id:"amazon",name:"Amazon"},{id:"ebay",name:"eBay"},{id:"tiktok",name:"TikTok Shop"}]);
 export function allowedMarketplaceIds(state,country){
- if(!presets.some(p=>p[0]===country))return [];
+ if(!marketPresets(state).some(p=>p[0]===country))return [];
  const saved=state?.globalMarkets?.find(r=>r.country===country)?.marketplaces;
  // Preserve existing Pakistan marketplace capabilities; permissions do not certify seller eligibility.
  return Array.isArray(saved)?[...new Set(saved.filter(id=>regionalMarketplaceCatalog.some(c=>c.id===id)))]:country==="PK"?regionalMarketplaceCatalog.map(c=>c.id):[];
@@ -75,7 +77,7 @@ export function requireRegionalDispatch(state,shop,order){
 const pakistanGateways=["safepay","jazzcash","easypaisa","custom"];
 // Configuration permission is distinct from a reviewed, executable checkout adapter.
 export function allowedGatewayIds(state,country){
- if(!presets.some(p=>p[0]===country))return [];
+ if(!marketPresets(state).some(p=>p[0]===country))return [];
  const saved=state?.globalMarkets?.find(r=>r.country===country)?.paymentGateways;
  return Array.isArray(saved)?[...new Set(saved.filter(x=>typeof x==="string"&&catalogEntry(x)))]:country==="PK"?[...pakistanGateways]:[];
 }
@@ -86,7 +88,7 @@ export function merchantGatewayCatalog(state,shop){
 }
 const checklist=["payments","couriers","currency","subscription","tax","addresses","localization","compliance","endToEnd"];
 export function globalMarkets(state){
- return presets.map(([country,name,currency,timeZone,phoneCode,languages])=>{
+ return marketPresets(state).map(([country,name,currency,timeZone,phoneCode,languages])=>{
   const saved=state.globalMarkets?.find(r=>r.country===country);
   const runtimeSupported=country==="PK";
   return {country,name,currency,timeZone,phoneCode,languages,runtimeSupported,deliveryCountries:Array.isArray(saved?.deliveryCountries)?saved.deliveryCountries:null,paymentGateways:allowedGatewayIds(state,country),couriers:allowedCourierIds(state,country),marketplaces:allowedMarketplaceIds(state,country),registrationOpen:runtimeSupported&&(saved?.registrationOpen??true),readiness:Object.fromEntries(checklist.map(k=>[k,saved?.readiness?.[k]===true])),notes:saved?.notes||"",storeCount:(state.stores||[]).filter(s=>businessCountry(s)===country).length};
@@ -99,6 +101,13 @@ export function requireRegistrationMarket(state,country){
  return market;
 }
 export function saveGlobalMarket(state,body){
+ if(body.action==="Add"){const country=String(body.country||"").trim().toUpperCase(),currency=String(body.currency||"").trim().toUpperCase(),name=String(body.name||"").trim(),timeZone=String(body.timeZone||"").trim(),phoneCode=String(body.phoneCode||"").trim(),languages=Array.isArray(body.languages)?[...new Set(body.languages.map(x=>String(x).trim().toLowerCase()).filter(Boolean))]:[];
+ if(!/^[A-Z]{2}$/.test(country)||["XX","ZZ","EU","UN","T1"].includes(country)||!name||name.length>100||!/^[A-Z]{3}$/.test(currency)||!/^\\+[1-9][0-9]{0,3}$/.test(phoneCode)||!languages.length||languages.length>15||languages.some(x=>! /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2}$/.test(x)))fail("Check country code, name, currency, phone prefix and languages.");
+ if(marketPresets(state).some(p=>p[0]===country))fail("Market already exists.",409);
+ try{new Intl.DateTimeFormat("en",{timeZone});if(!timeZone)throw Error();if(typeof Intl.supportedValuesOf==="function"&&!Intl.supportedValuesOf("currency").includes(currency))throw Error();}catch{fail("Enter a valid currency and IANA time zone.");}
+ if(body.registrationOpen===true)fail("New market must remain closed until runtime certification.",409);
+ (state.globalMarkets??=[]).push({custom:true,country,name,currency,timeZone,phoneCode,languages,registrationOpen:false,deliveryCountries:null,paymentGateways:[],couriers:[],marketplaces:[],notes:"",readiness:Object.fromEntries(checklist.map(k=>[k,false]))});return globalMarkets(state);
+ }
  const existing=globalMarkets(state).find(m=>m.country===body.country);
  if(!existing||typeof body.registrationOpen!=="boolean"||typeof body.notes!=="string"||body.notes.length>2000||!body.readiness||checklist.some(k=>typeof body.readiness[k]!=="boolean"))fail("Check global market configuration.");
  if(body.registrationOpen&&!existing.runtimeSupported)fail("Country runtime is not certified. Registration must remain closed.",409);
@@ -109,7 +118,7 @@ export function saveGlobalMarket(state,body){
  const marketplaces=body.marketplaces??existing.marketplaces;
  if(!Array.isArray(marketplaces)||marketplaces.length>regionalMarketplaceCatalog.length||new Set(marketplaces).size!==marketplaces.length||marketplaces.some(id=>!regionalMarketplaceCatalog.some(c=>c.id===id)))fail("Invalid marketplace selection.");
  const delivery=body.deliveryCountries===undefined?existing.deliveryCountries:body.deliveryCountries;if(delivery!==null&&(!Array.isArray(delivery)||delivery.length>250||new Set(delivery).size!==delivery.length||delivery.some(c=>typeof c!=="string"||!/^[A-Z]{2}$/.test(c))))fail("Invalid delivery country policy.");
- const record={country:existing.country,deliveryCountries:delivery,paymentGateways:[...ids],couriers:[...couriers],marketplaces:[...marketplaces],registrationOpen:body.registrationOpen,notes:body.notes.trim(),readiness:Object.fromEntries(checklist.map(k=>[k,body.readiness[k]]))};
+ const previous=state.globalMarkets?.find(m=>m.country===existing.country);const record={...(previous?.custom?{custom:true,name:previous.name,currency:previous.currency,timeZone:previous.timeZone,phoneCode:previous.phoneCode,languages:previous.languages}:{}),country:existing.country,deliveryCountries:delivery,paymentGateways:[...ids],couriers:[...couriers],marketplaces:[...marketplaces],registrationOpen:body.registrationOpen,notes:body.notes.trim(),readiness:Object.fromEntries(checklist.map(k=>[k,body.readiness[k]]))};
  state.globalMarkets=[...(state.globalMarkets||[]).filter(m=>m.country!==record.country),record];
  return globalMarkets(state);
 }
