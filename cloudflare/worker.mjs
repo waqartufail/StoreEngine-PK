@@ -2,6 +2,7 @@ import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscript
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
+import {ensurePackagePolicy,savePackageChanges} from "./packagePolicy.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
@@ -549,10 +550,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Package features require a live connection.",409);
       const plans=availablePlanNames(state);
-      await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+      await ensurePackagePolicy(db,env);
       if(method==="PUT"){
-        if(!plans.includes(b.plan)||!packageFeatures.some(f=>f.key===b.feature)||typeof b.enabled!=="boolean")fail("Invalid package feature configuration.",400);
-        await db.prepare("INSERT INTO package_feature_policy(plan,feature,enabled) VALUES(?,?,?) ON CONFLICT(plan,feature) DO UPDATE SET enabled=excluded.enabled").bind(b.plan,b.feature,Number(b.enabled)).run();
+        await savePackageChanges(db,plans,b.changes??[{plan:b.plan,feature:b.feature,enabled:b.enabled}]);
       }
       const rows=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];
       return {plans:plans.map(name=>({name,features:packageGrants(rows,name)})),features:packageFeatures};
@@ -724,7 +724,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
       (method === "PUT" && api === "/admin/plans") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method));
     const accessShop=authorized(state, session, renewal);
-    await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+    await ensurePackagePolicy(db,env);
     if(api==="/admin/subscription-payments"&&["GET","POST"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Subscription checkout requires a live connection.",409);
@@ -760,7 +760,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
     if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck","/admin/manual-progress","/admin/profile"].includes(api)&&!isStaffSession(session)){
-      await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+      await ensurePackagePolicy(db,env);
       const setting=await db.prepare("SELECT enabled FROM package_feature_policy WHERE plan=? AND feature='certificates'").bind(accessShop.plan||"").first();
       certificatePaid=accessShop.status==="Active"&&setting?.enabled!==0&&(!accessShop.expiresAt||Date.parse(accessShop.expiresAt)>Date.now());
     }
@@ -1288,7 +1288,7 @@ const worker = {
         if(session?.role!=="admin")fail("Please sign in.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);await gate(shop.id,request.method!=="GET");
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+        await ensurePackagePolicy(env.DB,env);
         const mediaGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(shop.plan||"").all()).results||[],shop.plan);
         if(!mediaAllowed(mediaGrants))fail("Media access disabled for your current package.",403);
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
@@ -1368,7 +1368,7 @@ const worker = {
         const metadata=await readStoreModel(env.DB);
         if(metadata){
           const packageShop=authorized(metadata,session);
-          await env.DB.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+          await ensurePackagePolicy(env.DB,env);
           const cachedGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(packageShop.plan||"").all()).results||[],packageShop.plan);
           if(!routeAllowed(cachedGrants,url.pathname))fail("Functionality disabled for your current package.",403);
           const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination);

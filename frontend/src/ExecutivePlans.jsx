@@ -1,18 +1,15 @@
+import PackagePermissionTree from "./PackagePermissionTree";
 import React, {useState,useEffect} from "react";
 import {api,Field,Message,useAction} from "./ui";
 export default function ExecutivePlans({plans,reload}) {
   const [name,setName] = useState(""), [days,setDays] = useState(30),[fee,setFee]=useState(""),[description,setDescription]=useState(""),[unlimited,setUnlimited]=useState(false),[editing,setEditing]=useState(false),[catalog,setCatalog]=useState([]);
 
   const readCatalog=async()=>setCatalog(await api("/owner/fees"));
-  useEffect(()=>{readCatalog().catch(e=>setFeatureError(e.message));},[]);
+  useEffect(()=>{readCatalog().catch(e=>a.setMessage(e.message));},[]);
   const reset=()=>{setName("");setDays(30);setUnlimited(false);setFee("");setDescription("");setEditing(false);};
   const edit=p=>{setName(p.name);setDays(p.days??(p.name==="Yearly"?365:30));setUnlimited(p.name==="Lifetime"&&!p.days);setFee(p.fee??"");setDescription(p.description||"");setEditing(true);};
   const remove=p=>{if(!window.confirm("Delete unused plan "+p.name+"?"))return;a.run(async()=>{await api("/owner/plans","DELETE",{name:p.name,confirm:true});await reload();await readCatalog();reset();a.setMessage("Plan deleted.");});};
   const a=useAction();
-  const [expandedFeatures,setExpandedFeatures]=useState([]),[featureSearch,setFeatureSearch]=useState("");
-  const [features,setFeatures]=useState(null),[featureError,setFeatureError]=useState(""),[saving,setSaving]=useState(false);
-  useEffect(()=>{let live=true;api("/owner/package-features").then(data=>{if(live)setFeatures(data)}).catch(e=>{if(live)setFeatureError(e.message)});return()=>{live=false};},[plans]);
-  async function toggle(plan,feature,enabled){setSaving(true);setFeatureError("");try{setFeatures(await api("/owner/package-features","PUT",{plan,feature,enabled}));}catch(e){setFeatureError(e.message);}finally{setSaving(false);}}
   async function save(e) {
     e.preventDefault();
     await a.run(async()=>{
@@ -27,5 +24,5 @@ export default function ExecutivePlans({plans,reload}) {
     {name==="Lifetime"&&<label><input type="checkbox" checked={unlimited} onChange={e=>setUnlimited(e.target.checked)}/> No expiry</label>}{!(name==="Lifetime"&&unlimited)&&<Field label="Duration in days" type="number" min="1" max="3650" required value={days} onChange={e=>setDays(e.target.value)}/>}
     <Field label="Plan fee (PKR)" type="number" min="0" max="10000000" step=".01" required={!editing} readOnly={name==="Trial"} value={name==="Trial"?0:fee} onChange={e=>setFee(e.target.value)}/>
     <label>Description<textarea rows={3} maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)}/></label>
-    <div className="actions"><button className="cta" disabled={a.busy}>{editing?"Save changes":"Add plan"}</button><button type="button" onClick={reset}>New / Clear</button></div></form><Message text={a.message}/><section className="panel form"><h2>Feature Permissions</h2><p>Configure main features and individual sub-features for each plan. Disabling a main feature blocks its children without erasing their saved settings. Changes apply to active subscriptions.</p><div className="actions"><label>Search features<input value={featureSearch} onChange={e=>setFeatureSearch(e.target.value)} placeholder="Feature or sub-feature"/></label><button type="button" className="secondary" onClick={()=>setExpandedFeatures(features?.features.filter(f=>!f.parent).map(f=>f.key)||[])}>Expand all</button><button type="button" className="secondary" onClick={()=>setExpandedFeatures([])}>Collapse all</button></div><Message text={featureError}/>{features&&<div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Feature</th>{features.plans.map(p=><th key={p.name}>{p.name==="Trial"?"Free Trial":p.name}</th>)}</tr></thead><tbody>{features.features.filter(f=>{const q=featureSearch.trim().toLowerCase(),parent=features.features.find(x=>x.key===f.parent);return q?f.label.toLowerCase().includes(q)||parent?.label.toLowerCase().includes(q)||!f.parent&&features.features.some(x=>x.parent===f.key&&x.label.toLowerCase().includes(q)):!f.parent||expandedFeatures.includes(f.parent);}).map(f=><tr key={f.key} style={{background:f.parent?undefined:"var(--soft)"}}><td style={{paddingInlineStart:f.parent?32:12}}>{f.parent?<span>↳ {f.label}</span>:<button type="button" className="secondary" aria-expanded={expandedFeatures.includes(f.key)||!!featureSearch} onClick={()=>setExpandedFeatures(old=>old.includes(f.key)?old.filter(x=>x!==f.key):[...old,f.key])}>{expandedFeatures.includes(f.key)?"−":"+"} {f.label} ({features.features.filter(x=>x.parent===f.key).length})</button>}</td>{features.plans.map(p=>{const locked=f.parent&&p.features[f.parent]===false;return <td key={p.name} style={{textAlign:"center"}}><input type="checkbox" aria-label={p.name+" "+f.label} checked={!locked&&p.features[f.key]!==false} disabled={saving||locked} onChange={e=>toggle(p.name,f.key,e.target.checked)}/>{locked&&<small style={{display:"block"}}>Parent disabled</small>}</td>;})}</tr>)}</tbody></table></div>}</section></section>;
+    <div className="actions"><button className="cta" disabled={a.busy}>{editing?"Save changes":"Add plan"}</button><button type="button" onClick={reset}>New / Clear</button></div></form><Message text={a.message}/><PackagePermissionTree plans={plans}/></section>;
 }

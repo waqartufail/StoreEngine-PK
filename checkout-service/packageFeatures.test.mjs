@@ -23,3 +23,6 @@ test("delegated staff access requires underlying module",()=>{
 });
 
 test("child grants are isolated, inherited and retained after parent revocation",()=>{const rows=[{plan:"Trial",feature:"products.warehouses",enabled:0},{plan:"Trial",feature:"products",enabled:0}];let g=packageGrants(rows,"Trial");assert.equal(routeAllowed(g,"/admin/products"),false);assert.equal(routeAllowed(g,"/admin/warehouses"),false);assert.equal(routeAllowed(packageGrants(rows,"Monthly"),"/admin/warehouses"),true);rows[1].enabled=1;g=packageGrants(rows,"Trial");assert.equal(routeAllowed(g,"/admin/products"),true);assert.equal(routeAllowed(g,"/admin/warehouses"),false);assert.equal(routeAllowed(g,"/api/admin/warehouses"),false);});
+
+import {navigationAllowed,navigationKey,adminMenuGroups} from "./packageNavigation.mjs";
+test("menu permissions retain core account access and follow saved navigation and API grants",()=>{const g=packageGrants([{plan:"Trial",feature:navigationKey("productSeo"),enabled:0},{plan:"Trial",feature:"products.warehouses",enabled:0}],"Trial");assert.equal(navigationAllowed(g,"productSeo"),false);assert.equal(navigationAllowed(g,"storeSeo"),true);assert.equal(navigationAllowed(g,"warehouses"),false);assert.equal(navigationAllowed(g,"dashboard"),true);assert.equal(navigationAllowed(g,"plan"),true);assert.equal(adminMenuGroups.length,15);});

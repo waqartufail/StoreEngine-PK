@@ -1,0 +1,22 @@
+.bzPermissionTree{display:grid;gap:16px;min-width:0;margin-top:22px;color:var(--ink)}
+.bzPermissionTree header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.bzPermissionTree h2{display:flex;align-items:center;gap:9px;margin:0 0 6px}.bzPermissionTree p{margin:0;line-height:1.5}
+.bzPermissionStatus{padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font-weight:650}
+.bzPermissionHint{color:var(--muted);font-size:.88rem}
+.bzPermissionToolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bzPermissionToolbar label{display:flex;align-items:center;gap:8px;flex:1;min-width:min(100%,220px)}.bzPermissionToolbar input{width:100%;min-width:0}
+.bzPermissionScroll{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:14px;min-width:0}
+.bzPermissionMatrix{width:100%;min-width:660px;border-collapse:separate;border-spacing:0;text-align:start;color:var(--ink)}
+.bzPermissionMatrix th,.bzPermissionMatrix td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.bzPermissionMatrix th{position:sticky;top:0;background:var(--surface);z-index:2;text-align:center}
+.bzPermissionMatrix th:first-child{text-align:start;min-width:250px}
+.bzPermissionMatrix th button{display:block;margin:7px auto 0;font-size:.76rem;padding:5px 8px}
+.bzPermissionMatrix td:not(:first-child){text-align:center;min-width:100px}
+.bzPermissionMatrix tr[data-depth="0"]{background:var(--soft);font-weight:750}
+.bzPermissionMatrix tr[data-depth="1"]{background:color-mix(in srgb,var(--soft) 35%,var(--surface))}
+.bzPermissionNode{display:flex;align-items:center;gap:8px;min-width:0;overflow-wrap:anywhere}
+.bzPermissionNode small{display:block;color:var(--muted);font-size:.72rem;font-weight:400}
+.bzPermissionNode .bzPermissionExpand{display:grid;place-items:center;padding:4px;min-width:28px;min-height:28px;margin:0}.bzPermissionIndent{width:28px;flex:none}
+.bzPermissionMatrix input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.bzPermissionActions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;padding-top:8px;margin:0}
+.bzPermissionActions>div{margin-inline-end:auto;color:var(--muted)}.bzPermissionActions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin:0}
+@media(max-width:600px){.bzPermissionActions>div{width:100%}.bzPermissionActions button{flex:1}.bzPermissionToolbar label{flex-basis:100%}}
