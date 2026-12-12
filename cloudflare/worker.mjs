@@ -1,3 +1,4 @@
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -632,7 +633,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);const p=state.paymentProviders?.find(x=>x.id===b.id&&!x.removedAt);if(!p)fail("Provider unavailable.",404);const snapshot=JSON.stringify(p);let result;try{result=await testPaymentProvider(state,null,b,env);}catch(e){await txn(true,d=>{const current=d.paymentProviders?.find(x=>x.id===b.id);if(current&&JSON.stringify(current)===snapshot)current.connectionVerifiedAt=null;});throw e;}await txn(true,d=>{const current=d.paymentProviders?.find(x=>x.id===b.id);if(!current||JSON.stringify(current)!==snapshot)fail("Gateway configuration changed. Retest.",409);current.connectionVerifiedAt=result.checkedAt;});return result;}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
-    if(api==="/owner/payment-history"&&method==="GET")return paymentHistory(state,null);
+    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:"Safepay ("+p.environment+")",amount:p.fee,status:p.status==="paid"?"Verified capture":p.status,reference:p.transactionId||"",createdAt:p.createdAt})))];
     if(api==="/owner/plans"&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);
     if(method!=="GET"&&/^\/owner\/stores\/\d+$/.test(api)&&session.session_version!==state.executive.email)fail("Primary Executive required for store lifecycle changes.",403);
     const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
@@ -716,9 +717,28 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   }
   if (api.startsWith("/admin/")) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
-      (method === "PUT" && api === "/admin/plans");
+      (method === "PUT" && api === "/admin/plans") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method));
     const accessShop=authorized(state, session, renewal);
     await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+    if(api==="/admin/subscription-payments"&&["GET","POST"].includes(method)){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Subscription checkout requires a live connection.",409);
+      if(method==="GET")return (accessShop.subscriptionPayments||[]).map(subscriptionView).reverse();
+      await throttle(db,"subscription-payment:"+accessShop.id,20);
+      if(b.action==="create"){
+        const row=await txn(true,d=>reserveSubscription(d,authorized(d,session,true),b,env));
+        let tracker;try{tracker=await createSubscriptionCheckout(state,row,env);}catch(e){await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status==="creating")p.status="review";});throw e;}
+        const pending=await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status!=="creating")fail("Payment reservation changed.",409);p.transactionId=tracker;p.status="pending";return {...p};});
+        return {...subscriptionView(pending),...await subscriptionDescriptor(state,pending,env)};
+      }
+      const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
+      if(row.status==="paid")return subscriptionView(row);
+      if(row.status!=="pending")fail("Payment requires Executive review.",409);
+      if(b.action==="resume")return {...subscriptionView(row),...await subscriptionDescriptor(state,row,env)};
+      if(b.action!=="verify")fail("Unknown payment action.",400);
+      const evidence=await subscriptionEvidence(state,row,env);if(!evidence)return subscriptionView(row);
+      return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p)fail("Payment unavailable.",404);return activateSubscription(d,shop,p,evidence,env);});
+    }
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
     if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403);
     if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403);
@@ -978,6 +998,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       });
     }
     const result=await txn(method !== "GET", (d) => {const shop=authorized(d,session,renewal);if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);});
+    if(api==="/admin/plans"&&method==="GET")return {...result,paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
