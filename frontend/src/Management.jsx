@@ -134,6 +134,10 @@ export function Admin({ settings, refresh, logout }) {
   const canvasLauncher=useRef(null),canvasScroll=useRef(null),studioMenu=useRef(null);
   const canvasAction=useAction();
   const [tab, setTab] = useState(certificateDetail?"profile":new URLSearchParams(location.search).get("developer_auth")==="1"?"developerCenter":tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
+  const [packageAccess,setPackageAccess]=useState(null);
+  useEffect(()=>{let live=true;const read=()=>api("/admin/package-access").then(v=>{if(live)setPackageAccess(v)}).catch(()=>{});read();const t=setInterval(read,30000);return()=>{live=false;clearInterval(t)};},[settings.brand.slug]);
+  const tabAllowed=key=>{const group=menuGroups.find(g=>g.items.includes(key))?.id;const feature=key==="staffAccess"?"staff":key==="mobileApp"?"mobile":group==="launch"?"design":group;return packageAccess?.[feature]!==false;};
+  useEffect(()=>{if(!tabAllowed(tab)){setTab("dashboard");setTabLocation("dashboard");setCanvasOpen(false);}},[packageAccess,tab]);
   const studioView=Object.hasOwn(studioViewByTab,tab)?studioViewByTab[tab]:null;
   const [expanded,setExpanded]=useState(()=>[menuGroups.find(g=>g.items.includes(paymentTab(currentTab())))?.id||"home"]);
   const [paymentProviders,setPaymentProviders]=useState([]);
@@ -285,6 +289,7 @@ export function Admin({ settings, refresh, logout }) {
   }
   function go(key) {
     if(certificateDetail){location.assign(location.pathname+"#"+key);return;}
+    if(!tabAllowed(paymentTab(key)))return;
     const destination=key,channel=channelId(key);setSelectedChannel(channel);
     key=paymentTab(key);
     if(domainData&&["domainPayment","domainConfig"].includes(key))key=domainTab;
@@ -309,7 +314,7 @@ export function Admin({ settings, refresh, logout }) {
         <nav id="merchant-navigation" className="merchantNav" data-open={menuOpen}>
           {menuGroups.map(({id:groupId,name,Icon,items})=>{
             const isOpen=expanded.includes(groupId);
-            const visibleItems=groupId==="domains"?[domainTab]:items;
+            const visibleItems=(groupId==="domains"?[domainTab]:items).filter(tabAllowed);if(!visibleItems.length)return null;
             const selected=visibleItems.includes(id?"orders":tab);
             return <div className="merchantNavGroup" key={groupId} data-module={groupId} ref={groupId==="launch"?studioMenu:undefined}>
               <button className="merchantGroupToggle" aria-expanded={isOpen} aria-controls={groupId==="launch"&&isOpen?"merchant-launch-tools":undefined} aria-current={selected?"true":undefined} onClick={()=>setExpanded(old=>isOpen?old.filter(x=>x!==groupId):[...old,groupId])}>
