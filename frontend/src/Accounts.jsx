@@ -171,7 +171,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
   );
 }
 function StoreSummary({store:s}){
- const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status;
+ const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status==="Inactive"?"Suspended":s.status;
  const format=value=>value?new Date(value).toLocaleString():"Not recorded";
  return <div className="executiveStoreSummary"><div className="executiveStoreTitle"><strong>{s.name}</strong><span className={"executivePresence "+(s.adminOnline?"online":"offline")}><i aria-hidden="true"/>{s.adminOnline?"Active · Online":"Offline"}</span></div>
  <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug} · Business country: {s.businessCountry||"PK"}</small>
@@ -212,7 +212,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
       !window.confirm(
         (action === "Activate" || action === "Set plan")
           ? "Start " + s.name + " on " + plan + " starting today?"
-          : action + " " + s.name + "?",
+          : action==="Resume"?"Resume "+s.name+" without changing its existing plan or expiry?":action==="Suspend"?"Suspend "+s.name+"? Storefront and Admin access will stop; subscription details will remain.":action + " " + s.name + "?",
       )
     )
       return;
@@ -310,7 +310,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                     setPlans({ ...plans, [s.id]: e.target.value })
                   }
                 />
-                {(s.status === "Active" ? ["Set plan","Deactivate","Reject"] : s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
+                {(s.status === "Active" ? ["Set plan","Suspend","Reject"] : s.status==="Inactive"&&s.plan?["Resume","Activate","Reject"]:s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
                   <button
                     key={action}
                     className={
@@ -326,7 +326,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                     {action}
                   </button>
                 ))}
-                <button className="remove executiveDelete" disabled={a.busy} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
+                <button className="remove executiveDelete" disabled={a.busy||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
 
           </article>:<p>Store unavailable or removed.</p>;})()}</>}
