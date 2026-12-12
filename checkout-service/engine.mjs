@@ -2352,8 +2352,18 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (method === "DELETE") {
     if (b.action !== "Delete" || b.confirmationSlug !== s.slug || b.confirmationName !== s.name)
       fail("Enter the exact store name and store link to permanently delete it.", 409);
+    if(s.status==="Active")fail("Suspend the store before permanent deletion.",409);
+    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending"))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
+  }
+  if(b.action==="Suspend"||b.action==="Deactivate"){
+    if(s.status!=="Active")fail("Only active stores can be suspended.",409);
+    s.status="Inactive";s.sessionVersion++;return {status:s.status,plan:s.plan,expiresAt:s.expiresAt};
+  }
+  if(b.action==="Resume"){
+    if(s.status!=="Inactive"||!s.plan)fail("Only previously active stores can resume.",409);
+    requireStoreActivation(state,s);s.status="Active";s.sessionVersion++;return {status:s.status,plan:s.plan,expiresAt:s.expiresAt};
   }
   if (b.action === "Activate" || b.action === "Set plan") {
     if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
@@ -2362,8 +2372,8 @@ function executiveRoute(state, [, section, arg], method, b) {
     s.plan = b.plan;
     if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
     s.expiresAt = planExpiry(b.plan, state.customPlans);
-  } else if (["Deactivate", "Reject"].includes(b.action))
-    s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";
+  } else if (b.action==="Reject")
+    s.status = "Rejected";
   else fail("Invalid action.");
   s.requestedPlan = null;
   s.requestedFee = null;
