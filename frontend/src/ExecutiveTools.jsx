@@ -32,9 +32,9 @@ export function ExecutiveGoogleLogin({onSuccess}) {
 export function executiveUrl(){return local?"executive.html":"/owner";}
 export function ExecutiveTeam() {
   const [emails,setEmails]=useState([]);const a=useAction();
-  const read=async()=>setEmails(await api("/owner/executives"));
+  const read=async()=>setEmails(await api("/owner/executive-directory"));
   useEffect(()=>{a.run(read);},[]);
-  return <section className="panel"><h2>Executive access</h2><ul>{emails.map(email=><li key={email}>{email}</li>)}</ul>
+  return <section className="panel"><h2>Executive access</h2><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>{emails.map(u=><tr key={u.email}><td>{u.email}</td><td>{u.primary?"Primary Executive":"Executive"}</td><td>{u.status}</td><td>{!u.primary&&u.status!=="Deleted"&&(u.status==="Suspended"?["Active","Deleted"]:["Suspended","Deleted"]).map(status=><button key={status} type="button" disabled={a.busy} onClick={()=>{if(confirm("Set "+u.email+" to "+status+"?"))a.run(async()=>{await api("/owner/executive-status","PUT",{email:u.email,status,confirm:true});await read();});}}>{status==="Active"?"Activate":status==="Suspended"?"Suspend":"Delete access"}</button>)}</td></tr>)}</tbody></table></div>
     <form className="form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const body=Object.fromEntries(new FormData(form));a.run(async()=>{
       await api("/owner/executives","POST",body);form.reset();await read();a.setMessage(local && window.NATUR_WALA_AUTH_MODE==="firebase" ? "Executive added. Ask them to verify their Firebase email before using password login." : "Executive added.");
     });}}>
