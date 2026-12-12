@@ -1,3 +1,4 @@
+import {availablePlanNames} from "./planCatalog.mjs";
 import {gatewayCatalog,catalogEntry} from "./paymentCatalog.mjs";
 // Platform registration markets are distinct from each merchant's delivery markets.
 // Only PK has the existing registration/billing/checkout implementation.
@@ -113,14 +114,15 @@ export function saveGlobalMarket(state,body){
  return globalMarkets(state);
 }
 export const merchantTrialDays=14;
-function activateNewStoreTrial(shop,now){
+function activateNewStoreTrial(shop,now,state={}){
+ if(!availablePlanNames(state).includes("Trial")){shop.status="Pending";shop.plan="";shop.expiresAt=null;delete shop.trialOnVerification;return;}
  const expiry=new Date(now);
- expiry.setUTCDate(expiry.getUTCDate()+merchantTrialDays);
+ expiry.setUTCDate(expiry.getUTCDate()+(state.customPlans?.find(p=>p.name==="Trial")?.days??merchantTrialDays));
  shop.status="Active";shop.plan="Trial";shop.expiresAt=expiry.toISOString();
  delete shop.trialOnVerification;
 }
-export function startMerchantRegistration(shop,verified,now=Date.now()){
- if(verified){activateNewStoreTrial(shop,now);return;}
+export function startMerchantRegistration(shop,verified,now=Date.now(),state={}){
+ if(verified){activateNewStoreTrial(shop,now,state);return;}
  shop.status="AwaitingVerification";shop.plan="";shop.expiresAt=null;
  shop.trialOnVerification=true;
 }
@@ -129,7 +131,7 @@ export function finishMerchantVerification(state,shop,now=Date.now()){
  // Previously created applications keep their explicit manual review path.
  if(shop.trialOnVerification!==true){shop.status="Pending";return false;}
  requireRegistrationMarket(state,businessCountry(shop));
- activateNewStoreTrial(shop,now);
+ activateNewStoreTrial(shop,now,state);
  return true;
 }
 export function requireStoreActivation(state,shop){
