@@ -1,4 +1,5 @@
 import PaymentIdentity from "./PaymentIdentity";
+import "./portalAlignment.css";
 import PortalMfaChallenge from "./PortalMfaChallenge";
 import EmbeddedGateway from "./EmbeddedGateway";
 import SubscriptionPaymentCard from "./SubscriptionPaymentCard";
@@ -62,6 +63,9 @@ export function MerchantPlans({settings}) {
   const [data,setData]=useState(null), [selected,setSelected]=useState(null);
   const [method,setMethod]=useState(""), [reference,setReference]=useState("");
   const a=useAction();
+  const renewalAction=useAction(),[renewal,setRenewal]=useState(null),[renewalDraft,setRenewalDraft]=useState(false);
+  useEffect(()=>{let live=true;api("/admin/subscription-renewal").then(r=>{if(live){setRenewal(r);setRenewalDraft(r.requested);}}).catch(e=>{if(live)renewalAction.setMessage(e.message);});return()=>{live=false};},[]);
+  const saveRenewal=()=>renewalAction.run(async()=>{const r=await api("/admin/subscription-renewal","PUT",{requested:renewalDraft});setRenewal(r);setRenewalDraft(r.requested);renewalAction.setMessage(r.requested?"Renewal preference saved. Automatic charging is not active; a separate gateway mandate is required.":"Auto renewal preference disabled.");});
   const [payments,setPayments]=useState([]),[paymentsLoaded,setPaymentsLoaded]=useState(false),[embedded,setEmbedded]=useState(null),[preparing,setPreparing]=useState(false),[clock,setClock]=useState(Date.now()),[monitorUntil,setMonitorUntil]=useState(0),[nextCheck,setNextCheck]=useState(0);
   const readPayments=async()=>{const rows=await api("/admin/subscription-payments");setPayments(rows);setPaymentsLoaded(true);return rows;};
   const read=async()=>setData(await api("/admin/plans"));
@@ -88,6 +92,7 @@ export function MerchantPlans({settings}) {
   },[]);
   return <section className="panel"><h2>{settings.plan || "Your plan"}</h2>
     <p>{settings.brand.name}{settings.expiresAt && " · "+(settings.renewalOnly?"Expired ":"Expires ")+new Date(settings.expiresAt).toLocaleDateString()}</p>
+    <section className="bzAutoRenewalPanel" aria-label="Auto renewal"><label className="check"><input type="checkbox" checked={renewalDraft} disabled={!renewal||renewalAction.busy} onChange={e=>setRenewalDraft(e.target.checked)}/> Auto Renewal</label><p>Request automatic renewal for your paid subscription. No automatic debit is active until a recurring payment mandate is connected and authorized.</p>{renewal&&<small>Status: {renewal.status}{settings.expiresAt?" · Current plan expires "+new Date(settings.expiresAt).toLocaleDateString():""}</small>}<Message text={renewalAction.message}/><div className="actions"><button type="button" className="secondary" disabled={!renewal||renewalDraft===renewal.requested||renewalAction.busy} onClick={saveRenewal}>{renewalAction.busy?"Saving…":"Save renewal preference"}</button></div></section>
     <h3>Available plans</h3>{data?.requestedPlan && <p role="status">Awaiting payment verification and Executive activation · {data.requestedPlan} · {feeText(data.requestedFee)}{data.requestedPayment && " · "+data.requestedPayment.label+" · Ref: "+data.requestedPayment.reference}</p>}
     <div className="merchantPlanCards">{data?.plans.map(p=><article key={p.name} className={"merchantPlanCard "+(p.name===settings.plan&&!settings.renewalOnly&&(!settings.expiresAt||Date.parse(settings.expiresAt)>Date.now())?"merchantPlanActive":"")}><div className="merchantPlanCardHeading"><h3>{p.name}</h3>{p.name===settings.plan&&!settings.renewalOnly&&(!settings.expiresAt||Date.parse(settings.expiresAt)>Date.now())&&<span className="merchantActiveStatus"><i aria-hidden="true"/>Active</span>}</div><strong className="merchantPlanPrice">{feeText(p.fee)}</strong><small>{p.days?p.days+" days":p.name==="Lifetime"?"No expiry":p.name==="Yearly"?"1 year":"1 month"}</small>{p.description&&<p>{p.description}</p>}
     {p.name!=="Trial" && p.fee!=null && <button type="button" className="secondary" disabled={a.busy || !paymentsLoaded || !!pending || !!embedded || !data.paymentMethods?.length}

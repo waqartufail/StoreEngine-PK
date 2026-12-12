@@ -1,3 +1,4 @@
+import {renewalView,setRenewalPreference} from "./subscriptionRenewal.mjs";
 import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
@@ -734,9 +735,16 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   }
   if (api.startsWith("/admin/")) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
-      (method === "PUT" && api === "/admin/plans") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method));
+      (method === "PUT" && api === "/admin/plans") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method)) || (api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method));
     const accessShop=authorized(state, session, renewal);
     await ensurePackagePolicy(db,env);
+    if(api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method)){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Renewal settings require a live connection.",409);
+      if(method==="GET")return renewalView(accessShop);
+      await throttle(db,"subscription-renewal:"+accessShop.id,15);
+      return txn(true,d=>setRenewalPreference(authorized(d,session,true),b.requested));
+    }
     if(api==="/admin/subscription-payments"&&["GET","POST"].includes(method)){
       if(isStaffSession(session))fail("Primary Admin required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Subscription checkout requires a live connection.",409);
