@@ -2357,10 +2357,11 @@ function executiveRoute(state, [, section, arg], method, b) {
     if (b.action !== "Delete" || b.confirmationSlug !== s.slug || b.confirmationName !== s.name)
       fail("Enter the exact store name and store link to permanently delete it.", 409);
     if(s.status==="Active")fail("Suspend the store before permanent deletion.",409);
-    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending"))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
+    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending")||s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
   }
+  if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status)&&["Suspend","Deactivate","Activate","Set plan","Reject"].includes(b.action))fail("Cancel the recurring contract before changing store status or plan.",409);
   if(b.action==="Suspend"||b.action==="Deactivate"){
     if(s.status!=="Active")fail("Only active stores can be suspended.",409);
     s.status="Inactive";s.sessionVersion++;return;
