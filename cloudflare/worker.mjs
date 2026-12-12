@@ -1,4 +1,4 @@
-import {packageFeatures,routeFeature,packageGrants,featureAllowed} from "../checkout-service/packageFeatures.mjs";
+import {packageFeatures,routeFeature,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
@@ -713,6 +713,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
     if(!featureAllowed(grants,routeFeature(api)))fail("Functionality disabled for your current package.",403);
+    if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403);
     if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
     if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck","/admin/manual-progress","/admin/profile"].includes(api)&&!isStaffSession(session)){
@@ -1230,6 +1231,9 @@ const worker = {
         if(session?.role!=="admin")fail("Please sign in.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);await gate(shop.id,request.method!=="GET");
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+        const mediaGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(shop.plan||"").all()).results||[],shop.plan);
+        if(!mediaAllowed(mediaGrants))fail("Media access disabled for your current package.",403);
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
         if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
