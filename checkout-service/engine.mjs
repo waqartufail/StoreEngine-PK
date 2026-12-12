@@ -1929,7 +1929,9 @@ function planPrices(state) {
   const fees = state.planFees || [];
   return [...builtInPlans, ...(state.customPlans || []).map((p) => p.name)].map((name) => ({
     name,
-    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null
+    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null,
+    days: state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),
+    description: state.planDescriptions?.find(p=>p.name===name)?.description||""
   }));
 }
 const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
