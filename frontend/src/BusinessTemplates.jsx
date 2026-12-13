@@ -188,7 +188,7 @@ export function MerchantBusinessTemplates({ settings, refresh, onUseInCanvas, se
     <p>{rows.length} designs available · Basic availability depends on your plan. Silver is included with Apex; Gold requires a published price.</p><div className="bzTemplateFilters"><TemplateSearchField value={search} onChange={setSearch} placeholder="Search design or business"/><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
     <div className="businessTemplateGrid">
       {filtered.slice(0,progressive.count).map(item => {
-        const unlocked = item.free || item.status === "Approved" || data.last===item.id;
+        const unlocked = item.canApply ?? (item.free || item.status === "Approved" || data.last===item.id);
         return <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
           <TemplateSiteCard item={item}/>
           <div className="businessTemplateBody">
