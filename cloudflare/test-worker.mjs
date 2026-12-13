@@ -1565,3 +1565,29 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"n20"})).catalogInitialCount,"n20");
  assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"invalid"})).catalogInitialCount,"n12");
 }
+
+// QA-01-A exact environment policy, expiry and quota boundaries in isolated DB.
+// No external identity creation, production requests or live quota consumption.
+{
+ const prior={...env}, priorUid=globalThis.__testAuthUid;
+ const makeToken=(uid,exp)=>{const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");return [enc({alg:"RS256"}),enc({aud:env.FIREBASE_PROJECT_ID,iss:"https://securetoken.google.com/"+env.FIREBASE_PROJECT_ID,exp,sub:uid,firebase:{sign_in_provider:"password"}}),"test-signature".repeat(12)].join(".");};
+ try{
+  for(const [label,origin,project,required] of [["DEV","https://storeengine-dev-web.pages.dev","buildzy-dev",false],["QA","https://storeengine-qa-web.pages.dev","buildzy-qa",false],["PROD-policy","https://qa-policy.example.com","buildzy-policy-test",true]]){
+   const db=new TestD1();db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+   Object.assign(env,{DB:db,PAGES_ORIGIN:origin,FIREBASE_PROJECT_ID:project,FIREBASE_REQUIRE_EMAIL_VERIFICATION:String(required)});
+   const data=structuredClone(initial);data.origin=origin;data.stores=[];data.nextStore=1;
+   const boot=await worker.fetch(new Request("https://storeengine-api.test/internal/bootstrap",{method:"POST",headers:secretHeaders,body:JSON.stringify(data)}),env);assert.equal(boot.status,200,label+" bootstrap");
+   const uid="qa01a-policy-"+label,email="policy-"+label.toLowerCase()+"@example.com";users.set(uid,{email,emailVerified:false});
+   const body={email,name:"QA Policy Store",adminName:"QA Admin",slug:"qa-policy-"+label.toLowerCase(),businessCountry:"PK",firebaseIdToken:firebaseToken(uid)};
+   const signup=await withUser(uid,()=>api("/auth/signup","POST",body,undefined,origin));assert.equal(signup.code,200,label+" signup");assert.equal(signup.data.verificationRequired,required);assert.equal(signup.data.approvalRequired,false);assert.equal(signup.data.planSelectionRequired,true);
+   const login=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(uid)},undefined,origin));assert.equal(login.code,required?403:200,label+" unverified login");
+   if(required){users.get(uid).emailVerified=true;const verified=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(uid)},undefined,origin));assert.equal(verified.code,200,label+" verified login");}
+   const now=Math.floor(Date.now()/1000);const oldNow=Date.now;Date.now=()=>now*1000;try{for(const [delta,expected] of [[1,200],[0,401],[-1,401]]){const result=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:makeToken(uid,now+delta)},undefined,origin));assert.equal(result.code,expected,label+" expiry delta "+delta);}}finally{Date.now=oldNow;}
+   // Set only local seeded rate-limit counters; exercise exactly limit-1, limit and limit+1.
+   await db.prepare("INSERT INTO rate_limits(key,count,window_end) VALUES('signup',10,?) ON CONFLICT(key) DO UPDATE SET count=10,window_end=excluded.window_end").bind(Date.now()+60000).run();
+   for(const [count,expected] of [[11,401],[12,401],[13,429]]){const response=await api("/auth/signup","POST",{firebaseIdToken:"invalid"},undefined,origin);assert.equal(response.code,expected,label+" quota "+count);}
+   const stored=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(uid)},undefined,origin));assert.equal(stored.code,200,label+" valid retry");const settings=await api("/admin/settings","GET",undefined,stored.data.token,origin);assert.equal(settings.code,200);assert.equal(settings.data.brand.slug,body.slug);assert.equal(settings.data.planSelectionRequired,true);assert.equal((await api("/stores/"+body.slug,"GET",undefined,undefined,origin)).code,404);
+   console.log("QA01A_POLICY_BOUNDARY "+label+" passed: policy, expiry before/at/after, signup quota 11/12/13, persisted pre-plan gate");
+  }
+ }finally{Object.assign(env,prior);globalThis.__testAuthUid=priorUid;}
+}
