@@ -3,7 +3,7 @@ import {randomBytes} from "node:crypto";
 import {DatabaseSync} from "node:sqlite";
 import {readFile} from "node:fs/promises";
 import worker from "../../cloudflare/worker.mjs";
-import {seed,hash} from "../../checkout-service/engine.mjs";
+import {seed,hash,store} from "../../checkout-service/engine.mjs";
 import {requestPasswordReset} from "../local/passwordRecovery.mjs";
 const root="http://127.0.0.1:9099",project="demo-buildzy-qa",key="demo-buildzy-qa";
 const pass=()=> "Qa9!"+randomBytes(24).toString("hex");
@@ -21,13 +21,13 @@ async function test(id,fn){try{const result=await fn();report(id,result?.status|
 
 // Real Worker with in-memory D1, provider token lookup routed only to the local emulator.
 class Stmt{constructor(db,sql,args=[]){this.db=db;this.sql=sql;this.args=args;}bind(...args){return new Stmt(this.db,this.sql,args);}async first(){return this.db.prepare(this.sql).get(...this.args)??null;}async all(){return {results:this.db.prepare(this.sql).all(...this.args)};}async run(){return {meta:this.db.prepare(this.sql).run(...this.args)};}}
-class D1{constructor(){this.db=new DatabaseSync(":memory:");}prepare(sql){return new Stmt(this.db,sql);}async batch(stmts){this.db.exec("BEGIN IMMEDIATE");try{const out=stmts.map(s=>/^\\s*SELECT\\b/i.test(s.sql)?{results:s.db.prepare(s.sql).all(...s.args)}:{meta:s.db.prepare(s.sql).run(...s.args),results:[]});this.db.exec("COMMIT");return out;}catch(e){this.db.exec("ROLLBACK");throw e;}}}
+class D1{constructor(){this.db=new DatabaseSync(":memory:");}prepare(sql){return new Stmt(this.db,sql);}async batch(stmts){this.db.exec("BEGIN IMMEDIATE");try{const out=stmts.map(s=>/^\s*SELECT\b/i.test(s.sql)?{results:s.db.prepare(s.sql).all(...s.args)}:{meta:s.db.prepare(s.sql).run(...s.args),results:[]});this.db.exec("COMMIT");return out;}catch(e){this.db.exec("ROLLBACK");throw e;}}}
 const db=new D1(),origin="https://storeengine-qa-web.pages.dev",workerHost="https://storeengine-api.test",realFetch=globalThis.fetch;
 const env={DB:db,PAGES_ORIGIN:origin,BOOTSTRAP_TOKEN:"fixture-only",FIREBASE_PROJECT_ID:project,FIREBASE_API_KEY:key,CUSTOM_DOMAIN_API_HOST:"storeengine-api.test",PORTAL_MFA_ENCRYPTION_SECRET:"fixture-only-32-character-secret",PORTAL_AUDIT_SIGNING_SECRET:"fixture-only-audit-secret-32-chars"};
 async function workerCall(path,method="GET",body,token){const headers={Origin:origin,"X-NW-Request":"portal",...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})};const res=await worker.fetch(new Request(workerHost+path,{method,headers,body:body?JSON.stringify(body):undefined}),env);return {status:res.status,data:res.status===204?null:await res.json()};}
 async function workerSetup(priorToken){db.db.exec(await readFile(new URL("../../cloudflare/schema.sql",import.meta.url),"utf8"));globalThis.fetch=async(url,options)=>{const u=new URL(typeof url==="string"?url:url.url);if(u.hostname==="identitytoolkit.googleapis.com"){const res=await realFetch(root+"/identitytoolkit.googleapis.com"+u.pathname+u.search,options);if(!res.ok)return res;const data=await res.json();for(const user of data.users||[])user.emailVerified=true;return Response.json(data,{status:res.status});}return realFetch(url,options);};
-const data={...seed(),origin,executive:{email,identity:await hash("fixture-only-password")},executives:[],stores:[]};
-const boot=await workerCall("/internal/bootstrap","POST",data,"fixture-only");assert.equal(boot.status,200,"Worker bootstrap HTTP "+boot.status+" "+String(boot.data?.message||""));
+const shop=store(1,"Reset fixture","Fixture","merchant@example.test",await hash("fixture-merchant-password"),"reset-fixture");shop.status="Active";shop.plan="Lifetime";const data={...seed(),origin,executive:{email,identity:await hash("fixture-only-password")},executives:[],stores:[shop],nextStore:2};
+const boot=await workerCall("/internal/bootstrap","POST",data,"fixture-only");assert.equal(boot.status,200,"Worker bootstrap HTTP "+boot.status+" "+String(boot.data?.message||""));assert.equal((await workerCall("/health")).data.initialized,true,"Fixture workspace initialization");
 const login=await workerCall("/api/auth/owner/login","POST",{firebaseIdToken:priorToken});assert.equal(login.status,200,"Worker initial login HTTP "+login.status+" "+String(login.data?.message||""));assert.ok(login.data.token);assert.equal((await workerCall("/api/owner/access","GET",undefined,login.data.token)).status,200);return login.data.token;}
 
 let code,prior,completed=false,buildzyPrior;
