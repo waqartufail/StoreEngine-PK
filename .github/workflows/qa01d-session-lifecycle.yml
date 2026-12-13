@@ -21,4 +21,4 @@ jobs:
       - run: npm ci --prefix frontend
       - run: cd frontend && npx playwright-core install --with-deps chromium
       - run: node --test frontend/src/sessionAccess.test.mjs cloudflare/portalSecurity.integration.test.mjs cloudflare/portalSecurity.test.mjs
-      - run: node frontend/tests/qa01dSessionLifecycle.mjs
+      - run: xvfb-run -a node frontend/tests/qa01dSessionLifecycle.mjs
