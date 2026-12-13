@@ -1664,11 +1664,11 @@ function tierTemplateVisible(state,shop,item) {
 function merchantTemplates(state, shop, method, b) {
   if (method === "PUT") {
     const item = templateFor(state, b.id);
+    if(item.published===false&&shop.lastTemplate!==item.id&&shop.templateLicenses?.[item.id]?.status!=="Approved")fail("This template is not published.",409);
     if(!tierTemplateVisible(state,shop,item))fail("This template is not included in your plan.",403);
     const fee = tierTemplateFee(state,shop,item);
     const licenses = shop.templateLicenses ??= {};
     const owned = fee===0 || licenses[item.id]?.status === "Approved" || (shop.lastTemplate === item.id && !["Launch","Momentum","Scale","Apex"].includes(shop.plan));
-    if(item.published===false&&shop.lastTemplate!==item.id&&licenses[item.id]?.status!=="Approved")fail("This template is not published.",409);
     if (b.action === "Request") {
       if (item.published === false) fail("This template is no longer available for new requests.", 409);
       if (!owned && (licenses[item.id]?.status !== "Pending"||licenses[item.id]?.fee!==fee)) {
@@ -2550,9 +2550,9 @@ function route(state, parts, query, method, b, authorizedShop) {
       const canvasTemplate=nextDesign.canvas?.templateId;
       if(canvasTemplate&&canvasTemplate!==oldDesign.canvas?.templateId){
         const item=templateFor(state,canvasTemplate),fee=tierTemplateFee(state,s,item),license=s.templateLicenses?.[item.id];
-        if(!tierTemplateVisible(state,s,item))fail("This template is not included in your plan.",403);
         const existing=license?.status==="Approved"||s.lastTemplate===item.id&&!["Launch","Momentum","Scale","Apex"].includes(s.plan);
         if(item.published===false&&!existing)fail("This template is not published.",409);
+        if(!tierTemplateVisible(state,s,item))fail("This template is not included in your plan.",403);
         if(fee!==0&&!existing)fail("Executive approval is required for this template.",409);
         if(fee===0&&!existing&&!(s.plan==="Apex"&&item.collection==="professional"))(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       }
