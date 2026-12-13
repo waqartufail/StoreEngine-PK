@@ -429,7 +429,7 @@ async function runAffiliateTestTransfer(env,shopId,orderId,automatic=false,sessi
  const selector={id:shopId};const reserved=await transaction(env.DB,true,d=>{const s=d.stores.find(x=>x.id===shopId);if(!active(s))return null;if(session)authorized(d,session);return reserveTestTransfer(s,env,orderId,automatic);},selector);if(!reserved)return null;
  const result=await executeTestTransfer(env,reserved);return transaction(env.DB,true,d=>finishTestTransfer(d.stores.find(x=>x.id===shopId),reserved,result),selector);
 }
-function channelStoreUrl(shop,env){const addon=shop.domainAddon,host=addon&&(env.CUSTOM_DOMAIN_SELF_SERVICE==="true"||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";return host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;}
+function channelStoreUrl(shop,env){const addon=shop.domainAddon,host=addon&&domainEntitled(shop,env.CUSTOM_DOMAIN_SELF_SERVICE==="true")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";return host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;}
 async function otherOrderConnections(env,shop){const [tiktok,daraz,ebay]=await Promise.all([marketplaceConnectionRevision(env,shop,"tiktok"),marketplaceConnectionRevision(env,shop,"daraz"),ebayOrderConnectionRevision(env,shop)]);return {tiktok,daraz,ebay};}
 async function runCommerceMaintenance(env){
  const db=env.DB;
@@ -670,7 +670,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/custom-domains"&&method==="PUT"&&["Check","Activate"].includes(b.action)){
       const shop=state.stores.find(s=>s.id===b.shopId);
       const domain=shop?.domainAddon?.domain;
-      if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
+      if(!domainEntitled(shop,selfService)||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
       const result=await withTenantOperation(db,shop.id,"executive",async()=>{const verified=await verifyDomain(env,domain);return txn(true,d=>executiveDomain(d,method,b,verified));});
       return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     }
@@ -1011,7 +1011,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
       const shop=authorized(state,session),domain=shop.domainAddon?.domain;
       if(!domainEntitled(shop,selfService)||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
-      if(domain.status==="Active")return {...(selfService?merchantDomain(state,shop,"GET",{},[],true):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+      if(domain.status==="Active")return {...(domainIncluded(shop,selfService)?merchantDomain(state,shop,"GET",{},[],selfService):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
       if(domain.status!=="Pending")fail("Domain request unavailable.",409);
       await throttle(db,"domain-connect:"+shop.id,10);
       const provisioned=await provisionDomain(env,domain);
@@ -1021,7 +1021,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         if(!domainEntitled(current,selfService)||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
         if(verified&&addon.previousActive){addon.retiredDomains=[...(addon.retiredDomains||[]),{...addon.previousActive,redirect:true,retiredAt:new Date().toISOString()}];delete addon.previousActive;}
         addon.domain={...live,cloudflareId:provisioned.cloudflareId,...(verified?{status:"Active",checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId,cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}: {})};
-        return selfService?merchantDomain(d,current,"GET",{},[],true):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
+        return domainIncluded(current,selfService)?merchantDomain(d,current,"GET",{},[],selfService):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
       });
       return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
     }
