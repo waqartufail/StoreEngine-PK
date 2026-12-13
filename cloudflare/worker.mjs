@@ -332,7 +332,7 @@ async function presenceDirectory(db,state){await extraPresenceTable(db);const ro
 return {executives:[state.executive,...(state.executives||[])].map(a=>({email:a.email,status:a.status||"Active",...view("executive",0,a.email),online:!["Suspended","Deleted"].includes(a.status)&&view("executive",0,a.email).online})),admins:stores.map(s=>{const shop=state.stores.find(x=>x.id===s.id);return {storeId:s.id,email:shop.email,name:shop.adminName,status:s.adminAccountStatus,online:s.adminOnline,lastSeenAt:s.lastSeenAt};}),staff:stores.flatMap(s=>s.staff.map(u=>({...u,storeId:s.id}))),customers:state.stores.flatMap(s=>(s.customerAccounts||[]).map(a=>({storeId:s.id,email:a.email,...view("customer",s.id,a.uid),online:active(s)&&view("customer",s.id,a.uid).online})))};}
 async function createSession(db, role, storeId = null, sessionVersion = null) {
   const token = byteToken(), digest = await tokenHash(token);
-  await db.prepare("DELETE FROM auth_sessions WHERE expires_at < ?").bind(Date.now()).run();
+  await db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").bind(Date.now()).run();
   await db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)")
     .bind(digest, role, storeId, sessionVersion, Date.now() + 8 * 3600000).run();
   if(role==="executive")await extraPresence(db,role,0,sessionVersion,digest);
@@ -343,7 +343,7 @@ async function createSession(db, role, storeId = null, sessionVersion = null) {
 async function readSession(db, token) {
   const digest = await tokenHash(token);
   if (!digest) return null;
-  const session=await db.prepare("SELECT role,store_id,session_version,expires_at FROM auth_sessions WHERE token_hash=?").bind(digest).first();return checkSession(db,token,session);
+  const session=await db.prepare("SELECT role,store_id,session_version,expires_at FROM auth_sessions WHERE token_hash=? AND expires_at>?").bind(digest,Date.now()).first();return checkSession(db,token,session);
 }
 async function deleteSession(db, token) {
   const digest = await tokenHash(token);
@@ -365,7 +365,7 @@ function bySlug(state, slug) {
 }
 function authorized(data, session, renewal = false) {
   const shop = session?.role === "admin" && data.stores.find((s) => s.id === session.store_id);
-  if (!shop || session.expires_at < Date.now() ||
+  if (!shop || session.expires_at <= Date.now() ||
       (isStaffSession(session)?!staffPrincipal(shop,session):session.session_version !== shop.sessionVersion||["Suspended","Deleted"].includes(shop.adminAccountStatus)) ||
       (!active(shop) && !(renewal && !isStaffSession(session) && shop.status === "Active")))
     fail("Please sign in to an active store.", 401);
@@ -1423,7 +1423,7 @@ const worker = {
       if(pagination&&allowed.length){
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
-        if(session?.role!=="admin"||session.expires_at<Date.now())fail("Please sign in to an active store.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
+        if(session?.role!=="admin"||session.expires_at<=Date.now())fail("Please sign in to an active store.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         await gate(session.store_id,false);
         // Both projections must match the same authoritative revision.
         const metadata=await readStoreModel(env.DB);
