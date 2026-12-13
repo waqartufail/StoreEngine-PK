@@ -1,6 +1,6 @@
 // Commercial package limits, independent of provider/region eligibility.
 export const builtinChannels=["daraz","meta","google","amazon","tiktok","ebay"];
-export const tierLimits={Launch:{gateways:1,channels:1,customChannels:false,staff:0},Momentum:{gateways:3,channels:3,customChannels:false,staff:5},Scale:{gateways:6,channels:6,customChannels:false,staff:15},Apex:{gateways:null,channels:6,customChannels:true,staff:null}};
+export const tierLimits={Launch:{gateways:1,channels:1,customChannels:false,staff:0},Momentum:{gateways:3,channels:3,customChannels:false,staff:3},Scale:{gateways:6,channels:6,customChannels:false,staff:10},Apex:{gateways:null,channels:6,customChannels:true,staff:null}};
 export function planLimits(name){return tierLimits[name]||null;}
 export function defaultChannelAllowed(name,channel){const l=planLimits(name);return !l||builtinChannels.slice(0,l.channels).includes(channel)||l.customChannels&&["custom","new"].includes(channel);}
 export function assertGatewayCapacity(shop,rows,old){const limit=planLimits(shop?.plan)?.gateways;if(limit!=null&&!old&&rows.filter(r=>!r.removedAt).length>=limit)throw Object.assign(Error("Your "+shop.plan+" plan includes "+limit+" payment gateway configuration(s). Remove an unused configuration or upgrade your plan."),{status:409,code:"PACKAGE_GATEWAY_LIMIT"});}
