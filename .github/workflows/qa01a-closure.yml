@@ -1,0 +1,36 @@
+name: Buildzy QA-01-A closure
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/qa01aClosure.mjs'
+      - '.github/workflows/qa01a-closure.yml'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa01a-closure
+  cancel-in-progress: false
+jobs:
+  registration:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - name: Approved QA environment and DEV alternate interaction
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" node tests/qa01aClosure.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa01a-closure-evidence
+          path: frontend/qa-evidence/
+          retention-days: 14
