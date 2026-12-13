@@ -1,3 +1,4 @@
+import {domainIncluded,domainEntitled} from "../checkout-service/tierLimits.mjs";
 import {renewalView,setRenewalPreference,renewalConfig,reviewRenewalMapping,saveRenewalMapping,reserveRenewal,contractAdapter,renewalStoreId,applyRenewalEvent} from "./subscriptionRenewal.mjs";
 import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,isUnsubmittedEmbedded,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
@@ -500,9 +501,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(api==="/domain-route"&&method==="GET"){
     const host=url.searchParams.get("host")||"",slug=url.searchParams.get("store")||"";
     const region=host?regionalHostRoute(state,host,selfService):null;
-    const shop=region?.shop||(host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null);
+    const shop=region?.shop||(host?state.stores.find(s=>domainEntitled(s,selfService)&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null);
     if(!shop||!active(shop))return null;
-    const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
+    const addon=shop.domainAddon,primary=addon&&domainEntitled(shop,selfService)?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
     const requestedMarket=url.searchParams.get("market")||"",destination=region?.hostname||(!host&&regionalDestinationHost(state,shop,requestedMarket,selfService))||primary;
     const market=region?.country||(!host&&destination!==primary?requestedMarket:null);
     return {slug:shop.slug,primary:domainRoutingReady(env)?destination:"",market,redirect:!!host&&host!==destination,authEnvironment:env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production"};
@@ -915,7 +916,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/channel-reconciliation"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET"){const v=reconciliationView(shop);const connections=await Promise.all([...new Set(v.rows.map(r=>r.channel))].map(async c=>[c,await marketplaceConnectionRevision(env,shop,c)]));const revisions=Object.fromEntries(connections);return {rows:v.rows.map(r=>{const {connectionRevision,...rest}=r;return {...rest,status:revisions[r.channel]!==connectionRevision?"Reconnect mapping":r.status};})};}await throttle(db,"channel-reconciliation:"+shop.id,20);if(method==="PUT"){if(b.action==="automatic"){const mapping=mappingFor(shop,b.id),revision=await marketplaceConnectionRevision(env,shop,mapping.channel);return txn(true,d=>configureAutoCheck(authorized(d,session),b.id,b.enabled,revision));}if(b.action==="remove")return txn(true,d=>removeMapping(authorized(d,session),b.id));if(b.action!=="add")fail("Unknown mapping action.");const revision=await marketplaceConnectionRevision(env,shop,b.channel);return txn(true,d=>saveMapping(authorized(d,session),b,revision));}if(b.action!=="check")fail("Unknown reconciliation action.");const mapping=mappingFor(shop,b.id),revision=await marketplaceConnectionRevision(env,shop,mapping.channel);if(!revision||revision!==mapping.connectionRevision)fail("Channel credentials changed. Recreate the mapping.",409);const result=await readMarketplaceAction(env,shop,"POST",{channel:mapping.channel,listingId:mapping.listingId});if(await marketplaceConnectionRevision(env,shop,mapping.channel)!==revision)fail("Channel credentials changed during lookup.",409);return txn(true,d=>recordObservation(authorized(d,session),mapping,revision,result));}
     if(api==="/admin/marketplace-oauth"&&["GET","POST"].includes(method)){const s=authorized(state,session);if(method==="GET")return oauthView(env,s);await throttle(db,"marketplace-oauth:"+s.id,8);return oauthAction(env,s,b,token,channelStoreUrl(s,env));}
     if(api==="/admin/marketplace-read"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);return readMarketplaceAction(env,shop,method,b);}
-    if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
+    if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&domainEntitled(shop,selfService)?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
     if(api==="/admin/payout-providers"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET")return payoutView(shop,env);await throttle(db,"affiliate-test-payout:"+shop.id,10);if(method==="PUT")return txn(true,d=>savePayoutConfig(authorized(d,session),env,b));if(b.confirm!==true||!Number.isSafeInteger(b.orderId))fail("Confirm a test transfer for an approved commission.");const attempt=await runAffiliateTestTransfer(env,shop.id,b.orderId,false,session);if(!attempt)fail("No eligible test transfer, or an attempt already exists.",409);return attempt;}
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
@@ -1009,7 +1010,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
       const shop=authorized(state,session),domain=shop.domainAddon?.domain;
-      if((!selfService&&shop.domainAddon?.license?.status!=="Approved")||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
+      if(!domainEntitled(shop,selfService)||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
       if(domain.status==="Active")return {...(selfService?merchantDomain(state,shop,"GET",{},[],true):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
       if(domain.status!=="Pending")fail("Domain request unavailable.",409);
       await throttle(db,"domain-connect:"+shop.id,10);
@@ -1017,15 +1018,15 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const verified=provisioned.ready?await verifyDomain(env,domain):null;
       const result=await txn(true,d=>{
         const current=authorized(d,session),addon=current.domainAddon,live=addon?.domain;
-        if((!selfService&&addon?.license?.status!=="Approved")||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
+        if(!domainEntitled(current,selfService)||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
         if(verified&&addon.previousActive){addon.retiredDomains=[...(addon.retiredDomains||[]),{...addon.previousActive,redirect:true,retiredAt:new Date().toISOString()}];delete addon.previousActive;}
         addon.domain={...live,cloudflareId:provisioned.cloudflareId,...(verified?{status:"Active",checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId,cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}: {})};
         return selfService?merchantDomain(d,current,"GET",{},[],true):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
       });
       return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
     }
-    if(api==="/admin/custom-domains"&&selfService){
-      const result=await txn(method!=="GET",d=>merchantDomain(d,authorized(d,session),method,b,[],true));
+    if(api==="/admin/custom-domains"&&domainIncluded(authorized(state,session),selfService)){
+      const result=await txn(method!=="GET",d=>{const shop=authorized(d,session);if(!domainIncluded(shop,selfService))fail("Domain entitlement changed. Refresh.",409);return merchantDomain(d,shop,method,b,[],selfService);});
       return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
     }
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
@@ -1105,7 +1106,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
   if(action==="customer/google-handoff"&&method==="POST"){
     const shop=bySlug(state,slug),origin=handoffOrigin(b.origin),host=origin?new URL(origin).hostname:"",addon=shop.domainAddon;
-    const entitled=selfService||addon?.license?.status==="Approved";
+    const entitled=domainEntitled(shop,selfService);
     const primary=entitled?(addon?.domain?.status==="Active"?addon.domain.hostname:addon?.previousActive?.hostname||""):"";
     const region=host?regionalHostRoute(state,host,selfService):null;
     const allowed=active(shop)&&shop.brand.homepage?.customerAuth?.enabled!==false&&cleanCustomerAuth(shop.brand.homepage?.customerAuth).googleEnabled&&!!origin&&!!host&&((primary===host)||(region?.shop?.id===shop.id&&region.hostname===host));
