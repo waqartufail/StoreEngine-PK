@@ -10,6 +10,12 @@ const valid=s=>typeof s==="string"&&/^[a-z0-9-]{1,100}$/.test(s);
 export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
  const platform=/^(?:[a-z0-9-]+\.)?(?:storeengine-dev-web|storeengine-qa-web|storeenginepk)\.pages\.dev$/.test(u.hostname);
+ if(["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"].includes(u.hostname)&&["/password-reset","/password-reset.html"].includes(u.pathname)){
+  if(request.method!=="GET"&&request.method!=="HEAD")return new Response("Unavailable",{status:405,headers});
+  const asset=await next(),h=new Headers(asset.headers);
+  h.set("Cache-Control","no-store");h.set("Referrer-Policy","no-referrer");h.set("X-Robots-Tag","noindex, nofollow");h.set("X-Frame-Options","DENY");h.set("X-Content-Type-Options","nosniff");
+  return new Response(asset.body,{status:asset.status,headers:h});
+ }
  if(platform&&u.pathname==="/customer-google-auth")return customerGoogleGateway(request,env);
  const lookup=async(q)=>api(env,u,"/domain-route?"+new URLSearchParams(q));
  const manifest=data=>Response.json(data,{headers:{...headers,"Content-Type":"application/manifest+json; charset=utf-8"}});
