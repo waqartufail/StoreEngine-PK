@@ -1667,7 +1667,7 @@ function merchantTemplates(state, shop, method, b) {
     if(!tierTemplateVisible(state,shop,item))fail("This template is not included in your plan.",403);
     const fee = tierTemplateFee(state,shop,item);
     const licenses = shop.templateLicenses ??= {};
-    const owned = fee===0 || shop.lastTemplate === item.id || licenses[item.id]?.status === "Approved";
+    const owned = fee===0 || licenses[item.id]?.status === "Approved" || (shop.lastTemplate === item.id && !["Launch","Momentum","Scale","Apex"].includes(shop.plan));
     if(item.published===false&&shop.lastTemplate!==item.id&&licenses[item.id]?.status!=="Approved")fail("This template is not published.",409);
     if (b.action === "Request") {
       if (item.published === false) fail("This template is no longer available for new requests.", 409);
@@ -1692,6 +1692,7 @@ function merchantTemplates(state, shop, method, b) {
     industry: t.industry,
     free: tierTemplateFee(state,shop,t)===0,
     includedInPlan:shop.plan==="Apex"&&t.collection==="professional",
+    canApply:tierTemplateFee(state,shop,t)===0||shop.templateLicenses?.[t.id]?.status==="Approved"||(!["Launch","Momentum","Scale","Apex"].includes(shop.plan)&&shop.lastTemplate===t.id),
     collection:t.collection,artDirection:t.artDirection,artworkKey:t.artworkKey,
     published: t.published !== false,
     theme: t.theme,
@@ -2550,7 +2551,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(canvasTemplate&&canvasTemplate!==oldDesign.canvas?.templateId){
         const item=templateFor(state,canvasTemplate),fee=tierTemplateFee(state,s,item),license=s.templateLicenses?.[item.id];
         if(!tierTemplateVisible(state,s,item))fail("This template is not included in your plan.",403);
-        const existing=s.lastTemplate===item.id||license?.status==="Approved";
+        const existing=license?.status==="Approved"||s.lastTemplate===item.id&&!["Launch","Momentum","Scale","Apex"].includes(s.plan);
         if(item.published===false&&!existing)fail("This template is not published.",409);
         if(fee!==0&&!existing)fail("Executive approval is required for this template.",409);
         if(fee===0&&!existing&&!(s.plan==="Apex"&&item.collection==="professional"))(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
