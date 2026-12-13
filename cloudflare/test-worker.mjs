@@ -142,7 +142,7 @@ assert.equal((await api("/directory")).data[0].slug, "test-store");
  // QA must never use imported DEV/production or workspace OAuth audiences.
  const qaOrigin="https://storeengine-qa-web.pages.dev";
  const qaEnv={...env,PAGES_ORIGIN:qaOrigin,FIREBASE_PROJECT_ID:"buildzy-qa",GOOGLE_CLIENT_ID:"1023340707006-cmgc7tber4oake10070rpfiupgk5r8l8.apps.googleusercontent.com",CUSTOM_DOMAIN_API_HOST:"storeengine-api-qa.samar4250.workers.dev"};
- const qaCall=(environment)=>worker.fetch(new Request("https://storeengine-api.test/api/auth/owner/google",{headers:{Origin:qaOrigin}}),environment);
+ const qaCall=(environment)=>worker.fetch(new Request("https://"+environment.CUSTOM_DOMAIN_API_HOST+"/api/auth/owner/google",{headers:{Origin:qaOrigin}}),environment);
  const qaGoogle=await qaCall(qaEnv);assert.equal(qaGoogle.status,200);assert.equal((await qaGoogle.json()).clientId,qaEnv.GOOGLE_CLIENT_ID);
  const qaNoClient=await qaCall({...qaEnv,GOOGLE_CLIENT_ID:""});assert.equal(qaNoClient.status,200);assert.equal((await qaNoClient.json()).clientId,"");
  const existing=await api("/auth/owner/google");assert.equal(existing.data.clientId,"legacy-workspace.apps.googleusercontent.com");
