@@ -514,9 +514,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   }
   if(api==="/registration-markets"&&method==="GET")return registrationMarkets(state);
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
-  // DEV Firebase accepts Google credentials only for its configured OAuth audience.
+  // DEV and QA Firebase accept Google credentials only for their own OAuth audiences.
   // Imported workspace Google settings must not override that environment binding.
-  const portalGoogleClientId = env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev" ? env.GOOGLE_CLIENT_ID || "" : state.googleClientId || env.GOOGLE_CLIENT_ID || "";
+  const portalGoogleClientId = ((env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev") || (env.PAGES_ORIGIN === "https://storeengine-qa-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-qa")) ? env.GOOGLE_CLIENT_ID || "" : state.googleClientId || env.GOOGLE_CLIENT_ID || "";
   if (api === "/auth/owner/google" && method === "GET")
     return { clientId: portalGoogleClientId, authOrigin:env.PAGES_ORIGIN||"",firebaseApiKey:env.FIREBASE_API_KEY||"" };
   if (api === "/auth/owner/google" && method === "POST") {
