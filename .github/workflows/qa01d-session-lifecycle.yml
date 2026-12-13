@@ -3,6 +3,7 @@ on:
   push:
     branches: [dev]
     paths:
+      - 'cloudflare/worker.mjs'
       - 'frontend/tests/qa01dSessionLifecycle.mjs'
       - '.github/workflows/qa01d-session-lifecycle.yml'
   workflow_dispatch:
