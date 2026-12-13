@@ -1,3 +1,5 @@
+const requiresEmailVerificationForEmailManagement=()=>!["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"].includes(globalThis.location?.hostname);
+import AuthEmailManagement from "./AuthEmailManagement";
 import PortalGoogleLogin from "./PortalGoogleLogin";
 import PasswordRecovery from "./PasswordRecovery";
 import WorkspaceHelp from "./WorkspaceHelp";
@@ -252,6 +254,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Business Templates",label:"Template studio",Icon:Paintbrush},
     {key:"Application Marketplace",label:"Application marketplace",Icon:Settings2},
     {key:"AI Provider",label:"AI provider",Icon:Settings2},
+    ...(!requiresEmailVerificationForEmailManagement()? [{key:"Email Management",label:"Email management",Icon:Settings2}]:[]),
     {key:"Executive accounts",label:"Executive team",Icon:Users},{key:"User presence",label:"User presence",Icon:Users},
     {key:"Google settings",label:"Google settings",Icon:Settings2},
     {key:"System Health",label:"System health & recovery",Icon:Settings2},
@@ -259,7 +262,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
 
   ];
   const sectionPermissions={"Plans & fees":"plans.manage","Payment gateway":"payments.manage","Platform Support":"support.manage","Application Marketplace":"marketplace.review","AI Provider":"ai.manage","User presence":"activity.read"};
-  const primarySections=new Set(["Executive accounts","Database Backups"]);
+  const primarySections=new Set(["Executive accounts","Database Backups","Email Management"]);
   const canOpenSection=key=>primarySections.has(key)?primaryExecutive:sectionPermissions[key]?canExecutive(sectionPermissions[key]):true;
   useEffect(()=>{if(executiveAccess&&!canOpenSection(page))setPage("Approvals");},[executiveAccess,page]);
   return (
@@ -295,6 +298,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}{page==="Application Marketplace"&&<ExecutiveAppMarketplace/>}{page==="AI Provider"&&<AIProviderSettings/>}
+        {page==="Email Management"&&primaryExecutive&&!requiresEmailVerificationForEmailManagement()&&<AuthEmailManagement/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
         {page==="Google settings" && <OwnerGoogle/>}
         {page==="System Health" && <SystemHealth/>}{page==="Database Backups" && <DatabaseBackups/>}

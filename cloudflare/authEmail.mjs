@@ -1,0 +1,60 @@
+import {defaultResetTemplate,validEmail,validateTemplate,renderResetTemplate} from "../checkout-service/authEmailTemplate.mjs";
+const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
+export const genericResetMessage="If this email is associated with an eligible account, a password reset link will be sent. Check your inbox and spam folder.";
+export function emailEnvironment(env){
+ for(const name of ["dev","qa"])if(env.FIREBASE_PROJECT_ID==="buildzy-"+name&&env.PAGES_ORIGIN==="https://storeengine-"+name+"-web.pages.dev")return name;
+ return "";
+}
+const checkEnv=env=>{const name=emailEnvironment(env);if(!name)fail("Email management is unavailable in this environment.",404);return name;};
+async function init(db){await db.prepare("CREATE TABLE IF NOT EXISTS auth_email_config (environment TEXT PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)").run();}
+async function read(env){const name=checkEnv(env);await init(env.DB);const row=await env.DB.prepare("SELECT config,revision FROM auth_email_config WHERE environment=?").bind(name).first();return row?{...validateTemplate(JSON.parse(row.config)),revision:row.revision}:{...defaultResetTemplate,revision:0};}
+function serviceAccount(env){
+ try{const sa=JSON.parse(env.BUILDZY_AUTH_FIREBASE_SERVICE_ACCOUNT||"");if(sa.project_id!==env.FIREBASE_PROJECT_ID||!validEmail(sa.client_email)||!sa.private_key?.startsWith("-----BEGIN PRIVATE KEY-----"))return null;return sa;}catch{return null;}
+}
+export async function authEmailSettings(env,method,b={}){
+ const environment=checkEnv(env),current=await read(env),ready=!!serviceAccount(env)&&!!env.BUILDZY_AUTH_EMAIL_API_KEY;
+ if(method==="PUT"){
+  const config=validateTemplate(b);
+  if(config.enabled&&!ready)fail("Configure Firebase service account and email provider secrets before enabling delivery.",409);
+  if(b.revision!==current.revision)fail("Email template changed. Refresh before saving.",409);
+  const db=env.DB;
+  const result=await db.prepare("INSERT INTO auth_email_config(environment,config,revision) VALUES(?,?,1) ON CONFLICT(environment) DO UPDATE SET config=excluded.config,revision=auth_email_config.revision+1 WHERE auth_email_config.revision=?").bind(environment,JSON.stringify(config),current.revision).run();
+  if(result.meta?.changes!==1)fail("Email template changed. Refresh before saving.",409);
+  return {...config,revision:current.revision+1,environment,provider:"Resend",configured:ready};
+ }
+ return {...current,environment,provider:"Resend",configured:ready};
+}
+const enc=new TextEncoder();
+const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function token(env,fetcher){
+ const sa=serviceAccount(env);if(!sa)throw Error("Service account unavailable");
+ const now=Math.floor(Date.now()/1000),aud="https://oauth2.googleapis.com/token";
+ const header=b64(enc.encode(JSON.stringify({alg:"RS256",typ:"JWT"}))),claims=b64(enc.encode(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/identitytoolkit",aud,iat:now,exp:now+300})));
+ const keyBytes=Uint8Array.from(atob(sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"")),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+ const unsigned=header+"."+claims,signature=b64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned))));
+ const response=await fetcher(aud,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:unsigned+"."+signature}),signal:AbortSignal.timeout(5000)});
+ const data=await response.json().catch(()=>({}));if(!response.ok||typeof data.access_token!=="string")throw Error("Firebase authorization failed");return data.access_token;
+}
+export async function generateResetLink(env,email,fetcher=fetch){
+ checkEnv(env);const accessToken=await token(env,fetcher);
+ const r=await fetcher("https://identitytoolkit.googleapis.com/v1/projects/"+encodeURIComponent(env.FIREBASE_PROJECT_ID)+"/accounts:sendOobCode",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({requestType:"PASSWORD_RESET",email,returnOobLink:true}),signal:AbortSignal.timeout(7000)});
+ const data=await r.json().catch(()=>({}));if(!r.ok)throw Error("Firebase link unavailable");
+ if(data.email&&String(data.email).toLowerCase()!==email.toLowerCase())throw Error("Firebase recipient mismatch");
+ let code=data.oobCode;
+ if(!code&&typeof data.oobLink==="string"){const source=new URL(data.oobLink);if(source.searchParams.get("mode")!=="resetPassword")throw Error("Unexpected Firebase action");code=source.searchParams.get("oobCode");}
+ if(typeof code!=="string"||!/^[-_A-Za-z0-9]{8,2048}$/.test(code))throw Error("Missing Firebase reset code");
+ const link=new URL("/password-reset",env.PAGES_ORIGIN);link.searchParams.set("mode","resetPassword");link.searchParams.set("oobCode",code);return link.href;
+}
+export async function deliverResetEmail(env,email,{fetcher=fetch,generate=generateResetLink}={}){
+ const environment=checkEnv(env),config=await read(env);
+ if(!config.enabled||!serviceAccount(env)||!env.BUILDZY_AUTH_EMAIL_API_KEY)return {message:genericResetMessage};
+ try{
+  const link=await generate(env,email,fetcher),parsed=new URL(link);
+  if(parsed.origin!==env.PAGES_ORIGIN||parsed.pathname!=="/password-reset"||parsed.searchParams.get("mode")!=="resetPassword"||!parsed.searchParams.get("oobCode"))throw Error("Invalid reset destination");
+  const content=renderResetTemplate(config,{email,link,environment});
+  const response=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.BUILDZY_AUTH_EMAIL_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:config.senderName+" <"+config.senderEmail+">",to:[email],subject:content.subject,html:content.html}),signal:AbortSignal.timeout(8000)});
+  if(!response.ok)throw Error("Email provider unavailable");
+ }catch{console.warn("Buildzy authentication email request not delivered.");}
+ return {message:genericResetMessage};
+}

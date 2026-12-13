@@ -1,3 +1,5 @@
+import {authEmailSettings,deliverResetEmail,emailEnvironment} from "./authEmail.mjs";
+import {validEmail as validResetEmail} from "../checkout-service/authEmailTemplate.mjs";
 import {portalPasswordReset,resetInput} from "./passwordReset.mjs";
 import {executiveAccess,executiveAllowed,setExecutiveGrants} from "../checkout-service/executivePermissions.mjs";
 import {domainIncluded,domainEntitled} from "../checkout-service/tierLimits.mjs";
@@ -498,6 +500,15 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
+  if(api==="/auth/password-reset"&&method==="POST"&&emailEnvironment(env)){
+    const email=typeof b.email==="string"?b.email.trim():"";
+    if(!validResetEmail(email))fail("Enter your registered email address.");
+    await throttle(db,"password-reset-mail",30);
+    const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,"0")).join("");
+    await throttle(db,"password-reset-mail-ip:"+await hash(request.headers.get("CF-Connecting-IP")||"unknown"),8);
+    await throttle(db,"password-reset-mail-address:"+await hash(email.toLowerCase()),3);
+    return deliverResetEmail(env,email);
+  }
   if(api==="/auth/password-reset-complete"&&method==="POST"){
     resetInput(b);
     await throttle(db,"password-reset-complete",120);
@@ -556,6 +567,12 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       fail("Executive login required.", 401);
     const permittedExecutive=key=>executiveAllowed(state,session.session_version,key);
     const requireExecutive=key=>{if(!permittedExecutive(key))fail("Executive permission required: "+key+".",403);};
+    if(api==="/owner/auth-email"&&["GET","PUT"].includes(method)){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Email management requires a live connection.",409);
+      await throttle(db,"owner-auth-email",20);
+      return authEmailSettings(env,method,b);
+    }
     if(api==="/owner/access"&&method==="GET")return executiveAccess(state,session.session_version);
     if(api==="/owner/executive-permissions"&&method==="PUT"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
