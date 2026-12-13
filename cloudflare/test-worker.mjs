@@ -516,7 +516,8 @@ assert.equal(new Set(newPresets.map(t=>t.industry)).size,25);
 assert.equal((await api("/owner/templates","PUT",{action:"Price",id:"bz-coffee-signature",fee:1500},owner.data.token)).code,200);
 assert.equal((await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature").free,false);
 assert.equal((await api("/owner/templates","PUT",{action:"Price",id:"bz-coffee-signature",fee:0},owner.data.token)).code,200);
-assert.equal((await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature").free,true);
+const unpricedGold=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature");
+assert.equal(unpricedGold.free,false);assert.equal(unpricedGold.fee,null);assert.equal(unpricedGold.canApply,false);
 const original = allTemplates.data.catalog.find((item) => item.id === "pantry");
 const paidPantry = { ...original, free: false, name: "Pantry Plus", published: true };
 assert.equal((await api("/owner/templates", "PUT", {
@@ -576,17 +577,19 @@ assert.equal((await api("/owner/templates", "GET", undefined, owner.data.token))
 assert.equal((await api("/owner/templates", "PUT", {
   action: "Save", template: { ...studioBase, theme: "unsafe-injection", name: "Bad palette" },
 }, owner.data.token)).code, 400);
-// Free application grants a tenant-specific entitlement that survives repricing,
-// even after switching to a different design. An unpriced custom design can publish.
+// Basic application grants a tenant-specific entitlement that survives repricing.
+// Gold remains locked until priced and approved, including for Apex.
 const premiumId="bz-coffee-signature";
+const freeId=allTemplates.data.catalog.find(t=>t.collection==="essential"&&t.id!=="pantry").id;
 const applyForTest=async(id)=>api("/admin/templates","PUT",{id,action:"Apply",version:(await api("/admin/settings","GET",undefined,merchant.data.token)).data.version},merchant.data.token);
-assert.equal((await applyForTest(premiumId)).code,200);
+assert.equal((await applyForTest(premiumId)).code,409);
+assert.equal((await applyForTest(freeId)).code,200);
 assert.equal((await applyForTest("pantry")).code,200);
-assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:2500},owner.data.token)).code,200);
-const repriced=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id===premiumId);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:freeId,fee:2500},owner.data.token)).code,200);
+const repriced=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id===freeId);
 assert.equal(repriced.free,false);assert.equal(repriced.status,"Approved");assert.equal(repriced.grantedFree,true);
-assert.equal((await applyForTest(premiumId)).code,200);
-assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:0},owner.data.token)).code,200);
+assert.equal((await applyForTest(freeId)).code,200);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:freeId,fee:0},owner.data.token)).code,200);
 assert.equal((await applyForTest("pantry")).code,200);
 
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
