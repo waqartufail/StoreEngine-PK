@@ -510,11 +510,14 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   }
   if(api==="/registration-markets"&&method==="GET")return registrationMarkets(state);
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
+  // DEV Firebase accepts Google credentials only for its configured OAuth audience.
+  // Imported workspace Google settings must not override that environment binding.
+  const portalGoogleClientId = env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev" ? env.GOOGLE_CLIENT_ID || "" : state.googleClientId || env.GOOGLE_CLIENT_ID || "";
   if (api === "/auth/owner/google" && method === "GET")
-    return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "", authOrigin:env.PAGES_ORIGIN||"",firebaseApiKey:env.FIREBASE_API_KEY||"" };
+    return { clientId: portalGoogleClientId, authOrigin:env.PAGES_ORIGIN||"",firebaseApiKey:env.FIREBASE_API_KEY||"" };
   if (api === "/auth/owner/google" && method === "POST") {
     await throttle(db, "executive-google", 40);
-    const clientId = state.googleClientId || env.GOOGLE_CLIENT_ID;
+    const clientId = portalGoogleClientId;
     if (!clientId || typeof b.credential !== "string") fail("Executive Google sign-in is unavailable.", 401);
     let email;
     try { email = (await googleEmail(b.credential, clientId, true)).toLowerCase(); }
@@ -1272,7 +1275,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(method==="GET"&&action==="seo"&&hostMarket){const shop=bySlug(state,slug),rule=shop.marketRules?.find(r=>r.country===hostMarket&&r.enabled);if(rule){result.products=(result.products||[]).filter(p=>marketProductAllowed(rule,p.id)).map(p=>({...p,salePrice:marketPrice(rule,p)}));}}
     if(method==="GET"&&!action&&result?.brand){result.regionalDomainCountry=hostMarket;const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
     if(method==="GET"&&!action&&result?.brand){const shop=bySlug(state,slug);result.aiShopperAvailable=await shopperEnabled(env,shop.id);result.aiSupportAvailable=await supportAIEnabled(env,shop);}
-    if(method==="GET"&&!action&&result?.brand){result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(state.googleClientId||env.GOOGLE_CLIENT_ID||""):"";result.brand.customerGoogleAuthOrigin=env.PAGES_ORIGIN||"";}
+    if(method==="GET"&&!action&&result?.brand){result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?portalGoogleClientId:"";result.brand.customerGoogleAuthOrigin=env.PAGES_ORIGIN||"";}
     return result;
   }
   fail("Unavailable.", 404);
