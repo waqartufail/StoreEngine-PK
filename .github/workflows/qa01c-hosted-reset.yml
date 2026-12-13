@@ -1,0 +1,22 @@
+name: Buildzy QA-01-C hosted reset UI
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/qa01cHostedReset.mjs'
+      - '.github/workflows/qa01c-hosted-reset.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  hosted-reset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix frontend
+      - run: cd frontend && npx playwright-core install --with-deps chromium
+      - run: node frontend/tests/qa01cHostedReset.mjs
