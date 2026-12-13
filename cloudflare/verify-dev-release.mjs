@@ -4,7 +4,7 @@ export async function verify(fetcher=fetch){
  const get=async(path)=>{const r=await fetcher(base+path,{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(r.status,200,path);return r;};
  const health=await (await get("/api/connection-health")).json();
  assert.equal(health.status,"ok");assert.equal(health.environment,"dev");assert.equal(health.initialized,true);
- const google=await (await get("/api/auth/owner/google")).json();assert.equal(typeof google.clientId,"string","Google discovery response invalid");
+ const google=await (await get("/api/auth/owner/google")).json();assert.equal(typeof google.clientId,"string","Google discovery response invalid");assert.equal(google.clientId,"582001343040-thuat59j0c7lc6o7nfc27scu7l1t5oh2.apps.googleusercontent.com","DEV OAuth client must match Firebase provider");
  const unauthorized=await fetcher(base+"/api/admin/settings",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(unauthorized.status,401,"Admin settings without session must return HTTP 401");assert.equal(typeof (await unauthorized.json()).message,"string");
  const directory=await (await get("/api/directory")).json();assert(Array.isArray(directory),"Invalid directory response");
  const samples=[];

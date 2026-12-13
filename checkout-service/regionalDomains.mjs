@@ -1,8 +1,9 @@
+import {domainEntitled} from "./tierLimits.mjs";
 // Regional hostnames share the primary domain namespace and entitlement.
 import {deliveryMarketAllowed} from "./globalMarkets.mjs";
 const fail=(message,status=409)=>{throw Object.assign(Error(message),{status});};
 const rows=s=>s.domainAddon?.regionalDomains||[];
-const entitlement=(s,selfService)=>selfService||s.domainAddon?.license?.status==="Approved";
+const entitlement=domainEntitled;
 export function enabledRegionalMarkets(s){return Array.isArray(s.marketRules)?s.marketRules.filter(r=>r.enabled).map(r=>r.country):s.regionalMarketCountries||[];}
 export function regionalMarketEnabled(state,s,country){const countries=enabledRegionalMarkets(s);return countries.includes(country)&&deliveryMarketAllowed(state,Array.isArray(s.marketRules)?s:{...s,marketRules:countries.map(country=>({country}))},country,{existing:true});}
 export function reservedRegionalHost(state,host){return state.stores.some(s=>rows(s).some(r=>r.hostname===host&&!r.cleanedAt));}

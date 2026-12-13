@@ -1,3 +1,4 @@
+import PaymentIdentity from "./PaymentIdentity";
 import {readDesign} from "./storeDesign";
 import {ImageUrlField} from "./AdminDesignFields";
 import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
@@ -370,7 +371,7 @@ export default function Settings({ tab, settings, reload, products = [], guided=
           <form className="form adminPaymentGrid" onSubmit={(e) => save(e, "config", cfg)}>
             {cfg.payments.map((p, i) => (
               <fieldset key={i}>
-                <legend>{p.name}</legend>{(!guided||p.enabled)&&<><label>Payment type<select value={p.kind} onChange={e=>row("payments",i,"kind",e.target.value)}><option value="online">Manual / QR / wallet</option><option value="card">Hosted HTTPS checkout</option><option value="cod">Cash on delivery</option></select></label><label>Checkout experience<select value={p.kind==="card"?"hosted":p.kind==="cod"?"cod":"manual"} onChange={e=>row("payments",i,"kind",e.target.value==="hosted"?"card":"online")} disabled={p.kind==="cod"}>{p.kind==="cod"?<option value="cod">Cash on delivery — no online checkout</option>:<><option value="manual">On-store payment instructions / QR</option><option value="hosted">Provider hosted page</option><option value="embedded" disabled>Embedded — configure an API gateway</option></>}</select></label><button type="button" className="remove" disabled={cfg.payments.length<=1} onClick={()=>patch("payments",cfg.payments.filter((_,j)=>i!==j))}>Remove payment method</button></>}
+                <legend><PaymentIdentity adapterId={p.adapterId||p.kind} label={p.name}/></legend>{(!guided||p.enabled)&&<><label>Payment type<select value={p.kind} onChange={e=>row("payments",i,"kind",e.target.value)}><option value="online">Manual / QR / wallet</option><option value="card">Hosted HTTPS checkout</option><option value="cod">Cash on delivery</option></select></label><label>Checkout experience<select value={p.kind==="card"?"hosted":p.kind==="cod"?"cod":"manual"} onChange={e=>row("payments",i,"kind",e.target.value==="hosted"?"card":"online")} disabled={p.kind==="cod"}>{p.kind==="cod"?<option value="cod">Cash on delivery — no online checkout</option>:<><option value="manual">On-store payment instructions / QR</option><option value="hosted">Provider hosted page</option><option value="embedded" disabled>Embedded — configure an API gateway</option></>}</select></label><button type="button" className="remove" disabled={cfg.payments.length<=1} onClick={()=>patch("payments",cfg.payments.filter((_,j)=>i!==j))}>Remove payment method</button></>}
                 <label className="check">
                   <input
                     type="checkbox"

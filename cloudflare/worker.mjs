@@ -1,6 +1,14 @@
+import {executiveAccess,executiveAllowed,setExecutiveGrants} from "../checkout-service/executivePermissions.mjs";
+import {domainIncluded,domainEntitled} from "../checkout-service/tierLimits.mjs";
+import {renewalView,setRenewalPreference,renewalConfig,reviewRenewalMapping,saveRenewalMapping,reserveRenewal,contractAdapter,renewalStoreId,applyRenewalEvent} from "./subscriptionRenewal.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,isUnsubmittedEmbedded,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
+import {ensurePackagePolicy,savePackageChanges} from "./packagePolicy.mjs";
+import {startTierTrial,isTier} from "../checkout-service/planPresentation.mjs";
+import {planLimits,channelAllowedByGrants,channelFromSection} from "../checkout-service/tierLimits.mjs";
+import {samePlanActive} from "../checkout-service/planPurchaseEligibility.mjs";
 import {availablePlanNames} from "../checkout-service/planCatalog.mjs";
 import {certificationStatus,issueEligibleCertificates,certificateDocument,verifyCertificateId} from "./certificationRegistry.mjs";
 import {readManualProgress,updateManualProgress,manualProgressResponse} from "./manualProgress.mjs";
@@ -92,7 +100,7 @@ import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {parseImage,saveMedia,serveMedia,listMedia,removeMediaReference,isPromoVideo,readPromoVideo,savePromoVideo} from "./media-storage.mjs";
-import {activeGeneration,readPartition,writePartition,partitionWriteStatements} from "./partition-storage.mjs";
+import {activeGeneration,readPartition,writePartition,partitionWriteStatements,appendPartitionStore} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
@@ -137,8 +145,8 @@ const adminRoutes = {
   PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
 };
 
-function fail(message, status = 400) {
-  throw Object.assign(new Error(message), { status });
+function fail(message, status = 400, code) {
+  throw Object.assign(new Error(message), { status, code });
 }
 function splitJson(data) {
   const json = JSON.stringify(data);
@@ -225,11 +233,14 @@ async function transaction(db, write, fn, selector=null) {
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
     const next = snapshot.data;
-    const webhookState=await captureWebhookState(db,next,snapshot.scoped?snapshot.loadedIds:null);
+    const registrationAppend=!!(snapshot.generation&&selector?.registrationAppend);
+    const previousIds=registrationAppend?next.stores.map(s=>s.id):null;
+    const webhookState=registrationAppend?[]:await captureWebhookState(db,next,snapshot.scoped?snapshot.loadedIds:null);
     const result = await fn(next);
     const webhookExtra=webhookOutboxStatements(db,webhookState,next);
     try {
-      if(snapshot.generation)await writePartition(db,snapshot,next,splitJson,webhookExtra);
+      if(registrationAppend)await appendPartitionStore(db,snapshot,next,splitJson,previousIds);
+      else if(snapshot.generation)await writePartition(db,snapshot,next,splitJson,webhookExtra);
       else await writeWorkspace(db, snapshot.revision, next,webhookExtra);
       return result;
     } catch (e) {
@@ -422,7 +433,7 @@ async function runAffiliateTestTransfer(env,shopId,orderId,automatic=false,sessi
  const selector={id:shopId};const reserved=await transaction(env.DB,true,d=>{const s=d.stores.find(x=>x.id===shopId);if(!active(s))return null;if(session)authorized(d,session);return reserveTestTransfer(s,env,orderId,automatic);},selector);if(!reserved)return null;
  const result=await executeTestTransfer(env,reserved);return transaction(env.DB,true,d=>finishTestTransfer(d.stores.find(x=>x.id===shopId),reserved,result),selector);
 }
-function channelStoreUrl(shop,env){const addon=shop.domainAddon,host=addon&&(env.CUSTOM_DOMAIN_SELF_SERVICE==="true"||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";return host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;}
+function channelStoreUrl(shop,env){const addon=shop.domainAddon,host=addon&&domainEntitled(shop,env.CUSTOM_DOMAIN_SELF_SERVICE==="true")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";return host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;}
 async function otherOrderConnections(env,shop){const [tiktok,daraz,ebay]=await Promise.all([marketplaceConnectionRevision(env,shop,"tiktok"),marketplaceConnectionRevision(env,shop,"daraz"),ebayOrderConnectionRevision(env,shop)]);return {tiktok,daraz,ebay};}
 async function runCommerceMaintenance(env){
  const db=env.DB;
@@ -480,7 +491,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const webhookRequest=method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(path);
   if(webhookRequest&&Number(request.headers.get("Content-Length"))>65536)fail("Request too large.",413);
   const webhookRaw=webhookRequest?await request.clone().text():null;
-  const b = method === "GET" ? {} : await readBody(request,  path==="/api/admin/workspace-help" ? 840_000 : path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
+  const b = method === "GET" ? {} : await readBody(request,  ["/api/admin/platform-support","/api/owner/platform-support"].includes(path) ? 280_000 : path==="/api/admin/workspace-help" ? 840_000 : path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
@@ -494,20 +505,23 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(api==="/domain-route"&&method==="GET"){
     const host=url.searchParams.get("host")||"",slug=url.searchParams.get("store")||"";
     const region=host?regionalHostRoute(state,host,selfService):null;
-    const shop=region?.shop||(host?state.stores.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null);
+    const shop=region?.shop||(host?state.stores.find(s=>domainEntitled(s,selfService)&&(s.domainAddon?.domain?.hostname===host&&s.domainAddon.domain.status==="Active"||s.domainAddon?.previousActive?.hostname===host||(s.domainAddon?.retiredDomains||[]).some(r=>r.hostname===host&&r.redirect===true))):slug?bySlug(state,slug):null);
     if(!shop||!active(shop))return null;
-    const addon=shop.domainAddon,primary=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
+    const addon=shop.domainAddon,primary=addon&&domainEntitled(shop,selfService)?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";
     const requestedMarket=url.searchParams.get("market")||"",destination=region?.hostname||(!host&&regionalDestinationHost(state,shop,requestedMarket,selfService))||primary;
     const market=region?.country||(!host&&destination!==primary?requestedMarket:null);
     return {slug:shop.slug,primary:domainRoutingReady(env)?destination:"",market,redirect:!!host&&host!==destination,authEnvironment:env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"?"qa":"production"};
   }
   if(api==="/registration-markets"&&method==="GET")return registrationMarkets(state);
   if (api === "/directory" && method === "GET") return publicApi("/directory", "GET");
+  // DEV and QA Firebase accept Google credentials only for their own OAuth audiences.
+  // Imported workspace Google settings must not override that environment binding.
+  const portalGoogleClientId = ((env.PAGES_ORIGIN === "https://storeengine-dev-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-dev") || (env.PAGES_ORIGIN === "https://storeengine-qa-web.pages.dev" && env.FIREBASE_PROJECT_ID === "buildzy-qa")) ? env.GOOGLE_CLIENT_ID || "" : state.googleClientId || env.GOOGLE_CLIENT_ID || "";
   if (api === "/auth/owner/google" && method === "GET")
-    return { clientId: state.googleClientId || env.GOOGLE_CLIENT_ID || "", authOrigin:env.PAGES_ORIGIN||"",firebaseApiKey:env.FIREBASE_API_KEY||"" };
+    return { clientId: portalGoogleClientId, authOrigin:env.PAGES_ORIGIN||"",firebaseApiKey:env.FIREBASE_API_KEY||"" };
   if (api === "/auth/owner/google" && method === "POST") {
     await throttle(db, "executive-google", 40);
-    const clientId = state.googleClientId || env.GOOGLE_CLIENT_ID;
+    const clientId = portalGoogleClientId;
     if (!clientId || typeof b.credential !== "string") fail("Executive Google sign-in is unavailable.", 401);
     let email;
     try { email = (await googleEmail(b.credential, clientId, true)).toLowerCase(); }
@@ -532,8 +546,16 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if (api.startsWith("/owner/")) {
     if (session?.role !== "executive" || session.expires_at <= Date.now() || !executiveEmails(state,state.executive.email).includes(session.session_version))
       fail("Executive login required.", 401);
-    if(api==="/owner/activity-history"&&method==="GET"){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);const result=await activityHistory(db,url.searchParams);return {...result,rows:result.rows.map(r=>{const s=state.stores.find(x=>x.id===r.storeId),staff=s?.staffAccess?.staff?.find(x=>x.id===r.actor),customer=s?.customerAccounts?.find(x=>x.uid===r.actor);return {...r,actor:r.role==="admin"?s?.email||r.actor:r.role==="staff"?staff?.email||r.actor:r.role==="customer"?customer?.email||r.actor:r.actor,storeName:s?.name||null};})};}
-    if(api==="/owner/presence"&&method==="GET"){await extraPresence(db,"executive",0,session.session_version,await tokenHash(token));if(session.session_version!==state.executive.email)return {executives:[],admins:[],staff:[],customers:[]};return presenceDirectory(db,state);}
+    const permittedExecutive=key=>executiveAllowed(state,session.session_version,key);
+    const requireExecutive=key=>{if(!permittedExecutive(key))fail("Executive permission required: "+key+".",403);};
+    if(api==="/owner/access"&&method==="GET")return executiveAccess(state,session.session_version);
+    if(api==="/owner/executive-permissions"&&method==="PUT"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(b.confirm!==true)fail("Confirm the permission changes.",400);
+      return txn(true,d=>setExecutiveGrants(d,session.session_version,b.email,b.permissions));
+    }
+    if(api==="/owner/activity-history"&&method==="GET"){requireExecutive("activity.read");const result=await activityHistory(db,url.searchParams);return {...result,rows:result.rows.map(r=>{const s=state.stores.find(x=>x.id===r.storeId),staff=s?.staffAccess?.staff?.find(x=>x.id===r.actor),customer=s?.customerAccounts?.find(x=>x.uid===r.actor);return {...r,actor:r.role==="admin"?s?.email||r.actor:r.role==="staff"?staff?.email||r.actor:r.role==="customer"?customer?.email||r.actor:r.actor,storeName:s?.name||null};})};}
+    if(api==="/owner/presence"&&method==="GET"){await extraPresence(db,"executive",0,session.session_version,await tokenHash(token));if(!permittedExecutive("activity.read"))return {executives:[],admins:[],staff:[],customers:[]};return presenceDirectory(db,state);}
     if(api==="/owner/admin-status"&&method==="PUT"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(!Number.isSafeInteger(b.storeId)||!["Active","Suspended","Deleted"].includes(b.status)||b.confirm!==true)fail("Confirm account status change.",400);
@@ -545,19 +567,18 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return withTenantOperation(db,b.storeId,"executive",()=>txn(true,d=>{const shop=d.stores.find(s=>s.id===b.storeId);if(!shop)fail("Store unavailable.",404);return changeStaffAccess(d,shop,{action:b.action,staffId:b.staffId,revision:b.revision,confirm:true});}));
     }
     if(api==="/owner/package-features"&&["GET","PUT"].includes(method)){
-      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      requireExecutive("plans.manage");
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Package features require a live connection.",409);
-      const plans=availablePlanNames(state);
-      await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+      const plans=availablePlanNames(state).filter(isTier);
+      await ensurePackagePolicy(db,env);
       if(method==="PUT"){
-        if(!plans.includes(b.plan)||!packageFeatures.some(f=>f.key===b.feature)||typeof b.enabled!=="boolean")fail("Invalid package feature configuration.",400);
-        await db.prepare("INSERT INTO package_feature_policy(plan,feature,enabled) VALUES(?,?,?) ON CONFLICT(plan,feature) DO UPDATE SET enabled=excluded.enabled").bind(b.plan,b.feature,Number(b.enabled)).run();
+        await savePackageChanges(db,plans,b.changes??[{plan:b.plan,feature:b.feature,enabled:b.enabled}]);
       }
       const rows=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];
       return {plans:plans.map(name=>({name,features:packageGrants(rows,name)})),features:packageFeatures};
     }
     if(api==="/owner/ai-provider"&&["GET","POST"].includes(method)){
-      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      requireExecutive("ai.manage");
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("AI provider settings require a live connection.",409);
       if(method==="GET"){
         await throttle(db,"ai-provider-owner-read",30,"Buildzy's AI status refresh limit was reached. Wait up to 60 seconds and refresh.");
@@ -569,8 +590,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/app-marketplace-subscriptions"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-subscription-owner",20);return marketplaceSubscriptionOwner(env,method,b);}
     if(api==="/owner/app-marketplace-live-payouts"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-live-payouts",12);return marketplaceLivePayouts(env,method,b,Date.now(),fetch,(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn));}
     if(api==="/owner/app-marketplace-payouts"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"marketplace-test-payouts",12);return marketplaceTestPayouts(env,method,b);}
-    if(api==="/owner/app-marketplace"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"app-marketplace-owner",60);return marketplaceExecutive(db,method,b);}
-    if(api==="/owner/platform-support"&&["GET","POST","PUT"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);const id=Number(url.searchParams.get("storeId")||b.storeId||0);if(method==="GET"&&!id)return {stores:state.stores.map(s=>({id:s.id,name:s.name,open:(s.platformSupportTickets||[]).filter(t=>!["Resolved","Closed"].includes(t.status)).length}))};if(!Number.isSafeInteger(id)||id<1)fail("Choose a merchant.");const found=state.stores.find(s=>s.id===id);if(!found)fail("Merchant unavailable.",404);if(method==="GET")return supportAdminView(platformSupportModel(found),url.searchParams);await throttle(db,"platform-support-owner:"+id,60);return withTenantOperation(db,id,"executive",()=>txn(true,d=>{const s=d.stores.find(s=>s.id===id);if(!s)fail("Merchant unavailable.",404);const model=platformSupportModel(s),result=method==="PUT"?configureSupport(model,b):supportAdminAction(model,b);commitPlatformSupport(s,model);return result;}));}
+    if(api==="/owner/app-marketplace"&&["GET","POST"].includes(method)){requireExecutive("marketplace.review");await throttle(db,"app-marketplace-owner",60);return marketplaceExecutive(db,method,b);}
+    if(api==="/owner/platform-support"&&["GET","POST","PUT"].includes(method)){requireExecutive("support.manage");const id=Number(url.searchParams.get("storeId")||b.storeId||0);if(method==="GET"&&!id)return {stores:state.stores.map(s=>({id:s.id,name:s.name,open:(s.platformSupportTickets||[]).filter(t=>!["Resolved","Closed"].includes(t.status)).length}))};if(!Number.isSafeInteger(id)||id<1)fail("Choose a merchant.");const found=state.stores.find(s=>s.id===id);if(!found)fail("Merchant unavailable.",404);if(method==="GET"){const model=platformSupportModel(found);if(url.searchParams.get("referenceOptions")==="1")return model.supportTickets.map(({id,subject,ticketType,status})=>({id,subject,ticketType,status}));return supportAdminView(model,url.searchParams);}await throttle(db,"platform-support-owner:"+id,60);return withTenantOperation(db,id,"executive",()=>txn(true,d=>{const s=d.stores.find(s=>s.id===id);if(!s)fail("Merchant unavailable.",404);const model=platformSupportModel(s),result=method==="PUT"?configureSupport(model,b):supportAdminAction(model,b);commitPlatformSupport(s,model);return result;}));}
     if(api==="/owner/tenant-maintenance"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return tenantMaintenanceView(db,state.stores);await throttle(db,"tenant-maintenance:"+session.session_version,12);const reauth=code=>confirmRecoveryOtp(env,session,code);return b.action==="acknowledge"?acknowledgeAbandonedTenantOperation(db,state.stores,session.session_version,b,reauth):changeTenantMaintenance(db,state.stores,session.session_version,b,reauth);}
     if(api==="/owner/sql-archives"&&["GET","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);await throttle(db,"sql-archives:"+session.session_version,12);if(method==="GET")return listSqlArchives(env,url.searchParams);if(b.action==="inspect")return archiveVerificationStatus(env,b.id);return manageSqlArchive(env,b,code=>confirmRecoveryOtp(env,session,code));}
     if(api==="/owner/backups"&&["GET","PUT","POST"].includes(method)){if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);if(method==="GET")return {...await backupView(env),tenantSchedules:await tenantBackupSchedules(env,state.stores),recoveries:await recoveryHistory(env),transactionalRecoveries:await transactionalHistory(env)};await throttle(db,"workspace-backup:"+session.session_version,8);if(method==="PUT")return b.scope==="tenant"?configureTenantBackup(env,b,state.stores):configureBackups(env,b);if(b.action==="verify")return verifyBackup(env,b.id);if(b.action==="planTransactions")return tenantRecoveryOperation(db,b.action,b,()=>planTransactionalRecovery(env,session.session_version,b.id,readWorkspace,b.mode??"transactions"));if(b.action==="stageTransactions")return tenantRecoveryOperation(db,b.action,b,()=>stageTransactionalRecovery(env,session.session_version,b,readWorkspace,code=>confirmRecoveryOtp(env,session,code)));if(b.action==="transactionProgress")return transactionalProgress(env,session.session_version,b.id);if(b.action==="inspectTransactions")return inspectTransactionalRecovery(env,b.id,readWorkspace);if(b.action==="reconcileTransactions")return tenantRecoveryOperation(db,b.action,b,()=>reconcileTenantRecovery(env,session.session_version,b,readWorkspace));if(b.action==="resumeTransactions")return tenantRecoveryOperation(db,b.action,b,()=>resumeTransactionalRecovery(env,session.session_version,b,readWorkspace,code=>confirmRecoveryOtp(env,session,code)));if(b.action==="cleanupRecoveries"){await confirmRecoveryOtp(env,session,b.code);if(b.confirmation!=="CLEANUP-RECOVERY")fail("Exact cleanup confirmation required.",400);return cleanupRecoveryCandidates(env);}if(["publishTransactions","rollbackTransactions"].includes(b.action)){const operation=b.action==="publishTransactions"?publishTransactionalRecovery:rollbackTransactionalRecovery;return tenantRecoveryOperation(db,b.action,b,()=>operation(env,session.session_version,b,readWorkspace,async(db,snap,data,history,extra=[],guard)=>{if(!guard)fail("Recovery commit guard missing.",409);if(snap.generation){const changed=data.stores.filter((s,i)=>JSON.stringify(s)!==JSON.stringify(snap.data.stores[i]));if(changed.length!==1||data.stores.length!==snap.data.stores.length)fail("Tenant write scope mismatch.",409);const statements=partitionWriteStatements(db,snap.generation,snap.revision,data,splitJson,[changed[0].id]);if(statements.length+extra.length+3>50)fail("Recovery exceeds atomic database statement budget.",413);try{await db.batch([guard.before,...statements,...extra,history,guard.after]);}catch(e){if(/workspace_conflict|recovery_conflict/.test(String(e)))fail("The workspace or recovery changed concurrently.",409);throw e;}}else await writeWorkspace(db,snap.revision,data,[...extra,history,guard.after],[guard.before]);},code=>confirmRecoveryOtp(env,session,code)));}if(b.action==="planRestore")return tenantRecoveryOperation(db,b.action,b,()=>planStoreRecovery(env,session.session_version,b.id,readWorkspace));if(b.action==="restorePresentation")return tenantRecoveryOperation(db,b.action,b,()=>executeStoreRecovery(env,session.session_version,b,readWorkspace,async(db,snap,data)=>snap.generation?writePartition(db,snap,data,splitJson):writeWorkspace(db,snap.revision,data),code=>confirmRecoveryOtp(env,session,code)));if(b.action==="create"&&b.confirm===true)return createBackup(env,readWorkspace,b.scope,b.storeId);fail("Unknown backup action.");}
@@ -596,7 +617,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     }
     if(api==="/owner/executive-directory"&&method==="GET"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
-      return [{email:state.executive.email,status:"Active",primary:true},...(state.executives||[]).map(x=>({email:x.email,status:x.status||"Active",primary:false}))];
+      return [{email:state.executive.email,status:"Active",primary:true},...(state.executives||[]).map(x=>({email:x.email,status:x.status||"Active",primary:false,permissions:executiveAccess(state,x.email).permissions}))];
     }
     if(api==="/owner/executive-status"&&method==="PUT"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
@@ -628,13 +649,36 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       return withTenantOperation(db,Number(b.shopId),"executive",async()=>{let evidence=null;if(b.action==="RegionalCleanup"){const shop=state.stores.find(s=>s.id===b.shopId),row=shop?.domainAddon?.regionalDomains?.find(r=>r.requestId===b.requestId);if(b.confirmCleanup!==true||!row)fail("Confirm retired hostname cleanup.",409);evidence=await verifyRetiredRegionalDomain(env,row,fetch,Date.now(),b.removeFromPages===true);}return txn(true,d=>{const shop=d.stores.find(s=>s.id===b.shopId);if(!shop)fail("Store unavailable.",404);regionalDomainAction(d,shop,b,selfService,normalizeHostname,evidence);return view(d);});});
     }
     if(api==="/owner/global-markets"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>method==="GET"?globalMarkets(d):saveGlobalMarket(d,b));
-    if(/^\/owner\/(payment-methods|payment-providers(?:\/test)?|payment-gateway)$/.test(api)&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required to configure platform payment destinations.",403);
-    if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);return testPaymentProvider(state,null,b,env);}
+    if(/^\/owner\/(payment-methods|payment-providers(?:\/test)?|payment-gateway)$/.test(api))requireExecutive("payments.manage");
+    if(api==="/owner/payment-providers/test"&&method==="POST"){await throttle(db,"payment-test:platform",10);const p=state.paymentProviders?.find(x=>x.id===b.id&&!x.removedAt);if(!p)fail("Provider unavailable.",404);const snapshot=JSON.stringify(p);let result;try{result=await testPaymentProvider(state,null,b,env);}catch(e){await txn(true,d=>{const current=d.paymentProviders?.find(x=>x.id===b.id);if(current&&JSON.stringify(current)===snapshot)current.connectionVerifiedAt=null;});throw e;}await txn(true,d=>{const current=d.paymentProviders?.find(x=>x.id===b.id);if(!current||JSON.stringify(current)!==snapshot)fail("Gateway configuration changed. Retest.",409);current.connectionVerifiedAt=result.checkedAt;});return result;}
     if(api==="/owner/payment-providers"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>paymentProviders(d,null,method,b,env));
+    if(api==="/owner/payment-methods"&&["GET","PUT"].includes(method)){
+      if(method==="PUT"&&!subscriptionRuntime(env)&&b.methods?.some?.(m=>m.type==="api"&&m.enabled))fail("Automatic subscription checkout is unavailable in this environment.",409);
+      const rows=await txn(method==="PUT",d=>executiveRoute(d,["owner","payment-methods"],method,b));
+      return rows.map(m=>m.type==="api"?{...m,apiRuntimeReady:subscriptionRuntime(env)}:m);
+    }
+    if(api==="/owner/subscription-renewal"&&["GET","PUT"].includes(method)){
+      requireExecutive("payments.manage");
+      if(method==="GET")return renewalConfig(state,env);
+      const mapping=await reviewRenewalMapping(state,b,env);return txn(true,d=>{saveRenewalMapping(d,mapping);return renewalConfig(d,env);});
+    }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
-    if(api==="/owner/payment-history"&&method==="GET")return paymentHistory(state,null);
-    if(api==="/owner/plans"&&method!=="GET"&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);
-    if(method!=="GET"&&/^\/owner\/stores\/\d+$/.test(api)&&session.session_version!==state.executive.email)fail("Primary Executive required for store lifecycle changes.",403);
+    if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status==="discarded_sandbox"?"Cleared sandbox session":isUnsubmittedEmbedded(p)?"Ready to pay — not submitted":p.status,reference:p.transactionId||"",createdAt:p.createdAt,storeId:s.id,subscription:true,canClear:session.session_version===state.executive.email&&canDiscardSandboxSubscription(p,env)})))];
+    if(api==="/owner/subscription-payments"&&method==="POST"){
+      if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Live connection required.",409);
+      if(b.action!=="clearSandbox"||b.confirm!==true||!Number.isSafeInteger(b.storeId)||typeof b.id!=="string")fail("Confirm the selected sandbox session.",400);
+      await throttle(db,"subscription-clear:"+b.storeId,10);
+      return withTenantOperation(db,b.storeId,"executive",async()=>{
+        const shop=state.stores.find(s=>s.id===b.storeId),row=shop?.subscriptionPayments?.find(p=>p.id===b.id);
+        if(!canDiscardSandboxSubscription(row,env))fail("Only an unsubmitted DEV sandbox payment can be cleared.",409);
+        const evidence=await subscriptionEvidence(state,row,env);
+        return txn(true,d=>{const current=d.stores.find(s=>s.id===b.storeId)?.subscriptionPayments?.find(p=>p.id===b.id);if(!current||current.transactionId!==row.transactionId||current.providerRevision!==row.providerRevision||current.providerId!==row.providerId)fail("Payment changed. Refresh.",409);return discardSandboxSubscription(current,evidence,env,state.executive.email);});
+      });
+    }
+    if(["/owner/plans","/owner/fees"].includes(api)&&method!=="GET")requireExecutive("plans.manage");
+    if(method==="PUT"&&/^\/owner\/stores\/\d+$/.test(api))requireExecutive("stores.lifecycle");
+    if(method==="DELETE"&&/^\/owner\/stores\/\d+$/.test(api)&&session.session_version!==state.executive.email)fail("Primary Executive required for permanent store deletion.",403);
     const permitted = method === "GET" ? /^\/owner\/(custom-domains|stores|plans|fees|templates|payment-methods|google)$/ :
       method === "PUT" ? /^\/owner\/(custom-domains|stores\/\d+|plans|fees|templates|payment-methods|google)$/ :
       method === "DELETE" ? /^\/owner\/(stores\/\d+|plans)$/ : null;
@@ -642,7 +686,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/custom-domains"&&method==="PUT"&&["Check","Activate"].includes(b.action)){
       const shop=state.stores.find(s=>s.id===b.shopId);
       const domain=shop?.domainAddon?.domain;
-      if(shop?.domainAddon?.license?.status!=="Approved"||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
+      if(!domainEntitled(shop,selfService)||domain?.requestId!==b.requestId||domain?.status!=="Pending")fail("Domain request unavailable.",409);
       const result=await withTenantOperation(db,shop.id,"executive",async()=>{const verified=await verifyDomain(env,domain);return txn(true,d=>executiveDomain(d,method,b,verified));});
       return {...result,routingReady:domainRoutingReady(env),setup:domainSetupStatus(env),dnsTarget:domainTarget(env)};
     }
@@ -701,31 +745,73 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         user.email !== b.email.trim().toLowerCase() ||
         ![b.name, b.adminName].every((v) => typeof v === "string" && v.trim() && v.length <= 100))
       fail("Check registration details.");
-    return txn(true, (d) => {
+    return transaction(db,true,(d) => {
       const market=requireRegistrationMarket(d,b.businessCountry??"PK");
       const email = b.email.trim().toLowerCase();
       if (staffEmailReserved(d,email)) fail("This email is already registered.", 409);
       const id = d.nextStore++;
+      if(!Number.isSafeInteger(id)||id<1||d.stores.some(s=>s.id===id))fail("Registration counter conflict.",409);
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
       next.businessCountry=market.country;
-      startMerchantRegistration(next,user.verified,Date.now(),d);
+      startMerchantRegistration(next,user.verified,Date.now(),d,true);
       d.stores.push(next);
-      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:!availablePlanNames(d).includes("Trial"),trialActive:next.status==="Active",trialDays:d.customPlans?.find(p=>p.name==="Trial")?.days??merchantTrialDays};
-    });
+      return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:false,trialActive:false,trialDays:0,planSelectionRequired:true};
+    },{summaryOnly:true,registrationAppend:true});
   }
   if (api.startsWith("/admin/")) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
-      (method === "PUT" && api === "/admin/plans");
+      (method === "PUT" && api === "/admin/plans") || (method==="POST"&&api==="/admin/start-tier-trial") || (api==="/admin/subscription-payments"&&["GET","POST"].includes(method)) || (api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method));
     const accessShop=authorized(state, session, renewal);
-    await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+    await ensurePackagePolicy(db,env);
+    if(api==="/admin/start-tier-trial"&&method==="POST"){if(isStaffSession(session)||request.headers.get("X-Buildzy-Offline-Id"))fail("Primary Admin and live connection required.",403);await throttle(db,"tier-trial:"+accessShop.id,6);return txn(true,d=>startTierTrial(d,authorized(d,session,true),b.name));}
+    if(api==="/admin/subscription-renewal"&&["GET","PUT"].includes(method)){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Renewal settings require a live connection.",409);
+      if(method==="GET")return renewalView(accessShop,state,env);
+      await throttle(db,"subscription-renewal:"+accessShop.id,15);
+      if(b.action==="start"){const c=await txn(true,d=>reserveRenewal(d,authorized(d,session,true),b,env));let checkoutUrl;try{checkoutUrl=await (await contractAdapter(state,c,env)).checkout(c);}catch(e){await txn(true,d=>{const s=authorized(d,session,true);if(s.subscriptionRenewal.contract.reference===c.reference&&s.subscriptionRenewal.contract.status==="Reserved")s.subscriptionRenewal.contract.status="Review";});throw e;}await txn(true,d=>{const s=authorized(d,session,true),r=s.subscriptionRenewal.contract;if(r.reference!==c.reference||r.status!=="Reserved")fail("Renewal changed.",409);r.status="Checkout issued";});return {checkoutUrl};}
+      if(b.action==="cancel"){const c=accessShop.subscriptionRenewal?.contract;if(!c?.subscriptionId||!["Active","Pending","Payment failed","Paused"].includes(c.status)||b.confirm!==true)fail("Confirm an identified recurring subscription.",409);await txn(true,d=>{const r=authorized(d,session,true).subscriptionRenewal.contract;if(r.reference!==c.reference||r.status!==c.status)fail("Renewal changed.",409);r.status="Cancel requested";});await (await contractAdapter(state,c,env)).cancel(c);return txn(false,d=>renewalView({...accessShop,subscriptionRenewal:{...accessShop.subscriptionRenewal,contract:{...c,status:"Cancel requested"}}},d,env));}
+      return txn(true,d=>{const s=authorized(d,session,true);setRenewalPreference(s,b.requested);return renewalView(s,d,env);});
+    }
+    if(api==="/admin/subscription-payments"&&["GET","POST"].includes(method)){
+      if(isStaffSession(session))fail("Primary Admin required.",403);
+      if(request.headers.get("X-Buildzy-Offline-Id"))fail("Subscription checkout requires a live connection.",409);
+      if(method==="GET")return (accessShop.subscriptionPayments||[]).map(p=>subscriptionView(p,state)).reverse();
+      await throttle(db,"subscription-payment:"+accessShop.id,20);
+      const descriptor=async row=>{const issuedAt=Date.now(),details=await subscriptionDescriptor(state,row,env);if(!details.checkoutUrl)return {...subscriptionView(row,state),...details};return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.transactionId!==row.transactionId)fail("Payment state changed. Refresh.",409);p.hostedTokenExpiresAt=hostedTokenDeadline(issuedAt);return {...subscriptionView(p,d),...details};});};
+      if(b.action==="create"){
+        const row=await txn(true,d=>reserveSubscription(d,authorized(d,session,true),b,env));
+        let gatewaySession;try{gatewaySession=await createSubscriptionCheckout(state,row,env);}catch(e){await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status==="creating")p.status="review";});throw e;}
+        const pending=await txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(p?.status!=="creating")fail("Payment reservation changed.",409);p.transactionId=gatewaySession.transactionId;if(gatewaySession.providerShopperId)p.providerShopperId=gatewaySession.providerShopperId;p.status="pending";return {...p};});
+        return descriptor(pending);
+      }
+      const row=accessShop.subscriptionPayments?.find(x=>x.id===b.id);if(!row)fail("Payment unavailable.",404);
+      if(["paid","closed_unpaid","discarded_sandbox"].includes(row.status))return subscriptionView(row,state);
+      if(row.status!=="pending")fail("Payment requires Executive review.",409);
+      if(b.action==="cancelDraft"){if(!isUnsubmittedEmbedded(row)||!canDiscardSandboxSubscription(row,env))fail("Only an unsubmitted DEV sandbox session can be closed.",409);const evidence=await subscriptionEvidence(state,row,env);return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!isUnsubmittedEmbedded(p)||p.transactionId!==row.transactionId)fail("Payment changed.",409);return discardSandboxSubscription(p,evidence,env,"Admin");});}
+      if(b.action==="resume"||b.action==="startEmbedded"){
+        if(!subscriptionResumeModeMatches(state,row))fail("Checkout mode changed. Verify the existing payment first. A new session is allowed only after Safepay confirms cancellation or expiry.",409);
+        if(row.checkoutMode==="embedded"||b.action==="startEmbedded"){
+          if(!await subscriptionEmbeddedReady(state,row,env))fail("Existing card payment cannot be resumed safely. Verify payment status; do not pay again.",409);
+          if(b.action==="startEmbedded"){if(b.confirmPay!==true)fail("Explicit Pay confirmation required.",400);return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.checkoutMode!=="embedded"||p.embeddedSubmitted||p.transactionId!==row.transactionId)fail("Payment already started. Verify status.",409);if(samePlanActive(shop,p.plan))fail("Plan already active.",409);p.embeddedSubmitted=true;p.submittedAt=new Date().toISOString();return {started:true};});}
+        }
+        return descriptor(row);
+      }
+      if(b.action!=="verify")fail("Unknown payment action.",400);
+      const evidence=await subscriptionEvidence(state,row,env);if(!evidence)return subscriptionView(row,state);
+      if(evidence.status==="pending")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.transactionId!==evidence.transactionId)fail("Payment state changed. Refresh.",409);if(p.status==="pending"){p.lastCheckedAt=new Date().toISOString();p.providerState=evidence.providerState;p.nextAction=evidence.nextAction;p.capturePresent=evidence.capturePresent;p.unstarted=evidence.unstarted;}return subscriptionView(p,d);});
+      if(evidence.status==="closed_unpaid")return txn(true,d=>{const p=authorized(d,session,true).subscriptionPayments?.find(x=>x.id===row.id);if(!p||p.status!=="pending"||p.transactionId!==evidence.transactionId)fail("Payment state changed. Refresh.",409);p.status="closed_unpaid";p.verifiedAt=new Date().toISOString();return subscriptionView(p,d);});
+      return txn(true,d=>{const shop=authorized(d,session,true),p=shop.subscriptionPayments?.find(x=>x.id===row.id);if(!p)fail("Payment unavailable.",404);return activateSubscription(d,shop,p,evidence,env);});
+    }
     const grants=packageGrants((await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(accessShop.plan||"").all()).results||[],accessShop.plan);
-    if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403);
-    if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403);
+    if(!routeAllowed(grants,api))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
+    if(planLimits(accessShop.plan)){const section=api.split("/")[2],ch=channelFromSection(section)||(["marketplaces","marketplace-read","marketplace-oauth","channel-orders","channel-reconciliation","channel-listing-create","channel-price-policy","channel-reservations","channel-stock-ledger","marketplace-replenishment","channel-finance-sync"].includes(section)?b.channel||url.searchParams.get("channel"):null);if(ch&&!channelAllowedByGrants(grants,ch)&&!(method==="PUT"&&b.clear===true&&["marketplaces","marketplace-read","google-merchant"].includes(section))&&!(section==="marketplace-oauth"&&method==="POST"&&["disconnect","confirmRevocation"].includes(b.action)))fail("Channel disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");if(api==="/admin/workspace-help"&&method==="POST"&&!featureAllowed(grants,"developers.ai-center"))fail("AI is not included in your current package.",403,"PACKAGE_FEATURE_DISABLED");if(api==="/admin/brand"&&method==="PUT"&&!featureAllowed(grants,"design.launch-studio")&&b.homepage?.layout!==undefined){let next,prior;try{next=JSON.parse(b.homepage.layout||"{}");prior=JSON.parse(accessShop.brand.homepage?.layout||"{}");}catch{fail("Invalid layout.");}if(JSON.stringify(next.canvas??null)!==JSON.stringify(prior.canvas??null))fail("Buildzy Canvas is not included in your current package.",403,"PACKAGE_FEATURE_DISABLED");}}
+    if(api==="/admin/staff-workspace"&&!featureAllowed(grants,staffModuleFeature(method,url.searchParams.get("view"),b.action)))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
     if(api==="/admin/package-access"&&method==="GET"){if(isStaffSession(session))fail("Primary Admin required.",403);return grants;}
     let certificatePaid=false;
     if(["/admin/certificate-document","/admin/certification-status","/admin/certification-recheck","/admin/manual-progress","/admin/profile"].includes(api)&&!isStaffSession(session)){
-      await db.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+      await ensurePackagePolicy(db,env);
       const setting=await db.prepare("SELECT enabled FROM package_feature_policy WHERE plan=? AND feature='certificates'").bind(accessShop.plan||"").first();
       certificatePaid=accessShop.status==="Active"&&setting?.enabled!==0&&(!accessShop.expiresAt||Date.parse(accessShop.expiresAt)>Date.now());
     }
@@ -847,7 +933,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/channel-reconciliation"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET"){const v=reconciliationView(shop);const connections=await Promise.all([...new Set(v.rows.map(r=>r.channel))].map(async c=>[c,await marketplaceConnectionRevision(env,shop,c)]));const revisions=Object.fromEntries(connections);return {rows:v.rows.map(r=>{const {connectionRevision,...rest}=r;return {...rest,status:revisions[r.channel]!==connectionRevision?"Reconnect mapping":r.status};})};}await throttle(db,"channel-reconciliation:"+shop.id,20);if(method==="PUT"){if(b.action==="automatic"){const mapping=mappingFor(shop,b.id),revision=await marketplaceConnectionRevision(env,shop,mapping.channel);return txn(true,d=>configureAutoCheck(authorized(d,session),b.id,b.enabled,revision));}if(b.action==="remove")return txn(true,d=>removeMapping(authorized(d,session),b.id));if(b.action!=="add")fail("Unknown mapping action.");const revision=await marketplaceConnectionRevision(env,shop,b.channel);return txn(true,d=>saveMapping(authorized(d,session),b,revision));}if(b.action!=="check")fail("Unknown reconciliation action.");const mapping=mappingFor(shop,b.id),revision=await marketplaceConnectionRevision(env,shop,mapping.channel);if(!revision||revision!==mapping.connectionRevision)fail("Channel credentials changed. Recreate the mapping.",409);const result=await readMarketplaceAction(env,shop,"POST",{channel:mapping.channel,listingId:mapping.listingId});if(await marketplaceConnectionRevision(env,shop,mapping.channel)!==revision)fail("Channel credentials changed during lookup.",409);return txn(true,d=>recordObservation(authorized(d,session),mapping,revision,result));}
     if(api==="/admin/marketplace-oauth"&&["GET","POST"].includes(method)){const s=authorized(state,session);if(method==="GET")return oauthView(env,s);await throttle(db,"marketplace-oauth:"+s.id,8);return oauthAction(env,s,b,token,channelStoreUrl(s,env));}
     if(api==="/admin/marketplace-read"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);return readMarketplaceAction(env,shop,method,b);}
-    if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&(selfService||addon.license?.status==="Approved")?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
+    if(["/admin/google-merchant","/admin/marketplaces"].includes(api)&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method!=="GET")await throttle(db,api+":"+shop.id,12);const addon=shop.domainAddon,host=addon&&domainEntitled(shop,selfService)?(addon.domain?.status==="Active"?addon.domain.hostname:addon.previousActive?.hostname||""):"";const storeUrl=host?"https://"+host+"/":new URL("/?store="+encodeURIComponent(shop.slug),env.PAGES_ORIGIN).href;return api==="/admin/marketplaces"?marketplaceAction(env,shop,method,b,storeUrl):googleMerchantAction(env,shop,method,b,storeUrl);}
     if(api==="/admin/payout-providers"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(method==="GET")return payoutView(shop,env);await throttle(db,"affiliate-test-payout:"+shop.id,10);if(method==="PUT")return txn(true,d=>savePayoutConfig(authorized(d,session),env,b));if(b.confirm!==true||!Number.isSafeInteger(b.orderId))fail("Confirm a test transfer for an approved commission.");const attempt=await runAffiliateTestTransfer(env,shop.id,b.orderId,false,session);if(!attempt)fail("No eligible test transfer, or an attempt already exists.",409);return attempt;}
     if(api==="/admin/affiliates"&&["GET","POST"].includes(method))return txn(true,d=>affiliateAdmin(authorized(d,session),b,method));
     if(api==="/admin/growth"&&["GET","POST"].includes(method))return txn(true,d=>adminGrowth(authorized(d,session),b,method));
@@ -874,7 +960,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/admin/search-analytics"&&method==="GET")return searchReport(db,authorized(state,session),url.searchParams.get("days")==="7"?7:30);
     if(api==="/admin/access"&&method==="GET")await markPresence(db,token,session);
     if(api==="/admin/profile" && ["GET","PUT"].includes(method)) return txn(method==="PUT",d=>{const shop=authorized(d,session);if(method==="PUT"){if(typeof b.name!=="string"||!b.name.trim()||b.name.length>100)fail("Enter a user name up to 100 characters.");shop.adminName=b.name.trim();}return {name:shop.adminName,email:shop.email,certificateAccess:certificatePaid};});
-    if(api==="/admin/payment-gateway-catalog"&&method==="GET")return merchantGatewayCatalog(state,authorized(state,session));
+    if(api==="/admin/payment-gateway-catalog"&&method==="GET")return {...merchantGatewayCatalog(state,authorized(state,session)),limits:planLimits(accessShop.plan)};
     if(api==="/admin/payment-providers/test"&&method==="POST"){
       const shop=authorized(state,session);await throttle(db,"payment-test:"+shop.id,10);
       const p=shop.paymentProviders?.find(x=>x.id===b.id&&!x.removedAt);
@@ -918,7 +1004,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         const done=finishSandboxPayment(s,d,current,provider,evidence,customerCheckout,(s,input)=>{if(input.redeemPoints)reconcileGrowth(s);},undefined,credentials.apiKey);
         return {status:done.status,orderId:done.orderId,...diagnostic};});
     }
-    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt,lastAutoCheckAt:p.lastAutoCheckAt,lastAutoDiagnostic:p.lastAutoDiagnostic}));}
+    if(api==="/admin/sandbox-payments"&&method==="GET"){const shop=authorized(state,session);return (shop.sandboxPayments||[]).map(p=>({id:p.id,orderId:p.orderId,providerId:p.providerId,adapterId:p.adapterId||shop.paymentProviders?.find(x=>x.id===p.providerId)?.adapterId,providerName:shop.paymentProviders?.find(x=>x.id===p.providerId)?.name,tracker:p.transactionId,amount:p.amount/100,currency:p.currency,status:p.status,verifiedAt:p.verifiedAt,createdAt:p.createdAt,lastAutoCheckAt:p.lastAutoCheckAt,lastAutoDiagnostic:p.lastAutoDiagnostic}));}
     if(api==="/admin/payment-history"&&method==="GET")return paymentHistory(state,authorized(state,session));
     if(api==="/admin/couriers/postex/token"&&method==="PUT"){
       const shop=authorized(state,session);if(!courierConfigurationAllowed(state,shop,"postex"))fail("Courier disabled for this country.",409);const sealed=await sealToken(env,shop.id,b.token);
@@ -941,23 +1027,23 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if (!adminRoutes[method]?.test(api)) fail("Unavailable.", 404);
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Connect"){
       const shop=authorized(state,session),domain=shop.domainAddon?.domain;
-      if((!selfService&&shop.domainAddon?.license?.status!=="Approved")||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
-      if(domain.status==="Active")return {...(selfService?merchantDomain(state,shop,"GET",{},[],true):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
+      if(!domainEntitled(shop,selfService)||!domain||domain.requestId!==b.requestId)fail("Domain request unavailable.",409);
+      if(domain.status==="Active")return {...(domainIncluded(shop,selfService)?merchantDomain(state,shop,"GET",{},[],selfService):route(state,["admin","custom-domains"],url.searchParams,"GET",{},shop)),routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
       if(domain.status!=="Pending")fail("Domain request unavailable.",409);
       await throttle(db,"domain-connect:"+shop.id,10);
       const provisioned=await provisionDomain(env,domain);
       const verified=provisioned.ready?await verifyDomain(env,domain):null;
       const result=await txn(true,d=>{
         const current=authorized(d,session),addon=current.domainAddon,live=addon?.domain;
-        if((!selfService&&addon?.license?.status!=="Approved")||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
+        if(!domainEntitled(current,selfService)||live?.requestId!==domain.requestId||live.hostname!==domain.hostname||live.status!=="Pending")fail("Domain changed. Refresh.",409);
         if(verified&&addon.previousActive){addon.retiredDomains=[...(addon.retiredDomains||[]),{...addon.previousActive,redirect:true,retiredAt:new Date().toISOString()}];delete addon.previousActive;}
         addon.domain={...live,cloudflareId:provisioned.cloudflareId,...(verified?{status:"Active",checkedAt:new Date().toISOString(),checkedCloudflareId:verified.cloudflareId,cloudflareId:verified.cloudflareId,activatedAt:new Date().toISOString()}: {})};
-        return selfService?merchantDomain(d,current,"GET",{},[],true):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
+        return domainIncluded(current,selfService)?merchantDomain(d,current,"GET",{},[],selfService):route(d,["admin","custom-domains"],url.searchParams,"GET",{},current);
       });
       return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
     }
-    if(api==="/admin/custom-domains"&&selfService){
-      const result=await txn(method!=="GET",d=>merchantDomain(d,authorized(d,session),method,b,[],true));
+    if(api==="/admin/custom-domains"&&domainIncluded(authorized(state,session),selfService)){
+      const result=await txn(method!=="GET",d=>{const shop=authorized(d,session);if(!domainIncluded(shop,selfService))fail("Domain entitlement changed. Refresh.",409);return merchantDomain(d,shop,method,b,[],selfService);});
       return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env)};
     }
     if(api==="/admin/custom-domains"&&method==="PUT"&&b.action==="Purchase"&&!domainRoutingReady(env))
@@ -978,6 +1064,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       });
     }
     const result=await txn(method !== "GET", (d) => {const shop=authorized(d,session,renewal);if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);});
+    if(api==="/admin/plans"&&method==="GET"){const policy=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];return {...result,plans:result.plans.map(p=>({...p,limits:planLimits(p.name),permissions:packageGrants(policy,p.name)})),paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};}
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
   }
@@ -1036,7 +1123,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   if(action==="search-analytics"&&method==="POST"){const shop=bySlug(state,slug);if(shop.brand.homepage?.advancedStore?.consent?.enabled&&b.analyticsConsent!==true)return {recorded:false};await throttle(db,"search:"+shop.id,120);return recordSearch(db,shop,b);}
   if(action==="customer/google-handoff"&&method==="POST"){
     const shop=bySlug(state,slug),origin=handoffOrigin(b.origin),host=origin?new URL(origin).hostname:"",addon=shop.domainAddon;
-    const entitled=selfService||addon?.license?.status==="Approved";
+    const entitled=domainEntitled(shop,selfService);
     const primary=entitled?(addon?.domain?.status==="Active"?addon.domain.hostname:addon?.previousActive?.hostname||""):"";
     const region=host?regionalHostRoute(state,host,selfService):null;
     const allowed=active(shop)&&shop.brand.homepage?.customerAuth?.enabled!==false&&cleanCustomerAuth(shop.brand.homepage?.customerAuth).googleEnabled&&!!origin&&!!host&&((primary===host)||(region?.shop?.id===shop.id&&region.hostname===host));
@@ -1202,7 +1289,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(method==="GET"&&action==="seo"&&hostMarket){const shop=bySlug(state,slug),rule=shop.marketRules?.find(r=>r.country===hostMarket&&r.enabled);if(rule){result.products=(result.products||[]).filter(p=>marketProductAllowed(rule,p.id)).map(p=>({...p,salePrice:marketPrice(rule,p)}));}}
     if(method==="GET"&&!action&&result?.brand){result.regionalDomainCountry=hostMarket;const shop=bySlug(state,slug),checkoutOrigin=sandboxCheckoutOrigin(shop,env,url.origin);if(checkoutOrigin)result.payments=[...(result.payments||[]),...sandboxMethods(shop,env,state).map(p=>({...p,checkoutOrigin}))];}
     if(method==="GET"&&!action&&result?.brand){const shop=bySlug(state,slug);result.aiShopperAvailable=await shopperEnabled(env,shop.id);result.aiSupportAvailable=await supportAIEnabled(env,shop);}
-    if(method==="GET"&&!action&&result?.brand){result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?(state.googleClientId||env.GOOGLE_CLIENT_ID||""):"";result.brand.customerGoogleAuthOrigin=env.PAGES_ORIGIN||"";}
+    if(method==="GET"&&!action&&result?.brand){result.brand.customerGoogleClientId=cleanCustomerAuth(result.brand.homepage?.customerAuth).googleEnabled?portalGoogleClientId:"";result.brand.customerGoogleAuthOrigin=env.PAGES_ORIGIN||"";}
     return result;
   }
   fail("Unavailable.", 404);
@@ -1233,13 +1320,14 @@ const worker = {
         const result=await verifyCertificateId(env.DB,env,url.searchParams.get("id"));
         return Response.json(result,{headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Robots-Tag":"noindex","Referrer-Policy":"no-referrer"}});
       }
+      if(url.pathname==="/api/subscription-renewal-webhook"){if(request.method!=="POST"||deploymentEnvironment!=="dev"||origin&&!allowed.includes(origin))fail("Unavailable.",404);const raw=await request.text();if(new TextEncoder().encode(raw).length>65536)fail("Request too large.",413);let hint;try{hint=JSON.parse(raw);}catch{fail("Invalid event.",400);}let id=renewalStoreId(hint?.data?.reference);if(!id&&!hint?.data?.reference){const sub=hint?.data?.subscription_id||hint?.data?.id;if(typeof sub==="string"&&/^sub_[a-zA-Z0-9-]{8,100}$/.test(sub)){const full=await readWorkspace(env.DB);const matches=full?.data.stores.filter(s=>s.subscriptionRenewal?.contract?.subscriptionId===sub)||[];if(matches.length===1)id=matches[0].id;}}if(!id)fail("Recurring reference missing or invalid.",400);await gate(id,true);const snap=await readWorkspace(env.DB,{id}),shop=snap?.data.stores.find(s=>s.id===id),c=shop?.subscriptionRenewal?.contract;if(!c||!(c.reference===hint.data.reference||!hint.data.reference&&c.subscriptionId===(hint.data.subscription_id||hint.data.id)))fail("Unknown subscription.",404);const adapter=await contractAdapter(snap.data,c,env),event=await adapter.evidence(raw,request.headers.get("X-SFPY-SIGNATURE"));const result=await transaction(env.DB,true,d=>applyRenewalEvent(d.stores.find(s=>s.id===id),event),{id});return Response.json(result,{headers:{"Cache-Control":"no-store"}});}
       if(url.pathname==="/api/developer/marketplace-subscription-webhook"){if(request.method!=="POST"||!["dev","production"].includes(deploymentEnvironment)||origin&&!allowed.includes(origin))fail("Unavailable.",404);if(Number(request.headers.get("Content-Length"))>65536)fail("Request too large.",413);const raw=await request.text();const result=await processMarketplaceSubscriptionEvent(env,raw,request.headers.get("X-SFPY-SIGNATURE"));return Response.json(result,{headers:{"Cache-Control":"no-store","X-Buildzy-Environment":deploymentEnvironment}});}
       if(url.pathname.startsWith("/api/developer/")){
         const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Buildzy-Environment":deploymentEnvironment};try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("Developer API unavailable on custom domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);const base=env.PAGES_ORIGIN||url.origin;if(url.pathname==="/api/developer/manifest"&&request.method==="GET")return Response.json(developerManifest(base,deploymentEnvironment),{headers});if(request.method!=="POST")fail("Unavailable.",405);await throttle(env.DB,"developer-public:"+String(request.headers.get("CF-Connecting-IP")||"unknown").slice(0,80),60);let body;if(url.pathname==="/api/developer/token"&&request.headers.get("Content-Type")?.split(";")[0].trim()==="application/x-www-form-urlencoded"){if(Number(request.headers.get("Content-Length"))>16384)fail("Request too large.",413);const raw=await request.text();if(new TextEncoder().encode(raw).length>16384)fail("Request too large.",413);const params=new URLSearchParams(raw);body=Object.create(null);for(const [k,v] of params){if(Object.hasOwn(body,k))fail("Duplicate token parameter.",400);body[k]=v;}}else body=await readBody(request,16384);if(url.pathname==="/api/developer/publisher"){const user=await verifiedFirebaseUser(env,body.firebaseIdToken);await throttle(env.DB,"developer-publisher:"+user.uid,20);return Response.json(await marketplacePublisher(env.DB,user,body),{headers});}if(url.pathname==="/api/developer/sandbox")return Response.json(sandboxExample(body),{headers});if(url.pathname==="/api/developer/token"){const result=await exchangeDeveloperCode(env.DB,body,deploymentEnvironment,async id=>{await gate(id,true);const snapshot=await readWorkspace(env.DB,{id});if(!active(snapshot?.data.stores.find(s=>s.id===id)))fail("Application unavailable.",403);});return Response.json(result,{headers});}fail("Unavailable.",404);}catch(e){const status=Number.isInteger(e.status)?e.status:500;return Response.json({error:status===400?"invalid_grant":status===429?"rate_limit":"request_failed",error_description:status===500?"Developer service unavailable.":e.message},{status,headers});}
       }
       if(url.pathname.startsWith("/api/v1/")){
         const requestId=crypto.randomUUID(),started=Date.now(),headers=new Headers({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Request-Id":requestId,"X-Buildzy-Environment":deploymentEnvironment});let key,target,status=500;
-        try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("API unavailable on customer domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);if(url.pathname==="/api/v1/openapi.json"&&request.method==="GET"){status=200;return Response.json(publicApiSpec(env.PAGES_ORIGIN||url.origin),{headers});}key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);await gate(key.store_id,true);key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);const quota=await reserveApiQuota(env.DB,key);headers.set("X-RateLimit-Limit",String(quota.limit));headers.set("X-RateLimit-Remaining",String(quota.remaining));headers.set("X-RateLimit-Reset",String(quota.reset));await throttle(env.DB,"public-api-tenant:"+key.store_id,key.tenantRate);target=apiTarget(url.pathname,request.method);if(!key.scopes.includes(target.scope))fail("API scope denied.",403);const body=target.write||target.body?await readBody(request,65536):{};const result=await transaction(env.DB,target.write,d=>{const shop=d.stores.find(s=>s.id===key.store_id);if(!active(shop))fail("Store unavailable.",403);return executePublicApi(d,shop,key,target,url.searchParams,body);},{id:key.store_id});status=200;return Response.json(result,{headers});}catch(e){status=Number.isInteger(e.status)?e.status:500;if(status===429||e.tenantMaintenance)headers.set("Retry-After","60");if(status===401)headers.set("WWW-Authenticate",'Bearer realm="Buildzy Public API"');return Response.json({error:{code:status,message:status===500?"API service unavailable.":e.message,requestId},...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});}finally{if(key)try{await logPublicApi(env.DB,key,requestId,request.method,target?.resource||"unknown",status,started);}catch{console.error("Public API audit unavailable");}}
+        try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("API unavailable on customer domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);if(url.pathname==="/api/v1/openapi.json"&&request.method==="GET"){status=200;return Response.json(publicApiSpec(env.PAGES_ORIGIN||url.origin),{headers});}key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);await gate(key.store_id,true);key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);const quota=await reserveApiQuota(env.DB,key);headers.set("X-RateLimit-Limit",String(quota.limit));headers.set("X-RateLimit-Remaining",String(quota.remaining));headers.set("X-RateLimit-Reset",String(quota.reset));await throttle(env.DB,"public-api-tenant:"+key.store_id,key.tenantRate);target=apiTarget(url.pathname,request.method);if(!key.scopes.includes(target.scope))fail("API scope denied.",403);const body=target.write||target.body?await readBody(request,65536):{};const result=await transaction(env.DB,target.write,d=>{const shop=d.stores.find(s=>s.id===key.store_id);if(!active(shop))fail("Store unavailable.",403);return executePublicApi(d,shop,key,target,url.searchParams,body);},{id:key.store_id});status=200;return Response.json(result,{headers});}catch(e){status=Number.isInteger(e.status)?e.status:500;if(status===429||e.tenantMaintenance)headers.set("Retry-After","60");if(status===401)headers.set("WWW-Authenticate",'Bearer realm="Buildzy Public API"');return Response.json({error:{code:status,message:status===500?"API service unavailable.":e.message,requestId},...(e.tenantMaintenance?{status:"tenant-maintenance"}:{}),...(e.code==="PACKAGE_FEATURE_DISABLED"?{code:e.code}:{})},{status,headers});}finally{if(key)try{await logPublicApi(env.DB,key,requestId,request.method,target?.resource||"unknown",status,started);}catch{console.error("Public API audit unavailable");}}
       }
 
       const revokeHook=url.pathname.match(/^\/api\/webhooks\/marketplace\/(meta|tiktok|ebay)(?:\/(sandbox))?$/);if(revokeHook){if(revokeHook[2]&&revokeHook[1]!=="ebay")fail("Unavailable.",404);if(env.MARKETPLACE_WEBHOOK_ORIGIN!==url.origin)fail("Webhook origin unavailable.",404);return await revocationWebhook(request,env,revokeHook[1],revokeHook[2]||"production");}
@@ -1252,9 +1340,9 @@ const worker = {
         if(session?.role!=="admin")fail("Please sign in.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         const snap=await readWorkspace(env.DB,{summaryOnly:true});
         if(!snap)fail("Workspace unavailable.",503);const shop=authorized(snap.data,session);await gate(shop.id,request.method!=="GET");
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+        await ensurePackagePolicy(env.DB,env);
         const mediaGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(shop.plan||"").all()).results||[],shop.plan);
-        if(!mediaAllowed(mediaGrants))fail("Media access disabled for your current package.",403);
+        if(!mediaAllowed(mediaGrants))fail("Media access disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
         if(request.method==="GET")return Response.json(await listMedia(env.DB,shop.id,env.PAGES_ORIGIN),{headers:cors(origin,allowed)});
         if(request.method==="DELETE"){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Attempt",env,request);try{const result=await removeMediaReference(env.DB,shop.id,url.searchParams.get("id")||"");await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Response returned",env,request);return Response.json(result,{headers:cors(origin,allowed)});}catch(e){await audit(env.DB,"admin",shop.id,session.session_version,"DELETE /api/admin/media","Rejected",env,request);throw e;}}
         await throttle(env.DB,"media:"+shop.id,60);
@@ -1299,6 +1387,7 @@ const worker = {
         const headers=cors(origin,allowed);
         headers.set("X-Buildzy-Environment",deploymentEnvironment);
         headers.set("X-Buildzy-Storage",(await activeGeneration(env.DB))?"partitioned":"legacy");
+        headers.set("X-Buildzy-Registration","append-v1");
         const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
         return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
       }
@@ -1332,9 +1421,9 @@ const worker = {
         const metadata=await readStoreModel(env.DB);
         if(metadata){
           const packageShop=authorized(metadata,session);
-          await env.DB.prepare("CREATE TABLE IF NOT EXISTS package_feature_policy (plan TEXT NOT NULL, feature TEXT NOT NULL, enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), PRIMARY KEY(plan,feature))").run();
+          await ensurePackagePolicy(env.DB,env);
           const cachedGrants=packageGrants((await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(packageShop.plan||"").all()).results||[],packageShop.plan);
-          if(!routeAllowed(cachedGrants,url.pathname))fail("Functionality disabled for your current package.",403);
+          if(!routeAllowed(cachedGrants,url.pathname))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
           const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination);
           const confirmed=await readStoreModel(env.DB);
           if(cached&&confirmed&&JSON.stringify(metadata)===JSON.stringify(confirmed)){
@@ -1360,7 +1449,7 @@ const worker = {
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
-      }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa","/api/auth/staff/invite"].includes(url.pathname))selector={summaryOnly:true};
+      }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa","/api/auth/staff/invite","/api/auth/signup"].includes(url.pathname))selector={summaryOnly:true};
       else if(request.method==="POST"&&url.pathname==="/api/mobile-pair")selector={summaryOnly:true};
       else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google","/api/registration-markets","/api/owner/global-markets"].includes(url.pathname))selector={summaryOnly:true};
       const snapshot = await readWorkspace(env.DB,selector);

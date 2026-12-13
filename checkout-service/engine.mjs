@@ -1,4 +1,7 @@
 import {editPlanCatalog,availablePlanNames} from "./planCatalog.mjs";
+import {planLimits} from "./tierLimits.mjs";
+import {pricePresentation,assertPlanPriceEditable,tierNames,isTier,freeDays,tierDuration,tierPurchaseAllowed,markTierPaid} from "./planPresentation.mjs";
+import {assertPlanPurchaseAllowed,samePlanActive} from "./planPurchaseEligibility.mjs";
 import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
@@ -11,7 +14,7 @@ import {unreservedStock} from "./channelReservations.mjs";
 import {discountPolicy,discountAmounts,rewardAmount,redemptionPolicy} from "./growthPolicy.mjs";
 import {validPromotion,promotionAmount,segmentEligible,campaignReport} from "./promotionRules.mjs";
 import {markets,saveMarket,marketTotals} from "./marketRules.mjs";
-import {businessCountry,requireStoreActivation,deliveryMarketAllowed,deliveryMarketOptions} from "./globalMarkets.mjs";
+import {businessCountry,requireStoreActivation,deliveryMarketAllowed,deliveryMarketOptions,platformMethodCountryAllowed,globalMarkets,allowedGatewayIds} from "./globalMarkets.mjs";
 import {marketCommerce,marketProductAllowed,marketPrice,marketPaymentAllowed,marketOrderReport,marketStock} from "./marketCommerce.mjs";
 import {merchantDomain,executiveDomain} from "./domainAddon.mjs";
 import { extraBusinessTemplates, expandedBusinessTemplates, templateCollections, catalogDirections, templateThemes, templateFestivals, templateStyles } from "./templatePresets.mjs";
@@ -126,7 +129,7 @@ function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });
 }
 function active(s) {
-  return s?.status === "Active" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now());
+  return s?.status === "Active" && !s.planSelectionRequired && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now());
 }
 var amount = (n) => Number.isFinite(n) && n >= 0 && n <= 1e7;
 var cents = (n) => Math.round(n * 100);
@@ -1645,17 +1648,31 @@ function studioTemplate(value, base) {
     }
   };
 }
+function tierTemplateFee(state,shop,item) {
+  const fee=feeFor(state,item);
+  if(!["Launch","Momentum","Scale","Apex"].includes(shop.plan))return fee;
+  if(item.collection==="essential"||shop.plan==="Apex"&&item.collection==="professional")return 0;
+  return fee>0?fee:null;
+}
+function tierTemplateVisible(state,shop,item) {
+  if(shop.lastTemplate===item.id||shop.templateLicenses?.[item.id]?.status==="Approved")return true;
+  if(item.published===false)return false;
+  const cap=shop.plan==="Launch"?25:shop.plan==="Momentum"?50:null;
+  if(cap===null||item.collection!=="essential")return true;
+  return availableTemplates(state).filter(t=>t.published!==false&&t.collection==="essential").sort((a,b)=>(Number(state.templateOverrides?.[a.id]?.priority)||0)-(Number(state.templateOverrides?.[b.id]?.priority)||0)).slice(0,cap).some(t=>t.id===item.id);
+}
 function merchantTemplates(state, shop, method, b) {
   if (method === "PUT") {
     const item = templateFor(state, b.id);
-    const fee = feeFor(state, item);
+    if(item.published===false&&shop.lastTemplate!==item.id&&shop.templateLicenses?.[item.id]?.status!=="Approved")fail("This template is not published.",409);
+    if(!tierTemplateVisible(state,shop,item))fail("This template is not included in your plan.",403);
+    const fee = tierTemplateFee(state,shop,item);
     const licenses = shop.templateLicenses ??= {};
-    const owned = fee===0 || shop.lastTemplate === item.id || licenses[item.id]?.status === "Approved";
-    if(item.published===false&&shop.lastTemplate!==item.id&&licenses[item.id]?.status!=="Approved")fail("This template is not published.",409);
+    const owned = fee===0 || licenses[item.id]?.status === "Approved" || (shop.lastTemplate === item.id && !["Launch","Momentum","Scale","Apex"].includes(shop.plan));
     if (b.action === "Request") {
       if (item.published === false) fail("This template is no longer available for new requests.", 409);
       if (!owned && (licenses[item.id]?.status !== "Pending"||licenses[item.id]?.fee!==fee)) {
-        if (fee <= 0 || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
+        if (fee == null || fee <= 0 || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
         licenses[item.id] = { fee, status: "Pending", requestId: crypto.randomUUID() };
       }
     } else if (b.action === "Apply") {
@@ -1665,15 +1682,17 @@ function merchantTemplates(state, shop, method, b) {
       if (brand.homepage.menu.length>12e3||brand.homepage.layout.length>48e3) fail("Shorten the current menu or layout before applying.");
       shop.brand = brand;
       shop.lastTemplate = item.id;
-      if(fee===0&&licenses[item.id]?.status!=="Approved")licenses[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
+      if(fee===0&&!(shop.plan==="Apex"&&item.collection==="professional")&&licenses[item.id]?.status!=="Approved")licenses[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       shop.version++;
     } else fail("Unknown template action.");
   }
-  return { last: shop.lastTemplate || "", rows: availableTemplates(state).filter((t) => t.published !== false || t.id === shop.lastTemplate || shop.templateLicenses?.[t.id]?.status === "Approved").map((t) => ({
+  return { last: shop.lastTemplate || "", rows: availableTemplates(state).filter(t=>tierTemplateVisible(state,shop,t)).map((t) => ({
     id: t.id,
     name: t.name,
     industry: t.industry,
-    free: t.free,
+    free: tierTemplateFee(state,shop,t)===0,
+    includedInPlan:shop.plan==="Apex"&&t.collection==="professional",
+    canApply:tierTemplateFee(state,shop,t)===0||shop.templateLicenses?.[t.id]?.status==="Approved"||(!["Launch","Momentum","Scale","Apex"].includes(shop.plan)&&shop.lastTemplate===t.id),
     collection:t.collection,artDirection:t.artDirection,artworkKey:t.artworkKey,
     published: t.published !== false,
     theme: t.theme,
@@ -1681,8 +1700,8 @@ function merchantTemplates(state, shop, method, b) {
     menu: t.menu,
     experience: t.experience || { style: "classic" },
     ...shop.templateLicenses?.[t.id],
-    ...(shop.templateLicenses?.[t.id]?.status==="Pending"&&shop.templateLicenses[t.id].fee!==feeFor(state,t)?{status:undefined}:{}),
-    fee: feeFor(state, t),
+    ...(shop.templateLicenses?.[t.id]?.status==="Pending"&&shop.templateLicenses[t.id].fee!==tierTemplateFee(state,shop,t)?{status:undefined}:{}),
+    fee: tierTemplateFee(state,shop,t),
     quote: shop.templateLicenses?.[t.id]?.fee ?? null
   })) };
 }
@@ -1908,13 +1927,13 @@ function addExecutive(state, primary, entry) {
 }
 
 // src/planTerms.js
-var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime"];
+var builtInPlans = ["Trial", "Monthly", "Yearly", "Lifetime",...tierNames];
 function planExpiry(name, custom, now2 = /* @__PURE__ */ new Date()) {
   const term = custom?.find((p) => p.name === name);
   if (!term && !builtInPlans.includes(name)) throw Object.assign(Error("Choose a configured plan."), { status: 400 });
   if (name === "Lifetime" && !term?.days) return null;
   const d = new Date(now2);
-  if (term || name === "Trial") d.setUTCDate(d.getUTCDate() + (term?.days ?? 14));
+  if (term || name === "Trial"||isTier(name)) d.setUTCDate(d.getUTCDate() + (term?.days ?? (isTier(name)?30:14)));
   else {
     const day = d.getUTCDate();
     d.setUTCDate(1);
@@ -1929,25 +1948,30 @@ function planPrices(state) {
   const fees = state.planFees || [];
   return availablePlanNames(state).map((name) => ({
     name,
-    fee: name === "Trial" ? 0 : fees.find((item) => item.name === name)?.fee ?? null,
-    days: state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),
+    ...pricePresentation(name==="Trial"?{fee:0}:fees.find(item=>item.name===name)),
+    days: isTier(name)?tierDuration(state,name):state.customPlans?.find(p=>p.name===name)?.days??(name==="Trial"?14:null),freeDays:freeDays(state,name),limits:planLimits(name),
     description: state.planDescriptions?.find(p=>p.name===name)?.description||""
   }));
 }
 const planPaymentTypes = ["easypaisa", "jazzcash", "bank", "card"];
+export function subscriptionApiReady(p){return !!(p&&!p.removedAt&&p.adapterId==="safepay"&&p.environment==="sandbox"&&p.credentialVault&&p.connectionVerifiedAt);}
 function planPaymentMethods(state) {
  const stored=state.planPaymentMethods||[];
  const defaults=planPaymentTypes.map(kind=>({kind,enabled:false,label:{easypaisa:"Easypaisa",jazzcash:"JazzCash",bank:"Bank transfer",card:"Card payment"}[kind],accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...(stored.find(m=>m.kind===kind)||{})}));
- return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind))];
+ const providers=(state.paymentProviders||[]).filter(p=>!p.removedAt&&/^[a-f0-9-]{36}$/.test(p.id));
+ const linked=providers.map(p=>{const kind="custom-"+p.id,previous=stored.find(m=>m.kind===kind);const apiReady=subscriptionApiReady(p),apiOnly=p.adapterId==="safepay"||previous?.type==="api";return {kind,type:"hosted",enabled:false,label:p.name.slice(0,60),accountName:"",accountNumber:"",checkoutUrl:"",instructions:"",...previous,providerId:p.id,adapterId:p.adapterId||"custom",apiReady,connectionVerifiedAt:p.connectionVerifiedAt||null,...(apiOnly?{type:"api",checkoutMode:p.checkoutMode==="embedded"?"embedded":"hosted",enabled:apiReady&&previous?.type==="api"&&previous.enabled===true,accountName:"",accountNumber:"",checkoutUrl:""}:{})};});
+ return [...defaults,...stored.filter(m=>!planPaymentTypes.includes(m.kind)&&!m.providerId&&!linked.some(x=>x.kind===m.kind)),...linked];
 }
+export function merchantPlanPaymentMethods(state,shop){return planPaymentMethods(state).filter(m=>platformMethodCountryAllowed(state,shop,m));}
 function validSubscriptionCheckoutUrl(value){try{const u=new URL(value);return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password;}catch{return false;}}
-function validatePlanPaymentMethods(raw) {
+function validatePlanPaymentMethods(raw,state) {
  if(!Array.isArray(raw)||raw.length<4||raw.length>40||new Set(raw.map(m=>m?.kind)).size!==raw.length||!planPaymentTypes.every(k=>raw.some(m=>m.kind===k)))fail("Keep existing built-in methods and use unique custom IDs.");
  return raw.map(m=>{
   if(!m||typeof m.kind!=="string"||(!planPaymentTypes.includes(m.kind)&&!/^custom-[a-f0-9-]{36}$/.test(m.kind))||typeof m.enabled!=="boolean"||!text(m.label,60)||!["accountName","accountNumber","checkoutUrl","instructions"].every(k=>typeof m[k]==="string"))fail("Check payment method.");
   const type=m.kind==="card"?"hosted":planPaymentTypes.includes(m.kind)?"manual":m.type;
-  if(!["manual","hosted"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
-  return {kind:m.kind,type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
+  if(!["manual","hosted","api"].includes(type)||m.accountName.length>90||m.accountNumber.length>90||m.checkoutUrl.length>2048||m.instructions.length>400||(m.enabled&&(type==="api"?false:type==="hosted"?!validSubscriptionCheckoutUrl(m.checkoutUrl):!m.accountName.trim()||!m.accountNumber.trim())))fail("Configure payment destination and instructions.");
+  const provider=(state.paymentProviders||[]).find(p=>!p.removedAt&&m.kind==="custom-"+p.id);const country=m.country||"PK";if(!globalMarkets(state).some(x=>x.country===country))fail("Choose a registered business market.");const adapter=provider?.adapterId||(["easypaisa","jazzcash"].includes(m.kind)?m.kind:null);if(m.enabled&&adapter&&!allowedGatewayIds(state,country).includes(adapter))fail("Payment gateway is not enabled for this business country.",409);if(m.providerId&&!provider)fail("Configured gateway no longer exists.");if(type==="api"&&m.enabled&&!subscriptionApiReady(provider))fail("Verify a supported gateway connection before enabling API checkout.",409);if(type!=="api"&&(provider?.adapterId==="safepay"||subscriptionApiReady(provider)))fail("Use automatic API checkout for this verified gateway.",409);
+  return {kind:m.kind,country,...(provider?{providerId:provider.id}:{}),type,enabled:m.enabled,label:m.label.trim(),accountName:type==="manual"?m.accountName.trim():"",accountNumber:type==="manual"?m.accountNumber.trim():"",checkoutUrl:type==="hosted"?m.checkoutUrl.trim():"",instructions:m.instructions.trim()};
  });
 }
 
@@ -2309,17 +2333,17 @@ function executiveRoute(state, [, section, arg], method, b) {
   if(section==="custom-domains")return executiveDomain(state,method,b);
   if (section === "templates") return executiveTemplates(state, method, b);
   if (section === "payment-methods") {
-    if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods);
+    if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods,state);
     return planPaymentMethods(state);
   }
   if (section === "fees") {
     if (method === "PUT") {
-      if (!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
-      state.planFees = [...(state.planFees || []).filter((p) => p.name !== b.name), { name: b.name, fee: b.fee }];
+      if (!isTier(b.name)||!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
+      const previous=state.planFees?.find(p=>p.name===b.name),next={...previous,name:b.name,fee:b.fee};if(next.promotion?.enabled&&next.promotion.fee>=next.fee)fail("Update promotional pricing in Subscription plans first.");assertPlanPriceEditable(state,b.name,next);state.planFees=[...(state.planFees||[]).filter(p=>p.name!==b.name),next];
     }
-    return planPrices(state);
+    return planPrices(state).filter(p=>isTier(p.name));
   }
-  if (section === "plans") return editPlanCatalog(state,method,b,builtInPlans);
+  if (section === "plans"){if(method==="GET")return [];if(!isTier(b.name))fail("Only current subscription tiers can be configured.");return editPlanCatalog(state,method,b,builtInPlans);}
   if (section === "google") {
     if (method === "PUT") {
       const value = b.clientId?.trim();
@@ -2353,10 +2377,11 @@ function executiveRoute(state, [, section, arg], method, b) {
     if (b.action !== "Delete" || b.confirmationSlug !== s.slug || b.confirmationName !== s.name)
       fail("Enter the exact store name and store link to permanently delete it.", 409);
     if(s.status==="Active")fail("Suspend the store before permanent deletion.",409);
-    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending"))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
+    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending")||s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
   }
+  if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status)&&["Suspend","Deactivate","Activate","Set plan","Reject"].includes(b.action))fail("Cancel the recurring contract before changing store status or plan.",409);
   if(b.action==="Suspend"||b.action==="Deactivate"){
     if(s.status!=="Active")fail("Only active stores can be suspended.",409);
     s.status="Inactive";s.sessionVersion++;return;
@@ -2370,8 +2395,8 @@ function executiveRoute(state, [, section, arg], method, b) {
     if(b.action==="Activate")requireStoreActivation(state,s);
     s.status = "Active";
     s.plan = b.plan;
-    if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
-    s.expiresAt = planExpiry(b.plan, state.customPlans);
+    if(!availablePlanNames(state).includes(b.plan)||!tierPurchaseAllowed(s,b.plan)&&!(s.requestedPlan===b.plan&&s.requestedPayment))fail("Choose an available plan.");
+    s.expiresAt = planExpiry(b.plan, state.customPlans);if(isTier(b.plan)){s.tierOnboarding=true;markTierPaid(s);}
   } else if (b.action==="Reject")
     s.status = "Rejected";
   else fail("Invalid action.");
@@ -2406,7 +2431,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
     const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();const nextSeo=cleanSeo(b.seo);if(nextSeo.urlSlug&&s.products.some(x=>x.id!==p.id&&(x.seo?.urlSlug===nextSeo.urlSlug||x.seo?.slugHistory?.includes(nextSeo.urlSlug))))fail("Product URL slug already reserved.",409);nextSeo.slugHistory=[...new Set([...(p.seo?.slugHistory||[]),p.seo?.urlSlug].filter(x=>x&&x!==nextSeo.urlSlug))].slice(-30);p.seo=nextSeo;return {version:++p.version};
   }
-  if(section==="custom-domains")return merchantDomain(state,s,method,b,planPaymentMethods(state));
+  if(section==="custom-domains")return merchantDomain(state,s,method,b,merchantPlanPaymentMethods(state,s));
   if (section === "templates") return merchantTemplates(state, s, method, b);
   if (section === "slug" && method === "PUT") {
     if (s.version !== b.version) stale();
@@ -2421,23 +2446,26 @@ function route(state, parts, query, method, b, authorizedShop) {
     return { slug: s.slug, version: s.version };
   }
   if (section === "plans") {
-    const plans = planPrices(state);
+    const plans = planPrices(state).filter(p=>tierPurchaseAllowed(s,p.name));
     if (method === "PUT") {
       if (!plans.some((p) => p.name !== "Trial" && p.name === b.name && p.fee !== null && p.fee === b.fee))
         fail("The plan fee has changed. Refresh and select an available plan.");
-      const method = planPaymentMethods(state).find((m) => m.kind === b.paymentMethod && m.enabled);
-      if (!method || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
+      assertPlanPurchaseAllowed(s,b.name);
+      if(s.requestedPlan||s.requestedPayment)fail("Resolve the existing plan request first.",409);
+      if(s.subscriptionPayments?.some(p=>["creating","pending","review"].includes(p.status)))fail("Resolve the existing subscription payment before submitting another.",409);if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve your recurring subscription before making a one-time payment.",409);
+       const method = merchantPlanPaymentMethods(state,s).find((m) => m.kind === b.paymentMethod && m.enabled);
+      if (!method || method.type==="api" || !text(b.paymentReference, 120) || b.paymentReference.trim().length < 4)
         fail("Select an enabled payment method and enter its transaction/reference number.");
       s.requestedPlan = b.name;
       s.requestedFee = b.fee;
       s.requestedPayment = { method: method.kind, label: method.label,
         reference: b.paymentReference.trim(), requestedAt: new Date().toISOString() };
     }
-    return { plans, paymentMethods: planPaymentMethods(state).filter((m) => m.enabled),
+    return { plans:plans.map(p=>({...p,repeatPaymentBlocked:samePlanActive(s,p.name)})),currentPlan:{name:s.plan,expiresAt:s.expiresAt||null,trialActive:s.tierTrialActive===true},planSelectionRequired:s.planSelectionRequired===true,trialEligible:s.tierOnboarding===true&&s.planSelectionRequired===true&&!s.tierTrialUsed&&!s.plan,paymentMethods: merchantPlanPaymentMethods(state,s).filter((m) => m.enabled),
       requestedPlan: s.requestedPlan, requestedFee: s.requestedFee, requestedPayment: s.requestedPayment || null };
   }
   if (section === "settings" && method === "GET" && !active(s))
-    return { renewalOnly: true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
+    return { renewalOnly: true, planSelectionRequired:s.planSelectionRequired===true, brand: { name: s.name, slug: s.slug }, plan: s.plan, expiresAt: s.expiresAt };
   if(section==="market-rules"&&method==="GET")return markets(s);
   if(section==="market-rules"&&method==="PUT"){if(b.enabled&&!deliveryMarketAllowed(state,s,b.country,{existing:true}))fail("Executive has not enabled this destination.",409);return saveMarket(s,b);}
   if(section==="market-commerce"&&method==="GET")return {allowedCountries:deliveryMarketOptions(state,s),products:s.products.map(({id,name,salePrice})=>({id,name,salePrice})),warehouses:warehouseList(s),payments:s.config.payments.map(({name,kind})=>({name,kind})),report:marketOrderReport(s),businessCountry:businessCountry(s)};
@@ -2521,11 +2549,12 @@ function route(state, parts, query, method, b, authorizedShop) {
       const nextDesign=readDesign(homepage.layout),oldDesign=readDesign(oldLayout);
       const canvasTemplate=nextDesign.canvas?.templateId;
       if(canvasTemplate&&canvasTemplate!==oldDesign.canvas?.templateId){
-        const item=templateFor(state,canvasTemplate),fee=feeFor(state,item),license=s.templateLicenses?.[item.id];
-        const existing=s.lastTemplate===item.id||license?.status==="Approved";
+        const item=templateFor(state,canvasTemplate),fee=tierTemplateFee(state,s,item),license=s.templateLicenses?.[item.id];
+        const existing=license?.status==="Approved"||s.lastTemplate===item.id&&!["Launch","Momentum","Scale","Apex"].includes(s.plan);
         if(item.published===false&&!existing)fail("This template is not published.",409);
-        if(fee>0&&!existing)fail("Executive approval is required for this template.",409);
-        if(fee===0&&!existing)(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
+        if(!tierTemplateVisible(state,s,item))fail("This template is not included in your plan.",403);
+        if(fee!==0&&!existing)fail("Executive approval is required for this template.",409);
+        if(fee===0&&!existing&&!(s.plan==="Apex"&&item.collection==="professional"))(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       }
       if(homepage.layout!==undefined&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
         const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
@@ -2854,6 +2883,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   fail("Page unavailable.", 404);
 }
 export {
+  planPrices,planExpiry,planPaymentMethods,
   active,
   checkout,
   addExecutive,

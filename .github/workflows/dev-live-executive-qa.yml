@@ -1,0 +1,47 @@
+name: Buildzy DEV Executive Store QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/devLiveExecutiveQA.mjs'
+      - '.github/workflows/dev-live-executive-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-dev-executive-qa
+  cancel-in-progress: false
+jobs:
+  executive-store:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Install Chromium when Executive credentials are configured
+        env:
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
+        run: |
+          if [ -n "$QA_EXEC_EMAIL" ] && [ -n "$QA_EXEC_PASSWORD" ]; then
+            npx playwright-core install --with-deps chromium
+          fi
+      - name: Execute live DEV Executive store cases
+        env:
+          BUILDZY_DEV_QA_EXECUTIVE_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
+          BUILDZY_DEV_QA_EXECUTIVE_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/devLiveExecutiveQA.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dev-live-executive-evidence
+          path: frontend/qa-evidence/
+          retention-days: 14
+          if-no-files-found: warn

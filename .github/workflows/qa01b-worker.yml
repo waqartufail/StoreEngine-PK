@@ -1,0 +1,22 @@
+name: Buildzy QA-01-B Worker route verification
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'cloudflare/test-worker.mjs'
+      - '.github/workflows/qa01b-worker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node cloudflare/test-worker.mjs
+      - run: node --test cloudflare/portalSecurity.integration.test.mjs cloudflare/portalSecurity.test.mjs frontend/local/googleAuthentication.test.mjs

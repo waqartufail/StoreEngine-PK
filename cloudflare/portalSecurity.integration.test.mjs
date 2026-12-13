@@ -8,3 +8,31 @@ test("SQLite MFA enrollment, old session rejection, concurrent replay and one-us
 test("SQLite trusted device is account/version bound and revocation invalidates bypass session",async()=>{const env=environment(),s=session(),{codes}=await enroll(env,s),a=await loginChallenge(env,"admin",1,1),ch=await verifyChallenge(env,"admin",a.challenge,codes[0]),token=await createTrustedDevice(env,ch,"Test browser"),row=await trustedLogin(env,"admin",1,1,token);assert.ok(row);assert.equal(await trustedLogin(env,"admin",2,1,token),null);assert.equal(await trustedLogin(env,"admin",1,2,token),null);await stampSession(env.DB,"trusted-session",row.actor,row.revision);await bindTrustedSession(env.DB,"trusted-session",row.digest);assert.deepEqual(await checkSession(env.DB,"trusted-session",s),s);await securitySettings(env,s,{action:"revokeDevice",id:row.digest},"POST","");assert.equal(await trustedLogin(env,"admin",1,1,token),null);assert.equal(await checkSession(env.DB,"trusted-session",s),null);});
 test("SQLite required enrollment does not issue a portal session or allow disable",async()=>{const env=environment(),s=session();await initSecurity(env.DB);await env.DB.prepare("INSERT INTO portal_mfa_policy VALUES(1,1,0)").run();assert.equal(await checkSession(env.DB,"old",s),null);const ch=await loginChallenge(env,"admin",1,1);assert.equal(ch.enrollmentRequired,true);assert.equal(ch.token,undefined);const code=await totp(decode(ch.secret),Math.floor(Date.now()/30000));const r=await completeRequiredEnrollment(env,"admin",ch.challenge,code,()=>true);assert.equal(r.recoveryCodes.length,10);assert.equal(await checkSession(env.DB,"old",s),null);await assert.rejects(()=>securitySettings(env,s,{action:"disable",code},"POST",""),/policy/);await assert.rejects(()=>completeRequiredEnrollment(env,"admin",ch.challenge,code,()=>true));});
 test("SQLite signed audit rows are isolated, filtered, paginated and append only",async()=>{const env=environment(),db=env.DB;await audit(db,"admin",1,1,"PUT /api/admin/products","Response returned",env,new Request("https://example.test",{headers:{"User-Agent":"Windows","CF-Connecting-IP":"192.0.2.1"}}));await audit(db,"admin",2,1,"PUT /api/admin/orders","Rejected",env);const own=await auditPage(db,session(),new URLSearchParams({search:"products"}),env);assert.equal(own.rows.length,1);assert.equal(own.rows[0].integrity,"Verified");assert.notEqual(own.rows[0].network,"192.0.2.1");assert.equal((await auditPage(db,session(),new URLSearchParams({outcome:"Rejected"}),env)).rows.length,0);const ex={role:"executive",session_version:"owner@example.test"};assert.equal((await auditPage(db,ex,new URLSearchParams(),env,true)).rows.length,2);assert.equal((await auditPage(db,ex,new URLSearchParams({store:"2"}),env,true)).rows.length,1);await assert.rejects(()=>db.prepare("UPDATE portal_audit_v2 SET outcome='changed'").run(),/append only/);await assert.rejects(()=>db.prepare("DELETE FROM portal_audit_v2").run(),/append only/);});
+
+
+// QA-01-B Executive-only fixtures: no live privileges or authenticator changes.
+const execSession=()=>({role:"executive",store_id:null,session_version:"qa-executive@example.test",expires_at:Date.now()+3600000});
+test("QA01B A08 A09 A10 A11: Executive MFA valid, invalid, expired and replay",async()=>{
+ const env=environment(),s=execSession(),v=s.session_version,{secret,step,codes}=await enroll(env,s);
+ const expired=await loginChallenge(env,"executive",null,v);assert.equal(expired.mfaRequired,true);assert.equal(expired.token,undefined);
+ await env.DB.prepare("UPDATE portal_mfa_challenge SET expires_at=?").bind(Date.now()-1).run();
+ await assert.rejects(()=>verifyChallenge(env,"executive",expired.challenge,codes[0]),e=>e.status===401);
+ const c=await loginChallenge(env,"executive",null,v);
+ await assert.rejects(()=>verifyChallenge(env,"executive",c.challenge,"not-a-code"),e=>e.status===401);
+ await assert.rejects(()=>verifyChallenge(env,"admin",c.challenge,codes[0]),e=>e.status===401);
+ const otp=await totp(secret,step+1),ch=await verifyChallenge(env,"executive",c.challenge,otp);
+ await stampSession(env.DB,"qa-exec-session",ch.actor,ch.revision);assert.deepEqual(await checkSession(env.DB,"qa-exec-session",s),s);
+ await assert.rejects(()=>verifyChallenge(env,"executive",c.challenge,otp),e=>e.status===401);
+ const again=await loginChallenge(env,"executive",null,v);await assert.rejects(()=>verifyChallenge(env,"executive",again.challenge,otp),e=>e.status===401);
+ console.log("QA01B_ISOLATED A08 A09 A10 A11 PASS: Executive challenge only, invalid/expired/role mismatch rejected, valid OTP, session stamp and replay denial");
+});
+test("QA01B T02 X03 X04: Executive challenge attempt limits, recovery and stale sessions",async()=>{
+ const env=environment(),s=execSession(),v=s.session_version,{codes}=await enroll(env,s);
+ const c=await loginChallenge(env,"executive",null,v);
+ for(let i=0;i<5;i++)await assert.rejects(()=>verifyChallenge(env,"executive",c.challenge,"invalid"),e=>e.status===401);
+ await assert.rejects(()=>verifyChallenge(env,"executive",c.challenge,codes[0]),/expired or attempts exhausted/);
+ const a=await loginChallenge(env,"executive",null,v),b=await loginChallenge(env,"executive",null,v);
+ const out=await Promise.allSettled([verifyChallenge(env,"executive",a.challenge,codes[0]),verifyChallenge(env,"executive",b.challenge,codes[0])]);assert.equal(out.filter(x=>x.status==="fulfilled").length,1);
+ const fresh=await loginChallenge(env,"executive",null,v);await verifyChallenge(env,"executive",fresh.challenge,codes[1]);
+ console.log("QA01B_ISOLATED T02 X03 X04 PASS: five challenge attempts, sixth denied, concurrent one-use recovery, fresh challenge recovery");
+});

@@ -1,3 +1,4 @@
+import {shouldLoseAccess} from "./sessionAccess.mjs";
 import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import { link, engineFavicon, local } from "./navigation";
 import React, { useEffect, useState } from "react";
@@ -21,7 +22,7 @@ export async function api(path, method = "GET", body) {
       if (method !== "GET" && /^\/admin\/(brand|settings|newsletter-rule|products)(?:[/?]|$)/.test(path)) window.dispatchEvent(new Event("nw-catalog-saved"));
       return result;
     } catch (e) {
-      if ([401, 403].includes(e.status) && !path.startsWith("/auth/"))
+      if (shouldLoseAccess(path,e))
         window.dispatchEvent(
           new CustomEvent("access-lost", { detail: e.message }),
         );
@@ -57,8 +58,8 @@ export async function api(path, method = "GET", body) {
         }[res.status] ||
         "The request failed. Please try again.",
     );
-    err.status = res.status;err.tenantMaintenance=result?.status==="tenant-maintenance";
-    if ([401, 403].includes(res.status) && !path.startsWith("/auth/"))
+    err.status = res.status;err.code=result?.code;err.tenantMaintenance=result?.status==="tenant-maintenance";
+    if (shouldLoseAccess(path,err))
       window.dispatchEvent(
         new CustomEvent("access-lost", { detail: err.message }),
       );

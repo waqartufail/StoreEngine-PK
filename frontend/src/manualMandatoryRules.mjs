@@ -3,6 +3,7 @@
 // All mapped learning outcomes remain required; conditional actions are reviewed
 // without forcing purchase, deletion, live transactions or unavailable integrations.
 const rows={
+ plans:["R|Identify available packages and distinguish configured plans from unconfigured previews.","R|Explain permission differences and distinguish regular prices from active offers.","C|Review renewal restrictions and payment steps without creating a live transaction."],
  dashboard:["R|Identify store status, order/product totals and outstanding setup."],
  plan:["R|Identify current plan, expiry and entitlement.","C|Identify available renewal options; purchase is not required.","C|Review payment and approval status without initiating a payment solely for certification."],
  launchStudio:["P|Preview a template suitable for the business.","C|Review template application and dependent product, checkout, shipping and payment setup in a draft.","P|Review desktop and mobile preview before any authorized publication."],

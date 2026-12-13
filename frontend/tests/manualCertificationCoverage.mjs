@@ -66,7 +66,7 @@ for(const c of Object.values(candidateCertificationCoverage)){
  }
 }
 assert.equal(resolveManualGuideMapping("domainPayment").steps[1].mandatoryRule.actionMode,"conditional");
-assert.equal(resolveManualGuideMapping("plan").steps[1].mandatoryRule.actionMode,"conditional");
+assert.equal(resolveManualGuideMapping("plan"),null);assert.equal(resolveManualGuideMapping("plans").steps[2].mandatoryRule.actionMode,"conditional");
 assert.equal(resolveManualGuideMapping("payments","stripe","provider-a","sandbox").steps[4].mandatoryRule.actionMode,"external");
 assert.equal(resolveManualGuideMapping("commerceChannels","facebook").steps.at(-1).mandatoryRule.actionMode,"external");
 console.log("CERT-09-C: required learning criteria validated for all mapped screens and providers; live actions not required; issuance remains gated.");

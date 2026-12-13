@@ -185,16 +185,16 @@ export function MerchantBusinessTemplates({ settings, refresh, onUseInCanvas, se
     <Message text={a.message}/>
     {!data&&a.message&&<button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(read)}>Retry loading templates</button>}
     {!data && !a.message && <p>Loading templates…</p>}
-    <p>{rows.length} designs available · Basic is free. Silver and Gold are free until Executive publishes their price.</p><div className="bzTemplateFilters"><TemplateSearchField value={search} onChange={setSearch} placeholder="Search design or business"/><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
+    <p>{rows.length} designs available · Basic availability depends on your plan. Silver is included with Apex; Gold requires a published price.</p><div className="bzTemplateFilters"><TemplateSearchField value={search} onChange={setSearch} placeholder="Search design or business"/><label className="bzTemplateCategory">Category<select value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label></div>
     <div className="businessTemplateGrid">
       {filtered.slice(0,progressive.count).map(item => {
-        const unlocked = item.free || item.status === "Approved" || data.last===item.id;
+        const unlocked = item.canApply ?? (item.free || item.status === "Approved" || data.last===item.id);
         return <article className="businessTemplateCard" data-collection={item.collection||"essential"} key={item.id}>
           <TemplateSiteCard item={item}/>
           <div className="businessTemplateBody">
             <div className="businessTemplateMeta">
               <strong>{item.name || item.id}</strong>
-              <span>{item.free ? "Free" : price(item.fee)}</span>
+              <span>{item.includedInPlan ? "Included in your plan" : item.free ? "Free" : price(item.fee)}</span>
             </div>
             <small className="businessTemplateStyle">{templateTierLabel(item.collection)+" · "}{item.experience?.style || "Classic"} design{item.published === false ? " · Retired" : ""}</small>
             {item.status && <small className="businessTemplateStatus">{item.status}{item.status === "Pending" ? " · Awaiting Executive" : ""}</small>}

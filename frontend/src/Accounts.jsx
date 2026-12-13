@@ -58,7 +58,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
         form.reset();
         setRegister(false);
         const days=Number.isSafeInteger(registration?.trialDays)?registration.trialDays:14;
-        const message=firebase&&registration?.approvalRequired===false
+        const message=registration?.planSelectionRequired?(registration.verificationRequired?"Verify your email, then sign in to choose your Buildzy plan.":"Registration complete. Sign in to choose your Buildzy plan."):firebase&&registration?.approvalRequired===false
           ?registration.verificationRequired
             ?"Verify your email, then sign in to start your "+days+"-day free trial."
             :"Your "+days+"-day free trial is active. Sign in to manage your store."
@@ -132,7 +132,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               <div className="authFormKicker">STORE REGISTRATION</div>
               <h2>Create your store</h2>
               <p className="muted">
-                {firebase?(requiresEmailVerification()?"Verify your email and sign in to start your 14-day free trial.":"Your 14-day free trial starts as soon as you register."):"The Executive reviews registrations before your store opens."}
+                {firebase?(requiresEmailVerification()?"Verify your email, then sign in to choose your Buildzy plan.":"Create your store, sign in and choose your Buildzy plan. Eligible tiers offer a free trial."):"The Executive reviews registrations before your store opens."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/></>}
@@ -160,7 +160,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                   required
                 />
                 <button disabled={a.busy||firebase&&!registrationMarkets?.length} className="cta">
-                  Request approval
+                  {firebase?"Create your store":"Request approval"}
                 </button>
               </form>
               <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(false);}}>Already have an account? Sign in →</button>
@@ -182,6 +182,10 @@ function StoreSummary({store:s}){
 }
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [page,setPage]=useState("Approvals");
+  const [executiveAccess,setExecutiveAccess]=useState(null);
+  useEffect(()=>{let live=true;const read=()=>api("/owner/access").then(v=>{if(live)setExecutiveAccess(v);}).catch(()=>{if(live)setExecutiveAccess(null);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
+  const canExecutive=key=>!!executiveAccess&&(executiveAccess.primary||executiveAccess.permissions?.includes(key));
+  const primaryExecutive=executiveAccess?.primary===true;
   const [directory,setDirectory]=useState(null),[directoryError,setDirectoryError]=useState("");
   const [history,setHistory]=useState([]),[historyNext,setHistoryNext]=useState(null),[historyRole,setHistoryRole]=useState(""),[historyError,setHistoryError]=useState(""),[historyBusy,setHistoryBusy]=useState(false);
   async function readHistory(role=historyRole,before=null){setHistoryBusy(true);setHistoryError("");try{const q=new URLSearchParams({role});if(before)q.set("before",String(before));const v=await api("/owner/activity-history?"+q);setHistory(old=>before?[...old,...v.rows]:v.rows);setHistoryNext(v.next);}catch(e){setHistoryError(e.message);}finally{setHistoryBusy(false);}}
@@ -254,13 +258,17 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     {key:"Database Backups",label:"Database backup & recovery",Icon:Settings2},
 
   ];
+  const sectionPermissions={"Plans & fees":"plans.manage","Payment gateway":"payments.manage","Platform Support":"support.manage","Application Marketplace":"marketplace.review","AI Provider":"ai.manage","User presence":"activity.read"};
+  const primarySections=new Set(["Executive accounts","Database Backups"]);
+  const canOpenSection=key=>primarySections.has(key)?primaryExecutive:sectionPermissions[key]?canExecutive(sectionPermissions[key]):true;
+  useEffect(()=>{if(executiveAccess&&!canOpenSection(page))setPage("Approvals");},[executiveAccess,page]);
   return (
     <div className="executiveShell executiveWorkspace bzWorkspace" data-bz-role="owner" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
       <PortalAtmosphere/>
       <aside className="executiveRail">
         <PortalBrand role="owner" theme={executiveTheme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="executive-navigation"/>
         <nav id="executive-navigation" className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
-          {executiveSections.map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setStoreId(null);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
+          {executiveSections.filter(({key})=>canOpenSection(key)).map(({key,label,Icon})=><button aria-pressed={page===key} key={key} onClick={()=>{setPage(key);setStoreId(null);setMenuOpen(false);}}><Icon size={18}/>{label}</button>)}
           <div className="executiveNavDivider"/>
           <a href={link("/admin")}><ExternalLink size={17}/>Admin portal</a>
 
@@ -278,7 +286,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         <Message text={a.message} />
         <WorkspaceHelp role="owner" screen={page} title={page}
           labels={Object.fromEntries(executiveSections.map(x=>[x.key,x.label]))}
-          onNavigate={screen=>{if(screen==="My profile"||executiveSections.some(item=>item.key===screen)){setPage(screen);setStoreId(null);setMenuOpen(false);}}}/>
+          onNavigate={screen=>{if(screen==="My profile"||executiveSections.some(item=>item.key===screen&&canOpenSection(screen))){setPage(screen);setStoreId(null);setMenuOpen(false);}}}/>
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
@@ -324,13 +332,13 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                           ? "remove"
                           : "secondary"
                     }
-                    disabled={a.busy}
+                    disabled={a.busy||!canExecutive("stores.lifecycle")}
                     onClick={() => decide(s, action)}
                   >
                     {action}
                   </button>
                 ))}
-                <button className="remove executiveDelete" disabled={a.busy||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
+                <button className="remove executiveDelete" disabled={a.busy||!primaryExecutive||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
 
           </article>:<p>Store unavailable or removed.</p>;})()}</>}

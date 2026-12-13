@@ -102,6 +102,7 @@ shop.products = [{
 }];
 const initial = {
   ...seed(),
+  googleClientId: "legacy-workspace.apps.googleusercontent.com",
   origin: env.PAGES_ORIGIN,
   executive: { email: "executive@example.com", identity: await hash("executive-password-123") },
   stores: [shop], nextStore: 2, nextProduct: 2,
@@ -116,12 +117,16 @@ assert.equal((await api("/health")).data.initialized, true);
 {
  const devOrigin="https://storeengine-dev-web.pages.dev";
  const previewOrigin="https://build-check.storeengine-dev-web.pages.dev";
- const devEnv={...env,PAGES_ORIGIN:devOrigin,FIREBASE_PROJECT_ID:"buildzy-dev",CUSTOM_DOMAIN_API_HOST:"storeengine-api-dev.samar4250.workers.dev"};
+ const devEnv={...env,PAGES_ORIGIN:devOrigin,FIREBASE_PROJECT_ID:"buildzy-dev",GOOGLE_CLIENT_ID:"dev-firebase.apps.googleusercontent.com",CUSTOM_DOMAIN_API_HOST:"storeengine-api-dev.samar4250.workers.dev"};
  const binding={API:{fetch:req=>worker.fetch(req,devEnv)}};
  const request=(path,options={})=>new Request(previewOrigin+path,options);
  const call=(path,options={},bindings=binding)=>pagesApi({request:request(path,options),env:bindings});
  const health=await call("/api/connection-health");assert.equal(health.status,200);assert.equal((await health.json()).environment,"dev");
  assert.equal((await call("/api/directory")).status,200);
+ const google=await call("/api/auth/owner/google");assert.equal(google.status,200);assert.equal((await google.json()).clientId,devEnv.GOOGLE_CLIENT_ID);
+ const legacyGoogle=await api("/auth/owner/google");assert.equal(legacyGoogle.data.clientId,"legacy-workspace.apps.googleusercontent.com");
+ const missingGoogle={API:{fetch:req=>worker.fetch(req,{...devEnv,GOOGLE_CLIENT_ID:""})}};
+ assert.equal((await (await call("/api/auth/owner/google",{},missingGoogle)).json()).clientId,"");
  assert.equal((await call("/api/connection-health",{},{})).status,503);
  assert.equal((await call("/api/directory",{headers:{Origin:"https://other.example"}})).status,403);
  assert.equal((await call("/api/admin/settings")).status,401);
@@ -133,6 +138,16 @@ assert.equal((await api("/health")).data.initialized, true);
  database.db.exec("DELETE FROM search_daily"); // Do not alter later analytics expectations.
 }
 assert.equal((await api("/directory")).data[0].slug, "test-store");
+{
+ // QA must never use imported DEV/production or workspace OAuth audiences.
+ const qaOrigin="https://storeengine-qa-web.pages.dev";
+ const qaEnv={...env,PAGES_ORIGIN:qaOrigin,FIREBASE_PROJECT_ID:"buildzy-qa",GOOGLE_CLIENT_ID:"1023340707006-cmgc7tber4oake10070rpfiupgk5r8l8.apps.googleusercontent.com",CUSTOM_DOMAIN_API_HOST:"storeengine-api-qa.samar4250.workers.dev"};
+ const qaCall=(environment)=>worker.fetch(new Request("https://"+environment.CUSTOM_DOMAIN_API_HOST+"/api/auth/owner/google",{headers:{Origin:qaOrigin}}),environment);
+ const qaGoogle=await qaCall(qaEnv);assert.equal(qaGoogle.status,200);assert.equal((await qaGoogle.json()).clientId,qaEnv.GOOGLE_CLIENT_ID);
+ const qaNoClient=await qaCall({...qaEnv,GOOGLE_CLIENT_ID:""});assert.equal(qaNoClient.status,200);assert.equal((await qaNoClient.json()).clientId,"");
+ const existing=await api("/auth/owner/google");assert.equal(existing.data.clientId,"legacy-workspace.apps.googleusercontent.com");
+ console.log("QA_GOOGLE_BINDING passed: QA environment client wins stale workspace, missing QA client fails closed, legacy behavior preserved.");
+}
 // Hosting cutover: an already-initialized workspace follows the new exact
 // deployment origin without bootstrap, data import or database changes.
 const oldPagesOrigin=env.PAGES_ORIGIN;
@@ -152,6 +167,33 @@ assert.equal((await api("/auth/owner/login", "POST", { email: "executive@example
 const owner = await withUser("exec-1", () =>
   api("/auth/owner/login", "POST", { firebaseIdToken: firebaseToken("exec-1") }));
 assert.equal(owner.code, 200);
+{
+ users.set("delegate-1",{email:"delegate@example.com",emailVerified:true});
+ const added=await withUser("delegate-1",()=>api("/owner/executives","POST",{email:"delegate@example.com",firebaseIdToken:firebaseToken("delegate-1")},owner.data.token));
+ assert.equal(added.code,200);
+ const login=await withUser("delegate-1",()=>api("/auth/owner/login","POST",{firebaseIdToken:firebaseToken("delegate-1")}));
+ assert.equal(login.code,200);const t=login.data.token;
+ const access=()=>api("/owner/access","GET",undefined,t);
+ const grant=permissions=>api("/owner/executive-permissions","PUT",{email:"delegate@example.com",permissions,confirm:true},owner.data.token);
+ assert.deepEqual((await access()).data,{primary:false,permissions:[]});
+ assert.equal((await api("/owner/package-features","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/executive-permissions","PUT",{email:"delegate@example.com",permissions:["plans.manage"],confirm:true},t)).code,403);
+ assert.equal((await grant(["invalid.permission"])).code,400);
+ assert.equal((await grant(["plans.manage","payments.manage","stores.lifecycle"])).code,200);
+ assert.deepEqual((await access()).data.permissions,["payments.manage","plans.manage","stores.lifecycle"]);
+ assert.equal((await api("/owner/package-features","GET",undefined,t)).code,200);
+ assert.equal((await api("/owner/payment-methods","GET",undefined,t)).code,200);
+ assert.equal((await api("/owner/security-policy","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/stores/1","DELETE",{},t)).code,403);
+ assert.equal((await grant([])).code,200);
+ assert.equal((await api("/owner/package-features","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/payment-methods","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/stores","GET",undefined,t)).code,200);
+ assert.equal((await api("/owner/executive-status","PUT",{email:"delegate@example.com",status:"Suspended",confirm:true},owner.data.token)).code,200);
+ assert.equal((await access()).code,401);
+ console.log("Executive grant, scope, revocation and primary-only boundaries verified");
+}
+
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].status, "Active");
 let merchant = await withUser("merchant-1", () =>
   api("/auth/admin/login", "POST", { firebaseIdToken: firebaseToken("merchant-1") }));
@@ -334,7 +376,7 @@ assert.equal(methods.length, 4);
 assert.equal((await api("/owner/payment-methods", "PUT", {methods:methods.map(row=>row.kind === "easypaisa" ? {
   ...row, enabled:true, accountName:"Store Engine", accountNumber:"03001234567", instructions:"Transfer then submit reference",
 }:row)},owner.data.token)).code,200);
-assert.equal((await api("/owner/fees", "PUT", {name:"Monthly",fee:499},owner.data.token)).code,200);
+assert.equal((await api("/owner/fees", "PUT", {name:"Scale",fee:499},owner.data.token)).code,200);
 // One-time domain entitlement cannot be granted or bypassed by merchant.
 const domainPath="/admin/custom-domains", ownerDomain="/owner/custom-domains";
 const adminDomain=(b)=>api(domainPath,"PUT",b,merchant.data.token);
@@ -461,10 +503,10 @@ try{
 }
 const availablePlans = (await api("/admin/plans", "GET", undefined, merchant.data.token)).data;
 assert.equal(availablePlans.paymentMethods.length,1);
-assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
-assert.equal((await api("/admin/plans", "PUT", {name:"Monthly",fee:499,paymentMethod:"easypaisa",paymentReference:"EASY1234"},merchant.data.token)).code,200);
+assert.equal((await api("/admin/plans", "PUT", {name:"Scale",fee:499,paymentMethod:"card",paymentReference:"ABC1234"},merchant.data.token)).code,400);
+assert.equal((await api("/admin/plans", "PUT", {name:"Scale",fee:499,paymentMethod:"easypaisa",paymentReference:"EASY1234"},merchant.data.token)).code,200);
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].requestedPayment.reference,"EASY1234");
-assert.equal((await api("/owner/stores/1", "PUT", {action:"Set plan",plan:"Monthly"},owner.data.token)).code,204);
+assert.equal((await api("/owner/stores/1", "PUT", {action:"Set plan",plan:"Scale"},owner.data.token)).code,204);
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].requestedPayment,null);
 merchant=await withUser("merchant-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));
 assert.equal(merchant.code,200);
@@ -516,7 +558,8 @@ assert.equal(new Set(newPresets.map(t=>t.industry)).size,25);
 assert.equal((await api("/owner/templates","PUT",{action:"Price",id:"bz-coffee-signature",fee:1500},owner.data.token)).code,200);
 assert.equal((await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature").free,false);
 assert.equal((await api("/owner/templates","PUT",{action:"Price",id:"bz-coffee-signature",fee:0},owner.data.token)).code,200);
-assert.equal((await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature").free,true);
+const unpricedGold=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id==="bz-coffee-signature");
+assert.equal(unpricedGold.free,false);assert.equal(unpricedGold.fee,null);assert.equal(unpricedGold.canApply,false);
 const original = allTemplates.data.catalog.find((item) => item.id === "pantry");
 const paidPantry = { ...original, free: false, name: "Pantry Plus", published: true };
 assert.equal((await api("/owner/templates", "PUT", {
@@ -576,17 +619,19 @@ assert.equal((await api("/owner/templates", "GET", undefined, owner.data.token))
 assert.equal((await api("/owner/templates", "PUT", {
   action: "Save", template: { ...studioBase, theme: "unsafe-injection", name: "Bad palette" },
 }, owner.data.token)).code, 400);
-// Free application grants a tenant-specific entitlement that survives repricing,
-// even after switching to a different design. An unpriced custom design can publish.
+// Basic application grants a tenant-specific entitlement that survives repricing.
+// Gold remains locked until priced and approved, including for Apex.
 const premiumId="bz-coffee-signature";
+const freeId=allTemplates.data.catalog.find(t=>t.collection==="essential"&&t.id!=="pantry").id;
 const applyForTest=async(id)=>api("/admin/templates","PUT",{id,action:"Apply",version:(await api("/admin/settings","GET",undefined,merchant.data.token)).data.version},merchant.data.token);
-assert.equal((await applyForTest(premiumId)).code,200);
+assert.equal((await applyForTest(premiumId)).code,409);
+assert.equal((await applyForTest(freeId)).code,200);
 assert.equal((await applyForTest("pantry")).code,200);
-assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:2500},owner.data.token)).code,200);
-const repriced=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id===premiumId);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:freeId,fee:2500},owner.data.token)).code,200);
+const repriced=(await api("/admin/templates","GET",undefined,merchant.data.token)).data.rows.find(t=>t.id===freeId);
 assert.equal(repriced.free,false);assert.equal(repriced.status,"Approved");assert.equal(repriced.grantedFree,true);
-assert.equal((await applyForTest(premiumId)).code,200);
-assert.equal((await api("/owner/templates","PUT",{action:"Price",id:premiumId,fee:0},owner.data.token)).code,200);
+assert.equal((await applyForTest(freeId)).code,200);
+assert.equal((await api("/owner/templates","PUT",{action:"Price",id:freeId,fee:0},owner.data.token)).code,200);
 assert.equal((await applyForTest("pantry")).code,200);
 
 assert.equal((await api("/admin/orders", "GET", undefined, merchant.data.token)).data.length, 1);
@@ -621,13 +666,18 @@ const devSignup=await withUser("new-dev-1",()=>api("/auth/signup","POST",{
 assert.equal(devSignup.code,200);
 assert.equal(devSignup.data.verificationRequired,false);
 assert.equal(devSignup.data.approvalRequired,false);
-assert.equal(devSignup.data.trialActive,true);
+assert.equal(devSignup.data.trialActive,false);assert.equal(devSignup.data.planSelectionRequired,true);
 const devLogin=await withUser("new-dev-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-dev-1")},undefined,env.PAGES_ORIGIN));
 assert.equal(devLogin.code,200);
-assert.equal((await api("/stores/"+devSignup.data.slug,"GET",undefined,undefined,env.PAGES_ORIGIN)).code,200);
+assert.equal((await api("/stores/"+devSignup.data.slug,"GET",undefined,undefined,env.PAGES_ORIGIN)).code,404);
+assert.equal((await api("/admin/settings","GET",undefined,devLogin.data.token,env.PAGES_ORIGIN)).data.planSelectionRequired,true);
+assert.equal((await api("/admin/products","GET",undefined,devLogin.data.token,env.PAGES_ORIGIN)).code,401);
+assert.equal((await api("/admin/start-tier-trial","POST",{name:"Apex"},devLogin.data.token,env.PAGES_ORIGIN)).code,409);
+assert.equal((await api("/admin/start-tier-trial","POST",{name:"Launch"},devLogin.data.token,env.PAGES_ORIGIN)).code,200);
+assert.equal((await api("/admin/start-tier-trial","POST",{name:"Momentum"},devLogin.data.token,env.PAGES_ORIGIN)).code,409);
 Object.assign(env,originalAuthEnv);
 const devTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug===devSignup.data.slug);
-assert.equal(devTrial.status,"Active");assert.equal(devTrial.plan,"Trial");
+assert.equal(devTrial.status,"Active");assert.equal(devTrial.plan,"Launch");
 // Permanent deletion requires an explicit suspension; retain the active-store safety guard.
 assert.equal((await api("/owner/stores/"+devTrial.id,"DELETE",{action:"Delete",confirmationName:"Dev Trial Test",confirmationSlug:devSignup.data.slug},owner.data.token)).code,409);
 assert.equal((await api("/owner/stores/"+devTrial.id,"PUT",{action:"Suspend"},owner.data.token)).code,204);
@@ -636,13 +686,24 @@ assert.equal((await api("/stores/new-shop","GET")).code,404);
 users.get("new-1").emailVerified=true;
 const newMerchant=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));
 assert.equal(newMerchant.code,200);
+assert.equal((await api("/admin/settings","GET",undefined,newMerchant.data.token)).data.planSelectionRequired,true);
+assert.equal((await api("/admin/start-tier-trial","POST",{name:"Launch"},newMerchant.data.token)).code,200);
 const autoTrial=(await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop");
-assert.equal(autoTrial.plan,"Trial");
+assert.equal(autoTrial.plan,"Launch");
 assert.equal(autoTrial.status,"Active");assert.equal(autoTrial.businessCountry,"PK");
 assert.equal((await api("/stores/new-shop","GET")).code,200);
 assert.equal((await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}))).code,200);
 assert.equal((await api("/owner/stores","GET",undefined,owner.data.token)).data.find(s=>s.slug==="new-shop").expiresAt,autoTrial.expiresAt);
-assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+13*86400000);
+assert.ok(new Date(autoTrial.expiresAt).getTime()>Date.now()+2*86400000);
+// The remaining integration suite exercises the entire application using this test merchant.
+// Prove tier enforcement first, then explicitly grant test-only access as Executive.
+assert.equal((await api("/admin/staff-access","GET",undefined,newMerchant.data.token)).code,403);
+const tierPolicy=(await api("/owner/package-features","GET",undefined,owner.data.token));assert.equal(tierPolicy.code,200);
+const launchGrants=tierPolicy.data.plans.find(p=>p.name==="Launch").features;
+assert.equal(launchGrants["staff.staff-access"],false);assert.equal(launchGrants["developers.public-api"],false);
+const testGrants=Object.entries(launchGrants).filter(([,enabled])=>!enabled).map(([feature])=>({plan:"Launch",feature,enabled:true}));
+assert.equal((await api("/owner/package-features","PUT",{changes:testGrants},owner.data.token)).code,200);
+assert.equal((await api("/admin/staff-access","GET",undefined,newMerchant.data.token)).code,200);
 {
  const {changeTenantMaintenance,acquireTenantOperation,releaseTenantOperation}=await import("./tenantMaintenance.mjs");
  const list=(await api("/owner/stores","GET",undefined,owner.data.token)).data,storeId=autoTrial.id;
@@ -674,6 +735,7 @@ const embeddedPreference=await api("/admin/payment-providers","PUT",{...provider
 assert.equal(embeddedPreference.code,200);assert.equal(embeddedPreference.data[0].checkoutMode,"embedded");assert.equal(embeddedPreference.data[0].enabled,false);
 assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,id:modeRecord.id,checkoutMode:"unsupported"},newMerchant.data.token)).code,400);
 assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,name:"Invalid",createUrl:"http://gateway.example.com"},newMerchant.data.token)).code,400);
+assert.equal((await api("/admin/payment-providers","PUT",{...providerSpec,name:"Second gateway"},newMerchant.data.token)).code,409);
 const removedGateway=await api("/admin/payment-providers","PUT",{action:"remove",id:modeRecord.id},newMerchant.data.token);assert.equal(removedGateway.code,200);assert.ok(!removedGateway.data.some(p=>p.id===modeRecord.id));assert.ok(!(await api("/admin/payment-providers","GET",undefined,newMerchant.data.token)).data.some(p=>p.id===modeRecord.id));
 
 const platformMethods=(await api("/owner/payment-methods","GET",undefined,owner.data.token)).data;
@@ -978,13 +1040,18 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
 // DEV-088/089 end-to-end: actual Worker Firebase mock, staff session, authorized
 // stock write, permission denial across direct and cached routes, epoch revocation.
 {
- const ownerToken=newMerchant.data.token,staffUid="staff-dev-088",staffEmail="staff@example.com";
+ let ownerToken=newMerchant.data.token;const staffUid="staff-dev-088",staffEmail="staff@example.com";
  users.set(staffUid,{email:staffEmail,emailVerified:true});
  const getTeam=()=>api("/admin/staff-access","GET",undefined,ownerToken);
  const change=async body=>api("/admin/staff-access","PUT",{...body,revision:(await getTeam()).data.revision,confirm:true},ownerToken);
  const initial=await getTeam();assert.equal(initial.code,200);
  const role=await change({action:"SaveRole",name:"Inventory test",permissions:["inventory.read","inventory.adjust"]});assert.equal(role.code,200,JSON.stringify(role.data));
  const roleId=role.data.roles.find(r=>r.name==="Inventory test").id;
+ assert.equal((await change({action:"Invite",name:"Staff test",email:staffEmail,roleId})).code,409);
+ // Exercise the higher-tier staff workflow via the real Executive API and fresh Admin authentication.
+ const switchPlan=async plan=>{assert.equal((await api("/owner/stores/"+autoTrial.id,"PUT",{action:"Set plan",plan},owner.data.token)).code,204);const auth=await withUser("new-1",()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("new-1")}));assert.equal(auth.code,200,JSON.stringify(auth.data));ownerToken=auth.data.token;newMerchant.data.token=ownerToken;};
+ await switchPlan("Momentum");
+ const momentumGrants=tierPolicy.data.plans.find(p=>p.name==="Momentum").features;assert.equal((await api("/owner/package-features","PUT",{changes:Object.entries(momentumGrants).filter(([,v])=>!v).map(([feature])=>({plan:"Momentum",feature,enabled:true}))},owner.data.token)).code,200);
  const invited=await change({action:"Invite",name:"Staff test",email:staffEmail,roleId});assert.equal(invited.code,200,JSON.stringify(invited.data));
  const code=invited.data.invitation.code,staffId=invited.data.staff.find(r=>r.email===staffEmail).id;
  assert.equal((await api("/auth/staff/invite","POST",{email:staffEmail,inviteCode:code})).code,200);
@@ -1007,6 +1074,7 @@ assert.equal((await api("/admin/products/bulk","POST",{mode:"update",rows:[{id:v
  assert.equal((await api("/admin/settings","GET",undefined,readOnly)).code,401);
  assert.equal((await login("")).code,401);
  assert.equal((await api("/admin/settings","GET",undefined,ownerToken)).code,200);
+ await switchPlan("Launch");
 }
 // DEV-094: public checkout, exact blocklist, idempotence, hold enforcement,
  // stale review rejection and release on the actual Worker.
@@ -1388,7 +1456,7 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
 }
 
 {
- const {partitionSchema,partitionParts,readPartition,writePartition,activeGeneration}=await import("./partition-storage.mjs");
+ const {partitionSchema,partitionParts,readPartition,writePartition,activeGeneration,appendPartitionStore}=await import("./partition-storage.mjs");
  const db=new TestD1();
  db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
  db.db.exec("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'legacy'); INSERT INTO workspace_chunks VALUES(0,'{}')");
@@ -1422,6 +1490,31 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  const after=await readPartition(db,gen);assert.equal(after.data.stores[0].products[0].stock,1);assert.equal(after.data.stores[1].products[0].stock,7);assert.equal(after.data.nextOrder,2);
  await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
  assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");
+ // Reproduce the old all-tenant write limit on an isolated database; verify
+ // registration can grow beyond it without modifying other store records.
+ for(let id=3;id<=22;id++){
+  const snap=await readPartition(db,gen,{summaryOnly:true});
+  const ids=snap.data.stores.map(s=>s.id);
+  snap.data.stores.push({id,slug:"qa-store-"+id,email:"qa-"+id+"@example.com",status:"Active",products:[{id,stock:id}],orders:[]});
+  snap.data.nextStore=id+1;
+  await appendPartitionStore(db,snap,snap.data,split,ids);
+ }
+ const many=await readPartition(db,gen);
+ assert.equal(many.data.stores.length,22);
+ await assert.rejects(()=>writePartition(db,many,many.data,split),e=>e.status===413);
+ const beforeRows=db.db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE scope LIKE 'store:%' ORDER BY scope,chunk_no").all();
+ const next=await readPartition(db,gen,{summaryOnly:true}),old=await readPartition(db,gen,{summaryOnly:true});
+ const ids=next.data.stores.map(s=>s.id);
+ next.data.stores.push({id:23,slug:"new-merchant",email:"new@example.com",status:"Active",products:[],orders:[]});next.data.nextStore=24;
+ await appendPartitionStore(db,next,next.data,split,ids);
+ old.data.stores.push({id:23,slug:"competing-merchant",email:"other@example.com",status:"Active",products:[],orders:[]});old.data.nextStore=24;
+ await assert.rejects(()=>appendPartitionStore(db,old,old.data,split,ids),e=>e.status===409);
+ const saved=await readPartition(db,gen);
+ assert.equal(saved.data.nextStore,24);assert.equal(saved.data.stores.length,23);
+ assert.equal(saved.data.stores.find(s=>s.id===23).slug,"new-merchant");
+ assert.deepEqual(db.db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE scope LIKE 'store:%' AND scope!='store:23' ORDER BY scope,chunk_no").all(),beforeRows);
+ assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM partition_slugs WHERE slug='competing-merchant'").get().n,0);
+ console.log("Partitioned registration append: 23 stores, old full rewrite 413, scoped append succeeds, stale revision rejected, existing tenant chunks unchanged.");
 }
 
 {
@@ -1481,4 +1574,108 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal(readDesign().catalogInitialCount,"n12");
  assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"n20"})).catalogInitialCount,"n20");
  assert.equal(readDesign(JSON.stringify({catalogLazyLoading:"on",catalogInitialCount:"invalid"})).catalogInitialCount,"n12");
+}
+
+// QA-01-A exact environment policy, expiry and quota boundaries in isolated DB.
+// No external identity creation, production requests or live quota consumption.
+{
+ const prior={...env}, priorUid=globalThis.__testAuthUid;
+ const makeToken=(uid,exp)=>{const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");return [enc({alg:"RS256"}),enc({aud:env.FIREBASE_PROJECT_ID,iss:"https://securetoken.google.com/"+env.FIREBASE_PROJECT_ID,exp,sub:uid,firebase:{sign_in_provider:"password"}}),"test-signature".repeat(12)].join(".");};
+ try{
+  for(const [label,origin,project,required] of [["DEV","https://storeengine-dev-web.pages.dev","buildzy-dev",false],["QA","https://storeengine-qa-web.pages.dev","buildzy-qa",false],["PROD-policy","https://qa-policy.example.com","buildzy-policy-test",true]]){
+   const db=new TestD1();db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+   Object.assign(env,{DB:db,PAGES_ORIGIN:origin,FIREBASE_PROJECT_ID:project,FIREBASE_REQUIRE_EMAIL_VERIFICATION:String(required)});
+   const data=structuredClone(initial);data.origin=origin;data.stores=[];data.nextStore=1;
+   const boot=await worker.fetch(new Request("https://storeengine-api.test/internal/bootstrap",{method:"POST",headers:secretHeaders,body:JSON.stringify(data)}),env);assert.equal(boot.status,200,label+" bootstrap");
+   const uid="qa01a-policy-"+label,email="policy-"+label.toLowerCase()+"@example.com";users.set(uid,{email,emailVerified:false});
+   const body={email,name:"QA Policy Store",adminName:"QA Admin",slug:"qa-policy-"+label.toLowerCase(),businessCountry:"PK",firebaseIdToken:firebaseToken(uid)};
+   const signup=await withUser(uid,()=>api("/auth/signup","POST",body,undefined,origin));assert.equal(signup.code,200,label+" signup");assert.equal(signup.data.verificationRequired,required);assert.equal(signup.data.approvalRequired,false);assert.equal(signup.data.planSelectionRequired,true);
+   const login=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(uid)},undefined,origin));assert.equal(login.code,required?403:200,label+" unverified login");
+   if(required){users.get(uid).emailVerified=true;const verified=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(uid)},undefined,origin));assert.equal(verified.code,200,label+" verified login");}
+   const now=Math.floor(Date.now()/1000);const oldNow=Date.now;Date.now=()=>now*1000;try{for(const [delta,expected] of [[1,200],[0,401],[-1,401]]){const result=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:makeToken(uid,now+delta)},undefined,origin));assert.equal(result.code,expected,label+" expiry delta "+delta);}}finally{Date.now=oldNow;}
+   // Set only local seeded rate-limit counters; exercise exactly limit-1, limit and limit+1.
+   await db.prepare("INSERT INTO rate_limits(key,count,window_end) VALUES('signup',10,?) ON CONFLICT(key) DO UPDATE SET count=10,window_end=excluded.window_end").bind(Date.now()+60000).run();
+   for(const [count,expected] of [[11,401],[12,401],[13,429]]){const response=await api("/auth/signup","POST",{firebaseIdToken:"invalid"},undefined,origin);assert.equal(response.code,expected,label+" quota "+count);}
+   const stored=await withUser(uid,()=>api("/auth/admin/login","POST",{firebaseIdToken:firebaseToken(uid)},undefined,origin));assert.equal(stored.code,200,label+" valid retry");const settings=await api("/admin/settings","GET",undefined,stored.data.token,origin);assert.equal(settings.code,200);assert.equal(settings.data.brand.slug,body.slug);assert.equal(settings.data.planSelectionRequired,true);assert.equal((await api("/stores/"+body.slug,"GET",undefined,undefined,origin)).code,404);
+   console.log("QA01A_POLICY_BOUNDARY "+label+" passed: policy, expiry before/at/after, signup quota 11/12/13, persisted pre-plan gate");
+  }
+ }finally{Object.assign(env,prior);globalThis.__testAuthUid=priorUid;}
+}
+
+
+// QA-01-B Worker route integration against a fresh in-memory database.
+// Firebase lookup is simulated by the existing isolated test harness. Never
+// use real Executive credentials or modify live authentication settings.
+{
+ const prior={...env},priorUid=globalThis.__testAuthUid,oldNow=Date.now;
+ const db=new TestD1(),origin="https://storeengine-dev-web.pages.dev";
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ const {totp}=await import("./portalSecurity.mjs");
+ const decode=s=>{let a=0,n=0,out=[];for(const c of s){a=(a<<5)|"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c);n+=5;if(n>=8){n-=8;out.push((a>>n)&255);}}return Uint8Array.from(out);};
+ const mark=(ids,detail)=>console.log("QA01B_WORKER "+JSON.stringify({ids,status:"Passed",scope:"isolated Worker routes; simulated Firebase lookup",detail}));
+ try{
+  Object.assign(env,{DB:db,PAGES_ORIGIN:origin,FIREBASE_PROJECT_ID:"buildzy-dev",FIREBASE_REQUIRE_EMAIL_VERIFICATION:"false",PORTAL_MFA_ENCRYPTION_SECRET:"test-only-encryption-secret-32-characters",PORTAL_AUDIT_SIGNING_SECRET:"test-only-audit-signing-secret-32-characters"});
+  const data=structuredClone(initial);data.origin=origin;data.executives=[];
+  const boot=await worker.fetch(new Request("https://storeengine-api.test/internal/bootstrap",{method:"POST",headers:secretHeaders,body:JSON.stringify(data)}),env);assert.equal(boot.status,200);
+  const req=(path,method="GET",body,token)=>api(path,method,body,token,origin);
+  const uid="exec-1",delegate="qa01b-delegate",unauthorized="qa01b-google-unapproved";
+  users.set(delegate,{email:"qa01b-delegate@example.com",emailVerified:true});
+  users.set(unauthorized,{email:"qa01b-google-unapproved@example.com",emailVerified:true,provider:"google.com"});
+  const login=(id,token=firebaseToken(id))=>withUser(id,()=>req("/auth/owner/login","POST",{firebaseIdToken:token}));
+  let owner=await login(uid);assert.equal(owner.code,200);assert.ok(owner.data.token);const primary=owner.data.token;
+  assert.equal((await req("/owner/access","GET",undefined,primary)).data.primary,true);
+  const denied=await login(unauthorized);assert.equal(denied.code,401);assert.equal(denied.data.token,undefined);
+  const wrong=await req("/auth/owner/login","POST",{firebaseIdToken:"invalid"});assert.equal(wrong.code,401);assert.equal(wrong.data.token,undefined);
+  const missing=await req("/auth/owner/login","POST",{});assert.equal(missing.code,401);
+  assert.equal((await req("/owner/access")).code,401);
+  assert.equal((await req("/owner/access","GET",undefined,"invalid-session")).code,401);
+  const create=await withUser(delegate,()=>req("/owner/executives","POST",{email:users.get(delegate).email,firebaseIdToken:firebaseToken(delegate)},primary));assert.equal(create.code,200);
+  const auth=await login(delegate);assert.equal(auth.code,200);assert.ok(auth.data.token);
+  assert.equal((await req("/owner/access","GET",undefined,auth.data.token)).data.primary,false);
+  assert.equal((await req("/owner/security-policy","GET",undefined,auth.data.token)).code,403);
+  assert.equal((await req("/owner/stores/1","DELETE",{},auth.data.token)).code,403);
+  const before=await req("/owner/stores","GET",undefined,primary);assert.equal(before.code,200);
+  const merchant=await withUser("merchant-1",()=>req("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));assert.equal(merchant.code,200);assert.ok(merchant.data.token);
+  assert.ok([401,403].includes((await req("/owner/stores","GET",undefined,merchant.data.token)).code));
+  const after=await req("/owner/stores","GET",undefined,primary);assert.equal(after.code,200);
+  assert.deepEqual(after.data.map(s=>[s.id,s.slug,s.status]),before.data.map(s=>[s.id,s.slug,s.status]));
+  mark(["A02","C02","X02"],"Authorized primary and delegated sessions; unauthorized Google-provider fixture and invalid/missing identities denied; primary-only deletion/policy denied; merchant denied owner directory; existing store identifiers/status unchanged.");
+  const suspended=await req("/owner/executive-status","PUT",{email:users.get(delegate).email,status:"Suspended",confirm:true},primary);assert.equal(suspended.code,200);
+  assert.equal((await req("/owner/access","GET",undefined,auth.data.token)).code,401);
+  const revoked=await login(delegate);assert.equal(revoked.code,401);assert.equal(revoked.data.token,undefined);
+  mark(["A07"],"Suspended Executive denied fresh login and prior session; primary session still valid.");
+  // Exercise the actual MFA API, not just verifyChallenge helpers.
+  const now=Math.floor(oldNow()/30000)*30000+5000;Date.now=()=>now;
+  const setup=await req("/owner/security","POST",{action:"begin"},primary);assert.equal(setup.code,200);assert.ok(setup.data.secret);
+  const secret=decode(setup.data.secret),step=Math.floor(now/30000),code=await totp(secret,step);
+  const enabled=await req("/owner/security","POST",{action:"enable",revision:setup.data.revision,code},primary);assert.equal(enabled.code,200);assert.equal(enabled.data.recoveryCodes.length,10);
+  assert.equal((await req("/owner/access","GET",undefined,primary)).code,401);
+  const challenge=await login(uid);assert.equal(challenge.code,200);assert.equal(challenge.data.mfaRequired,true);assert.equal(challenge.data.token,undefined);
+  const mfa=(challenge,code)=>req("/auth/owner/mfa","POST",{challenge,code});
+  const invalid=await mfa(challenge.data.challenge,"invalid");assert.equal(invalid.code,401);assert.equal(invalid.data.token,undefined);
+  const good=await mfa(challenge.data.challenge,await totp(secret,step+1));assert.equal(good.code,200);assert.ok(good.data.token);
+  assert.equal((await req("/owner/access","GET",undefined,good.data.token)).code,200);
+  const replay=await mfa(challenge.data.challenge,await totp(secret,step+1));assert.equal(replay.code,401);assert.equal(replay.data.token,undefined);
+  const stale=await login(uid);assert.equal(stale.data.mfaRequired,true);
+  await db.prepare("UPDATE portal_mfa_challenge SET expires_at=?").bind(now).run();
+  const expired=await mfa(stale.data.challenge,enabled.data.recoveryCodes[0]);assert.equal(expired.code,401);assert.equal(expired.data.token,undefined);
+  mark(["A08","A09","A10","A11"],"Actual Worker routes: MFA enable revokes prior session; login returns challenge only; invalid denied; valid TOTP yields authorized session; reused and expired challenges denied.");
+  const lock=await login(uid);assert.equal(lock.data.mfaRequired,true);
+  for(let i=0;i<5;i++)assert.equal((await mfa(lock.data.challenge,"invalid")).code,401);
+  assert.equal((await mfa(lock.data.challenge,enabled.data.recoveryCodes[0])).code,401);
+  const one=await login(uid),two=await login(uid);
+  const racing=await Promise.all([mfa(one.data.challenge,enabled.data.recoveryCodes[0]),mfa(two.data.challenge,enabled.data.recoveryCodes[0])]);assert.equal(racing.filter(x=>x.code===200).length,1);assert.equal(racing.filter(x=>x.code===401).length,1);
+  const fresh=await login(uid);const recovered=await mfa(fresh.data.challenge,enabled.data.recoveryCodes[1]);assert.equal(recovered.code,200);assert.equal((await req("/owner/access","GET",undefined,recovered.data.token)).code,200);
+  mark(["T02","X04"],"Five invalid attempts lock challenge; fresh challenge recovers; concurrent recovery code yields one session only, other denied. This is challenge lock, not a Firebase account lock.");
+  // Boundary fixtures are seeded locally to avoid exhausting real shared rate limits.
+  Date.now=oldNow;
+  const epoch=Math.floor(oldNow()/1000);Date.now=()=>epoch*1000;
+  const makeToken=exp=>{const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");return [enc({alg:"RS256"}),enc({aud:env.FIREBASE_PROJECT_ID,iss:"https://securetoken.google.com/"+env.FIREBASE_PROJECT_ID,exp,sub:uid,firebase:{sign_in_provider:"password"}}),"test-signature".repeat(12)].join(".");};
+  await db.prepare("DELETE FROM rate_limits WHERE key='executive-login'").run();
+  for(const [delta,status] of [[1,200],[0,401],[-1,401]])assert.equal((await login(uid,makeToken(epoch+delta))).code,status);
+  await db.prepare("INSERT INTO rate_limits(key,count,window_end) VALUES('executive-login',18,?) ON CONFLICT(key) DO UPDATE SET count=18,window_end=excluded.window_end").bind(Date.now()+60000).run();
+  for(const [count,status] of [[19,401],[20,401],[21,429]])assert.equal((await req("/auth/owner/login","POST",{firebaseIdToken:"invalid"})).code,status,"Executive quota "+count);
+  await db.prepare("DELETE FROM rate_limits WHERE key='executive-login'").run();const retry=await login(uid);assert.equal(retry.code,200);assert.equal(retry.data.mfaRequired,true);
+  mark(["X03"],"Firebase token expiry before/at/after; Executive login quota 19/20/21; valid retry reaches MFA. No live provider quota consumption.");
+ }finally{Date.now=oldNow;Object.assign(env,prior);globalThis.__testAuthUid=priorUid;}
 }

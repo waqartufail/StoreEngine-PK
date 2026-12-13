@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {manualSectionScope,sectionLearningProgress,guideScreenName} from "../src/manualSectionScope.mjs";
-import {manualScreenInventory} from "../src/manualCertificationCoverage.mjs";
+import {manualScreenInventory,resolveManualGuideMapping,assertManualCertificationInventory} from "../src/manualCertificationCoverage.mjs";
 import {manualLearningProgress} from "../../cloudflare/manualLearningProgress.mjs";
 const state={globalMarkets:[{country:"PK",paymentGateways:["safepay","stripe"],marketplaces:["amazon"]}]};
 const shop={id:1,businessCountry:"PK",paymentProviders:[{id:"a",adapterId:"safepay",name:"Safepay A",environment:"sandbox"},{id:"b",adapterId:"safepay",name:"Safepay B",environment:"live"},{id:"c",adapterId:"stripe",name:"Stripe",environment:"sandbox"}]};
@@ -41,5 +41,11 @@ assert.deepEqual(sectionLearningProgress(data,"payments","safepay","other").cert
 assert.deepEqual(sectionLearningProgress(data,"commerceChannels","facebook").certificates.map(r=>r.key),["channels:facebook"]);
 assert.deepEqual(sectionLearningProgress(data,"commerceChannels","meta").certificates.map(r=>r.key),["channels:facebook","channels:instagram"]);
 assert.equal(sectionLearningProgress(data,"commerceChannels","shared").certificates.length,7);
-assert.equal(data.screens.length,89);assert.equal(data.certificates.length,30);
-console.log("Manual Guide scope: all 89 screens, isolated Products 14/14 progress, provider instance filtering and unchanged overall data passed.");
+assert.deepEqual(data.screens.map(r=>r.screen),manualScreenInventory.map(r=>r.screen));
+assert.equal(data.screens.length,assertManualCertificationInventory().screens);
+const plansScope=sectionLearningProgress(data,"plans");
+assert.equal(plansScope.moduleId,"home");assert.equal(plansScope.current.total,3);assert.equal(plansScope.current.completed,0);
+assert.deepEqual(plansScope.screens.map(r=>r.screen),["dashboard","plans"]);
+assert.deepEqual(resolveManualGuideMapping("plans").steps.map(s=>s.progressKey),["plans:0","plans:1","plans:2"]);
+assert.equal(data.certificates.length,30);
+console.log("Manual Guide scope: all "+data.screens.length+" screens, Plans checklist, isolated Products 14/14 progress and provider instance filtering passed.");

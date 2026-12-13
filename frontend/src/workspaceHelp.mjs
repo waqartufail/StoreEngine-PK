@@ -6,6 +6,11 @@ import {connectionGuides,findConnectionGuide,findConnectionGuides} from "./works
 
 const guide=(id,screen,title,terms,en,roman)=>({id,screen,title,terms,en,roman});
 const tasks=[
+ guide("comparePlans","plans","Explore and compare subscription plans","compare plans, plans pricing, plan packages, subscription offers, promotional price, launch momentum scale apex",[
+  "Open Overview → Plans. Hover over a package card on desktop or tap it on mobile to see the package summary.",
+  "Select View full details for a configured package. Review its included and excluded features and compare available plans.",
+  "Check the current price and any promotional offer. Select Continue to payment only when ready to purchase; an active plan cannot be purchased again before expiry."
+ ],["Overview → Plans kholein. Desktop par card hover karein ya mobile par tap karke summary dekhein.","Configured package par View full details select karein. Included aur Not included features aur plan comparison dekhein.","Current price aur promotional offer check karein. Payment ke liye tayyar hon to Continue to payment dabayein. Active plan expiry se pehle dobara purchase nahi ho sakta."]),
  guide("dashboard","dashboard","Read your dashboard","dashboard, overview, store status, first steps",[
   "Open Overview → Dashboard.",
   "Review store status, order and product totals, and outstanding setup steps.",

@@ -80,3 +80,11 @@ export async function writePartition(db,snapshot,state,split,extra=[]){
  try{await db.batch([...partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null),...extra]);}
  catch(e){if(/workspace_conflict/.test(String(e)))throw Object.assign(Error("The workspace changed concurrently."),{status:409});throw e;}
 }
+
+// Registration only appends one tenant. Keep the revision guard and global counter
+// atomic with its new partition; never delete/rewrite other tenant partitions.
+export async function appendPartitionStore(db,snapshot,state,split,previousIds){
+ const before=new Set(previousIds),added=state.stores.filter(s=>!before.has(s.id));
+ if(!snapshot.generation||snapshot.loadedIds.length!==0||before.size!==previousIds.length||state.stores.length!==before.size+1||added.length!==1||previousIds.some(id=>!state.stores.some(s=>s.id===id))||!Number.isSafeInteger(added[0].id)||state.nextStore!==added[0].id+1)throw Object.assign(Error("Invalid registration append scope."),{status:409});
+ await writePartition(db,{...snapshot,scoped:true,loadedIds:[added[0].id]},state,split);
+}
