@@ -1640,6 +1640,24 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
   const after=await req("/owner/stores","GET",undefined,primary);assert.equal(after.code,200);
   assert.deepEqual(after.data.map(s=>[s.id,s.slug,s.status]),before.data.map(s=>[s.id,s.slug,s.status]));
   mark(["A02","C02","X02"],"Authorized primary and delegated sessions; unauthorized Google-provider fixture and invalid/missing identities denied; primary-only deletion/policy denied; merchant denied owner directory; existing store identifiers/status unchanged.");
+  // Independent provider/session fixtures; all mutations confined to in-memory D1.
+  const originalUser=users.get(uid);
+  try{
+   users.set(uid,{...originalUser,provider:"google.com"});
+   const googleSession=await login(uid);assert.equal(googleSession.code,200);assert.ok(googleSession.data.token);
+   users.set(uid,{...originalUser,provider:"password"});
+   const passwordSession=await login(uid);assert.equal(passwordSession.code,200);assert.ok(passwordSession.data.token);
+   assert.notEqual(googleSession.data.token,passwordSession.data.token);
+   const tokens=[googleSession.data.token,passwordSession.data.token,primary];
+   const views=await Promise.all(tokens.map(t=>req("/owner/stores","GET",undefined,t)));
+   for(const view of views){assert.equal(view.code,200);assert.deepEqual(view.data.map(s=>[s.id,s.slug,s.status]),before.data.map(s=>[s.id,s.slug,s.status]));}
+   mark(["T01","X01"],"Authorized Google-provider and password-provider simulated Firebase identities create distinct sessions; concurrent protected reads return identical persisted fixture state.");
+   const logout=await req("/auth/owner/logout","POST",undefined,googleSession.data.token);assert.equal(logout.code,204);
+   const states=await Promise.all(tokens.map(t=>req("/owner/access","GET",undefined,t)));
+   assert.deepEqual(states.map(x=>x.code),[401,200,200]);
+   const persisted=await req("/owner/stores","GET",undefined,passwordSession.data.token);assert.equal(persisted.code,200);assert.deepEqual(persisted.data.map(s=>[s.id,s.slug,s.status]),before.data.map(s=>[s.id,s.slug,s.status]));
+   mark(["X04"],"Concurrent distinct sessions; logout invalidates only the selected session, stale token denied, other sessions and persisted fixture state unaffected.");
+  }finally{users.set(uid,originalUser);}
   const suspended=await req("/owner/executive-status","PUT",{email:users.get(delegate).email,status:"Suspended",confirm:true},primary);assert.equal(suspended.code,200);
   assert.equal((await req("/owner/access","GET",undefined,auth.data.token)).code,401);
   const revoked=await login(delegate);assert.equal(revoked.code,401);assert.equal(revoked.data.token,undefined);
