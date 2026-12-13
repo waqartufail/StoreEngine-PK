@@ -157,6 +157,33 @@ assert.equal((await api("/auth/owner/login", "POST", { email: "executive@example
 const owner = await withUser("exec-1", () =>
   api("/auth/owner/login", "POST", { firebaseIdToken: firebaseToken("exec-1") }));
 assert.equal(owner.code, 200);
+{
+ users.set("delegate-1",{email:"delegate@example.com",emailVerified:true});
+ const added=await withUser("delegate-1",()=>api("/owner/executives","POST",{email:"delegate@example.com",firebaseIdToken:firebaseToken("delegate-1")},owner.data.token));
+ assert.equal(added.code,200);
+ const login=await withUser("delegate-1",()=>api("/auth/owner/login","POST",{firebaseIdToken:firebaseToken("delegate-1")}));
+ assert.equal(login.code,200);const t=login.data.token;
+ const access=()=>api("/owner/access","GET",undefined,t);
+ const grant=permissions=>api("/owner/executive-permissions","PUT",{email:"delegate@example.com",permissions,confirm:true},owner.data.token);
+ assert.deepEqual((await access()).data,{primary:false,permissions:[]});
+ assert.equal((await api("/owner/package-features","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/executive-permissions","PUT",{email:"delegate@example.com",permissions:["plans.manage"],confirm:true},t)).code,403);
+ assert.equal((await grant(["invalid.permission"])).code,400);
+ assert.equal((await grant(["plans.manage","payments.manage","stores.lifecycle"])).code,200);
+ assert.deepEqual((await access()).data.permissions,["payments.manage","plans.manage","stores.lifecycle"]);
+ assert.equal((await api("/owner/package-features","GET",undefined,t)).code,200);
+ assert.equal((await api("/owner/payment-methods","GET",undefined,t)).code,200);
+ assert.equal((await api("/owner/security-policy","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/stores/1","DELETE",{},t)).code,403);
+ assert.equal((await grant([])).code,200);
+ assert.equal((await api("/owner/package-features","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/payment-methods","GET",undefined,t)).code,403);
+ assert.equal((await api("/owner/stores","GET",undefined,t)).code,200);
+ assert.equal((await api("/owner/executive-status","PUT",{email:"delegate@example.com",status:"Suspended",confirm:true},owner.data.token)).code,200);
+ assert.equal((await access()).code,401);
+ console.log("Executive grant, scope, revocation and primary-only boundaries verified");
+}
+
 assert.equal((await api("/owner/stores", "GET", undefined, owner.data.token)).data[0].status, "Active");
 let merchant = await withUser("merchant-1", () =>
   api("/auth/admin/login", "POST", { firebaseIdToken: firebaseToken("merchant-1") }));
