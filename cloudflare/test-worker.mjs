@@ -1591,3 +1591,81 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
   }
  }finally{Object.assign(env,prior);globalThis.__testAuthUid=priorUid;}
 }
+
+
+// QA-01-B Worker route integration against a fresh in-memory database.
+// Firebase lookup is simulated by the existing isolated test harness. Never
+// use real Executive credentials or modify live authentication settings.
+{
+ const prior={...env},priorUid=globalThis.__testAuthUid,oldNow=Date.now;
+ const db=new TestD1(),origin="https://storeengine-dev-web.pages.dev";
+ db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
+ const {totp}=await import("./portalSecurity.mjs");
+ const decode=s=>{let a=0,n=0,out=[];for(const c of s){a=(a<<5)|"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c);n+=5;if(n>=8){n-=8;out.push((a>>n)&255);}}return Uint8Array.from(out);};
+ const mark=(ids,detail)=>console.log("QA01B_WORKER "+JSON.stringify({ids,status:"Passed",scope:"isolated Worker routes; simulated Firebase lookup",detail}));
+ try{
+  Object.assign(env,{DB:db,PAGES_ORIGIN:origin,FIREBASE_PROJECT_ID:"buildzy-dev",FIREBASE_REQUIRE_EMAIL_VERIFICATION:"false",PORTAL_MFA_ENCRYPTION_SECRET:"test-only-encryption-secret-32-characters",PORTAL_AUDIT_SIGNING_SECRET:"test-only-audit-signing-secret-32-characters"});
+  const data=structuredClone(initial);data.origin=origin;data.executives=[];
+  const boot=await worker.fetch(new Request("https://storeengine-api.test/internal/bootstrap",{method:"POST",headers:secretHeaders,body:JSON.stringify(data)}),env);assert.equal(boot.status,200);
+  const req=(path,method="GET",body,token)=>api(path,method,body,token,origin);
+  const uid="exec-1",delegate="qa01b-delegate",unauthorized="qa01b-google-unapproved";
+  users.set(delegate,{email:"qa01b-delegate@example.com",emailVerified:true});
+  users.set(unauthorized,{email:"qa01b-google-unapproved@example.com",emailVerified:true,provider:"google.com"});
+  const login=(id,token=firebaseToken(id))=>withUser(id,()=>req("/auth/owner/login","POST",{firebaseIdToken:token}));
+  let owner=await login(uid);assert.equal(owner.code,200);assert.ok(owner.data.token);const primary=owner.data.token;
+  assert.equal((await req("/owner/access","GET",undefined,primary)).data.primary,true);
+  const denied=await login(unauthorized);assert.equal(denied.code,401);assert.equal(denied.data.token,undefined);
+  const wrong=await req("/auth/owner/login","POST",{firebaseIdToken:"invalid"});assert.equal(wrong.code,401);assert.equal(wrong.data.token,undefined);
+  const missing=await req("/auth/owner/login","POST",{});assert.equal(missing.code,401);
+  assert.equal((await req("/owner/access")).code,401);
+  assert.equal((await req("/owner/access","GET",undefined,"invalid-session")).code,401);
+  const create=await withUser(delegate,()=>req("/owner/executives","POST",{email:users.get(delegate).email,firebaseIdToken:firebaseToken(delegate)},primary));assert.equal(create.code,200);
+  const auth=await login(delegate);assert.equal(auth.code,200);assert.ok(auth.data.token);
+  assert.equal((await req("/owner/access","GET",undefined,auth.data.token)).data.primary,false);
+  assert.equal((await req("/owner/security-policy","GET",undefined,auth.data.token)).code,403);
+  assert.equal((await req("/owner/stores/1","DELETE",{},auth.data.token)).code,403);
+  const before=await req("/owner/stores","GET",undefined,primary);assert.equal(before.code,200);
+  const merchant=await withUser("merchant-1",()=>req("/auth/admin/login","POST",{firebaseIdToken:firebaseToken("merchant-1")}));assert.equal(merchant.code,200);assert.ok(merchant.data.token);
+  assert.ok([401,403].includes((await req("/owner/stores","GET",undefined,merchant.data.token)).code));
+  const after=await req("/owner/stores","GET",undefined,primary);assert.equal(after.code,200);
+  assert.deepEqual(after.data.map(s=>[s.id,s.slug,s.status]),before.data.map(s=>[s.id,s.slug,s.status]));
+  mark(["A02","C02","X02"],"Authorized primary and delegated sessions; unauthorized Google-provider fixture and invalid/missing identities denied; primary-only deletion/policy denied; merchant denied owner directory; existing store identifiers/status unchanged.");
+  const suspended=await req("/owner/executive-status","PUT",{email:users.get(delegate).email,status:"Suspended",confirm:true},primary);assert.equal(suspended.code,200);
+  assert.equal((await req("/owner/access","GET",undefined,auth.data.token)).code,401);
+  const revoked=await login(delegate);assert.equal(revoked.code,401);assert.equal(revoked.data.token,undefined);
+  mark(["A07"],"Suspended Executive denied fresh login and prior session; primary session still valid.");
+  // Exercise the actual MFA API, not just verifyChallenge helpers.
+  const now=Math.floor(oldNow()/30000)*30000+5000;Date.now=()=>now;
+  const setup=await req("/owner/security","POST",{action:"begin"},primary);assert.equal(setup.code,200);assert.ok(setup.data.secret);
+  const secret=decode(setup.data.secret),step=Math.floor(now/30000),code=await totp(secret,step);
+  const enabled=await req("/owner/security","POST",{action:"enable",revision:setup.data.revision,code},primary);assert.equal(enabled.code,200);assert.equal(enabled.data.recoveryCodes.length,10);
+  assert.equal((await req("/owner/access","GET",undefined,primary)).code,401);
+  const challenge=await login(uid);assert.equal(challenge.code,200);assert.equal(challenge.data.mfaRequired,true);assert.equal(challenge.data.token,undefined);
+  const mfa=(challenge,code)=>req("/auth/owner/mfa","POST",{challenge,code});
+  const invalid=await mfa(challenge.data.challenge,"invalid");assert.equal(invalid.code,401);assert.equal(invalid.data.token,undefined);
+  const good=await mfa(challenge.data.challenge,await totp(secret,step+1));assert.equal(good.code,200);assert.ok(good.data.token);
+  assert.equal((await req("/owner/access","GET",undefined,good.data.token)).code,200);
+  const replay=await mfa(challenge.data.challenge,await totp(secret,step+1));assert.equal(replay.code,401);assert.equal(replay.data.token,undefined);
+  const stale=await login(uid);assert.equal(stale.data.mfaRequired,true);
+  await db.prepare("UPDATE portal_mfa_challenge SET expires_at=?").bind(now).run();
+  const expired=await mfa(stale.data.challenge,enabled.data.recoveryCodes[0]);assert.equal(expired.code,401);assert.equal(expired.data.token,undefined);
+  mark(["A08","A09","A10","A11"],"Actual Worker routes: MFA enable revokes prior session; login returns challenge only; invalid denied; valid TOTP yields authorized session; reused and expired challenges denied.");
+  const lock=await login(uid);assert.equal(lock.data.mfaRequired,true);
+  for(let i=0;i<5;i++)assert.equal((await mfa(lock.data.challenge,"invalid")).code,401);
+  assert.equal((await mfa(lock.data.challenge,enabled.data.recoveryCodes[0])).code,401);
+  const one=await login(uid),two=await login(uid);
+  const racing=await Promise.all([mfa(one.data.challenge,enabled.data.recoveryCodes[0]),mfa(two.data.challenge,enabled.data.recoveryCodes[0])]);assert.equal(racing.filter(x=>x.code===200).length,1);assert.equal(racing.filter(x=>x.code===401).length,1);
+  const fresh=await login(uid);const recovered=await mfa(fresh.data.challenge,enabled.data.recoveryCodes[1]);assert.equal(recovered.code,200);assert.equal((await req("/owner/access","GET",undefined,recovered.data.token)).code,200);
+  mark(["T02","X04"],"Five invalid attempts lock challenge; fresh challenge recovers; concurrent recovery code yields one session only, other denied. This is challenge lock, not a Firebase account lock.");
+  // Boundary fixtures are seeded locally to avoid exhausting real shared rate limits.
+  Date.now=oldNow;
+  const epoch=Math.floor(oldNow()/1000);Date.now=()=>epoch*1000;
+  const makeToken=exp=>{const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");return [enc({alg:"RS256"}),enc({aud:env.FIREBASE_PROJECT_ID,iss:"https://securetoken.google.com/"+env.FIREBASE_PROJECT_ID,exp,sub:uid,firebase:{sign_in_provider:"password"}}),"test-signature".repeat(12)].join(".");};
+  await db.prepare("DELETE FROM rate_limits WHERE key='executive-login'").run();
+  for(const [delta,status] of [[1,200],[0,401],[-1,401]])assert.equal((await login(uid,makeToken(epoch+delta))).code,status);
+  await db.prepare("INSERT INTO rate_limits(key,count,window_end) VALUES('executive-login',18,?) ON CONFLICT(key) DO UPDATE SET count=18,window_end=excluded.window_end").bind(Date.now()+60000).run();
+  for(const [count,status] of [[19,401],[20,401],[21,429]])assert.equal((await req("/auth/owner/login","POST",{firebaseIdToken:"invalid"})).code,status,"Executive quota "+count);
+  await db.prepare("DELETE FROM rate_limits WHERE key='executive-login'").run();const retry=await login(uid);assert.equal(retry.code,200);assert.equal(retry.data.mfaRequired,true);
+  mark(["X03"],"Firebase token expiry before/at/after; Executive login quota 19/20/21; valid retry reaches MFA. No live provider quota consumption.");
+ }finally{Date.now=oldNow;Object.assign(env,prior);globalThis.__testAuthUid=priorUid;}
+}
