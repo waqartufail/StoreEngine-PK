@@ -4,6 +4,8 @@ on:
     branches: [dev]
     paths:
       - 'frontend/tests/qa01cHostedReset.mjs'
+      - 'frontend/tests/qa01cResetConfirmationUI.mjs'
+      - 'frontend/public/password-reset.html'
       - '.github/workflows/qa01c-hosted-reset.yml'
   workflow_dispatch:
 permissions:
@@ -19,4 +21,5 @@ jobs:
           node-version: '24'
       - run: npm ci --prefix frontend
       - run: cd frontend && npx playwright-core install --with-deps chromium
+      - run: node frontend/tests/qa01cResetConfirmationUI.mjs
       - run: node frontend/tests/qa01cHostedReset.mjs

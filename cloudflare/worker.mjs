@@ -1,3 +1,4 @@
+import {portalPasswordReset,resetInput} from "./passwordReset.mjs";
 import {executiveAccess,executiveAllowed,setExecutiveGrants} from "../checkout-service/executivePermissions.mjs";
 import {domainIncluded,domainEntitled} from "../checkout-service/tierLimits.mjs";
 import {renewalView,setRenewalPreference,renewalConfig,reviewRenewalMapping,saveRenewalMapping,reserveRenewal,contractAdapter,renewalStoreId,applyRenewalEvent} from "./subscriptionRenewal.mjs";
@@ -497,6 +498,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
+  if(api==="/auth/password-reset-complete"&&method==="POST"){
+    resetInput(b);
+    await throttle(db,"password-reset-complete",120);
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(b.code))),x=>x.toString(16).padStart(2,"0")).join("");
+    await throttle(db,"password-reset-code:"+digest,10);
+    return portalPasswordReset(env,state,b);
+  }
   const login=async(role,store,version)=>{if(role==="admin")await assertTenantAvailable(db,store);const trusted=await trustedLogin(env,role,store,version,b.trustedDevice);if(trusted){const result=await createSession(db,role,store,version);await stampSession(db,result.token,trusted.actor,trusted.revision);await bindTrustedSession(db,result.token,trusted.digest);await audit(db,role,store,version,"Trusted device login","Success",env,request);return result;}const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
   if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=async ch=>{let version=ch.session_version;if(role==="admin"){await assertTenantAvailable(db,ch.store_id);const shop=state.stores.find(x=>x.id===ch.store_id);if(staffIdFromVersion(version)){if(!shop||!active(shop)||!staffPrincipal(shop,{role:"admin",store_id:ch.store_id,session_version:version}))fail("Staff access changed.",401);}else{if(!shop||shop.status!=="Active"||["Suspended","Deleted"].includes(shop.adminAccountStatus)||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=await validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
   const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
