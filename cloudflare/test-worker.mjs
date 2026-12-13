@@ -102,6 +102,7 @@ shop.products = [{
 }];
 const initial = {
   ...seed(),
+  googleClientId: "legacy-workspace.apps.googleusercontent.com",
   origin: env.PAGES_ORIGIN,
   executive: { email: "executive@example.com", identity: await hash("executive-password-123") },
   stores: [shop], nextStore: 2, nextProduct: 2,
@@ -116,12 +117,16 @@ assert.equal((await api("/health")).data.initialized, true);
 {
  const devOrigin="https://storeengine-dev-web.pages.dev";
  const previewOrigin="https://build-check.storeengine-dev-web.pages.dev";
- const devEnv={...env,PAGES_ORIGIN:devOrigin,FIREBASE_PROJECT_ID:"buildzy-dev",CUSTOM_DOMAIN_API_HOST:"storeengine-api-dev.samar4250.workers.dev"};
+ const devEnv={...env,PAGES_ORIGIN:devOrigin,FIREBASE_PROJECT_ID:"buildzy-dev",GOOGLE_CLIENT_ID:"dev-firebase.apps.googleusercontent.com",CUSTOM_DOMAIN_API_HOST:"storeengine-api-dev.samar4250.workers.dev"};
  const binding={API:{fetch:req=>worker.fetch(req,devEnv)}};
  const request=(path,options={})=>new Request(previewOrigin+path,options);
  const call=(path,options={},bindings=binding)=>pagesApi({request:request(path,options),env:bindings});
  const health=await call("/api/connection-health");assert.equal(health.status,200);assert.equal((await health.json()).environment,"dev");
  assert.equal((await call("/api/directory")).status,200);
+ const google=await call("/api/auth/owner/google");assert.equal(google.status,200);assert.equal((await google.json()).clientId,devEnv.GOOGLE_CLIENT_ID);
+ const legacyGoogle=await api("/auth/owner/google");assert.equal(legacyGoogle.data.clientId,"legacy-workspace.apps.googleusercontent.com");
+ const missingGoogle={API:{fetch:req=>worker.fetch(req,{...devEnv,GOOGLE_CLIENT_ID:""})}};
+ assert.equal((await (await call("/api/auth/owner/google",{},missingGoogle)).json()).clientId,"");
  assert.equal((await call("/api/connection-health",{},{})).status,503);
  assert.equal((await call("/api/directory",{headers:{Origin:"https://other.example"}})).status,403);
  assert.equal((await call("/api/admin/settings")).status,401);
