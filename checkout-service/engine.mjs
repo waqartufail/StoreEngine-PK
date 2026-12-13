@@ -1648,17 +1648,31 @@ function studioTemplate(value, base) {
     }
   };
 }
+function tierTemplateFee(state,shop,item) {
+  const fee=feeFor(state,item);
+  if(!["Launch","Momentum","Scale","Apex"].includes(shop.plan))return fee;
+  if(item.collection==="essential"||shop.plan==="Apex"&&item.collection==="professional")return 0;
+  return fee>0?fee:null;
+}
+function tierTemplateVisible(state,shop,item) {
+  if(shop.lastTemplate===item.id||shop.templateLicenses?.[item.id]?.status==="Approved")return true;
+  if(item.published===false)return false;
+  const cap=shop.plan==="Launch"?25:shop.plan==="Momentum"?50:null;
+  if(cap===null||item.collection!=="essential")return true;
+  return availableTemplates(state).filter(t=>t.published!==false&&t.collection==="essential").sort((a,b)=>(Number(state.templateOverrides?.[a.id]?.priority)||0)-(Number(state.templateOverrides?.[b.id]?.priority)||0)).slice(0,cap).some(t=>t.id===item.id);
+}
 function merchantTemplates(state, shop, method, b) {
   if (method === "PUT") {
     const item = templateFor(state, b.id);
-    const fee = feeFor(state, item);
+    if(!tierTemplateVisible(state,shop,item))fail("This template is not included in your plan.",403);
+    const fee = tierTemplateFee(state,shop,item);
     const licenses = shop.templateLicenses ??= {};
     const owned = fee===0 || shop.lastTemplate === item.id || licenses[item.id]?.status === "Approved";
     if(item.published===false&&shop.lastTemplate!==item.id&&licenses[item.id]?.status!=="Approved")fail("This template is not published.",409);
     if (b.action === "Request") {
       if (item.published === false) fail("This template is no longer available for new requests.", 409);
       if (!owned && (licenses[item.id]?.status !== "Pending"||licenses[item.id]?.fee!==fee)) {
-        if (fee <= 0 || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
+        if (fee == null || fee <= 0 || fee !== b.fee) fail("Refresh the gallery to see the current price.", 409);
         licenses[item.id] = { fee, status: "Pending", requestId: crypto.randomUUID() };
       }
     } else if (b.action === "Apply") {
@@ -1668,15 +1682,16 @@ function merchantTemplates(state, shop, method, b) {
       if (brand.homepage.menu.length>12e3||brand.homepage.layout.length>48e3) fail("Shorten the current menu or layout before applying.");
       shop.brand = brand;
       shop.lastTemplate = item.id;
-      if(fee===0&&licenses[item.id]?.status!=="Approved")licenses[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
+      if(fee===0&&!(shop.plan==="Apex"&&item.collection==="professional")&&licenses[item.id]?.status!=="Approved")licenses[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       shop.version++;
     } else fail("Unknown template action.");
   }
-  return { last: shop.lastTemplate || "", rows: availableTemplates(state).filter((t) => t.published !== false || t.id === shop.lastTemplate || shop.templateLicenses?.[t.id]?.status === "Approved").map((t) => ({
+  return { last: shop.lastTemplate || "", rows: availableTemplates(state).filter(t=>tierTemplateVisible(state,shop,t)).map((t) => ({
     id: t.id,
     name: t.name,
     industry: t.industry,
-    free: t.free,
+    free: tierTemplateFee(state,shop,t)===0,
+    includedInPlan:shop.plan==="Apex"&&t.collection==="professional",
     collection:t.collection,artDirection:t.artDirection,artworkKey:t.artworkKey,
     published: t.published !== false,
     theme: t.theme,
@@ -1684,8 +1699,8 @@ function merchantTemplates(state, shop, method, b) {
     menu: t.menu,
     experience: t.experience || { style: "classic" },
     ...shop.templateLicenses?.[t.id],
-    ...(shop.templateLicenses?.[t.id]?.status==="Pending"&&shop.templateLicenses[t.id].fee!==feeFor(state,t)?{status:undefined}:{}),
-    fee: feeFor(state, t),
+    ...(shop.templateLicenses?.[t.id]?.status==="Pending"&&shop.templateLicenses[t.id].fee!==tierTemplateFee(state,shop,t)?{status:undefined}:{}),
+    fee: tierTemplateFee(state,shop,t),
     quote: shop.templateLicenses?.[t.id]?.fee ?? null
   })) };
 }
@@ -2533,11 +2548,12 @@ function route(state, parts, query, method, b, authorizedShop) {
       const nextDesign=readDesign(homepage.layout),oldDesign=readDesign(oldLayout);
       const canvasTemplate=nextDesign.canvas?.templateId;
       if(canvasTemplate&&canvasTemplate!==oldDesign.canvas?.templateId){
-        const item=templateFor(state,canvasTemplate),fee=feeFor(state,item),license=s.templateLicenses?.[item.id];
+        const item=templateFor(state,canvasTemplate),fee=tierTemplateFee(state,s,item),license=s.templateLicenses?.[item.id];
+        if(!tierTemplateVisible(state,s,item))fail("This template is not included in your plan.",403);
         const existing=s.lastTemplate===item.id||license?.status==="Approved";
         if(item.published===false&&!existing)fail("This template is not published.",409);
-        if(fee>0&&!existing)fail("Executive approval is required for this template.",409);
-        if(fee===0&&!existing)(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
+        if(fee!==0&&!existing)fail("Executive approval is required for this template.",409);
+        if(fee===0&&!existing&&!(s.plan==="Apex"&&item.collection==="professional"))(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       }
       if(homepage.layout!==undefined&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
         const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
