@@ -1,3 +1,4 @@
+import {domainIncluded,domainEntitled} from "./tierLimits.mjs";
 import {reservedRegionalHost,regionalHostRoute} from "./regionalDomains.mjs";
 // Paid custom-domain entitlement, separate from the store subscription.
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
@@ -26,8 +27,9 @@ function removeDomain(s,b){
  s.domainAddon={...d,domain:cancel?d.previousActive||null:null,previousActive:null,retiredDomains:cancel?history:history.map(x=>({...x,redirect:false}))};
 }
 export function merchantDomain(state,s,method,b,methods=[],selfService=false){
+ selfService=domainIncluded(s,selfService);
  const d=record(s);
- if(method==="GET")return {...publicConfig(state),selfService,license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
+ if(method==="GET")return {...publicConfig(state),fee:selfService?0:state.domainAddonFee??null,selfService,license:d.license||null,domain:d.domain||null,previousActive:d.previousActive||null,retiredDomains:d.retiredDomains||[],paymentMethods:paymentMethods(methods)};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Purchase"){
   if(selfService)fail("Custom domain configuration does not require a payment request.",409);
@@ -79,7 +81,7 @@ export function executiveDomain(state,method,b,verified=null){
    if(b.action==="Approve"&&b.confirmPayment!==true)fail("Confirm that payment was received.");
    s.domainAddon={...d,license:{...l,status:b.action==="Approve"?"Approved":"Rejected",reviewedAt:new Date().toISOString()}};
   }else if(["Check","Activate"].includes(b.action)){
-   if(l?.status!=="Approved"||domain?.status!=="Pending"||domain.requestId!==b.requestId)fail("Domain request changed or license locked.",409);
+   if(!domainEntitled(s)||domain?.status!=="Pending"||domain.requestId!==b.requestId)fail("Domain request changed or license locked.",409);
    // verified is an internal argument from the Worker, never accepted from JSON.
    if(!verified||verified.hostname!==domain.hostname||verified.requestId!==domain.requestId||!verified.cloudflareId)fail("Domain and SSL verification is not configured or incomplete.",409);
    if(b.action==="Check"){
@@ -98,5 +100,5 @@ export function executiveDomain(state,method,b,verified=null){
  return executiveDomain(state,"GET",{});
 }
 export function domainStore(state,hostname,selfService=false){
- return regionalHostRoute(state,hostname,selfService)?.shop||state?.stores?.find(s=>(selfService||s.domainAddon?.license?.status==="Approved")&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
+ return regionalHostRoute(state,hostname,selfService)?.shop||state?.stores?.find(s=>domainEntitled(s,selfService)&&s.domainAddon?.domain?.status==="Active"&&s.domainAddon.domain.hostname===hostname);
 }
