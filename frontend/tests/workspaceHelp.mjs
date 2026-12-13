@@ -73,6 +73,8 @@ try{
      return route.fulfill({json:{answer:null,status:"unavailable"}});
     }
    }
+   // The Executive fixture exercises primary-owner help and provider workflows.
+   if(path==="/api/owner/access"&&method==="GET")return route.fulfill({json:{primary:true,permissions:[]}});
    if(path==="/api/owner/ai-provider"){
     if(method==="POST"){
      assert.deepEqual(route.request().postDataJSON(),{operation:"probe-design-pool",confirm:true,provider:"gemini"});
