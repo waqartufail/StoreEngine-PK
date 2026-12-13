@@ -100,7 +100,7 @@ import {scheduleAction,runDesignSchedule} from "./designSchedule.mjs";
 import {searchConsole} from "./searchConsole.mjs";
 import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../checkout-service/customerAuthDesign.mjs";
 import {parseImage,saveMedia,serveMedia,listMedia,removeMediaReference,isPromoVideo,readPromoVideo,savePromoVideo} from "./media-storage.mjs";
-import {activeGeneration,readPartition,writePartition,partitionWriteStatements} from "./partition-storage.mjs";
+import {activeGeneration,readPartition,writePartition,partitionWriteStatements,appendPartitionStore} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
 import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
@@ -233,11 +233,14 @@ async function transaction(db, write, fn, selector=null) {
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
     const next = snapshot.data;
-    const webhookState=await captureWebhookState(db,next,snapshot.scoped?snapshot.loadedIds:null);
+    const registrationAppend=!!(snapshot.generation&&selector?.registrationAppend);
+    const previousIds=registrationAppend?next.stores.map(s=>s.id):null;
+    const webhookState=registrationAppend?[]:await captureWebhookState(db,next,snapshot.scoped?snapshot.loadedIds:null);
     const result = await fn(next);
     const webhookExtra=webhookOutboxStatements(db,webhookState,next);
     try {
-      if(snapshot.generation)await writePartition(db,snapshot,next,splitJson,webhookExtra);
+      if(registrationAppend)await appendPartitionStore(db,snapshot,next,splitJson,previousIds);
+      else if(snapshot.generation)await writePartition(db,snapshot,next,splitJson,webhookExtra);
       else await writeWorkspace(db, snapshot.revision, next,webhookExtra);
       return result;
     } catch (e) {
@@ -742,18 +745,19 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         user.email !== b.email.trim().toLowerCase() ||
         ![b.name, b.adminName].every((v) => typeof v === "string" && v.trim() && v.length <= 100))
       fail("Check registration details.");
-    return txn(true, (d) => {
+    return transaction(db,true,(d) => {
       const market=requireRegistrationMarket(d,b.businessCountry??"PK");
       const email = b.email.trim().toLowerCase();
       if (staffEmailReserved(d,email)) fail("This email is already registered.", 409);
       const id = d.nextStore++;
+      if(!Number.isSafeInteger(id)||id<1||d.stores.some(s=>s.id===id))fail("Registration counter conflict.",409);
       const slug = newStoreSlug(d, b.name, typeof b.slug === "string" ? b.slug.trim() : "");
       const next = store(id, b.name.trim(), b.adminName.trim(), email, null, slug);
       next.businessCountry=market.country;
       startMerchantRegistration(next,user.verified,Date.now(),d,true);
       d.stores.push(next);
       return {slug,businessCountry:market.country,verificationRequired:!user.verified,approvalRequired:false,trialActive:false,trialDays:0,planSelectionRequired:true};
-    });
+    },{summaryOnly:true,registrationAppend:true});
   }
   if (api.startsWith("/admin/")) {
     const renewal = (method === "GET" && ["/admin/access", "/admin/settings", "/admin/plans"].includes(api)) ||
@@ -1383,6 +1387,7 @@ const worker = {
         const headers=cors(origin,allowed);
         headers.set("X-Buildzy-Environment",deploymentEnvironment);
         headers.set("X-Buildzy-Storage",(await activeGeneration(env.DB))?"partitioned":"legacy");
+        headers.set("X-Buildzy-Registration","append-v1");
         const meta=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
         return Response.json({status:"ok",database:"connected",initialized:!!meta},{headers});
       }
@@ -1444,7 +1449,7 @@ const worker = {
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
-      }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa","/api/auth/staff/invite"].includes(url.pathname))selector={summaryOnly:true};
+      }else if(request.method==="POST"&&["/api/auth/admin/login","/api/auth/owner/login","/api/auth/owner/google","/api/auth/admin/mfa","/api/auth/owner/mfa","/api/auth/staff/invite","/api/auth/signup"].includes(url.pathname))selector={summaryOnly:true};
       else if(request.method==="POST"&&url.pathname==="/api/mobile-pair")selector={summaryOnly:true};
       else if(request.method==="GET"&&["/api/directory","/api/domain-route","/api/auth/owner/google","/api/registration-markets","/api/owner/global-markets"].includes(url.pathname))selector={summaryOnly:true};
       const snapshot = await readWorkspace(env.DB,selector);

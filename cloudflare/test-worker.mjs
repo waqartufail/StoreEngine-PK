@@ -1446,7 +1446,7 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
 }
 
 {
- const {partitionSchema,partitionParts,readPartition,writePartition,activeGeneration}=await import("./partition-storage.mjs");
+ const {partitionSchema,partitionParts,readPartition,writePartition,activeGeneration,appendPartitionStore}=await import("./partition-storage.mjs");
  const db=new TestD1();
  db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
  db.db.exec("INSERT INTO workspace_meta(id,revision,chunk_count,write_token) VALUES(1,1,1,'legacy'); INSERT INTO workspace_chunks VALUES(0,'{}')");
@@ -1480,6 +1480,31 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  const after=await readPartition(db,gen);assert.equal(after.data.stores[0].products[0].stock,1);assert.equal(after.data.stores[1].products[0].stock,7);assert.equal(after.data.nextOrder,2);
  await assert.rejects(()=>db.prepare("DELETE FROM workspace_chunks").run(),/partition_active/);
  assert.equal(db.db.prepare("SELECT content FROM workspace_chunks").get().content,"{}");
+ // Reproduce the old all-tenant write limit on an isolated database; verify
+ // registration can grow beyond it without modifying other store records.
+ for(let id=3;id<=22;id++){
+  const snap=await readPartition(db,gen,{summaryOnly:true});
+  const ids=snap.data.stores.map(s=>s.id);
+  snap.data.stores.push({id,slug:"qa-store-"+id,email:"qa-"+id+"@example.com",status:"Active",products:[{id,stock:id}],orders:[]});
+  snap.data.nextStore=id+1;
+  await appendPartitionStore(db,snap,snap.data,split,ids);
+ }
+ const many=await readPartition(db,gen);
+ assert.equal(many.data.stores.length,22);
+ await assert.rejects(()=>writePartition(db,many,many.data,split),e=>e.status===413);
+ const beforeRows=db.db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE scope LIKE 'store:%' ORDER BY scope,chunk_no").all();
+ const next=await readPartition(db,gen,{summaryOnly:true}),old=await readPartition(db,gen,{summaryOnly:true});
+ const ids=next.data.stores.map(s=>s.id);
+ next.data.stores.push({id:23,slug:"new-merchant",email:"new@example.com",status:"Active",products:[],orders:[]});next.data.nextStore=24;
+ await appendPartitionStore(db,next,next.data,split,ids);
+ old.data.stores.push({id:23,slug:"competing-merchant",email:"other@example.com",status:"Active",products:[],orders:[]});old.data.nextStore=24;
+ await assert.rejects(()=>appendPartitionStore(db,old,old.data,split,ids),e=>e.status===409);
+ const saved=await readPartition(db,gen);
+ assert.equal(saved.data.nextStore,24);assert.equal(saved.data.stores.length,23);
+ assert.equal(saved.data.stores.find(s=>s.id===23).slug,"new-merchant");
+ assert.deepEqual(db.db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE scope LIKE 'store:%' AND scope!='store:23' ORDER BY scope,chunk_no").all(),beforeRows);
+ assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM partition_slugs WHERE slug='competing-merchant'").get().n,0);
+ console.log("Partitioned registration append: 23 stores, old full rewrite 413, scoped append succeeds, stale revision rejected, existing tenant chunks unchanged.");
 }
 
 {

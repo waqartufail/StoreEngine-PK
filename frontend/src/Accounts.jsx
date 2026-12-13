@@ -132,7 +132,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
               <div className="authFormKicker">STORE REGISTRATION</div>
               <h2>Create your store</h2>
               <p className="muted">
-                {firebase?(requiresEmailVerification()?"Verify your email and sign in to start your 14-day free trial.":"Your 14-day free trial starts as soon as you register."):"The Executive reviews registrations before your store opens."}
+                {firebase?(requiresEmailVerification()?"Verify your email, then sign in to choose your Buildzy plan.":"Create your store, sign in and choose your Buildzy plan. Eligible tiers offer a free trial."):"The Executive reviews registrations before your store opens."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
                 {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/></>}
@@ -160,7 +160,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                   required
                 />
                 <button disabled={a.busy||firebase&&!registrationMarkets?.length} className="cta">
-                  Request approval
+                  {firebase?"Create your store":"Request approval"}
                 </button>
               </form>
               <button type="button" className="authSwitch" disabled={a.busy} onClick={()=>{a.setMessage("");setRegister(false);}}>Already have an account? Sign in →</button>
