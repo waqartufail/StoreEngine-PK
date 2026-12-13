@@ -1,4 +1,5 @@
-import {defaultResetTemplate,validEmail,validateTemplate,renderResetTemplate} from "../checkout-service/authEmailTemplate.mjs";
+import {brandLogoPng,brandLogoContentId} from "../checkout-service/authEmailLogo.mjs";
+import {defaultResetTemplate,validEmail,validateTemplate,renderResetTemplate,upgradeDefaultLogo} from "../checkout-service/authEmailTemplate.mjs";
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 export const genericResetMessage="If this email is associated with an eligible account, a password reset link will be sent. Check your inbox and spam folder.";
 export function emailEnvironment(env){
@@ -7,7 +8,7 @@ export function emailEnvironment(env){
 }
 const checkEnv=env=>{const name=emailEnvironment(env);if(!name)fail("Email management is unavailable in this environment.",404);return name;};
 async function init(db){await db.prepare("CREATE TABLE IF NOT EXISTS auth_email_config (environment TEXT PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)").run();}
-async function read(env){const name=checkEnv(env);await init(env.DB);const row=await env.DB.prepare("SELECT config,revision FROM auth_email_config WHERE environment=?").bind(name).first();return row?{...validateTemplate(JSON.parse(row.config)),revision:row.revision}:{...defaultResetTemplate,revision:0};}
+async function read(env){const name=checkEnv(env);await init(env.DB);const row=await env.DB.prepare("SELECT config,revision FROM auth_email_config WHERE environment=?").bind(name).first();return row?{...validateTemplate(upgradeDefaultLogo(JSON.parse(row.config))),revision:row.revision}:{...defaultResetTemplate,revision:0};}
 function serviceAccount(env){
  try{const sa=JSON.parse(env.BUILDZY_AUTH_FIREBASE_SERVICE_ACCOUNT||"");if(sa.project_id!==env.FIREBASE_PROJECT_ID||!validEmail(sa.client_email)||!sa.private_key?.startsWith("-----BEGIN PRIVATE KEY-----"))return null;return sa;}catch{return null;}
 }
@@ -53,7 +54,7 @@ export async function deliverResetEmail(env,email,{fetcher=fetch,generate=genera
   const link=await generate(env,email,fetcher),parsed=new URL(link);
   if(parsed.origin!==env.PAGES_ORIGIN||parsed.pathname!=="/password-reset"||parsed.searchParams.get("mode")!=="resetPassword"||!parsed.searchParams.get("oobCode"))throw Error("Invalid reset destination");
   const content=renderResetTemplate(config,{email,link,environment});
-  const response=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.BUILDZY_AUTH_EMAIL_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:config.senderName+" <"+config.senderEmail+">",to:[email],subject:content.subject,html:content.html}),signal:AbortSignal.timeout(8000)});
+  const response=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.BUILDZY_AUTH_EMAIL_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:config.senderName+" <"+config.senderEmail+">",to:[email],subject:content.subject,html:content.html,...(content.html.includes("cid:"+brandLogoContentId)?{attachments:[{filename:"buildzy-logo.png",content:brandLogoPng,content_type:"image/png",content_id:brandLogoContentId}]}:{})}),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error("Email provider unavailable");
  }catch{console.warn("Buildzy authentication email request not delivered.");}
  return {message:genericResetMessage};
