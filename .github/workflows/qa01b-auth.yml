@@ -1,0 +1,40 @@
+name: Buildzy DEV QA-01-B Authentication
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/qa01bExecutiveAuth.mjs'
+      - 'cloudflare/portalSecurity.integration.test.mjs'
+      - '.github/workflows/qa01b-auth.yml'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa01b-auth
+  cancel-in-progress: false
+jobs:
+  authentication:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Isolated Executive MFA integration
+        run: node --test cloudflare/portalSecurity.integration.test.mjs cloudflare/portalSecurity.test.mjs
+      - run: npm ci --prefix frontend
+      - run: cd frontend && npx playwright-core install --with-deps chromium
+      - name: Live DEV Executive authentication
+        working-directory: frontend
+        env:
+          BUILDZY_DEV_QA_EXECUTIVE_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
+          BUILDZY_DEV_QA_EXECUTIVE_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa01bExecutiveAuth.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa01b-auth-evidence
+          path: frontend/qa-evidence/
+          retention-days: 14
