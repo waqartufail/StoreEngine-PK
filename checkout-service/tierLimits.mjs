@@ -10,3 +10,7 @@ export function channelFromSection(section){return section.startsWith("amazon-")
 export function staffSeats(shop,rows=shop?.staffAccess?.staff||[]){const limit=planLimits(shop?.plan)?.staff??null,used=rows.filter(r=>r.status!=="Revoked").length;return {limit,used,remaining:limit==null?null:Math.max(0,limit-used),atLimit:limit!=null&&used>=limit};}
 export function assertStaffSeat(shop,rows,existing){if(existing&&existing.status!=="Revoked")return;const q=staffSeats(shop,rows);if(q.atLimit)throw Object.assign(Error("Your "+shop.plan+" plan allows "+q.limit+" additional staff account(s). Revoke an unused account or upgrade your plan."),{status:409,code:"PACKAGE_STAFF_LIMIT"});}
 export function staffSeatEntitled(shop,row,rows=shop?.staffAccess?.staff||[]){const limit=staffSeats(shop,rows).limit;if(limit==null)return true;return rows.filter(r=>r.status!=="Revoked").slice(0,limit).some(r=>r.id===row?.id);}
+
+// Current tier determines complimentary domain access; purchased licenses survive tier changes.
+export function domainIncluded(shop,legacySelfService=false){return ["Scale","Apex"].includes(shop?.plan)||(!planLimits(shop?.plan)&&legacySelfService);}
+export function domainEntitled(shop,legacySelfService=false){return domainIncluded(shop,legacySelfService)||shop?.domainAddon?.license?.status==="Approved";}
