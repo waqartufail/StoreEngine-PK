@@ -1,0 +1,24 @@
+name: Buildzy QA-01-C reset lifecycle emulator
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/qa01cResetLifecycle.mjs'
+      - '.github/workflows/qa01c-reset-lifecycle.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reset-lifecycle:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start disposable local Auth emulator and execute
+        run: |
+          printf '%s\n' '{"emulators":{"auth":{"host":"127.0.0.1","port":9099},"ui":{"enabled":false},"singleProjectMode":true}}' > "$RUNNER_TEMP/qa-auth.json"
+          npx --yes firebase-tools@14.20.0 emulators:exec --only auth --project demo-buildzy-qa --config "$RUNNER_TEMP/qa-auth.json" "node frontend/tests/qa01cResetLifecycle.mjs"
