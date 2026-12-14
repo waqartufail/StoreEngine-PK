@@ -25,6 +25,7 @@ export async function authEmailSettings(env,method,b={}){
  }
  return {...current,environment,provider:"Resend",configured:ready};
 }
+const diagnostic=(env,stage,details={})=>{if(emailEnvironment(env)==="dev")console.info("BUILDZY_AUTH_EMAIL",JSON.stringify({stage,...details}));};
 const enc=new TextEncoder();
 const b64=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 async function token(env,fetcher){
@@ -35,12 +36,12 @@ async function token(env,fetcher){
  const key=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
  const unsigned=header+"."+claims,signature=b64(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned))));
  const response=await fetcher(aud,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:unsigned+"."+signature}),signal:AbortSignal.timeout(5000)});
- const data=await response.json().catch(()=>({}));if(!response.ok||typeof data.access_token!=="string")throw Error("Firebase authorization failed");return data.access_token;
+ const data=await response.json().catch(()=>({}));diagnostic(env,"FIREBASE_OAUTH_RESPONSE",{status:response.status,ok:response.ok,hasToken:typeof data.access_token==="string"});if(!response.ok||typeof data.access_token!=="string")throw Error("Firebase authorization failed");return data.access_token;
 }
 export async function generateResetLink(env,email,fetcher=fetch){
  checkEnv(env);const accessToken=await token(env,fetcher);
  const r=await fetcher("https://identitytoolkit.googleapis.com/v1/projects/"+encodeURIComponent(env.FIREBASE_PROJECT_ID)+"/accounts:sendOobCode",{method:"POST",headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({requestType:"PASSWORD_RESET",email,returnOobLink:true}),signal:AbortSignal.timeout(7000)});
- const data=await r.json().catch(()=>({}));if(!r.ok)throw Error("Firebase link unavailable");
+ const data=await r.json().catch(()=>({}));diagnostic(env,"FIREBASE_RESET_RESPONSE",{status:r.status,ok:r.ok,hasCode:typeof data.oobCode==="string",hasLink:typeof data.oobLink==="string"});if(!r.ok)throw Error("Firebase link unavailable");
  if(data.email&&String(data.email).toLowerCase()!==email.toLowerCase())throw Error("Firebase recipient mismatch");
  let code=data.oobCode;
  if(!code&&typeof data.oobLink==="string"){const source=new URL(data.oobLink);if(source.searchParams.get("mode")!=="resetPassword")throw Error("Unexpected Firebase action");code=source.searchParams.get("oobCode");}
@@ -48,14 +49,19 @@ export async function generateResetLink(env,email,fetcher=fetch){
  const link=new URL("/password-reset",env.PAGES_ORIGIN);link.searchParams.set("mode","resetPassword");link.searchParams.set("oobCode",code);return link.href;
 }
 export async function deliverResetEmail(env,email,{fetcher=fetch,generate=generateResetLink}={}){
- const environment=checkEnv(env),config=await read(env);
- if(!config.enabled||!serviceAccount(env)||!env.BUILDZY_AUTH_EMAIL_API_KEY)return {message:genericResetMessage};
+ const environment=checkEnv(env);let stage="CONFIG_LOAD";diagnostic(env,"RESET_REQUEST_RECEIVED");
  try{
+ const config=await read(env),firebaseReady=!!serviceAccount(env),resendReady=!!env.BUILDZY_AUTH_EMAIL_API_KEY;
+ diagnostic(env,"EMAIL_CONFIG_LOADED",{enabled:config.enabled,firebaseReady,resendReady,revision:config.revision});
+ if(!config.enabled||!firebaseReady||!resendReady){diagnostic(env,"RESET_SKIPPED");return {message:genericResetMessage};}
+ stage="FIREBASE_LINK";
   const link=await generate(env,email,fetcher),parsed=new URL(link);
   if(parsed.origin!==env.PAGES_ORIGIN||parsed.pathname!=="/password-reset"||parsed.searchParams.get("mode")!=="resetPassword"||!parsed.searchParams.get("oobCode"))throw Error("Invalid reset destination");
-  const content=renderResetTemplate(config,{email,link,environment});
+  diagnostic(env,"RESET_LINK_GENERATED");stage="TEMPLATE_RENDER";
+  const content=renderResetTemplate(config,{email,link,environment});stage="RESEND_SUBMISSION";diagnostic(env,"RESEND_REQUEST_STARTED");
   const response=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.BUILDZY_AUTH_EMAIL_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:config.senderName+" <"+config.senderEmail+">",to:[email],subject:content.subject,html:content.html,...(content.html.includes("cid:"+brandLogoContentId)?{attachments:[{filename:"buildzy-logo.png",content:brandLogoPng,content_type:"image/png",content_id:brandLogoContentId}]}:{})}),signal:AbortSignal.timeout(8000)});
+  diagnostic(env,"RESEND_RESPONSE",{status:response.status,ok:response.ok});
   if(!response.ok)throw Error("Email provider unavailable");
- }catch{console.warn("Buildzy authentication email request not delivered.");}
+ }catch{diagnostic(env,"RESET_PROCESS_FAILED",{stage});console.warn("Buildzy authentication email request not delivered.");}
  return {message:genericResetMessage};
 }
