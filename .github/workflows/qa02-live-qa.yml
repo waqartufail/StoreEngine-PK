@@ -1,0 +1,55 @@
+name: Buildzy QA-02 live DEV and QA (Playwright)
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/qa02LiveQA.mjs'
+      - '.github/workflows/qa02-live-qa.yml'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa02-live-qa
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, qa]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright-core install chromium
+      - name: Execute actual deployed QA tests
+        env:
+          QA_TARGET: ${{ matrix.target }}
+          QA_EXPECTED_RELEASE: ${{ matrix.target == 'dev' && github.sha || 'b9408c0fa1d4b4fa239b035cdfe39bb0af203279' }}
+          DEV_EXEC_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
+          DEV_EXEC_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: |
+          if [ "$QA_TARGET" = dev ]; then
+            export QA_EXEC_EMAIL="$DEV_EXEC_EMAIL" QA_EXEC_PASSWORD="$DEV_EXEC_PASSWORD"
+          fi
+          unset DEV_EXEC_EMAIL DEV_EXEC_PASSWORD
+          node tests/qa02LiveQA.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa02-live-evidence-${{ matrix.target }}
+          path: frontend/qa-evidence/qa02-live-qa.json
+          retention-days: 7
+          if-no-files-found: warn

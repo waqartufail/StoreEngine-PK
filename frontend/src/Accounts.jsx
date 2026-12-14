@@ -223,7 +223,8 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const [storeId,setStoreId]=useState(initialNavigation.storeId);
   const [lifecycleConfirmation,setLifecycleConfirmation]=useState(null);
   useEffect(()=>{try{saveExecutiveNavigation(window.sessionStorage,{page,storeId},!requiresEmailVerificationForEmailManagement());}catch{}},[page,storeId]);
-  const [storeQuery,setStoreQuery]=useState(""),[storeFilter,setStoreFilter]=useState("all");
+  const [storeQuery,setStoreQuery]=useState(()=>{try{return sessionStorage.getItem("buildzy.executive.storeQuery")||"";}catch{return "";}}),[storeFilter,setStoreFilter]=useState(()=>{try{return sessionStorage.getItem("buildzy.executive.storeFilter")||"all";}catch{return "all";}});
+  useEffect(()=>{try{sessionStorage.setItem("buildzy.executive.storeQuery",storeQuery);sessionStorage.setItem("buildzy.executive.storeFilter",storeFilter);}catch{}},[storeQuery,storeFilter]);
   const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
   const account=useProfile("owner");
@@ -321,7 +322,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>{setStoreId(null);setPage("My profile");}} logout={logout}/></div>
         <div className="head bzManualHeadingRow bzManualHeadingWithRefresh">
           <h1>{page==="Approvals"?(selectedStore!==null?"Store details":"Store approvals"):page}</h1>
-          <button className="secondary bzManualHeadingRefresh" onClick={() => a.run(load)}>
+          <button className="secondary bzManualHeadingRefresh" disabled={a.busy} aria-busy={a.busy} onClick={() => a.run(load)}>
             Refresh
           </button>
           <ManualGuideMenu role="owner" screen={page} title={page}/>
