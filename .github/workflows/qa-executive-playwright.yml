@@ -1,7 +1,7 @@
 name: QA Executive Playwright
 on:
   push:
-    branches: [dev]
+    branches: [dev, qa]
     paths: ['.github/workflows/qa-executive-playwright.yml', 'qa/executive.spec.cjs']
   workflow_dispatch:
 permissions:
@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         case: [C03, X05]
+        target: [dev, qa]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,15 +25,16 @@ jobs:
       - name: Check authentication configuration (presence only)
         env:
           QA_EXEC_STORAGE_STATE: ${{ secrets.QA_EXEC_STORAGE_STATE }}
-          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
-          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+          QA_EXEC_EMAIL: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL || secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD || secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
         run: |
           for key in QA_EXEC_STORAGE_STATE QA_EXEC_EMAIL QA_EXEC_PASSWORD; do
             if [[ -n "${!key}" ]]; then echo "$key configured"; else echo "$key missing"; fi
           done
       - name: Execute targeted QA test
         env:
+          QA_TARGET: ${{ matrix.target }}
           QA_EXEC_STORAGE_STATE: ${{ secrets.QA_EXEC_STORAGE_STATE }}
-          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
-          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+          QA_EXEC_EMAIL: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL || secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD || secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
         run: npx playwright test qa/executive.spec.cjs --grep "${{ matrix.case }}" --reporter=line --workers=1
