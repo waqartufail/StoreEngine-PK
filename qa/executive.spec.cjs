@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const target = process.env.QA_TARGET || 'qa';
 const url = `https://storeengine-${target}-web.pages.dev/executive.html`;
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
-test.setTimeout(120000);
+test.setTimeout(240000);
 async function session(browser) {
   const raw = process.env.QA_EXEC_STORAGE_STATE;
   const context = await browser.newContext({serviceWorkers:'block', ...(raw ? {storageState: JSON.parse(raw)} : {})});
@@ -44,6 +44,15 @@ for (const fault of [503,429,409,'offline','timeout']) {
     const {context,page}=await session(browser);
     try {
       const refresh=page.getByRole('button',{name:'Refresh',exact:true});
+      // Deployment can finish after the test runner starts. Reload the document,
+      // not merely the locator, until the required application contract is live.
+      const deadline=Date.now()+90000;
+      while(await refresh.getAttribute('aria-busy')===null){
+        if(Date.now()>=deadline)throw Error('DEPLOYMENT NOT READY: Executive Refresh busy-state contract missing');
+        await page.waitForTimeout(5000);
+        await page.reload({waitUntil:'domcontentloaded'});
+        await expect(refresh).toBeVisible({timeout:20000});
+      }
       const isRead=r=>r.method()==='GET' && /\/api\/owner\/stores\/?$/.test(new URL(r.url()).pathname);
       await expect(page.locator('.executiveStoreCard').first()).toBeVisible();
       const baseline=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:25000});
