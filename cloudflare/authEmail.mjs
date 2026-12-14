@@ -80,7 +80,7 @@ export async function deliverResetEmail(env,email,{fetcher=fetch,generate=genera
  if(config.primaryProvider==="firebase"){
   stage="FIREBASE_DELIVERY";const accessToken=await token(env,fetcher);
   const r=await fetcher("https://identitytoolkit.googleapis.com/v1/projects/"+encodeURIComponent(env.FIREBASE_PROJECT_ID)+"/accounts:sendOobCode",{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},body:JSON.stringify({requestType:"PASSWORD_RESET",email,returnOobLink:false}),signal:AbortSignal.timeout(7000)});
-  diagnostic(env,"FIREBASE_DELIVERY_RESPONSE",{status:r.status,ok:r.ok});if(!r.ok)throw Error("Firebase delivery rejected");return {message:genericResetMessage};
+  diagnostic(env,"FIREBASE_DELIVERY_RESPONSE",{status:r.status,ok:r.ok});if(!r.ok){const data=await r.json().catch(()=>({}));const raw=String(data.error?.message||"");const code=raw.match(/^[A-Z][A-Z0-9_]{2,80}(?=\s|:|$)/)?.[0]||"UNCLASSIFIED";const status=String(data.error?.status||"");diagnostic(env,"FIREBASE_DELIVERY_REJECTION",{httpStatus:r.status,code,providerStatus:/^[A-Z_]{1,60}$/.test(status)?status:"UNKNOWN"});throw Error("Firebase delivery rejected");}return {message:genericResetMessage};
  }
  stage="FIREBASE_LINK";
   const link=await generate(env,email,fetcher),parsed=new URL(link);
