@@ -322,7 +322,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         <div className="portalHeaderRow"><WorkspaceRibbon role="owner" section={page==="Approvals"?"Store approvals":page}/><PortalActions theme={executiveTheme} onTheme={chooseExecutiveTheme} profile={account.profile} onProfile={()=>{setStoreId(null);setPage("My profile");}} logout={logout}/></div>
         <div className="head bzManualHeadingRow bzManualHeadingWithRefresh">
           <h1>{page==="Approvals"?(selectedStore!==null?"Store details":"Store approvals"):page}</h1>
-          <button className="secondary bzManualHeadingRefresh" onClick={() => a.run(load)}>
+          <button className="secondary bzManualHeadingRefresh" disabled={a.busy} aria-busy={a.busy} onClick={() => a.run(load)}>
             Refresh
           </button>
           <ManualGuideMenu role="owner" screen={page} title={page}/>
