@@ -42,12 +42,12 @@ for (const fault of [503,429,409,'offline','timeout']) {
     const {context,page}=await session(browser);
     try {
       const refresh=page.getByRole('button',{name:'Refresh',exact:true});
-      const isRead=r=>r.method()==='GET' && ['fetch','xhr'].includes(r.resourceType()) && !/google|firebase|identitytoolkit|securetoken/i.test(r.url());
+      const isRead=r=>r.method()==='GET' && ['fetch','xhr'].includes(r.resourceType()) && /\/owner\/stores(?:[/?]|$)/.test(new URL(r.url()).pathname);
       const pending=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:20000});
       await refresh.click();
-      const endpoint=(await pending).url();
+      const endpoint=new URL((await pending).url());
       let injected=0;
-      await page.route(u=>u.href===endpoint,async route=>{
+      await page.route(u=>u.origin===endpoint.origin && u.pathname===endpoint.pathname,async route=>{
         if(route.request().method()!=='GET')return route.continue();
         injected++;
         if(fault==='offline')return route.abort('internetdisconnected');
@@ -58,7 +58,7 @@ for (const fault of [503,429,409,'offline','timeout']) {
       await expect.poll(()=>injected,{timeout:15000}).toBeGreaterThan(0);
       await expect(page.getByText(/failed|unavailable|could not|try again|error|timeout/i).filter({visible:true}).first()).toBeVisible({timeout:20000});
       await page.unrouteAll({behavior:'wait'});
-      const recovery=page.waitForResponse(r=>r.url()===endpoint&&r.ok(),{timeout:30000});
+      const recovery=page.waitForResponse(r=>new URL(r.url()).origin===endpoint.origin && new URL(r.url()).pathname===endpoint.pathname && r.ok(),{timeout:30000});
       await refresh.click();
       await recovery;
       await expect(page.getByText(/Registered stores/i).first()).toBeVisible();
