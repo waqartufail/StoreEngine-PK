@@ -4,12 +4,16 @@ import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
 import {mkdir,writeFile} from "node:fs/promises";
 import {chromium} from "playwright-core";
-const base="https://storeengine-qa-web.pages.dev";
-const expected=process.env.QA_EXPECTED_RELEASE||"b9408c0fa1d4b4fa239b035cdfe39bb0af203279";
-const suffix=(process.env.GITHUB_RUN_ID||Date.now())+"-"+(process.env.GITHUB_RUN_ATTEMPT||"1");
+const environment=process.env.QA_TARGET||"qa";
+assert.ok(["qa","dev"].includes(environment),"Only DEV/QA allowed");
+const base="https://storeengine-"+environment+"-web.pages.dev";
+const expected=process.env.QA_EXPECTED_RELEASE;
+assert.ok(/^[0-9a-f]{40}$/.test(expected||""),"Exact release required");
+const independentSlug=environment==="qa"?"qa-auth-49156666730-1-qa-verify":"qa-auth-49133473804-1";
+const suffix=environment+"-"+(process.env.GITHUB_RUN_ID||Date.now())+"-"+(process.env.GITHUB_RUN_ATTEMPT||"1");
 const fixture={name:"QA02 CI "+suffix,slug:"qa02-ci-"+suffix,email:"buildzy-qa02-ci-"+suffix+"@example.com",password:"Q!a9"+randomBytes(24).toString("hex")};
 const results=[];let browser,admin,owner,adminToken,execToken,fixtureId,failed=false,paidRequests=0,created=false,suspended=false;
-function report(id,status,detail){const row={id,status,detail,environment:"QA",fixture:fixture.slug};results.push(row);console.log("QA02_LIVE "+JSON.stringify(row));if(status==="Failed")failed=true;}
+function report(id,status,detail){const row={id,status,detail,environment:environment.toUpperCase(),fixture:fixture.slug};results.push(row);console.log("QA02_LIVE "+JSON.stringify(row));if(status==="Failed")failed=true;}
 async function check(id,fn){try{report(id,"Passed",await fn());return true;}catch(e){report(id,"Failed",String(e.message||e).split("\n")[0].slice(0,180));return false;}}
 async function api(path,method="GET",body,token){const res=await fetch(base+"/api"+path,{method,headers:{Origin:base,"X-NW-Request":"portal",...(body?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(25000)});return {status:res.status,data:await res.json().catch(()=>null)};}
 function response(page,path,method="POST"){return page.waitForResponse(r=>new URL(r.url()).origin===base&&new URL(r.url()).pathname==="/api"+path&&r.request().method()===method,{timeout:45000});}
@@ -19,12 +23,24 @@ async function row(){const res=await api("/owner/stores","GET",undefined,execTok
 async function decide(action,title,label,plan){if(plan)await owner.getByLabel("Approval plan").selectOption(plan);await owner.getByRole("button",{name:action,exact:true}).click();const d=owner.getByRole("dialog",{name:title,exact:true});await d.waitFor();assert.ok((await d.textContent()).includes(fixture.name));if(plan)assert.ok((await d.textContent()).includes(plan));return {dialog:d,confirm:()=>d.getByRole("button",{name:label,exact:true}).click()};}
 async function mutate(action,title,label,plan){const d=await decide(action,title,label,plan);const pending=response(owner,"/owner/stores/"+fixtureId,"PUT");await d.confirm();const res=await pending;assert.equal(res.status(),204,"Executive "+action+" status");await d.dialog.waitFor({state:"detached"});return row();}
 try{
- const release=await fetch(base+"/buildzy-release.json",{cache:"no-store",signal:AbortSignal.timeout(15000)});assert.equal(release.status,200);assert.equal((await release.json()).commit,expected,"QA release mismatch; no mutations");
- const health=await api("/connection-health");assert.equal(health.status,200);assert.equal(health.data.environment,"qa");assert.equal(health.data.initialized,true);
+ let ready=false;const deadline=Date.now()+150000;
+ while(Date.now()<deadline){try{const release=await fetch(base+"/buildzy-release.json",{cache:"no-store",signal:AbortSignal.timeout(12000)});if(release.ok&&(await release.json()).commit===expected){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,5000));}
+ assert.ok(ready,"Exact deployment not ready; no mutations");
+ const health=await api("/connection-health");assert.equal(health.status,200);assert.equal(health.data.environment,environment);assert.equal(health.data.initialized,true);
  report("QA02-RELEASE","Passed","Exact QA release and database health verified");
  await check("QA02-ANON",async()=>{assert.equal((await api("/owner/stores")).status,401);assert.equal((await api("/owner/stores","GET",undefined,"invalid-qa02-session")).status,401);assert.equal((await api("/owner/stores/0","PUT",{action:"Suspend"})).status,401);return "Anonymous/invalid session directory and lifecycle requests denied";});
- await check("QA02-EXISTING",async()=>{assert.equal((await api("/stores/qa-auth-49156666730-1-qa-verify")).status,200);return "Independent existing synthetic catalog accessible";});
+ await check("QA02-EXISTING",async()=>{assert.equal((await api("/stores/"+independentSlug)).status,200);return "Independent existing synthetic catalog accessible";});
  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+ await check("C01-X06-EXEC-LOGIN",async()=>{
+  const p=await browser.newPage({viewport:{width:1280,height:900},hasTouch:true});try{
+   await p.goto(base+"/executive.html");await p.getByRole("heading",{name:"Executive sign in",exact:true}).waitFor();
+   const em=p.locator('input[name="email"]'),pw=p.locator('input[name="password"]'),btn=p.getByRole("button",{name:"Sign in",exact:true});
+   for(const width of [320,390,768,1280,1920]){await p.setViewportSize({width,height:900});for(const field of [em,pw,btn])assert.ok(await field.isVisible(),"Invisible login control");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+2),"Login overflow at "+width);}
+   await p.setViewportSize({width:390,height:900});await em.tap();assert.ok(await em.evaluate(e=>document.activeElement===e));await p.keyboard.press("Tab");assert.ok(await pw.evaluate(e=>document.activeElement===e));
+   await p.setViewportSize({width:1280,height:900});await p.evaluate(()=>document.body.style.zoom="2");assert.ok(await em.isVisible());assert.ok(await pw.isVisible());await p.evaluate(()=>document.body.style.zoom="1");
+   return "Deployed Executive login only: five widths, touch focus, keyboard Tab and 200% CSS zoom. Authenticated workspace coverage separate";
+  }finally{await p.close();}
+ });
  admin=await page();
  if(!await check("T02-QA-REGISTRATION",async()=>{
   await admin.goto(base+"/admin.html");await admin.getByRole("button",{name:/New here\? Create your store/}).click();
@@ -37,9 +53,16 @@ try{
   return "Actual browser registration, no manual approval, plan selection gate, catalog and product access restricted";
  }))throw Error("Registration prerequisite failed");
  await check("C02-QA-MERCHANT-DENIAL",async()=>{assert.equal((await api("/owner/stores","GET",undefined,adminToken)).status,401);assert.equal((await api("/owner/stores/0","PUT",{action:"Suspend"},adminToken)).status,401);return "Authenticated synthetic merchant denied Executive directory and mutation";});
- const email=process.env.BUILDZY_QA_EXECUTIVE_EMAIL,password=process.env.BUILDZY_QA_EXECUTIVE_PASSWORD;
+ await check("X02-MERCHANT-REQUEST-DENIAL",async()=>{
+  for(const path of ["/owner/stores/0","/owner/stores/9007199254740992"]){const r=await api(path,"PUT",{action:"Suspend"},adminToken);assert.ok([400,401,403,404].includes(r.status),"Unauthorized request accepted");}
+  assert.equal((await api("/admin/settings","GET",undefined,"invalid-qa02-session")).status,401);
+  assert.equal((await api("/stores/"+fixture.slug)).status,404);
+  const own=await api("/admin/settings","GET",undefined,adminToken);assert.equal(own.status,200);assert.equal(own.data.brand.slug,fixture.slug);assert.equal(own.data.planSelectionRequired,true);
+  return "Invalid IDs and invalid session denied in merchant context; original onboarding state unchanged. Executive invalid-input scope separate";
+ });
+ const email=process.env.QA_EXEC_EMAIL,password=process.env.QA_EXEC_PASSWORD;
  if(!email||!password){
-  for(const id of ["T02-QA-EXEC-ACTIVATION","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK","T05-QA-EXEC-DELETE-GUARD"])report(id,"Blocked","Dedicated QA Executive repository secrets not configured; no privilege bypass");
+  for(const id of ["T02-QA-EXEC-ACTIVATION","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK","T05-QA-EXEC-DELETE-GUARD","C01-X06-EXEC-WORKSPACE","C03-X05-EXEC-RECOVERY"])report(id,"Blocked","Dedicated QA Executive repository secrets not configured; no privilege bypass");
   await check("T02-QA-SELF-SERVICE",async()=>{
    const plans=await api("/admin/plans","GET",undefined,adminToken);assert.equal(plans.status,200);assert.equal(plans.data.trialEligible,true,"Free trial unavailable");
    const trial=await api("/admin/start-tier-trial","POST",{name:"Launch"},adminToken);assert.equal(trial.status,200,"Free trial status");
@@ -50,7 +73,21 @@ try{
   owner=await page();execToken=await login(owner,"owner",email,password);
   await owner.getByRole("heading",{name:"Store approvals",exact:true}).waitFor();
   let before=await row();fixtureId=before.id;
+  await check("C01-X06-EXEC-WORKSPACE",async()=>{
+   await owner.getByLabel("Search stores").fill(fixture.slug);
+   const filters=owner.locator(".bzExecutiveStoreFilters"),card=owner.locator(".executiveStoreCard").filter({hasText:fixture.slug});await card.waitFor();
+   for(const width of [320,390,768,1280,1920]){await owner.setViewportSize({width,height:900});assert.ok(await filters.evaluate(e=>e.scrollWidth<=e.clientWidth+2),"Filters overflow at "+width);assert.ok(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+2),"Card overflow at "+width);}
+   await owner.setViewportSize({width:1280,height:900});await owner.getByLabel("Search stores").focus();await owner.keyboard.press("Tab");assert.ok(await owner.getByLabel("Store status").evaluate(e=>document.activeElement===e));return "Authenticated filters and exact synthetic card across five widths and keyboard traversal";
+  });
   await owner.getByLabel("Search stores").fill(fixture.slug);await owner.locator(".executiveStoreCard").filter({hasText:fixture.slug}).click();
+  await check("C03-X05-EXEC-RECOVERY",async()=>{
+   const refresh=owner.locator(".bzManualHeadingRefresh"),alert=owner.getByRole("alert").filter({hasText:"Store data could not be refreshed"});
+   for(const code of [409,429,503]){
+    await owner.route("**/api/owner/stores",route=>route.fulfill({status:code,contentType:"application/json",body:JSON.stringify({message:"Controlled test rejection"})}),{times:1});
+    await refresh.click();await alert.waitFor();assert.ok(await owner.getByRole("button",{name:"Activate",exact:true}).isDisabled());await owner.getByRole("button",{name:"Retry stores"}).click();await alert.waitFor({state:"hidden"});await owner.getByRole("button",{name:"Activate",exact:true}).waitFor();
+   }
+   await owner.reload();await owner.locator(".executiveStoreDetail").waitFor();assert.equal((await row()).planSelectionRequired,true);return "Authenticated store refresh failure injection and recovery, no activation mutation, persisted detail";
+  });
   if(!await check("T02-QA-EXEC-ACTIVATION",async()=>{
    assert.equal(before.planSelectionRequired,true);assert.ok((await owner.locator(".executiveStoreDetail").textContent()).includes("Awaiting plan selection"));assert.ok((await owner.locator(".executiveStoreDetail").textContent()).includes("Not assigned yet"));
    const d=await decide("Activate","Activate store?","Confirm activation","Launch");await d.dialog.getByRole("button",{name:"Cancel",exact:true}).click();assert.equal((await row()).planSelectionRequired,true);
@@ -69,12 +106,32 @@ try{
    const restored=await row();assert.equal(restored.status,"Active");assert.equal(restored.plan,old.plan);assert.equal(restored.expiresAt,old.expiresAt);assert.equal((await api("/stores/"+fixture.slug)).status,200);assert.equal((await api("/admin/products","GET",undefined,adminToken)).status,401);adminToken=await login(admin,"admin",fixture.email,fixture.password);assert.equal((await api("/admin/products","GET",undefined,adminToken)).status,200);return "Actual suspend/restore, stale merchant token invalid, fresh login succeeds";
   });
  }
- await check("QA02-ISOLATION",async()=>{assert.equal((await api("/stores/qa-auth-49156666730-1-qa-verify")).status,200);assert.equal(paidRequests,0);return "Existing synthetic store unaffected; zero paid checkout requests";});
+ await check("X01-INDEPENDENT-MERCHANT-SESSION",async()=>{
+  const p=await page();let token;
+  try{token=await login(p,"admin",fixture.email,fixture.password);assert.notEqual(token,adminToken);const original=await api("/admin/settings","GET",undefined,adminToken),fresh=await api("/admin/settings","GET",undefined,token);
+   assert.equal(original.status,200);assert.equal(fresh.status,200);assert.equal(fresh.data.brand.slug,fixture.slug);assert.equal(fresh.data.plan,original.data.plan);assert.equal(fresh.data.expiresAt,original.data.expiresAt);assert.equal(fresh.data.planSelectionRequired,original.data.planSelectionRequired);
+   await p.reload();const retained=await api("/admin/settings","GET",undefined,token);assert.equal(retained.status,200);assert.equal(retained.data.brand.slug,fixture.slug);return "Two independently authenticated merchant sessions match persisted fixture plan/expiry and reload; Executive projection separate";
+  }finally{if(token)await api("/auth/admin/logout","POST",undefined,token).catch(()=>{});await p.close();}
+ });
+ await check("X05-CATALOG-TRANSPORT",async()=>{
+  const p=await page();const url=base+"/api/stores/"+independentSlug;
+  try{
+   await p.goto(url);assert.ok(await p.locator("body").textContent());
+   for(const code of [409,429,503]){
+    const handler=route=>route.fulfill({status:code,contentType:"application/json",body:JSON.stringify({message:"Controlled test transport rejection"})});
+    await p.route(url,handler,{times:1});assert.equal((await p.goto(url)).status(),code);
+    const retry=await p.goto(url);assert.equal(retry.status(),200);
+   }
+   await p.context().setOffline(true);let rejected=false;try{await p.goto(url,{timeout:10000});}catch{rejected=true;}finally{await p.context().setOffline(false);}assert.ok(rejected);
+   const retry=await p.goto(url);assert.equal(retry.status(),200);return "Browser-injected 409/429/503 and offline, each followed by actual catalog 200; no Executive UI recovery claim";
+  }finally{await p.close();}
+ });
+ await check("QA02-ISOLATION",async()=>{assert.equal((await api("/stores/"+independentSlug)).status,200);assert.equal(paidRequests,0);return "Existing synthetic store unaffected; zero paid checkout requests";});
 }catch(e){report("QA02-SETUP","Failed",String(e.message||e).split("\n")[0].slice(0,180));}
 finally{
  if(suspended)report("QA02-RESTORE","Failed","Synthetic fixture may require authorized resume; inspect exact fixture");
  if(adminToken)await api("/auth/admin/logout","POST",undefined,adminToken).catch(()=>{});
  if(execToken)await api("/auth/owner/logout","POST",undefined,execToken).catch(()=>{});
- await browser?.close();await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa02-live-qa.json",JSON.stringify({environment:"QA",release:expected,fixture:fixture.slug,created,results},null,2));
+ await browser?.close();await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa02-live-qa.json",JSON.stringify({environment:environment.toUpperCase(),release:expected,fixture:fixture.slug,created,results},null,2));
  if(failed)process.exitCode=1;
 }
