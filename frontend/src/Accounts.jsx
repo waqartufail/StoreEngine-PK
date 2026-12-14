@@ -174,19 +174,23 @@ export function LoginPage({ role, onLogin, reason , theme}) {
     </main>
   );
 }
-function executiveStoreStatus(s){return s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status==="Inactive"?"Suspended":s.status;}
+function executiveStoreStatus(s){return s.status==="Active"&&s.planSelectionRequired===true?"Awaiting plan selection":s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status==="Inactive"?"Suspended":s.status;}
+function executiveStoreExpiry(s){return s.planSelectionRequired===true&&!s.plan?"Not assigned yet":s.expiresAt?new Date(s.expiresAt).toLocaleString():"No expiry recorded";}
 function StoreSummary({store:s}){
  const status=executiveStoreStatus(s);
  const format=value=>value?new Date(value).toLocaleString():"Not recorded";
  return <div className="executiveStoreSummary"><div className="executiveStoreTitle"><strong>{s.name}</strong><span className={"executivePresence "+(s.adminOnline?"online":"offline")}><i aria-hidden="true"/>{s.adminOnline?"Active · Online":"Offline"}</span></div>
  <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug} · Business country: {s.businessCountry||"PK"}</small>
  {!s.adminOnline&&<small>Last logout: {format(s.lastLogoutAt)}{s.lastSeenAt&&" · Last seen: "+format(s.lastSeenAt)}</small>}
- <div className="executiveStoreMeta"><span>Store status <b>{status}</b></span><span>Plan <b>{s.plan||"Unassigned"}</b></span><span>Expiry <b>{s.expiresAt?format(s.expiresAt):"No expiry recorded"}</b></span></div>
+ <div className="executiveStoreMeta"><span>Store status <b>{status}</b></span><span>Plan <b>{s.plan||"Unassigned"}</b></span><span>Expiry <b>{executiveStoreExpiry(s)}</b></span></div>
  {s.requestedPlan&&<div className="executiveStoreRequest">Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}{s.requestedPayment&&<small>Payment · {s.requestedPayment.label} · Ref: {s.requestedPayment.reference} · Submitted {format(s.requestedPayment.requestedAt)}</small>}</div>}</div>;
 }
 function StoreLifecycleConfirmation({request,canConfirm,onCancel,onConfirm}){
- const dialog=useRef(null),cancelButton=useRef(null);
- const suspend=request.action==="Suspend",heading=suspend?"Suspend store?":"Resume store?";
+ const dialog=useRef(null),cancelButton=useRef(null),[confirmationName,setName]=useState(""),[confirmationSlug,setSlug]=useState("");
+ const {action}=request,suspend=action==="Suspend",resume=action==="Resume",deletion=action==="Delete",assignment=action==="Activate"||action==="Set plan";
+ const heading=({Suspend:"Suspend store?",Resume:"Resume store?",Activate:"Activate store?","Set plan":"Assign subscription plan?",Reject:"Reject store?",Delete:"Permanently delete store?"})[action];
+ const confirmLabel=({Suspend:"Confirm suspension",Resume:"Confirm resume",Activate:"Confirm activation","Set plan":"Confirm plan assignment",Reject:"Confirm rejection",Delete:"Confirm permanent deletion"})[action];
+ const ready=canConfirm&&(!assignment||!!request.selectedPlan)&&(!deletion||confirmationName===request.name&&confirmationSlug===request.slug);
  useEffect(()=>{
   const element=dialog.current,previous=document.activeElement;
   element.showModal();cancelButton.current?.focus();
@@ -196,11 +200,12 @@ function StoreLifecycleConfirmation({request,canConfirm,onCancel,onConfirm}){
   <div className="bzStoreLifecycleInner">
    <div className="bzStoreLifecycleHeading"><ShieldAlert aria-hidden="true" size={26}/><h2 id="bzStoreLifecycleTitle">{heading}</h2></div>
    <div className="bzStoreLifecycleIdentity"><strong>{request.name}</strong><small>Store ID {request.id} · {request.slug}</small></div>
-   <p id="bzStoreLifecycleDescription">{suspend?"Storefront and Admin access will stop until this store is resumed.":"Restore Storefront and Admin access, subject to the existing subscription validity."}</p>
-   <div className="bzStoreLifecycleSummary"><div><span>Current plan</span><strong>{request.plan||"Unassigned"}</strong></div><div><span>Existing expiry</span><strong>{request.expiresAt?new Date(request.expiresAt).toLocaleString():"No expiry recorded"}</strong></div></div>
-   <ul><li>Subscription plan and expiry preserved</li><li>Products, orders and store settings retained</li><li>{suspend?"Existing Admin sessions will be invalidated.":"Admin must sign in again; expired subscriptions remain restricted."}</li></ul>
+   <p id="bzStoreLifecycleDescription">{suspend?"Storefront and Admin access will stop until this store is resumed.":resume?"Restore Storefront and Admin access, subject to the existing subscription validity.":deletion?"This permanently removes products, orders, settings and customer data from the active database. This cannot be undone through Buildzy.":assignment?"The selected subscription will start today. The existing expiry will be replaced and Admin sessions invalidated.":"Store access will be revoked. Existing store data is retained."}</p>
+   <div className="bzStoreLifecycleSummary"><div><span>Current plan</span><strong>{request.plan||"Unassigned"}</strong></div><div><span>Existing expiry</span><strong>{executiveStoreExpiry(request)}</strong></div>{assignment&&<div><span>New plan</span><strong>{request.selectedPlan}</strong></div>}</div>
+   {(suspend||resume)&&<ul><li>Subscription plan and expiry preserved</li><li>Products, orders and store settings retained</li><li>{suspend?"Existing Admin sessions will be invalidated.":"Admin must sign in again; expired subscriptions remain restricted."}</li></ul>}
+   {deletion&&<div className="bzStoreLifecycleTyped"><label>Type exact store name<input autoComplete="off" value={confirmationName} onChange={e=>setName(e.target.value)} placeholder={request.name}/></label><label>Type exact store link slug<input autoComplete="off" value={confirmationSlug} onChange={e=>setSlug(e.target.value)} placeholder={request.slug}/></label><small>Cloudflare D1 backups may retain prior snapshots. Both values must match exactly.</small></div>}
    {!canConfirm&&<p role="alert">Store data or permissions changed. Cancel and refresh before trying again.</p>}
-   <div className="bzStoreLifecycleButtons"><button ref={cancelButton} type="button" className="secondary" onClick={onCancel}>Cancel</button><button type="button" className={suspend?"remove":"cta"} disabled={!canConfirm} onClick={onConfirm}>{suspend?"Confirm suspension":"Confirm resume"}</button></div>
+   <div className="bzStoreLifecycleButtons"><button ref={cancelButton} type="button" className="secondary" onClick={onCancel}>Cancel</button><button type="button" className={suspend||deletion||action==="Reject"?"remove":"cta"} disabled={!ready} onClick={()=>onConfirm(confirmationName,confirmationSlug)}>{confirmLabel}</button></div>
   </div>
  </dialog>;
 }
@@ -230,7 +235,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const a = useAction();
   const [custom,setCustom] = useState([]);
   const filteredStores=(stores||[]).filter(s=>(storeFilter==="all"||executiveStoreStatus(s)===storeFilter)&&[s.name,s.adminName,s.email,s.slug,s.id,s.businessCountry,s.plan].some(value=>String(value??"").toLowerCase().includes(storeQuery.trim().toLowerCase()))).sort((x,y)=>Number(y.status==="Pending")-Number(x.status==="Pending")||y.id-x.id);
-  const storeStatuses=[...new Set(["Active","Pending","Suspended","Expired","Rejected","AwaitingVerification",...(stores||[]).map(executiveStoreStatus).filter(Boolean)])];
+  const storeStatuses=[...new Set(["Active","Pending","Suspended","Expired","Rejected","AwaitingVerification","Awaiting plan selection",...(stores||[]).map(executiveStoreStatus).filter(Boolean)])];
   const load = async (includePlans=true) => {
     const ticket=++generation.current;
     let list;try{list=await api("/owner/stores");}catch(e){if(ticket===generation.current)setStorePresenceError(e.message);throw e;}
@@ -245,42 +250,36 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     return ()=>{active=false;generation.current++;clearInterval(timer);window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};
   }, []);
   const confirmationStore=stores?.find(s=>s.id===lifecycleConfirmation?.id);
-  const lifecycleCanConfirm=!!lifecycleConfirmation&&!!confirmationStore&&!a.busy&&!storePresenceError&&canExecutive("stores.lifecycle")&&page==="Approvals"&&selectedStore===lifecycleConfirmation.id&&confirmationStore.status===lifecycleConfirmation.status&&confirmationStore.plan===lifecycleConfirmation.plan&&confirmationStore.expiresAt===lifecycleConfirmation.expiresAt;
-  async function performStoreDecision(s,action,plan){
-    if(storePresenceError||!canExecutive("stores.lifecycle"))return;
-    await a.run(async()=>{
-      await api("/owner/stores/"+s.id,"PUT",{action,plan});
-      await load();
-      a.setMessage(s.name+" updated.");
-    });
+  const deleteEligible=s=>!!s&&primaryExecutive&&s.status!=="Active"&&!s.requestedPlan&&!s.requestedPayment;
+  const lifecycleCanConfirm=!!lifecycleConfirmation&&!!confirmationStore&&!a.busy&&!storePresenceError&&(lifecycleConfirmation.action==="Delete"?deleteEligible(confirmationStore):canExecutive("stores.lifecycle"))&&page==="Approvals"&&selectedStore===lifecycleConfirmation.id&&confirmationStore.status===lifecycleConfirmation.status&&confirmationStore.name===lifecycleConfirmation.name&&confirmationStore.slug===lifecycleConfirmation.slug&&confirmationStore.plan===lifecycleConfirmation.plan&&confirmationStore.expiresAt===lifecycleConfirmation.expiresAt&&confirmationStore.planSelectionRequired===lifecycleConfirmation.planSelectionRequired&&confirmationStore.requestedPlan===lifecycleConfirmation.requestedPlan&&JSON.stringify(confirmationStore.requestedPayment||null)===lifecycleConfirmation.requestedPayment;
+  function approvalPlan(s){const preferred=plans[s.id]||s.requestedPlan||s.plan;return availablePlans.includes(preferred)?preferred:availablePlans[0]||"";}
+  function openLifecycle(s,action){
+    const selectedPlan=approvalPlan(s);
+    setLifecycleConfirmation({id:s.id,name:s.name,slug:s.slug,status:s.status,plan:s.plan,expiresAt:s.expiresAt,planSelectionRequired:s.planSelectionRequired,requestedPlan:s.requestedPlan,requestedPayment:JSON.stringify(s.requestedPayment||null),selectedPlan,action});
   }
-  async function decide(s,action){
+  function decide(s,action){
     if(a.busy||storePresenceError||!canExecutive("stores.lifecycle"))return;
-    if(action==="Suspend"||action==="Resume"){
-      setLifecycleConfirmation({id:s.id,name:s.name,slug:s.slug,status:s.status,plan:s.plan,expiresAt:s.expiresAt,action});
-      return;
-    }
-    const plan=plans[s.id]||s.requestedPlan||s.plan||"Trial";
-    if(!window.confirm((action==="Activate"||action==="Set plan")?"Start "+s.name+" on "+plan+" starting today?":action+" "+s.name+"?"))return;
-    await performStoreDecision(s,action,plan);
+    openLifecycle(s,action);
   }
-  function confirmLifecycle(){
+  function permanentlyDelete(s){
+    if(a.busy||storePresenceError||!deleteEligible(s))return;
+    openLifecycle(s,"Delete");
+  }
+  function confirmLifecycle(confirmationName,confirmationSlug){
     if(!lifecycleCanConfirm)return;
     const request=lifecycleConfirmation;
+    if(request.action==="Delete"&&(confirmationName!==request.name||confirmationSlug!==request.slug))return;
     setLifecycleConfirmation(null);
-    void performStoreDecision(confirmationStore,request.action,request.plan);
-  }
-  async function permanentlyDelete(s) {
-    if(storePresenceError||!primaryExecutive||s.status==="Active"||s.requestedPlan||s.requestedPayment)return;
-    if (!window.confirm(`PERMANENTLY DELETE ${s.name}? This removes its products, orders, settings and customer data from the active database. This cannot be undone through StoreEngine.`)) return;
-    const confirmationName = window.prompt(`Type the exact store name to confirm deletion:\n${s.name}`);
-    if (confirmationName !== s.name) return;
-    const confirmationSlug = window.prompt(`Type the exact store link slug to DELETE permanently:\n${s.slug}`);
-    if (confirmationSlug !== s.slug) return;
-    await a.run(async () => {
-      await api("/owner/stores/" + s.id, "DELETE", {action:"Delete",confirmationName,confirmationSlug});
-      await load();
-      a.setMessage(`${s.name} permanently deleted from the active database. Cloudflare D1 backups may retain prior snapshots.`);
+    void a.run(async()=>{
+      if(request.action==="Delete"){
+        await api("/owner/stores/"+request.id,"DELETE",{action:"Delete",confirmationName,confirmationSlug});
+        setStoreId(null);await load();
+        a.setMessage(request.name+" permanently deleted from the active database. Cloudflare D1 backups may retain prior snapshots.");
+      }else{
+        await api("/owner/stores/"+request.id,"PUT",{action:request.action,plan:request.action==="Suspend"||request.action==="Resume"?request.plan:request.selectedPlan});
+        await load();
+        a.setMessage(request.name+" updated.");
+      }
     });
   }
   const executiveSections = [
@@ -366,13 +365,13 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                           <div className="actions">
                 <Select
                   label="Approval plan"
-                  value={plans[s.id] || s.requestedPlan || s.plan || "Trial"}
+                  value={approvalPlan(s)}
                   values={availablePlans}
                   onChange={(e) =>
                     setPlans({ ...plans, [s.id]: e.target.value })
                   }
                 />
-                {(s.status === "Active" ? ["Set plan","Suspend","Reject"] : s.status==="Inactive"&&s.plan?["Resume","Activate","Reject"]:s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
+                {(s.status === "Active" ? (s.planSelectionRequired===true?["Activate","Suspend","Reject"]:["Set plan","Suspend","Reject"]) : s.status==="Inactive"&&s.plan?["Resume","Activate","Reject"]:s.status==="AwaitingVerification"?["Reject"]:["Activate","Reject"]).map((action) => (
                   <button
                     key={action}
                     className={
@@ -382,7 +381,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                           ? "remove"
                           : "secondary"
                     }
-                    disabled={a.busy||!!storePresenceError||!canExecutive("stores.lifecycle")}
+                    disabled={a.busy||!!storePresenceError||!canExecutive("stores.lifecycle")||(["Activate","Set plan"].includes(action)&&!approvalPlan(s))}
                     onClick={() => decide(s, action)}
                   >
                     {action}
