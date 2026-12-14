@@ -122,3 +122,15 @@
 .bzExecutiveStores .bzExecutiveStoreError button{justify-self:start}
 .bzExecutiveStores .executiveStoreCard{min-width:0;overflow-wrap:anywhere}
 @media(max-width:680px){.bzExecutiveStores .bzExecutiveStoreFilters{grid-template-columns:minmax(0,1fr)}.bzExecutiveStores .bzExecutiveStoreFilters button{justify-self:start}}
+
+/* Explicit in-page confirmation for reversible Executive lifecycle actions. */
+.bzStoreLifecycleDialog{box-sizing:border-box;width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:0;box-shadow:0 24px 80px #0005}
+.bzStoreLifecycleDialog::backdrop{background:rgba(15,23,42,.68);backdrop-filter:blur(3px)}
+.bzStoreLifecycleInner{display:grid;gap:16px;padding:24px;overflow-wrap:anywhere}
+.bzStoreLifecycleHeading{display:flex;align-items:center;gap:12px}.bzStoreLifecycleHeading svg{flex:none;color:#d97706}.bzStoreLifecycleHeading h2{margin:0;font-size:21px}
+.bzStoreLifecycleIdentity{display:grid;gap:4px;padding:12px;border:1px solid var(--line);background:var(--soft);border-radius:10px}
+.bzStoreLifecycleIdentity small,.bzStoreLifecycleSummary span{color:var(--muted)}
+.bzStoreLifecycleDialog p,.bzStoreLifecycleDialog ul{margin:0}.bzStoreLifecycleDialog ul{padding-inline-start:20px;display:grid;gap:5px}
+.bzStoreLifecycleSummary{display:grid;grid-template-columns:1fr 1fr;gap:8px}.bzStoreLifecycleSummary>div{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:9px;min-width:0}
+.bzStoreLifecycleButtons{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.bzStoreLifecycleButtons button{min-height:44px;white-space:normal}
+@media(max-width:480px){.bzStoreLifecycleInner{padding:16px;gap:12px}.bzStoreLifecycleSummary{grid-template-columns:1fr}.bzStoreLifecycleButtons button{flex:1}}

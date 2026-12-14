@@ -5,6 +5,7 @@ import {readFile} from "node:fs/promises";
 import {DatabaseSync} from "node:sqlite";
 import worker from "./worker.mjs";
 import {hash,seed,store,active} from "../checkout-service/engine.mjs";
+import {partitionSchema,partitionParts,readPartition,partitionWriteStatements} from "./partition-storage.mjs";
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
   bind(...parameters) { return new Statement(this.db, this.sql, parameters); }
@@ -46,12 +47,26 @@ function token(uid){const b=x=>Buffer.from(JSON.stringify(x)).toString("base64ur
 const expiry="2099-01-01T00:00:00.000Z";
 const paid={id:"historic-payment",plan:"Launch",fee:12000,amount:1200000,currency:"PKR",environment:"sandbox",status:"paid",transactionId:"historical-fixture",createdAt:"2026-01-01T00:00:00Z",verifiedAt:"2026-01-01T00:00:00Z"};
 const fixture=(id,name,email,slug,overrides={})=>Object.assign(store(id,name,name+" Admin",email,identity,slug),{status:"Active",plan:"Launch",expiresAt:expiry,tierOnboarding:true,tierTrialUsed:true,planSelectionRequired:false},overrides);
-async function setup(overrides={}){
+async function setup(overrides={},partitioned=false){
  const db=new TestD1();db.db.exec(schema);
  const env={DB:db,PAGES_ORIGIN:origin,BOOTSTRAP_TOKEN:"test-secret",FIREBASE_PROJECT_ID:"storeengine-test",FIREBASE_API_KEY:"public-test-key"};
  const a=fixture(1,"QA02 Alpha","alpha@example.com","qa02-alpha",overrides),b=fixture(2,"QA02 Beta","beta@example.com","qa02-beta");
  const initial={...seed(),origin,executive:{email:"executive@example.com",identity},stores:[a,b],nextStore:3,nextProduct:1,nextOrder:1};
  const boot=await worker.fetch(new Request("https://storeengine-api.test/internal/bootstrap",{method:"POST",headers:{Authorization:"Bearer test-secret","Content-Type":"application/json"},body:JSON.stringify(initial)}),env);assert.equal(boot.status,200);
+ if(partitioned){
+  const gen="qa02-large-partition";
+  const more=Array.from({length:20},(_,i)=>fixture(i+3,"QA tenant "+(i+3),"tenant"+(i+3)+"@example.com","qa-tenant-"+(i+3),{products:[{id:i+1,name:"Fixture product "+i,stock:2,price:10,salePrice:10}],orders:[]}));
+  const source={...initial,stores:[a,b,...more],nextStore:23,nextProduct:21};
+  for(const sql of partitionSchema)await db.prepare(sql).run();
+  for(const part of partitionParts(source,v=>[JSON.stringify(v)])){
+   for(let i=0;i<part.chunks.length;i++)await db.prepare("INSERT INTO partition_chunks VALUES(?,?,?,?)").bind(gen,part.scope,i,part.chunks[i]).run();
+   if(part.summary){
+    await db.prepare("INSERT INTO partition_directory VALUES(?,?,?)").bind(gen,part.summary.id,JSON.stringify(part.summary)).run();
+    for(const slug of [part.summary.slug,...(part.summary.slugAliases||[])])await db.prepare("INSERT INTO partition_slugs VALUES(?,?,?)").bind(gen,slug,part.summary.id).run();
+   }
+  }
+  await db.prepare("INSERT INTO partition_mode VALUES(1,?)").bind(gen).run();
+ }
  const api=async(path,method="GET",body,auth)=>{
   const headers={Origin:origin,"X-NW-Request":"portal",...(body?{"Content-Type":"application/json"}:{}),...(auth?{Authorization:"Bearer "+auth}:{})};
   const response=await worker.fetch(new Request("https://storeengine-api.test/api"+path,{method,headers,body:body?JSON.stringify(body):undefined}),env);
@@ -180,6 +195,35 @@ test("X04 two Executive sessions concurrent suspend and resume",async()=>{
   await race("Resume");const row=await x.current();assert.equal(row.status,"Active");assert.equal(row.expiresAt,expiry);assert.equal(row.plan,"Launch");
   const reread=await x.api("/owner/stores","GET",undefined,second);assert.equal(reread.code,200);assert.equal(reread.data.find(s=>s.id===1).status,"Active");assert.equal(reread.data.find(s=>s.id===2).expiresAt,expiry);
   report("X04","concurrent duplicate suspend/resume each applied only once, both sessions converge, other store unchanged");
+ }finally{x.db.db.close();}
+});
+test("T03-PARTITION 22-store Executive lifecycle survives original full-write guard",async()=>{
+ const x=await setup({},true),gen="qa02-large-partition";
+ try{
+  const before=await readPartition(x.db,gen);
+  assert.equal(before.data.stores.length,22);
+  assert.throws(()=>partitionWriteStatements(x.db,gen,before.revision,before.data,v=>[JSON.stringify(v)]),e=>e.status===413);
+  const otherChunks=()=>x.db.db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE generation=? AND scope LIKE 'store:%' AND scope<>'store:1' ORDER BY scope,chunk_no").all(gen);
+  const otherDirectory=()=>x.db.db.prepare("SELECT store_id,summary FROM partition_directory WHERE generation=? AND store_id<>1 ORDER BY store_id").all(gen);
+  const others=otherChunks(),dir=otherDirectory();
+  const old=await x.login("a"),other=await x.login("b");assert.equal(old.code,200);assert.equal(other.code,200);
+  assert.equal((await x.api("/owner/stores/1","PUT",{action:"Suspend"},other.data.token)).code,401);
+  const suspended=await x.update("Suspend");assert.equal(suspended.code,204,JSON.stringify(suspended.data));
+  assert.equal((await x.current()).status,"Inactive");assert.equal((await x.api("/stores/qa02-alpha")).code,404);
+  assert.equal((await x.api("/admin/products","GET",undefined,old.data.token)).code,401);
+  assert.equal((await x.api("/stores/qa02-beta")).code,200);
+  assert.deepEqual(otherChunks(),others);assert.deepEqual(otherDirectory(),dir);
+  const resumed=await x.update("Resume");assert.equal(resumed.code,204,JSON.stringify(resumed.data));
+  const row=await x.current();assert.equal(row.status,"Active");assert.equal(row.plan,"Launch");assert.equal(row.expiresAt,expiry);
+  assert.equal((await x.api("/stores/qa02-alpha")).code,200);
+  assert.equal((await x.api("/admin/products","GET",undefined,old.data.token)).code,401);
+  assert.equal((await x.login("a")).code,200);assert.equal((await x.api("/admin/settings","GET",undefined,other.data.token)).code,200);
+  assert.equal((await x.rows()).length,22);assert.deepEqual(otherChunks(),others);assert.deepEqual(otherDirectory(),dir);
+  const final=await readPartition(x.db,gen);
+  const saved=final.data.stores.find(s=>s.id===1),prior=before.data.stores.find(s=>s.id===1);
+  assert.equal(saved.sessionVersion,prior.sessionVersion+2);
+  assert.deepEqual({...saved,sessionVersion:prior.sessionVersion},prior);
+  report("T03-PARTITION","22 stores; original full write exceeds 40 statements; scoped suspend/resume succeeds, other tenant chunks and directories byte-for-byte unchanged, sessions and public catalog enforced");
  }finally{x.db.db.close();}
 });
 test.after(()=>{globalThis.fetch=realFetch;});
