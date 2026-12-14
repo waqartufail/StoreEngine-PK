@@ -1,6 +1,6 @@
 import {brandLogoContentId,brandLogoDataUri} from "../../checkout-service/authEmailLogo.mjs";
 import React,{useEffect,useState} from "react";
-import {Globe2,Mail,ShieldCheck,CheckCircle2,AlertCircle,Power} from "lucide-react";
+import {Globe2,Mail,ShieldCheck,CheckCircle2,AlertCircle,Power,Code2} from "lucide-react";
 import "./authEmailManagement.css";
 import {api,Message,useAction} from "./ui";
 import {defaultResetTemplate,resetPlaceholders,renderResetTemplate} from "../../checkout-service/authEmailTemplate.mjs";
@@ -31,7 +31,11 @@ export default function AuthEmailManagement(){
  <h3>Sender and template</h3><label>Sender name<input required maxLength={80} value={draft.senderName} onChange={e=>change("senderName",e.target.value)}/></label>
  <label>Verified sender email<input type="email" value={draft.senderEmail} onChange={e=>change("senderEmail",e.target.value)}/></label>
  <label>Subject<input required maxLength={180} value={draft.subject} onChange={e=>change("subject",e.target.value)}/></label>
- <p>Available placeholders: {resetPlaceholders.join(" · ")}. Use %LOGO% as the image source to insert the original Buildzy logo.</p>
+ <section className="bzAuthEmailVariables" aria-labelledby="bzAuthEmailVariablesHeading">
+  <div className="bzAuthEmailVariablesTitle"><span className="bzAuthEmailVariablesIcon"><Code2 size={20} aria-hidden="true"/></span><div><h4 id="bzAuthEmailVariablesHeading">Available placeholders</h4><p>Personalize your email with values inserted automatically when it is sent.</p></div></div>
+  <div className="bzAuthEmailVariableGrid">{resetPlaceholders.filter(value=>value!=="%LOGO%").map(value=><div className="bzAuthEmailVariable" key={value}><code>{value}</code><span>{({"%APP_NAME%":"Application name","%EMAIL%":"Recipient email","%LINK%":"Secure reset link","%ENVIRONMENT%":"Current environment"})[value]||"Dynamic value"}</span></div>)}</div>
+  <div className="bzAuthEmailLogoOption"><div className="bzAuthEmailLogoPreview"><img src={brandLogoDataUri} alt="Buildzy logo" width="44" height="44"/></div><div><strong>Original Buildzy logo</strong><p>Use <code>%LOGO%</code> as the image source in your email template.</p></div><code className="bzAuthEmailLogoToken">%LOGO%</code></div>
+ </section>
  <label>Email message (HTML)<textarea required rows={16} maxLength={28000} style={{fontFamily:"monospace",width:"100%"}} value={draft.html} onChange={e=>change("html",e.target.value)}/></label>
  <Message text={error}/><div style={{display:"flex",flexWrap:"wrap",gap:12}}><button type="submit" className="cta" disabled={a.busy||!!error}>Save template</button><button type="button" className="secondary" disabled={a.busy} onClick={()=>P(v=>!v)}>{preview?"Hide preview":"Preview email"}</button><button type="button" className="secondary" disabled={a.busy} onClick={()=>{if(confirm("Restore the default password reset template draft?"))D(old=>({...old,html:defaultResetTemplate.html,subject:defaultResetTemplate.subject,senderName:defaultResetTemplate.senderName}));}}>Restore default</button><button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(load)}>Refresh saved template</button></div>
  </form>{preview&&example&&<div className="panel"><h3>Preview — sample values only</h3><p><strong>Subject:</strong> {example.subject}</p><iframe title="Email template preview" sandbox="" referrerPolicy="no-referrer" style={{width:"100%",minHeight:600,border:"1px solid currentColor",background:"#fff"}} srcDoc={'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:; form-action \'none\'">' +example.html.replaceAll("cid:"+brandLogoContentId,brandLogoDataUri)}/></div>}

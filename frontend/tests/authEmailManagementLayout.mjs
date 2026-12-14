@@ -21,6 +21,10 @@ try{
  const toggle=page.getByRole("checkbox",{name:"Enable password reset email delivery"});
  await toggle.waitFor();
  assert.ok(await toggle.isDisabled());
+ const variables=page.locator(".bzAuthEmailVariables");assert.equal(await variables.locator(".bzAuthEmailVariable").count(),4);
+ assert.deepEqual(await variables.locator(".bzAuthEmailVariable code").allTextContents(),["%APP_NAME%","%EMAIL%","%LINK%","%ENVIRONMENT%"]);
+ assert.equal(await variables.locator(".bzAuthEmailLogoToken").textContent(),"%LOGO%");
+ assert.ok(await variables.locator("img").evaluate(async img=>{try{await img.decode();return img.naturalWidth>0&&img.naturalHeight>0;}catch{return false;}}));
  const tiles=page.locator(".bzAuthEmailMetric");
  assert.equal(await tiles.count(),4);
  const boxes=await tiles.evaluateAll(es=>es.map(e=>({x:e.offsetLeft,y:e.getBoundingClientRect().y})));
@@ -41,6 +45,7 @@ try{
  await toggle.uncheck();assert.equal(await page.locator(".bzAuthEmailMetric").last().locator("strong").textContent(),"Disabled");assert.equal(await page.locator(".bzAuthEmailPending").textContent(),"Unsaved change · Saved delivery: Enabled");assert.equal(writes,1);
  await page.setViewportSize({width:390,height:850});
  assert.ok(await page.locator(".bzAuthEmailEnvironment").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ assert.ok(await variables.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  const mobileCheckbox=await toggle.boundingBox(),mobileLabel=await page.locator(".bzAuthEmailToggle span").boundingBox();
  assert.ok(mobileCheckbox.x+mobileCheckbox.width<=mobileLabel.x);
  console.log("Email environment desktop/mobile alignment, credential guard, explicit confirmation and persisted delivery status passed.");
