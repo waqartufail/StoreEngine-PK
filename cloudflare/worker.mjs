@@ -1,3 +1,4 @@
+import {instrumentBindings} from "./d1Metrics.mjs";
 import {authEmailSettings,deliverResetEmail,emailEnvironment} from "./authEmail.mjs";
 import {validEmail as validResetEmail} from "../checkout-service/authEmailTemplate.mjs";
 import {portalPasswordReset,resetInput} from "./passwordReset.mjs";
@@ -1315,7 +1316,7 @@ const worker = {
   async fetch(request, env) {
     const started=performance.now();
     const metrics={queries:0,rowsRead:0,rowsWritten:0,sqlMs:0,measured:0};
-    if(env.DB)env={...env,DB:instrumentD1(env.DB,metrics)};
+    if(env.DB)env=instrumentBindings(env,metrics);
     let status=500;
     try {
       const response=await worker.handle(request,env);
@@ -1537,7 +1538,8 @@ const worker = {
     } catch (e) {
       const quotaExhausted=/D1_ERROR:.*(?:daily row (?:read|write) limit|daily.*quota)/i.test(String(e?.message||""));
       const status = quotaExhausted?503:Number.isInteger(e.status) ? e.status : 500;
-      if (status === 500||quotaExhausted) console.error("StoreEngine Worker failure:", e?.message || e);
+      if(quotaExhausted) console.error("D1 daily capacity reached");
+      else if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
       const headers = cors(origin, allowed);
       if(env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev")headers.set("X-Buildzy-Environment","dev");else if(env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa")headers.set("X-Buildzy-Environment","qa");
       if(quotaExhausted){headers.set("Retry-After",String(Math.max(1,Math.ceil((Math.floor(Date.now()/86400000)*86400000+86400000-Date.now())/1000))));headers.set("Cache-Control","no-store");}
@@ -1549,11 +1551,4 @@ const worker = {
 
 
 // Request-local D1 counters; no extra SQL or persistent writes.
-function instrumentD1(db,metrics){
- const originals=new WeakMap();
- const record=result=>{const m=result?.meta;if(m){metrics.rowsRead+=Number(m.rows_read)||0;metrics.rowsWritten+=Number(m.rows_written)||0;metrics.sqlMs+=Number(m.duration)||0;metrics.measured++;}return result;};
- const wrap=stmt=>{const proxy=new Proxy(stmt,{get(target,key){const fn=target[key];if(typeof fn!=="function")return fn;if(key==="bind")return (...args)=>wrap(fn.apply(target,args));if(["all","run","raw","first"].includes(key))return async (...args)=>{metrics.queries++;return record(await fn.apply(target,args));};return fn.bind(target);}});originals.set(proxy,stmt);return proxy;};
- return new Proxy(db,{get(target,key){const fn=target[key];if(typeof fn!=="function")return fn;if(key==="prepare")return (...args)=>wrap(fn.apply(target,args));if(key==="batch")return async statements=>{metrics.queries+=statements.length;const results=await fn.call(target,statements.map(x=>originals.get(x)||x));results.forEach(record);return results;};return fn.bind(target);}});
-}
-
 export default worker;

@@ -21,8 +21,8 @@ export async function activeGeneration(db){
  try{return (await db.prepare("SELECT generation FROM partition_mode WHERE id=1").first())?.generation||null;}
  catch(e){if(/no such table/i.test(String(e)))return null;throw e;}
 }
-function decode(rows,scope){
- const selected=rows.filter(r=>r.scope===scope);
+function decode(groups,scope){
+ const selected=groups.get(scope)||[];
  if(!selected.length||selected.some((r,i)=>r.chunk_no!==i))throw Object.assign(Error("Partition incomplete."),{status:503});
  return JSON.parse(selected.map(r=>r.content).join(""));
 }
@@ -37,15 +37,34 @@ export async function readPartition(db,generation,selector=null){
   db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE generation=? AND ("+where+") ORDER BY scope,chunk_no").bind(generation,...args)
  ]);
  if(mode.results[0]?.generation!==generation||!meta.results[0])throw Object.assign(Error("Storage generation changed."),{status:409});
- const rows=chunks.results,global=decode(rows,"global"),summaries=directory.results.map(r=>JSON.parse(r.summary));
- const loaded=new Set(rows.filter(r=>r.scope.startsWith("store:")).map(r=>r.scope));
- const stores=summaries.map(s=>loaded.has("store:"+s.id)?decode(rows,"store:"+s.id):s);
- if(!selector&&stores.some(s=>!loaded.has("store:"+s.id)))throw Object.assign(Error("Store partition missing."),{status:503});
- if(selector&&!selector.summaryOnly){
-  const target=selector.id!=null?summaries.find(s=>s.id===selector.id):summaries.find(s=>s.slug===selector.slug||(s.slugAliases||[]).includes(selector.slug));
-  if(target&&!loaded.has("store:"+target.id))throw Object.assign(Error("Store partition missing."),{status:503});
+ // Group once so full backups do not rescan every chunk for every tenant.
+ const groups=new Map();
+ for(const row of chunks.results){
+  if(!groups.has(row.scope))groups.set(row.scope,[]);
+  groups.get(row.scope).push(row);
  }
- return {data:{...global,stores},revision:meta.results[0].revision,generation,loadedIds:stores.filter(s=>loaded.has("store:"+s.id)).map(s=>s.id)};
+ const global=decode(groups,"global"),loadedIds=[];
+ const invalid=()=>{throw Object.assign(Error("Store partition identity mismatch."),{status:503});};
+ const stores=directory.results.map(({store_id,summary})=>{
+  const entry=JSON.parse(summary);
+  if(entry?.id!==store_id)invalid();
+  const scope="store:"+store_id;
+  const wanted=!selector || (selector.slug
+   ? entry.slug===selector.slug || (entry.slugAliases||[]).includes(selector.slug)
+   : selector.id!=null && String(selector.id)===String(store_id));
+  if(!groups.has(scope)){
+   if(wanted)throw Object.assign(Error("Store partition missing."),{status:503});
+   return entry;
+  }
+  if(!wanted)invalid();
+  const store=decode(groups,scope);
+  if(store?.id!==store_id)invalid();
+  if(selector?.slug && store.slug!==selector.slug && !(store.slugAliases||[]).includes(selector.slug))invalid();
+  loadedIds.push(store_id);
+  return store;
+ });
+ if(groups.size!==loadedIds.length+1)invalid();
+ return {data:{...global,stores},revision:meta.results[0].revision,generation,loadedIds};
 }
 export function partitionWriteStatements(db,generation,revision,state,split,loadedIds=null){
  const token=crypto.randomUUID();
@@ -77,7 +96,9 @@ export function partitionWriteStatements(db,generation,revision,state,split,load
  return statements;
 }
 export async function writePartition(db,snapshot,state,split,extra=[]){
- try{await db.batch([...partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null),...extra]);}
+ const statements=[...partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null),...extra];
+ if(statements.length>40)throw Object.assign(Error("Partition write too large."),{status:413});
+ try{await db.batch(statements);}
  catch(e){if(/workspace_conflict/.test(String(e)))throw Object.assign(Error("The workspace changed concurrently."),{status:409});throw e;}
 }
 

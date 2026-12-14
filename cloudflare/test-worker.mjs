@@ -1436,6 +1436,36 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
 }
 
 {
+ const {instrumentBindings}=await import("./d1Metrics.mjs");
+ const {assertTenantAvailable}=await import("./tenantMaintenance.mjs");
+ const {initPublicApi}=await import("./publicApi.mjs");
+ const DB=new TestD1();
+ const request=db=>{
+  const metrics={queries:0,rowsRead:0,rowsWritten:0,sqlMs:0,measured:0};
+  return {db:instrumentBindings({DB:db},metrics).DB,metrics};
+ };
+ const cold=request(DB);
+ await assertTenantAvailable(cold.db,1);
+ await initPublicApi(cold.db);
+ assert.equal(cold.metrics.queries,9);
+ DB.db.exec("INSERT INTO tenant_maintenance VALUES(1,1,1,'test','test',1)");
+ const warm=request(DB);
+ await initPublicApi(warm.db);
+ await assert.rejects(()=>assertTenantAvailable(warm.db,1),{status:503});
+ await assertTenantAvailable(warm.db,2);
+ assert.equal(warm.metrics.queries,2);
+ assert.equal(cold.metrics.queries,9);
+ const separate=request(new TestD1());
+ await assertTenantAvailable(separate.db,1);
+ assert.equal(separate.metrics.queries,4);
+ const retry=new TestD1(),batch=retry.batch.bind(retry);
+ retry.batch=async()=>{throw Error("temporary failure");};
+ await assert.rejects(()=>assertTenantAvailable(request(retry).db,1),/temporary failure/);
+ retry.batch=batch;
+ await assertTenantAvailable(request(retry).db,1);
+}
+
+{
  const {ensureDatabaseIndexes,indexDefinitions}=await import("./database-indexes.mjs");
  const db=new TestD1();
  db.db.exec(await readFile(new URL("./schema.sql",import.meta.url),"utf8"));
@@ -1473,6 +1503,25 @@ console.log("Cloudflare StoreEngine adapter: health, auth, concurrency, idempote
  assert.equal(await activeGeneration(db),gen);
  assert.deepEqual((await readPartition(db,gen)).data,source);
  const directory=await readPartition(db,gen,{summaryOnly:true});assert.equal(directory.data.stores[0].products,undefined);
+ // Damaged tenant mappings must never load another tenant's store data.
+ for(const sql of [
+  "UPDATE partition_slugs SET store_id=2 WHERE slug='old-alpha'",
+  "UPDATE partition_directory SET summary=json_set(summary,'$.id',2) WHERE store_id=1",
+  "UPDATE partition_chunks SET content=json_set(content,'$.id',2) WHERE scope='store:1'",
+  "UPDATE partition_chunks SET content=json_set(content,'$.slugAliases',json('[]')) WHERE scope='store:1'"
+ ]){
+  db.db.exec(sql);
+  await assert.rejects(()=>readPartition(db,gen,{slug:"old-alpha"}),{status:503});
+  db.db.exec("UPDATE partition_slugs SET store_id=1 WHERE slug='old-alpha'");
+  const part=partitionParts(source,split)[1];
+  db.db.prepare("UPDATE partition_directory SET summary=? WHERE store_id=1").run(JSON.stringify(part.summary));
+  db.db.prepare("UPDATE partition_chunks SET content=? WHERE scope='store:1'").run(part.chunks[0]);
+ }
+ const limited=await readPartition(db,gen,{id:1});
+ await assert.rejects(()=>writePartition(db,{...limited,scoped:true},limited.data,split,
+  Array(40).fill(db.prepare("DELETE FROM partition_directory"))),{status:413});
+ assert.equal((await readPartition(db,gen)).revision,limited.revision);
+ assert.deepEqual((await readPartition(db,gen)).data,source);
  const a=await readPartition(db,gen,{slug:"old-alpha"});a.scoped=true;
  assert.deepEqual(a.loadedIds,[1]);assert.equal(a.data.stores[1].products,undefined);
  const stale=await readPartition(db,gen,{id:1});stale.scoped=true;

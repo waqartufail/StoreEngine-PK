@@ -1,3 +1,4 @@
+import {bindingKey} from "./d1Metrics.mjs";
 // DEV-only publisher sandbox transfers. Never mark a settlement Paid.
 import {sandboxRuntime} from "./paymentAdapters.mjs";
 import {payoutAdapter} from "./payoutAdapters.mjs";
@@ -11,7 +12,7 @@ const schema=[
  "CREATE TABLE IF NOT EXISTS app_market_test_transfers(id TEXT PRIMARY KEY,install_id TEXT NOT NULL UNIQUE,store_id INTEGER NOT NULL,publisher_store_id INTEGER NOT NULL,amount INTEGER NOT NULL,destination TEXT NOT NULL,destination_revision INTEGER NOT NULL,status TEXT NOT NULL,reference TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL)",
  "CREATE INDEX IF NOT EXISTS app_market_test_due ON app_market_test_transfers(status,updated_at)"];
 const initialized=new WeakSet();
-async function init(db){if(initialized.has(db))return;await initMarketplace(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+async function init(db){if(initialized.has(bindingKey(db)))return;await initMarketplace(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(bindingKey(db));}
 export async function marketplaceTestPayouts(env,method,b={},now=Date.now()){
  const db=env.DB;await init(db);
  if(method==="GET"){const destinations=(await db.prepare("SELECT * FROM app_market_test_destinations ORDER BY updated_at DESC LIMIT 200").all()).results,transfers=(await db.prepare("SELECT * FROM app_market_test_transfers ORDER BY updated_at DESC LIMIT 200").all()).results,settlements=(await db.prepare("SELECT install_id,publisher_store_id,publisher_amount,status FROM app_market_settlements WHERE status='Payable' AND publisher_amount>0 ORDER BY updated_at DESC LIMIT 200").all()).results;return {available:available(env),destinations,transfers,settlements};}

@@ -1,3 +1,4 @@
+import {bindingKey} from "./d1Metrics.mjs";
 // Production-only Stripe Connect publisher disbursement. Never infer a bank payment from a transfer.
 import {productionMarketplace} from "./marketplaceSubscriptions.mjs";
 import {initMarketplace} from "./appMarketplace.mjs";
@@ -10,7 +11,7 @@ const schema=[
 "CREATE TABLE IF NOT EXISTS app_market_live_payouts(id TEXT PRIMARY KEY,settlement_id TEXT NOT NULL UNIQUE,store_id INTEGER NOT NULL,publisher_store_id INTEGER NOT NULL,amount INTEGER NOT NULL,account TEXT NOT NULL,bank TEXT NOT NULL,destination_revision INTEGER NOT NULL,settlement_revision INTEGER NOT NULL,status TEXT NOT NULL,transfer_id TEXT UNIQUE,payout_id TEXT UNIQUE,error TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL)",
 "CREATE INDEX IF NOT EXISTS app_market_live_payout_due ON app_market_live_payouts(status,updated_at)"];
 const initialized=new WeakSet();
-async function init(db){if(initialized.has(db))return;await initMarketplace(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+async function init(db){if(initialized.has(bindingKey(db)))return;await initMarketplace(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(bindingKey(db));}
 async function stripe(env,fetcher,path,{account,body,idempotency}={}){
  if(!enabled(env))fail("Production payout provider disabled.",503);
  const response=await fetcher("https://api.stripe.com/v1/"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+env.MARKETPLACE_STRIPE_LIVE_SECRET,Accept:"application/json",...(account?{"Stripe-Account":account}:{}),...(body?{"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":idempotency}:{})},...(body?{body:new URLSearchParams(body)}:{}),redirect:"error",signal:AbortSignal.timeout(12000)});

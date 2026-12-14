@@ -1,3 +1,4 @@
+import {bindingKey} from "./d1Metrics.mjs";
 import {assertMarketplaceGrant,marketplaceAppStates} from "./appMarketplace.mjs";
 // Private developer applications. Explicit merchant consent and PKCE S256.
 // Only hashed authorization codes/tokens are persisted. No cross-tenant grants.
@@ -19,7 +20,7 @@ const schema=[
 "CREATE TABLE IF NOT EXISTS developer_app_audit(id TEXT PRIMARY KEY,store_id INTEGER NOT NULL,app_id TEXT NOT NULL,action TEXT NOT NULL,at INTEGER NOT NULL)",
 "CREATE INDEX IF NOT EXISTS developer_app_audit_store ON developer_app_audit(store_id,at DESC)"];
 const initialized=new WeakSet();
-export async function initDeveloperEcosystem(db){if(initialized.has(db))return;await initPublicApi(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+export async function initDeveloperEcosystem(db){if(initialized.has(bindingKey(db)))return;await initPublicApi(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(bindingKey(db));}
 const publicRow=r=>({id:r.id,redirectUri:r.redirect_uri||"",name:r.name,description:r.description,scopes:JSON.parse(r.scopes),enabled:r.enabled===1,revision:r.revision,createdAt:r.created_at,updatedAt:r.updated_at,authorizationPending:!!r.code_hash&&r.code_expires>Date.now(),tokenExpiresAt:r.revoked_at?null:r.expires_at||null,refreshExpiresAt:r.revoked_at?null:r.refresh_expires_at||null});
 const audit=(db,store,id,action,now)=>db.prepare("INSERT INTO developer_app_audit(id,store_id,app_id,action,at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),store,id,action,now);
 const cleanup=(db,id,now)=>db.prepare("DELETE FROM developer_app_audit WHERE store_id=? AND (at<? OR id IN (SELECT id FROM developer_app_audit WHERE store_id=? ORDER BY at DESC,id DESC LIMIT -1 OFFSET 500))").bind(id,now-30*86400000,id);

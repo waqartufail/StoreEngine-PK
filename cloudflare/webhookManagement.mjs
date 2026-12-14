@@ -1,3 +1,4 @@
+import {bindingKey} from "./d1Metrics.mjs";
 // DEV-099 outbound webhooks. Durable outbox committed with normal commerce writes.
 // Never call tenant-controlled URLs except exact platform-approved HTTPS origins.
 import {availableStock} from "../checkout-service/engine.mjs";
@@ -16,7 +17,7 @@ const ddl=[
  "CREATE INDEX IF NOT EXISTS webhook_deliveries_store ON webhook_deliveries(store_id,created_at DESC)",
  "CREATE INDEX IF NOT EXISTS webhook_attempts_store ON webhook_attempts(store_id,at DESC)"];
 const initialized=new WeakSet();
-export async function initWebhooks(db){if(initialized.has(db))return;await db.batch(ddl.map(s=>db.prepare(s)));initialized.add(db);}
+export async function initWebhooks(db){if(initialized.has(bindingKey(db)))return;await db.batch(ddl.map(s=>db.prepare(s)));initialized.add(bindingKey(db));}
 const missing=e=>/no such table/i.test(String(e?.message||e));
 export function approvedWebhookOrigins(env){return [...new Set(String(env.WEBHOOK_ALLOWED_ORIGINS||"").split(",").map(s=>s.trim()).filter(s=>{try{const u=new URL(s);return u.protocol==="https:"&&u.origin===s&&!u.port&&!u.username&&!u.password&&/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/.test(u.hostname)&&!/(?:^|\.)(?:localhost|local|internal|test|invalid|example|onion)$/.test(u.hostname);}catch{return false;}}))];}
 export function validateWebhookUrl(env,value){if(typeof value!=="string"||value.length>1500)fail("Enter an approved HTTPS endpoint.");let u;try{u=new URL(value);}catch{fail("Enter an approved HTTPS endpoint.");}if(!approvedWebhookOrigins(env).includes(u.origin)||u.origin===env.PAGES_ORIGIN||u.hostname===env.CUSTOM_DOMAIN_API_HOST||u.username||u.password||u.hash||u.search||u.port)fail("Webhook origin must be explicitly approved by Executive. URL queries and fragments are not allowed.",403);return u.href;}
