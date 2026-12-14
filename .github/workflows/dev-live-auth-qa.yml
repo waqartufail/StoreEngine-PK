@@ -1,19 +1,20 @@
 name: Buildzy DEV Live Authentication QA
 on:
   workflow_dispatch:
-  push:
-    branches: [dev]
-    paths:
-      - 'frontend/tests/devLiveAuthQA.mjs'
-      - '.github/workflows/dev-live-auth-qa.yml'
+    inputs:
+      use_live_quota:
+        description: "Run against deployed services and consume shared D1 quota"
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: buildzy-dev-live-auth-qa
+  group: buildzy-manual-live-qa
   cancel-in-progress: false
 jobs:
   live-auth:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' && inputs.use_live_quota
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:
