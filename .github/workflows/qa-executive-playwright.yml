@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -21,6 +21,15 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
       - run: npx playwright install --with-deps chromium
+      - name: Check authentication configuration (presence only)
+        env:
+          QA_EXEC_STORAGE_STATE: ${{ secrets.QA_EXEC_STORAGE_STATE }}
+          QA_EXEC_EMAIL: ${{ secrets.QA_EXEC_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.QA_EXEC_PASSWORD }}
+        run: |
+          for key in QA_EXEC_STORAGE_STATE QA_EXEC_EMAIL QA_EXEC_PASSWORD; do
+            if [[ -n "${!key}" ]]; then echo "$key configured"; else echo "$key missing"; fi
+          done
       - name: Execute targeted QA test
         env:
           QA_EXEC_STORAGE_STATE: ${{ secrets.QA_EXEC_STORAGE_STATE }}
