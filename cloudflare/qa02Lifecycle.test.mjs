@@ -149,8 +149,8 @@ test("X02 missing and invalid credentials, IDs and mutations do not change store
   const merchant=await x.login("a");assert.equal(merchant.code,200);
   assert.equal((await x.api("/owner/stores","GET",undefined,merchant.data.token)).code,401);
   assert.equal((await x.api("/owner/stores/2","PUT",{action:"Suspend"},merchant.data.token)).code,401);
-  for(const id of ["0","99999","-1","abc","1.2","9007199254740992"]){
-   const response=await x.api("/owner/stores/"+id,"PUT",{action:"Suspend"},x.executive);assert.equal(response.code,404,id);
+  for(const [id,expected] of [["0",400],["99999",404],["-1",404],["abc",404],["1.2",404],["9007199254740992",400]]){
+   const response=await x.api("/owner/stores/"+id,"PUT",{action:"Suspend"},x.executive);assert.equal(response.code,expected,id);
   }
   for(const body of [{},{action:"Unknown"},{action:"Set plan"},{action:"Set plan",plan:"bad"}]){
    const response=await x.api("/owner/stores/1","PUT",body,x.executive);assert.equal(response.code,400);
@@ -165,7 +165,7 @@ test("X03 exact expiry boundary and ID limits",async()=>{
  const fixed=Date.UTC(2030,0,1),original=Date.now;
  try{Date.now=()=>fixed;for(const delta of [-1,0,1])assert.equal(active({status:"Active",planSelectionRequired:false,expiresAt:new Date(fixed+delta).toISOString()}),delta>0);assert.equal(active({status:"Inactive",expiresAt:null}),false);assert.equal(active({status:"Active",planSelectionRequired:true,expiresAt:null}),false);}finally{Date.now=original;}
  const x=await setup();try{
-  assert.equal((await x.api("/owner/stores/0","PUT",{action:"Suspend"},x.executive)).code,404);
+  assert.equal((await x.api("/owner/stores/0","PUT",{action:"Suspend"},x.executive)).code,400);
   assert.equal((await x.api("/owner/stores/9007199254740991","PUT",{action:"Suspend"},x.executive)).code,404);
   assert.equal((await x.current()).status,"Active");
   report("X03","exact expiry -1/0/+1ms and zero/max-safe unknown ID denied");
