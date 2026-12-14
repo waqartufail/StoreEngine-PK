@@ -1314,6 +1314,8 @@ const worker = {
   async scheduled(controller,env,ctx){if(env.DB){const cutover=await readCutover(env.DB);if(isFrozen(cutover))return;env=await routedEnvironment(env,cutover);}if(controller.cron==="2-59/5 * * * *"){if(env.DB)ctx.waitUntil(runMarketplaceLivePayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace dedicated payout maintenance failed")));return;}ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(runMarketplaceLivePayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace live payout maintenance failed")));if(env.DB)ctx.waitUntil(runMarketplaceTestPayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-test-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace sandbox transfer maintenance failed")));if(env.DB)ctx.waitUntil(runWebhookDeliveries(env,{load:async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)});return active(snap?.data.stores.find(s=>s.id===Number(id)));},guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"webhook",fn,{skip:true})}).catch(()=>console.error("Webhook delivery maintenance failed")));if(env.DB)ctx.waitUntil(runMobilePush(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)});const shop=snap?.data.stores.find(s=>s.id===Number(id));return shop&&active(shop)?shop:null;}).catch(()=>console.error("Mobile push maintenance failed")));if(env.DB&&env.WORKSPACE_BACKUPS)ctx.waitUntil(cleanupRecoveryCandidates(env).then(()=>runScheduledBackups(env,readWorkspace)).catch(()=>console.error("Workspace backup or recovery cleanup failed")));if(env.DB)ctx.waitUntil(runCommerceMaintenance(env).catch(e=>console.error("Commerce maintenance",e.message)));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;},(id,fn)=>withTenantOperation(env.DB,Number(id),"marketing",fn,{skip:true})).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id}),(id,fn)=>withTenantOperation(env.DB,Number(id),"design",fn,{skip:true})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     const started=performance.now();
+    const metrics={queries:0,rowsRead:0,rowsWritten:0,sqlMs:0,measured:0};
+    if(env.DB)env={...env,DB:instrumentD1(env.DB,metrics)};
     let status=500;
     try {
       const response=await worker.handle(request,env);
@@ -1323,7 +1325,7 @@ const worker = {
       const path=new URL(request.url).pathname;
       const route=path.replace(/^\/api\/stores\/[^/]+/,"/api/stores/:store").replace(/\/[0-9]+(?=\/|$)/g,"/:id");
       if(/^\/api\/(admin|owner|stores)(\/|$)/.test(route)||route==="/api/auth/password-reset"||route==="/health"){
-        console.log("BUILDZY_API_PERFORMANCE",JSON.stringify({method:request.method,route:route.split("/").slice(0,5).join("/"),status,wallMs:Math.round(performance.now()-started)}));
+        console.log("BUILDZY_API_PERFORMANCE",JSON.stringify({method:request.method,route:route.split("/").slice(0,5).join("/"),status,wallMs:Math.round(performance.now()-started),...metrics,unmeasuredQueries:metrics.queries-metrics.measured}));
       }
     }
   },
@@ -1544,5 +1546,14 @@ const worker = {
     }finally{if(tenantLease)try{await releaseTenantOperation(leaseDb,tenantLease);}catch(e){console.error("Tenant operation lease release failed",e.message);}}
   },
 };
+
+
+// Request-local D1 counters; no extra SQL or persistent writes.
+function instrumentD1(db,metrics){
+ const originals=new WeakMap();
+ const record=result=>{const m=result?.meta;if(m){metrics.rowsRead+=Number(m.rows_read)||0;metrics.rowsWritten+=Number(m.rows_written)||0;metrics.sqlMs+=Number(m.duration)||0;metrics.measured++;}return result;};
+ const wrap=stmt=>{const proxy=new Proxy(stmt,{get(target,key){const fn=target[key];if(typeof fn!=="function")return fn;if(key==="bind")return (...args)=>wrap(fn.apply(target,args));if(["all","run","raw","first"].includes(key))return async (...args)=>{metrics.queries++;return record(await fn.apply(target,args));};return fn.bind(target);}});originals.set(proxy,stmt);return proxy;};
+ return new Proxy(db,{get(target,key){const fn=target[key];if(typeof fn!=="function")return fn;if(key==="prepare")return (...args)=>wrap(fn.apply(target,args));if(key==="batch")return async statements=>{metrics.queries+=statements.length;const results=await fn.call(target,statements.map(x=>originals.get(x)||x));results.forEach(record);return results;};return fn.bind(target);}});
+}
 
 export default worker;
