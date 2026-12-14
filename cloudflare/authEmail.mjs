@@ -61,7 +61,14 @@ export async function deliverResetEmail(env,email,{fetcher=fetch,generate=genera
   const content=renderResetTemplate(config,{email,link,environment});stage="RESEND_SUBMISSION";diagnostic(env,"RESEND_REQUEST_STARTED");
   const response=await fetcher("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env.BUILDZY_AUTH_EMAIL_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:config.senderName+" <"+config.senderEmail+">",to:[email],subject:content.subject,html:content.html,...(content.html.includes("cid:"+brandLogoContentId)?{attachments:[{filename:"buildzy-logo.png",content:brandLogoPng,content_type:"image/png",content_id:brandLogoContentId}]}:{})}),signal:AbortSignal.timeout(8000)});
   diagnostic(env,"RESEND_RESPONSE",{status:response.status,ok:response.ok});
-  if(!response.ok)throw Error("Email provider unavailable");
+  if(!response.ok){
+   const error=await response.json().catch(()=>({}));
+   const name=typeof error?.name==="string"&&/^[a-z_]{1,64}$/.test(error.name)?error.name:"unknown";
+   const message=typeof error?.message==="string"?error.message.toLowerCase():"";
+   const reason=/testing emails|only send.*your own|verify a domain/.test(message)?"testing_sender_restriction":/domain.*not verified|verify.*domain/.test(message)?"domain_not_verified":/api key|permission|restricted/.test(message)?"api_key_permission":/sender|from address/.test(message)?"sender_restriction":"unclassified";
+   diagnostic(env,"RESEND_REJECTION",{status:response.status,name,reason});
+   throw Error("Email provider unavailable");
+  }
  }catch{diagnostic(env,"RESET_PROCESS_FAILED",{stage});console.warn("Buildzy authentication email request not delivered.");}
  return {message:genericResetMessage};
 }
