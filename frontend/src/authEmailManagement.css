@@ -40,3 +40,7 @@
 .bzAuthEmailManagement .bzAuthEmailLogoToken{margin-left:auto;padding:6px 9px;background:var(--soft);border:1px solid var(--line);border-radius:7px;flex-shrink:0}
 @media(max-width:1100px){.bzAuthEmailManagement .bzAuthEmailVariableGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.bzAuthEmailManagement .bzAuthEmailLogoOption{flex-wrap:wrap;gap:8px}.bzAuthEmailManagement .bzAuthEmailLogoOption>div:nth-child(2){flex:1;min-width:0}.bzAuthEmailManagement .bzAuthEmailLogoToken{margin-left:0}.bzAuthEmailManagement .bzAuthEmailVariables{padding:10px}}
+
+.bzAuthEmailManagement .bzAuthEmailValue{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0}
+.bzAuthEmailManagement .bzAuthEmailValue>svg{flex:0 0 auto;margin-left:auto}
+.bzAuthEmailManagement .bzAuthEmailStatus[data-state=off] svg{color:#dc2626}
