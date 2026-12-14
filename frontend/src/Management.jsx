@@ -1,3 +1,4 @@
+import {clearExecutiveNavigation} from "./executiveNavigation.mjs";
 import PaymentIdentity from "./PaymentIdentity";
 import {featureAllowed} from "../../checkout-service/packageFeatures.mjs";
 import {adminTabLabels as tabs,adminMenuGroups,studioTabs,navigationAllowed,channelPage,paymentPage} from "../../checkout-service/packageNavigation.mjs";
@@ -356,6 +357,7 @@ export function Admin({ settings, refresh, logout }) {
     </>
   );
 }
+function resetExecutiveNavigation(role){if(role==="owner")try{clearExecutiveNavigation(window.sessionStorage);}catch{}}
 export function AccountPortal({ role, Dashboard }) {
   const [session, set] = useState(null),
     [ready, mark] = useState(false),
@@ -390,6 +392,7 @@ export function AccountPortal({ role, Dashboard }) {
   useEffect(() => {
     const lost = (e) => {
       if(role==="admin")rememberAdminBrand(null);
+      resetExecutiveNavigation(role);
       set(null);
       explain(e.detail);
     };
@@ -415,6 +418,7 @@ export function AccountPortal({ role, Dashboard }) {
     try {
       await api("/auth/" + role + "/logout", "POST");
       if(role==="admin")rememberAdminBrand(null);
+      resetExecutiveNavigation(role);
       set(null);
       explain("Signed out.");
     } catch (e) {
@@ -423,6 +427,7 @@ export function AccountPortal({ role, Dashboard }) {
   }
   if (!ready) return <PortalLoading role={role} theme={executiveTheme} merchant={role==="admin"?cachedAdminBrand():null}/>;
   if (!session) return <LoginPage role={role} theme={role==="owner"?executiveTheme:cachedAdminBrand()?.theme} reason={reason} onLogin={async () => {
+    resetExecutiveNavigation(role);
     if (role === "admin") {
       if(new URLSearchParams(location.search).has("subscriptionPayment")){setTabLocation("plans");}else if(new URLSearchParams(location.search).get("developer_auth")==="1"){setTabLocation("developerCenter");}else{if (!local && currentPath() !== "/admin") { location.replace("/admin#dashboard"); return; }
       setTabLocation("dashboard");}
