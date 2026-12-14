@@ -226,4 +226,23 @@ test("T03-PARTITION 22-store Executive lifecycle survives original full-write gu
   report("T03-PARTITION","22 stores; original full write exceeds 40 statements; scoped suspend/resume succeeds, other tenant chunks and directories byte-for-byte unchanged, sessions and public catalog enforced");
  }finally{x.db.db.close();}
 });
+test("T02/T04/T05-PARTITION single-tenant activation, plan and deletion in 22-store workspace",async()=>{
+ const x=await setup({status:"Pending",plan:"",expiresAt:null,tierOnboarding:false,tierTrialUsed:false,planSelectionRequired:true},true),gen="qa02-large-partition";
+ try{
+  const otherRows=()=>["partition_chunks","partition_directory","partition_slugs"].map(table=>x.db.db.prepare("SELECT * FROM "+table+" WHERE generation=? AND "+(table==="partition_chunks"?"scope LIKE 'store:%' AND scope<>'store:1'":"store_id<>1")+" ORDER BY "+(table==="partition_chunks"?"scope,chunk_no":table==="partition_slugs"?"slug":"store_id")).all(gen));
+  const before=otherRows();
+  assert.equal((await x.api("/stores/qa02-alpha")).code,404);
+  assert.equal((await x.update("Activate","Launch")).code,204);assert.equal((await x.current()).status,"Active");assert.equal((await x.current()).plan,"Launch");
+  const admin=await x.login("a");assert.equal(admin.code,200);assert.equal((await x.api("/stores/qa02-alpha")).code,200);
+  const changed=await x.update("Set plan","Momentum");assert.equal(changed.code,204,JSON.stringify(changed.data));const row=await x.current();assert.equal(row.plan,"Momentum");assert.ok(Math.abs(Date.parse(row.expiresAt)-(Date.now()+30*86400000))<60000);
+  assert.equal((await x.remove()).code,409);assert.equal((await x.update("Suspend")).code,204);
+  assert.equal((await x.remove({action:"Delete",confirmationName:x.a.name,confirmationSlug:"wrong"})).code,409);
+  assert.deepEqual(otherRows(),before);
+  const deleted=await x.remove();assert.equal(deleted.code,200,JSON.stringify(deleted.data));assert.equal(deleted.data.deletedStoreId,1);
+  assert.equal((await x.rows()).length,21);assert.equal((await x.api("/stores/qa02-alpha")).code,404);assert.equal((await x.api("/admin/settings","GET",undefined,admin.data.token)).code,401);
+  assert.equal((await x.api("/stores/qa02-beta")).code,200);assert.deepEqual(otherRows(),before);
+  assert.equal((await readPartition(x.db,gen)).data.stores.some(s=>s.id===1),false);
+  report("T02/T04/T05-PARTITION","22-store activation, plan assignment, exact confirmation and scoped deletion succeeded; other partition content, directory and slug rows unchanged");
+ }finally{x.db.db.close();}
+});
 test.after(()=>{globalThis.fetch=realFetch;});
