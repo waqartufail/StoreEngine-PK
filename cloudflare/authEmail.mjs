@@ -9,7 +9,8 @@ export function emailEnvironment(env){
 const checkEnv=env=>{const name=emailEnvironment(env);if(!name)fail("Email management is unavailable in this environment.",404);return name;};
 async function init(db){await db.prepare("CREATE TABLE IF NOT EXISTS auth_email_config (environment TEXT PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)").run();}
 function providerConfig(v){
- const firebaseEnabled=v.firebaseEnabled===true,resendEnabled=typeof v.resendEnabled==="boolean"?v.resendEnabled:v.enabled===true;
+ const both=v.firebaseEnabled===true&&v.resendEnabled===true;
+ const firebaseEnabled=v.firebaseEnabled===true&&(!both||v.primaryProvider!=="resend"),resendEnabled=(typeof v.resendEnabled==="boolean"?v.resendEnabled:v.enabled===true)&&!firebaseEnabled;
  const primaryProvider=firebaseEnabled&&resendEnabled?(v.primaryProvider==="resend"?"resend":"firebase"):firebaseEnabled?"firebase":resendEnabled?"resend":"none";
  return { ...validateTemplate({...v,enabled:resendEnabled}),enabled:firebaseEnabled||resendEnabled,firebaseEnabled,resendEnabled,primaryProvider };
 }
@@ -32,6 +33,7 @@ function serviceAccount(env){
 export async function authEmailSettings(env,method,b={}){
  const environment=checkEnv(env),current=await read(env),ready=!!serviceAccount(env)&&!!env.BUILDZY_AUTH_EMAIL_API_KEY;
  if(method==="PUT"){
+  if(b.firebaseEnabled===true&&b.resendEnabled===true)fail("Enable only one email provider at a time.");
   const config=providerConfig(b);
   if(config.resendEnabled&&!ready)fail("Configure Firebase service account and email provider secrets before enabling delivery.",409);
   if(b.revision!==current.revision)fail("Email template changed. Refresh before saving.",409);
