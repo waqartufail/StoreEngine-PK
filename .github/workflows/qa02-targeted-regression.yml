@@ -1,0 +1,29 @@
+name: Buildzy QA-02 targeted regression
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'frontend/tests/qa02ExecutiveStores.mjs'
+      - '.github/workflows/qa02-targeted-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - name: Run all five independent QA-02 browser cases
+        run: node tests/qa02ExecutiveStores.mjs
