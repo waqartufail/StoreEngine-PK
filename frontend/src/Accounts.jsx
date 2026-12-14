@@ -1,5 +1,6 @@
 const requiresEmailVerificationForEmailManagement=()=>!["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"].includes(globalThis.location?.hostname);
 import AuthEmailManagement from "./AuthEmailManagement";
+import {readExecutiveNavigation,saveExecutiveNavigation} from "./executiveNavigation.mjs";
 import PortalGoogleLogin from "./PortalGoogleLogin";
 import PasswordRecovery from "./PasswordRecovery";
 import WorkspaceHelp from "./WorkspaceHelp";
@@ -183,7 +184,8 @@ function StoreSummary({store:s}){
  {s.requestedPlan&&<div className="executiveStoreRequest">Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}{s.requestedPayment&&<small>Payment · {s.requestedPayment.label} · Ref: {s.requestedPayment.reference} · Submitted {format(s.requestedPayment.requestedAt)}</small>}</div>}</div>;
 }
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
-  const [page,setPage]=useState("Approvals");
+  const [initialNavigation]=useState(()=>{try{return readExecutiveNavigation(window.sessionStorage,!requiresEmailVerificationForEmailManagement());}catch{return {page:"Approvals",storeId:null};}});
+  const [page,setPage]=useState(initialNavigation.page);
   const [executiveAccess,setExecutiveAccess]=useState(null);
   useEffect(()=>{let live=true;const read=()=>api("/owner/access").then(v=>{if(live)setExecutiveAccess(v);}).catch(()=>{if(live)setExecutiveAccess(null);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
   const canExecutive=key=>!!executiveAccess&&(executiveAccess.primary||executiveAccess.permissions?.includes(key));
@@ -192,7 +194,8 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const [history,setHistory]=useState([]),[historyNext,setHistoryNext]=useState(null),[historyRole,setHistoryRole]=useState(""),[historyError,setHistoryError]=useState(""),[historyBusy,setHistoryBusy]=useState(false);
   async function readHistory(role=historyRole,before=null){setHistoryBusy(true);setHistoryError("");try{const q=new URLSearchParams({role});if(before)q.set("before",String(before));const v=await api("/owner/activity-history?"+q);setHistory(old=>before?[...old,...v.rows]:v.rows);setHistoryNext(v.next);}catch(e){setHistoryError(e.message);}finally{setHistoryBusy(false);}}
   useEffect(()=>{let live=true;const read=()=>api("/owner/presence").then(v=>{if(live){setDirectory(v);setDirectoryError("");}}).catch(e=>{if(live)setDirectoryError(e.message);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
-  const [storeId,setStoreId]=useState(null);
+  const [storeId,setStoreId]=useState(initialNavigation.storeId);
+  useEffect(()=>{try{saveExecutiveNavigation(window.sessionStorage,{page,storeId},!requiresEmailVerificationForEmailManagement());}catch{}},[page,storeId]);
   const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
   const account=useProfile("owner");
@@ -263,8 +266,9 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   ];
   const sectionPermissions={"Plans & fees":"plans.manage","Payment gateway":"payments.manage","Platform Support":"support.manage","Application Marketplace":"marketplace.review","AI Provider":"ai.manage","User presence":"activity.read"};
   const primarySections=new Set(["Executive accounts","Database Backups","Email Management"]);
-  const canOpenSection=key=>primarySections.has(key)?primaryExecutive:sectionPermissions[key]?canExecutive(sectionPermissions[key]):true;
-  useEffect(()=>{if(executiveAccess&&!canOpenSection(page))setPage("Approvals");},[executiveAccess,page]);
+  const canOpenSection=key=>primarySections.has(key)?primaryExecutive:sectionPermissions[key]?canExecutive(sectionPermissions[key]):key==="Payment methods"?canExecutive("payments.manage"):true;
+  const permittedPage=canOpenSection(page);
+  useEffect(()=>{if(executiveAccess&&!canOpenSection(page)){setPage("Approvals");setStoreId(null);}},[executiveAccess,page]);
   return (
     <div className="executiveShell executiveWorkspace bzWorkspace" data-bz-role="owner" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
       <PortalAtmosphere/>
@@ -290,6 +294,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         <WorkspaceHelp role="owner" screen={page} title={page}
           labels={Object.fromEntries(executiveSections.map(x=>[x.key,x.label]))}
           onNavigate={screen=>{if(screen==="My profile"||executiveSections.some(item=>item.key===screen&&canOpenSection(screen))){setPage(screen);setStoreId(null);setMenuOpen(false);}}}/>
+        {!permittedPage?<p role="status">Checking Executive permissions…</p>:<>
         {page==="My profile" && <Profile account={account}/>}
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
@@ -345,8 +350,9 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                 <button className="remove executiveDelete" disabled={a.busy||!primaryExecutive||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
 
-          </article>:<p>Store unavailable or removed.</p>;})()}</>}
+          </article>:<p>{stores===null?"Loading store details…":"Store unavailable or removed."}</p>;})()}</>}
         </section>}
+        </>}
       </main>
     </div>
   );

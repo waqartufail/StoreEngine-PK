@@ -31,13 +31,14 @@ try{
  await page.getByRole("button",{name:"Refresh saved template"}).click();
  await page.waitForFunction(()=>!document.querySelector(".bzAuthEmailToggle input").disabled);
  await toggle.check();
- assert.equal(await page.locator(".bzAuthEmailPending").textContent(),"Unsaved change");
+ assert.equal(await page.locator(".bzAuthEmailPending").textContent(),"Unsaved change · Saved delivery: Disabled");
  assert.equal(writes,0);
- assert.equal(await page.locator(".bzAuthEmailMetric").last().locator("strong").textContent(),"Disabled");
+ assert.equal(await page.locator(".bzAuthEmailMetric").last().locator("strong").textContent(),"Enabled");
  page.once("dialog",dialog=>dialog.accept());
  await page.getByRole("button",{name:"Save template",exact:true}).click();
- await page.waitForFunction(()=>document.querySelector(".bzAuthEmailMetric:last-child strong").textContent==="Enabled");
+ await page.waitForFunction(()=>document.querySelector(".bzAuthEmailMetric:last-child strong").textContent==="Enabled"&&!document.querySelector(".bzAuthEmailPending")&&document.body.textContent.includes("Email template saved."));
  assert.equal(writes,1);assert.equal(state.enabled,true);
+ await toggle.uncheck();assert.equal(await page.locator(".bzAuthEmailMetric").last().locator("strong").textContent(),"Disabled");assert.equal(await page.locator(".bzAuthEmailPending").textContent(),"Unsaved change · Saved delivery: Enabled");assert.equal(writes,1);
  await page.setViewportSize({width:390,height:850});
  assert.ok(await page.locator(".bzAuthEmailEnvironment").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  const mobileCheckbox=await toggle.boundingBox(),mobileLabel=await page.locator(".bzAuthEmailToggle span").boundingBox();

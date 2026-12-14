@@ -19,11 +19,11 @@ export default function AuthEmailManagement(){
   <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Globe2 size={15} aria-hidden="true"/> Environment</span><strong className="bzAuthEmailEnvBadge">{draft.environment.toUpperCase()}</strong></div>
   <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Mail size={15} aria-hidden="true"/> Email provider</span><strong>{draft.provider}</strong></div>
   <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><ShieldCheck size={15} aria-hidden="true"/> Credentials</span><strong className="bzAuthEmailStatus" data-state={draft.configured?"ready":"missing"}>{draft.configured?<CheckCircle2 size={16} aria-hidden="true"/>:<AlertCircle size={16} aria-hidden="true"/>}{draft.configured?"Configured":"Not configured"}</strong></div>
-  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Power size={15} aria-hidden="true"/> Saved delivery</span><strong className="bzAuthEmailStatus" data-state={saved.enabled?"ready":"off"}>{saved.enabled?"Enabled":"Disabled"}</strong></div>
+  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Power size={15} aria-hidden="true"/> Delivery status</span><strong className="bzAuthEmailStatus" data-state={draft.enabled?"ready":"off"}>{draft.enabled?"Enabled":"Disabled"}</strong></div>
  </div>
  <div className="bzAuthEmailDelivery">
   <label className="bzAuthEmailToggle"><input type="checkbox" checked={draft.enabled} disabled={a.busy||!draft.configured&&!draft.enabled} onChange={e=>change("enabled",e.target.checked)}/><span>Enable password reset email delivery</span></label>
-  {draft.enabled!==saved.enabled&&<span className="bzAuthEmailPending" role="status">Unsaved change</span>}
+  {draft.enabled!==saved.enabled&&<span className="bzAuthEmailPending" role="status">Unsaved change · Saved delivery: {saved.enabled?"Enabled":"Disabled"}</span>}
  </div>
  <p className="bzAuthEmailHint" data-state={draft.configured?"ready":"missing"}>{draft.configured?<ShieldCheck size={17} aria-hidden="true"/>:<AlertCircle size={17} aria-hidden="true"/>}<span>{draft.configured?"Credentials are configured; live delivery is not verified. Save template to apply any delivery change.":"Configure the Firebase service account and Resend API key as Worker secrets, then refresh the saved template. Delivery cannot be enabled until credentials are configured."}</span></p>
  </div>
