@@ -5,6 +5,8 @@ on:
     paths:
       - 'frontend/tests/qa02ExecutiveStores.mjs'
       - '.github/workflows/qa02-targeted-regression.yml'
+      - 'cloudflare/qa02Lifecycle.test.mjs'
+      - 'checkout-service/engine.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,5 +27,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium
+      - name: Run QA-02 lifecycle Worker and SQLite tests
+        run: node --test ../cloudflare/qa02Lifecycle.test.mjs
       - name: Run all five independent QA-02 browser cases
+        if: always()
         run: node tests/qa02ExecutiveStores.mjs

@@ -2377,7 +2377,7 @@ function executiveRoute(state, [, section, arg], method, b) {
     if (b.action !== "Delete" || b.confirmationSlug !== s.slug || b.confirmationName !== s.name)
       fail("Enter the exact store name and store link to permanently delete it.", 409);
     if(s.status==="Active")fail("Suspend the store before permanent deletion.",409);
-    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending")||s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
+    if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending")||(s.subscriptionPayments||[]).some(p=>["creating","pending","review"].includes(p.status))||s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
   }
