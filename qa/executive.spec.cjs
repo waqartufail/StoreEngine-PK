@@ -54,16 +54,19 @@ for (const fault of [503,429,409,'offline','timeout']) {
         injected++;
         if(fault==='offline')return route.abort('internetdisconnected');
         if(fault==='timeout')return route.abort('timedout');
-        return route.fulfill({status:fault,contentType:'application/json',body:JSON.stringify({error:'Simulated QA request failure'})});
+        return route.fulfill({status:fault,contentType:'application/json',body:JSON.stringify({message:'Simulated QA request failure'})});
       });
       await page.reload({waitUntil:'domcontentloaded'});
       await expect.poll(()=>injected,{timeout:15000}).toBeGreaterThan(0);
-      await expect(page.getByText(/failed|unavailable|could not|try again|error|timeout/i).filter({visible:true}).first()).toBeVisible({timeout:20000});
+      const alert=page.locator('.bzExecutiveStoreError[role=alert]');
+      await expect(alert).toBeVisible({timeout:30000});
+      await expect(alert).toContainText('Store data could not be refreshed.');
       await context.unrouteAll({behavior:'wait'});
       const recovery=page.waitForResponse(r=>new URL(r.url()).origin===endpoint.origin && new URL(r.url()).pathname===endpoint.pathname && r.ok(),{timeout:30000});
       await page.reload({waitUntil:'domcontentloaded'});
       await recovery;
-      await expect(page.getByText(/Registered stores/i).first()).toBeVisible();
+      await expect(alert).toHaveCount(0);
+      await expect(page.locator('.executiveStoreCard').first()).toBeVisible({timeout:30000});
     }finally{await context.close();}
   });
 }
