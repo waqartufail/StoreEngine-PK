@@ -18,7 +18,7 @@ async function run(id,fn){
   if(path==="/bundle.js")return route.fulfill({contentType:"application/javascript",body:js});
   if(path==="/bundle.css")return route.fulfill({contentType:"text/css",body:styles});
   if(path.startsWith("/api/")){
-   if(route.request().method()!=="GET"){writes++;const body=route.request().postDataJSON();mutations.push({path,body});if(writeStatus===204&&path==="/api/owner/stores/101"&&["Suspend","Resume","Activate","Set plan","Reject"].includes(body.action)){stores=stores.map(s=>s.id===101?{...s,status:body.action==="Suspend"?"Inactive":body.action==="Reject"?"Rejected":"Active",...(["Activate","Set plan"].includes(body.action)?{plan:body.plan,expiresAt:"2099-02-01T00:00:00Z"}:{})}:s);return route.fulfill({status:204});}if(writeStatus===204&&path==="/api/owner/stores/101"&&body.action==="Delete"){stores=stores.filter(s=>s.id!==101);return route.fulfill({json:{deletedStoreId:101}});}return route.fulfill({status:writeStatus,json:{message:"Fixture mutation rejected "+writeStatus}});}
+   if(route.request().method()!=="GET"){writes++;const body=route.request().postDataJSON();mutations.push({path,body});if(writeStatus===204&&path==="/api/owner/stores/101"&&["Suspend","Resume","Activate","Set plan","Reject"].includes(body.action)){stores=stores.map(s=>s.id===101?{...s,status:body.action==="Suspend"?"Inactive":body.action==="Reject"?"Rejected":"Active",...(["Activate","Set plan"].includes(body.action)?{plan:body.plan,expiresAt:"2099-02-01T00:00:00Z",planSelectionRequired:false}:{})}:s);return route.fulfill({status:204});}if(writeStatus===204&&path==="/api/owner/stores/101"&&body.action==="Delete"){stores=stores.filter(s=>s.id!==101);return route.fulfill({json:{deletedStoreId:101}});}return route.fulfill({status:writeStatus,json:{message:"Fixture mutation rejected "+writeStatus}});}
    if(path==="/api/owner/stores"){if(readDelay)await new Promise(resolve=>setTimeout(resolve,readDelay));if(failRead==="offline")return route.abort("internetdisconnected");return failRead?route.fulfill({status:typeof failRead==="number"?failRead:503,json:{message:"Fixture read unavailable"}}):route.fulfill({json:stores});}
    if(path==="/api/owner/access")return route.fulfill({json:{primary,permissions:primary?["stores.lifecycle"]:[]}});
    if(path==="/api/owner/profile")return route.fulfill({json:{name:"QA actor"}});
@@ -30,7 +30,7 @@ async function run(id,fn){
   }
   return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/bundle.css"><div id="root"></div><script src="/bundle.js"></script>'});
  });
- if(id==="T02-T04-UI"){stores=[{...one,status:"Pending",plan:"",expiresAt:null},two];}
+ if(id==="T02-T04-UI"){stores=[{...one,status:"Active",plan:"",expiresAt:new Date(0).toISOString(),planSelectionRequired:true},two];}
  if(id==="C02"){
   primary=false;
   await page.addInitScript(()=>{const key="buildzy.executive.navigation.v1";if(!sessionStorage.getItem(key))sessionStorage.setItem(key,JSON.stringify({page:"Database Backups",storeId:null}));});
@@ -108,6 +108,7 @@ try{
  });
  await run("T02-T04-UI",async({page,open,getWrites,getStores,setWriteStatus})=>{
   await open();setWriteStatus(204);
+  const detail=page.locator(".executiveStoreDetail");assert.ok((await detail.textContent()).includes("Awaiting plan selection"));assert.ok((await detail.textContent()).includes("Not assigned yet"));assert.equal(await page.getByRole("button",{name:"Set plan",exact:true}).count(),0);
   const plan=page.getByLabel("Approval plan");await plan.selectOption("Launch");
   await page.getByRole("button",{name:"Activate",exact:true}).click();const activate=page.getByRole("dialog",{name:"Activate store?"});await activate.waitFor();assert.ok((await activate.textContent()).includes("Launch"));assert.equal(getWrites(),0);
   await activate.getByRole("button",{name:"Cancel",exact:true}).click();assert.equal(getWrites(),0);

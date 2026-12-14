@@ -245,4 +245,13 @@ test("T02/T04/T05-PARTITION single-tenant activation, plan and deletion in 22-st
   report("T02/T04/T05-PARTITION","22-store activation, plan assignment, exact confirmation and scoped deletion succeeded; other partition content, directory and slug rows unchanged");
  }finally{x.db.db.close();}
 });
+test("T02-ONBOARDING verified registration gate is exposed and activation clears it",async()=>{
+ const x=await setup({status:"Active",plan:"",expiresAt:new Date(0).toISOString(),tierOnboarding:true,tierTrialUsed:false,planSelectionRequired:true},true);
+ try{
+  const row=await x.current();assert.equal(row.planSelectionRequired,true);assert.equal(row.plan,"");assert.equal((await x.api("/stores/qa02-alpha")).code,404);
+  assert.equal((await x.update("Activate","Launch")).code,204);
+  const after=await x.current();assert.equal(after.planSelectionRequired,false);assert.equal(after.plan,"Launch");assert.equal(after.status,"Active");assert.ok(Date.parse(after.expiresAt)>Date.now());assert.equal((await x.api("/stores/qa02-alpha")).code,200);
+  report("T02-ONBOARDING","new verified store gate exposed, activation clears gate, storefront opens");
+ }finally{x.db.db.close();}
+});
 test.after(()=>{globalThis.fetch=realFetch;});

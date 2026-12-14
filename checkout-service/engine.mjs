@@ -2368,6 +2368,7 @@ function executiveRoute(state, [, section, arg], method, b) {
         requestedPlan,
         requestedFee,
         requestedPayment: requestedPayment || null,
+        planSelectionRequired:shop.planSelectionRequired===true,
         businessCountry:businessCountry(shop)
       });}
     );
