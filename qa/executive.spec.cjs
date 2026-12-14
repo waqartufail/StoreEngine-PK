@@ -1,0 +1,67 @@
+const { test, expect } = require('@playwright/test');
+const url = 'https://storeengine-qa-web.pages.dev/executive.html';
+test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+test.setTimeout(120000);
+async function session(browser) {
+  const raw = process.env.QA_EXEC_STORAGE_STATE;
+  const context = await browser.newContext(raw ? {storageState: JSON.parse(raw)} : {});
+  const page = await context.newPage();
+  await page.goto(url);
+  if (!raw) {
+    if (!process.env.QA_EXEC_EMAIL || !process.env.QA_EXEC_PASSWORD) {
+      await context.close();
+      throw new Error('BLOCKED: configure QA Executive test account secrets or storage state');
+    }
+    await page.locator('input[type=email]').fill(process.env.QA_EXEC_EMAIL);
+    await page.locator('input[type=password]').fill(process.env.QA_EXEC_PASSWORD);
+    await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  }
+  await page.getByText(/Registered stores/i).first().waitFor({timeout:45000});
+  return {context,page};
+}
+test('C03 authenticated fixture detail survives reload', async ({browser}) => {
+  const {context,page}=await session(browser);
+  try {
+    const search=page.getByPlaceholder('Store, Admin, email, ID or plan');
+    await search.fill('qa-auth');
+    const fixture=page.getByText(/qa-auth-49156666730-1-qa-verify/i).first();
+    await expect(fixture).toBeVisible();
+    await page.getByText(/View store details/i).first().click();
+    await expect(page.getByText(/Back to stores/i)).toBeVisible();
+    const detail=page.getByText(/qa-auth-/i).first();
+    const before=await detail.innerText();
+    await page.reload({waitUntil:'domcontentloaded'});
+    await expect(page.getByText(/Back to stores/i)).toBeVisible({timeout:45000});
+    await expect(page.getByText(before,{exact:true}).first()).toBeVisible();
+    await page.getByText(/Back to stores/i).click();
+    await expect(search).toHaveValue('qa-auth');
+  } finally {await context.close();}
+});
+for (const fault of [503,429,409,'offline','timeout']) {
+  test('X05 read-only request recovery '+fault,async ({browser})=>{
+    const {context,page}=await session(browser);
+    try {
+      const refresh=page.getByRole('button',{name:'Refresh',exact:true});
+      const isRead=r=>r.method()==='GET' && ['fetch','xhr'].includes(r.resourceType()) && !/google|firebase|identitytoolkit|securetoken/i.test(r.url());
+      const pending=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:20000});
+      await refresh.click();
+      const endpoint=(await pending).url();
+      let injected=0;
+      await page.route(u=>u.href===endpoint,async route=>{
+        if(route.request().method()!=='GET')return route.continue();
+        injected++;
+        if(fault==='offline')return route.abort('internetdisconnected');
+        if(fault==='timeout')return route.abort('timedout');
+        return route.fulfill({status:fault,contentType:'application/json',body:JSON.stringify({error:'Simulated QA request failure'})});
+      });
+      await refresh.click();
+      await expect.poll(()=>injected,{timeout:15000}).toBeGreaterThan(0);
+      await expect(page.getByText(/failed|unavailable|could not|try again|error|timeout/i).filter({visible:true}).first()).toBeVisible({timeout:20000});
+      await page.unrouteAll({behavior:'wait'});
+      const recovery=page.waitForResponse(r=>r.url()===endpoint&&r.ok(),{timeout:30000});
+      await refresh.click();
+      await recovery;
+      await expect(page.getByText(/Registered stores/i).first()).toBeVisible();
+    }finally{await context.close();}
+  });
+}
