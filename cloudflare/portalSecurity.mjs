@@ -1,3 +1,4 @@
+import {ensureSchema} from "./staticCache.mjs";
 import {staffIdFromVersion,isStaffSession} from "../checkout-service/staffAccess.mjs";
 const enc=new TextEncoder(),dec=new TextDecoder(),fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
 const hex=x=>Array.from(new Uint8Array(x),v=>v.toString(16).padStart(2,"0")).join("");
@@ -30,7 +31,7 @@ const accessSchema=[
 "CREATE INDEX IF NOT EXISTS portal_trusted_actor ON portal_trusted_device(actor)",
 "CREATE TABLE IF NOT EXISTS portal_trusted_session (digest TEXT PRIMARY KEY, device_digest TEXT NOT NULL)"
 ];
-export async function initSecurity(db){const exists=await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='portal_security_schema'").first();if(exists){const version=await db.prepare("SELECT version FROM portal_security_schema WHERE id=1").first();if(version?.version===1)return;}await db.batch([...schema,...auditSchema,...accessSchema,"CREATE TABLE IF NOT EXISTS portal_security_schema(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL)","INSERT INTO portal_security_schema VALUES(1,1) ON CONFLICT(id) DO UPDATE SET version=excluded.version"].map(q=>db.prepare(q)));}
+export async function initSecurity(db){return ensureSchema(db,"portal-security",async()=>{const exists=await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='portal_security_schema'").first();if(exists){const version=await db.prepare("SELECT version FROM portal_security_schema WHERE id=1").first();if(version?.version===1)return;}await db.batch([...schema,...auditSchema,...accessSchema,"CREATE TABLE IF NOT EXISTS portal_security_schema(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL)","INSERT INTO portal_security_schema VALUES(1,1) ON CONFLICT(id) DO UPDATE SET version=excluded.version"].map(q=>db.prepare(q)));},{deduplicate:false});}
 export const actorKey=(role,store,version)=>role==="admin"?"admin:"+store+(staffIdFromVersion(version)?":staff:"+staffIdFromVersion(version):""):"executive:"+String(version).toLowerCase();
 async function key(env){const s=env.PORTAL_MFA_ENCRYPTION_SECRET;if(typeof s!=="string"||s.length<32)fail("Two-factor encryption is not configured.",503);return crypto.subtle.importKey("raw",await crypto.subtle.digest("SHA-256",enc.encode(s)),{name:"AES-GCM"},false,["encrypt","decrypt"]);}
 async function seal(env,actor,secret){const iv=crypto.getRandomValues(new Uint8Array(12));return hex(iv)+":"+hex(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(actor)},await key(env),secret));}

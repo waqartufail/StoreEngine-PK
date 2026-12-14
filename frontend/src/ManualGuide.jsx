@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import {manualSectionScope} from "./manualSectionScope.mjs";
 import {manualLanguages,normalizeManualLanguage,manualLanguageTag,manualDirection,buildGuideLocalePlan,acceptGuideTranslations,resolveGuideLocale,checklistLabels} from "./manualChecklistLocale.mjs";
 import ManualLearningProgress from "./ManualLearningProgress";
@@ -50,7 +51,7 @@ export default function ManualGuidePage(){
  useTheme(brand||{theme:q.get("theme")||"royal"},role);
  useEffect(()=>{if(role!=="admin")return;let active=true;api("/admin/settings").then(d=>{if(active&&d?.brand)setBrand(d.brand)}).catch(()=>{});return()=>{active=false}},[role]);
  const [state,setState]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[providers,setProviders]=useState([]);
- useEffect(()=>{if(role!=="admin"||screen!=="payments")return;let active=true;const load=()=>api("/admin/payment-providers").then(rows=>{if(active)setProviders(rows)}).catch(()=>{if(active)setProviders([])});load();window.addEventListener("focus",load);const timer=setInterval(load,30000);return()=>{active=false;clearInterval(timer);window.removeEventListener("focus",load)}},[role,screen]);
+ useEffect(()=>{if(role!=="admin"||screen!=="payments")return;let active=true;const load=()=>api("/admin/payment-providers").then(rows=>{if(active)setProviders(rows)}).catch(()=>{if(active)setProviders([])});const timer=visiblePoll(load,30000,{immediate:true,focus:true});return()=>{active=false;timer();window.removeEventListener("focus",load)}},[role,screen]);
  const selected=providers.find(p=>p.id===provider),specific=selected?.configurationAllowed&&paymentGuides[selected.adapterId];
  const paymentAdapter=selected?.adapterId||provider;
  const paymentDetail=screen==="payments"&&Object.hasOwn(paymentCertificationGuides,paymentAdapter)?paymentCertificationGuides[paymentAdapter]:null;

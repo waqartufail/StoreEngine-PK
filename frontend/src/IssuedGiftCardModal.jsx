@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import React,{useEffect,useRef,useState} from "react";
 import {api,money} from "./ui";
 import {giftThemes,defaultGiftDesign,drawGiftCard} from "./giftCardArtwork";
@@ -11,7 +12,7 @@ export default function IssuedGiftCardModal({id,brand,logo,onClose,onRefresh}){
  useEffect(()=>{const node=dialog.current;node.showModal();return()=>{if(node.open)node.close();};},[]);
  useEffect(()=>{let active=true;let busy=false;
  async function refresh(){if(busy)return;busy=true;try{const result=await api("/admin/gift-cards/"+encodeURIComponent(id));if(active){setCard(result);setError("");}}catch{if(active){setCard(null);setError("Could not load current gift card details.");}}finally{busy=false;}}
- refresh();const timer=setInterval(refresh,10000);return()=>{active=false;clearInterval(timer);};},[id]);
+ const timer=visiblePoll(refresh,10000,{immediate:true,focus:false});return()=>{active=false;timer();};},[id]);
  const status=card?giftStatus(card):"";
  useEffect(()=>{let active=true;if(card&&canvas.current)drawGiftCard(canvas.current,{brand,design:{...defaultGiftDesign,...card.design},value:card.value,code:card.code,side},logo).catch(()=>{if(active)setError("Unable to draw card.");});return()=>{active=false;};},[card,brand,logo,side]);
  function close(){onRefresh?.();onClose();}

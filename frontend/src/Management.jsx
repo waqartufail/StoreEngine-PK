@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import {clearExecutiveNavigation} from "./executiveNavigation.mjs";
 import PaymentIdentity from "./PaymentIdentity";
 import {featureAllowed} from "../../checkout-service/packageFeatures.mjs";
@@ -95,7 +96,7 @@ export function Admin({ settings, refresh, logout }) {
   const canvasAction=useAction();
   const [tab, setTab] = useState(new URLSearchParams(location.search).has("subscriptionPayment")?"plans":certificateDetail?"profile":new URLSearchParams(location.search).get("developer_auth")==="1"?"developerCenter":tabs[paymentTab(currentTab())] ? paymentTab(currentTab()) : "dashboard");
   const [packageAccess,setPackageAccess]=useState(null);
-  useEffect(()=>{let live=true;const read=()=>api("/admin/package-access").then(v=>{if(live)setPackageAccess(v||{});}).catch(e=>{if(live&&local&&!window.NW_LOCAL?.checkoutOrigin&&e.status===404)setPackageAccess({});});read();const t=setInterval(read,30000);window.addEventListener("focus",read);return()=>{live=false;clearInterval(t);window.removeEventListener("focus",read);};},[settings.brand.slug]);
+  useEffect(()=>{let live=true;const read=()=>api("/admin/package-access").then(v=>{if(live)setPackageAccess(v||{});}).catch(e=>{if(live&&local&&!window.NW_LOCAL?.checkoutOrigin&&e.status===404)setPackageAccess({});});const t=visiblePoll(read,30000,{immediate:true,focus:true});return()=>{live=false;t();};},[settings.brand.slug]);
   const tabAllowed=key=>navigationAllowed(packageAccess,key);
   const channelsAvailable=packageAccess!==null&&tabAllowed("commerceChannels")&&featureAllowed(packageAccess,"channels.channel-requests");
   const paymentsAvailable=packageAccess!==null&&tabAllowed("payments")&&featureAllowed(packageAccess,"payments.payment-providers");
@@ -119,7 +120,7 @@ export function Admin({ settings, refresh, logout }) {
   const customStoreUrl=domainUnlocked&&domainData?.routingReady&&(domainData?.domain?.status==="Active"||domainData?.previousActive)?"https://"+(domainData.domain?.status==="Active"?domainData.domain.hostname:domainData.previousActive.hostname):"";
   const domainTab="domainConfig";
   useEffect(()=>{if(domainData&&["domainPayment","domainConfig"].includes(tab)&&tab!==domainTab){setTabLocation(domainTab);setTab(domainTab);}},[domainData,tab,domainTab]);
-  useEffect(()=>{if(!domainsAvailable){setDomainData(null);return;}let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});read();const timer=setInterval(read,60000);return()=>{live=false;clearInterval(timer);};},[settings.brand.slug,domainsAvailable]);
+  useEffect(()=>{if(!domainsAvailable){setDomainData(null);return;}let live=true;const read=()=>api("/admin/custom-domains").then(d=>{if(live)setDomainData(d);}).catch(()=>{});const timer=visiblePoll(read,60000,{immediate:true,focus:true});return()=>{live=false;timer();};},[settings.brand.slug,domainsAvailable]);
   const [products, setProducts] = useState([]),
     [orders, setOrders] = useState([]);
   const a = useAction();
@@ -144,18 +145,12 @@ export function Admin({ settings, refresh, logout }) {
         }
       } catch(e) { if(active && ticket === sequence) setSyncError("Live update unavailable. "+e.message); }
     };
-    const events = new EventSource(
-      origin + "/api/stores/" + settings.brand.slug + "/events",
-    );
-    events.onmessage = refresh;
-    window.addEventListener("focus",refresh);
-    refresh();
-    const timer = setInterval(refresh, 30000);
+    // The hosted events endpoint returns a single ready frame and closes.
+    // Avoid its reconnect loop in addition to the paginated refresh.
+    const timer = visiblePoll(refresh, 30000, {immediate:true,focus:true});
     return () => {
       active = false;
-      events.close();
-      window.removeEventListener("focus",refresh);
-      clearInterval(timer);
+      timer();
     };
   }, [tab, id, settings.brand.slug]);
   useEffect(() => {
@@ -188,14 +183,10 @@ export function Admin({ settings, refresh, logout }) {
         }
       } catch {}
     }
-    const timer = setInterval(update, 8000);
-    window.addEventListener("focus", update);
-    document.addEventListener("visibilitychange", update);
+    const timer = visiblePoll(update,8000,{immediate:false,focus:true});
     return () => {
       active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", update);
-      document.removeEventListener("visibilitychange", update);
+      timer();
     };
   }, [tab, id, settings.brand.slug]);
   useEffect(() => {
@@ -378,8 +369,8 @@ export function AccountPortal({ role, Dashboard }) {
     let live=true;const sync=window.NW_OFFLINE_SYNC;
     const read=()=>sync.status().then(row=>{if(live)setOfflineEditStatus(row?{blocked:row.blocked}:null);}).catch(()=>{});
     const changed=e=>{read();if(e.detail==="synced")load().catch(()=>{});};
-    read();window.addEventListener("buildzy-offline-sync",changed);const timer=setInterval(read,5000);
-    return()=>{live=false;clearInterval(timer);window.removeEventListener("buildzy-offline-sync",changed);};
+    window.addEventListener("buildzy-offline-sync",changed);const timer=visiblePoll(read,5000,{immediate:true,focus:true});
+    return()=>{live=false;timer();window.removeEventListener("buildzy-offline-sync",changed);};
   },[role,!!session]);
   const load = async () => {
     const data = await api(
@@ -406,12 +397,9 @@ export function AccountPortal({ role, Dashboard }) {
     if (!session || role === "owner") return;
     // Refresh access separately so an in-progress form keeps its original revision.
     const verify = () => api("/admin/access").then(status => {if(status?.renewalOnly && !session.renewalOnly) return load();}).catch(() => {});
-    verify();
-    const t = setInterval(verify, 30000);
-    window.addEventListener("focus", verify);
+    const t = visiblePoll(verify,30000,{immediate:true,focus:true});
     return () => {
-      clearInterval(t);
-      window.removeEventListener("focus", verify);
+      t();
     };
   }, [!!session, session?.renewalOnly, role]);
   async function logout() {

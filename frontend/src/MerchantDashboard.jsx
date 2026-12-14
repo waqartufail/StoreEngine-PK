@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import {navigationAllowed} from "../../checkout-service/packageNavigation.mjs";
 import {featureAllowed} from "../../checkout-service/packageFeatures.mjs";
 import {AnalyticsTable} from "./AnalyticsTable";
@@ -17,14 +18,8 @@ function useReport(path,slug) {
       catch(e) { if (active) setError(e.message); }
       finally { pending = false; }
     }
-    load();
-    const origin = window.NW_LOCAL?.checkoutOrigin;
-    const events = origin && slug ? new EventSource(origin+"/api/stores/"+encodeURIComponent(slug)+"/events") : null;
-    if(events) events.onmessage=load;
-    const timer = setInterval(load, 8000);
-    window.addEventListener("focus", load);
-    document.addEventListener("visibilitychange", load);
-    return () => { active = false; events?.close(); clearInterval(timer); window.removeEventListener("focus",load); document.removeEventListener("visibilitychange",load); };
+    const stop=visiblePoll(load,8000,{immediate:true,focus:true});
+    return () => { active=false; stop(); };
   }, [path,slug]);
   return {data,error};
 }

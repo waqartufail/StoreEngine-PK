@@ -259,3 +259,161 @@ test("T02-ONBOARDING verified registration gate is exposed and activation clears
  }finally{x.db.db.close();}
 });
 test.after(()=>{globalThis.fetch=realFetch;});
+
+// DB-01..06 use the same real Worker and D1-compatible SQLite fixture as lifecycle QA.
+import {ensurePackagePolicy} from "./packagePolicy.mjs";
+import {ensureSchema,staticConfig,invalidateStatic} from "./staticCache.mjs";
+import {instrumentBindings,routeLabel} from "./d1Metrics.mjs";
+import {ensureDatabaseIndexes} from "./database-indexes.mjs";
+import {writePartition} from "./partition-storage.mjs";
+const counters=()=>({queries:0,measured:0,sqlMs:0,rowsRead:0,rowsWritten:0,failedCalls:0});
+
+test("targeted access, pagination, stale projections and immediate package revocation",async()=>{
+ for(const partitioned of [false,true]){
+  const x=await setup({},partitioned);
+  try{
+   const session=(await x.login("a")).data.token;
+   const get=path=>x.api("/admin/"+path,"GET",undefined,session);
+   assert.equal((await get("access")).code,204);
+   const heartbeat=await x.api("/owner/presence?heartbeat=1","GET",undefined,x.executive);
+   assert.equal(heartbeat.code,200);
+   assert.deepEqual(heartbeat.data.customers,[]);
+   assert.equal((await get("custom-domains")).code,200);
+   const sql=x.db.db;
+   const policy=enabled=>sql.prepare("INSERT OR REPLACE INTO package_feature_policy VALUES('Launch','products.products',?)").run(enabled);
+   policy(0);
+   const page=()=>get("products?page=1&limit=2");
+   assert.equal((await page()).code,403);
+   policy(1);
+   const fresh=await page();
+   assert.equal(fresh.code,200);
+   assert.deepEqual((await page()).data,fresh.data);
+   policy(0);
+   assert.equal((await page()).code,403);
+   sql.exec("UPDATE workspace_meta SET revision=revision+1");
+   assert.equal((await page()).code,403);
+   policy(1);
+   assert.equal((await page()).code,200);
+   if(partitioned){
+    const generation="qa02-large-partition";
+    const snap=await readPartition(x.db,generation,{slug:"qa02-alpha",tenantOnly:true});
+    assert.deepEqual(snap.data.stores.map(s=>s.id),[1]);
+    await assert.rejects(()=>writePartition(x.db,snap,snap.data,JSON.stringify),{status:409});
+    const header=await readPartition(x.db,generation,{id:1,tenantOnly:true,headerOnly:true});
+    assert.equal(header.data.stores.length,1);
+    assert.equal(header.data.stores[0].products,undefined);
+    assert.equal((await readPartition(x.db,generation,{summaryOnly:true,globalOnly:true})).data.stores.length,0);
+    sql.exec("UPDATE partition_directory SET summary=json_remove(summary,'$.adminAccountStatus') WHERE store_id=1");
+    assert.equal((await get("access")).code,204);
+    const full=await readPartition(x.db,generation,{id:1});
+    full.scoped=true;
+    full.data.stores[0].adminAccountStatus="Suspended";
+    await writePartition(x.db,full,full.data,v=>[JSON.stringify(v)]);
+    assert.equal((await get("access")).code,401);
+    assert.equal((await page()).code,401);
+   }
+  }finally{x.db.db.close();}
+ }
+});
+
+test("D1 query plans use complete scope keys on a populated directory",async()=>{
+ const x=await setup({},true),sql=x.db.db;
+ try{
+  const gen="qa02-large-partition";
+  sql.exec("DROP INDEX partition_slugs_store");
+  const deletion="DELETE FROM partition_slugs WHERE generation=? AND store_id=?";
+  const plan=(q,...args)=>sql.prepare("EXPLAIN QUERY PLAN "+q).all(...args).map(r=>r.detail).join(" | ");
+  const before=plan(deletion,gen,1);
+  assert.doesNotMatch(before,/store_id=\?/);
+  await ensureDatabaseIndexes(x.db);
+  const evidence={before,after:plan(deletion,gen,1)};
+  assert.match(evidence.after,/partition_slugs_store .*generation=\? AND store_id=\?/);
+  const batch=x.db.batch.bind(x.db);
+  x.db.batch=async statements=>{
+   for(const stmt of statements.filter(s=>/FROM partition_(directory|chunks)/.test(s.sql))){
+    const detail=plan(stmt.sql,...stmt.parameters);
+    assert.match(detail,stmt.sql.includes("partition_directory")?/generation=\? AND store_id=\?/:/generation=\? AND scope=\?/);
+    assert.doesNotMatch(detail,/SCAN partition_/);
+    if(stmt.sql.includes("partition_slugs"))assert.match(detail,/generation=\? AND slug=\?/);
+    evidence[stmt.sql]=detail;
+   }
+   return batch(statements);
+  };
+  await readPartition(x.db,gen,{slug:"qa02-alpha",tenantOnly:true});
+  await readPartition(x.db,gen,{id:2,tenantOnly:true});
+  console.log("DB_PLAN",JSON.stringify(evidence));
+  sql.exec("DROP INDEX partition_slugs_store; CREATE INDEX partition_slugs_store ON partition_slugs(slug)");
+  invalidateStatic(x.db);
+  await assert.rejects(()=>ensureDatabaseIndexes(x.db),/verification failed/);
+ }finally{sql.close();}
+});
+
+test("schema initialization deduplicates, expires and retries without caching permissions",async t=>{
+ const db=new TestD1(),dev={PAGES_ORIGIN:"https://storeengine-dev-web.pages.dev",FIREBASE_PROJECT_ID:"buildzy-dev"};
+ try{
+  t.mock.timers.enable({apis:["Date"],now:1000});
+  const stats=counters(),wrapped=instrumentBindings({DB:db,...dev},stats).DB;
+  await Promise.all([ensurePackagePolicy(wrapped,dev),ensurePackagePolicy(wrapped,dev)]);
+  assert.equal(stats.queries,5);
+  db.db.exec("INSERT INTO package_feature_policy VALUES('Trial','products',0)");
+  await ensurePackagePolicy(instrumentBindings({DB:db,...dev},stats).DB,dev);
+  assert.equal(stats.queries,5);
+  await ensurePackagePolicy(wrapped,{...dev,FIREBASE_PROJECT_ID:"buildzy-qa"});
+  assert.equal(stats.queries,6);
+  t.mock.timers.tick(300001);
+  await ensurePackagePolicy(wrapped,dev);
+  assert.equal(stats.queries,9);
+  assert.equal(db.db.prepare("SELECT enabled FROM package_feature_policy").get().enabled,0);
+  const a=staticConfig(wrapped,"public",()=>["dev"]);
+  assert.ok(Object.isFrozen(a));
+  assert.equal(staticConfig(wrapped,"public",()=>[]),a);
+  assert.notEqual(staticConfig(instrumentBindings({DB:db},stats).DB,"public",()=>[]),a);
+  assert.notEqual(staticConfig({},"public",()=>[]),a);
+  invalidateStatic(db);
+  assert.notEqual(staticConfig(wrapped,"public",()=>[]),a);
+  let calls=0;
+  await assert.rejects(()=>ensureSchema(wrapped,"retry",()=>{calls++;throw Error("DDL failed");}));
+  await ensureSchema(wrapped,"retry",()=>{calls++;});
+  assert.equal(calls,2);
+  let release;
+  const old=ensureSchema(wrapped,"pending",()=>new Promise(resolve=>{release=resolve;}));
+  await Promise.resolve();
+  invalidateStatic(db);
+  release();await old;
+  await ensureSchema(wrapped,"pending",()=>{calls++;});
+  assert.equal(calls,3);
+ }finally{db.db.close();}
+});
+
+test("metrics preserve native receivers, distinguish absent metadata and mask dynamic routes",async()=>{
+ const meta={rows_read:4,rows_written:1,duration:2};
+ class Stmt{
+  #value=1;
+  bind(){assert.equal(this.#value,1);return new Stmt();}
+  first(){return {meta};}
+  raw(){return [[this.#value]];}
+  all(){return {meta,results:[this.#value]};}
+  run(){return {meta};}
+ }
+ const db={prepare(){assert.equal(this,db);return new Stmt();},batch(items){return items.map(s=>s.all());}};
+ const m=counters(),env=instrumentBindings({DB:db},m),s=env.DB.prepare("test").bind(1);
+ assert.deepEqual(await s.first(),{meta});
+ assert.deepEqual(await s.raw(),[[1]]);
+ await s.run();await s.all();await env.DB.batch([s,s]);
+ assert.deepEqual(m,{queries:6,measured:4,rowsRead:16,rowsWritten:4,sqlMs:8,failedCalls:0});
+ db.batch=()=>{throw Error("batch failed");};
+ await assert.rejects(()=>env.DB.batch([s,s]),/batch failed/);
+ assert.equal(m.failedCalls,1);assert.equal(m.queries,8);assert.equal(m.measured,4);
+ assert.equal(routeLabel("/api/stores/shop-private/payment-status/secret"),"/api/stores/:store/payment-status");
+ assert.equal(routeLabel("/api/admin/orders/secret"),"/api/admin/orders");
+ assert.equal(routeLabel("/api/owner/private@example.com"),"/api/owner/:operation");
+});
+
+test("quota exhaustion is non-cacheable, with bounded retry and no provider details",async()=>{
+ const DB={prepare(){throw Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit. secret");}};
+ const response=await worker.fetch(new Request("https://test.invalid/api/admin/access"),{DB,PAGES_ORIGIN:origin});
+ assert.equal(response.status,503);
+ assert.equal(response.headers.get("Cache-Control"),"no-store");
+ assert.ok(Number(response.headers.get("Retry-After"))>=1&&Number(response.headers.get("Retry-After"))<=86400);
+ assert.doesNotMatch(await response.text(),/secret/);
+});

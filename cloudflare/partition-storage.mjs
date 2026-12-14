@@ -6,12 +6,13 @@ export const partitionSchema=[
  "CREATE TABLE IF NOT EXISTS partition_chunks(generation TEXT NOT NULL,scope TEXT NOT NULL,chunk_no INTEGER NOT NULL,content TEXT NOT NULL,PRIMARY KEY(generation,scope,chunk_no))",
  "CREATE TABLE IF NOT EXISTS partition_directory(generation TEXT NOT NULL,store_id INTEGER NOT NULL,summary TEXT NOT NULL,PRIMARY KEY(generation,store_id))",
  "CREATE TABLE IF NOT EXISTS partition_slugs(generation TEXT NOT NULL,slug TEXT NOT NULL,store_id INTEGER NOT NULL,PRIMARY KEY(generation,slug))",
+ "CREATE INDEX IF NOT EXISTS partition_slugs_store ON partition_slugs(generation,store_id)",
  "CREATE TRIGGER IF NOT EXISTS partition_legacy_delete BEFORE DELETE ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END",
  "CREATE TRIGGER IF NOT EXISTS partition_legacy_insert BEFORE INSERT ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END",
  "CREATE TRIGGER IF NOT EXISTS partition_legacy_update BEFORE UPDATE ON workspace_chunks WHEN EXISTS(SELECT 1 FROM partition_mode WHERE id=1) BEGIN SELECT RAISE(ABORT,'partition_active'); END"
 ];
 export function partitionSummary(s){
- return {...Object.fromEntries(["id","name","email","adminName","businessCountry","slug","slugAliases","status","plan","expiresAt","planSelectionRequired","requestedPlan","requestedFee","requestedPayment","sessionVersion","domainAddon","templateLicenses","version","staffAccess"].map(k=>[k,s[k]])),regionalMarketCountries:enabledRegionalMarkets(s)};
+ return {adminAccountStatus:s.adminAccountStatus||"Active",...Object.fromEntries(["id","name","email","adminName","businessCountry","slug","slugAliases","status","plan","expiresAt","planSelectionRequired","requestedPlan","requestedFee","requestedPayment","sessionVersion","domainAddon","templateLicenses","version","staffAccess"].map(k=>[k,s[k]])),regionalMarketCountries:enabledRegionalMarkets(s)};
 }
 export function partitionParts(state,split){
  const {stores,...global}=state;
@@ -19,7 +20,7 @@ export function partitionParts(state,split){
 }
 export async function activeGeneration(db){
  try{return (await db.prepare("SELECT generation FROM partition_mode WHERE id=1").first())?.generation||null;}
- catch(e){if(/no such table/i.test(String(e)))return null;throw e;}
+ catch(e){if(/no such table:\s*partition_mode\b/i.test(String(e)))return null;throw e;}
 }
 function decode(groups,scope){
  const selected=groups.get(scope)||[];
@@ -28,13 +29,23 @@ function decode(groups,scope){
 }
 export async function readPartition(db,generation,selector=null){
  // Resolve store aliases in SQL; all statements see one D1 snapshot.
- const where=selector?.slug?"scope IN ('global','store:'||(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?))":selector?.id!=null?"scope IN ('global',?)":selector?.summaryOnly?"scope='global'":"1=1";
- const args=selector?.slug?[generation,selector.slug]:selector?.id!=null?["store:"+selector.id]:[];
- const [meta,mode,directory,chunks]=await db.batch([
+ const header=selector?.headerOnly===true;
+ if(header&&(!selector.tenantOnly||selector.id==null||selector.slug))throw Error("Invalid header selector.");
+ const where=header?"scope='global'":selector?.slug?"scope IN ('global','store:'||(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?))":selector?.id!=null?"scope IN ('global',?)":selector?.summaryOnly?"scope='global'":"1=1";
+ const args=header?[]:selector?.slug?[generation,selector.slug]:selector?.id!=null?["store:"+selector.id]:[];
+ // Narrow reads are explicit. Never use their data as a complete write snapshot.
+ const globalOnly=selector?.globalOnly===true, narrow=selector?.tenantOnly===true;
+ if(globalOnly && !selector.summaryOnly || narrow && !selector.slug && selector.id==null)
+  throw Error("Invalid partition selector.");
+ const filter=!narrow?"":selector.slug
+   ?" AND store_id=(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?)"
+   :" AND store_id=?";
+ const directoryArgs=!narrow?[]:selector.slug?[generation,selector.slug]:[selector.id];
+ const [meta,mode,chunks,directory]=await db.batch([
   db.prepare("SELECT revision FROM workspace_meta WHERE id=1"),
   db.prepare("SELECT generation FROM partition_mode WHERE id=1"),
-  db.prepare("SELECT store_id,summary FROM partition_directory WHERE generation=? ORDER BY store_id").bind(generation),
-  db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE generation=? AND ("+where+") ORDER BY scope,chunk_no").bind(generation,...args)
+  db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE generation=? AND ("+where+") ORDER BY scope,chunk_no").bind(generation,...args),
+  ...globalOnly?[]:[db.prepare("SELECT store_id,summary FROM partition_directory WHERE generation=?"+filter+" ORDER BY store_id").bind(generation,...directoryArgs)]
  ]);
  if(mode.results[0]?.generation!==generation||!meta.results[0])throw Object.assign(Error("Storage generation changed."),{status:409});
  // Group once so full backups do not rescan every chunk for every tenant.
@@ -45,10 +56,11 @@ export async function readPartition(db,generation,selector=null){
  }
  const global=decode(groups,"global"),loadedIds=[];
  const invalid=()=>{throw Object.assign(Error("Store partition identity mismatch."),{status:503});};
- const stores=directory.results.map(({store_id,summary})=>{
+ const stores=(directory?.results||[]).map(({store_id,summary})=>{
   const entry=JSON.parse(summary);
   if(entry?.id!==store_id)invalid();
   const scope="store:"+store_id;
+  if(header)return entry;
   const wanted=!selector || (selector.slug
    ? entry.slug===selector.slug || (entry.slugAliases||[]).includes(selector.slug)
    : selector.id!=null && String(selector.id)===String(store_id));
@@ -64,7 +76,7 @@ export async function readPartition(db,generation,selector=null){
   return store;
  });
  if(groups.size!==loadedIds.length+1)invalid();
- return {data:{...global,stores},revision:meta.results[0].revision,generation,loadedIds};
+ return {data:{...global,stores},readOnly:narrow||globalOnly,revision:meta.results[0].revision,generation,loadedIds};
 }
 export function partitionWriteStatements(db,generation,revision,state,split,loadedIds=null){
  const token=crypto.randomUUID();
@@ -96,6 +108,7 @@ export function partitionWriteStatements(db,generation,revision,state,split,load
  return statements;
 }
 export async function writePartition(db,snapshot,state,split,extra=[]){
+ if(snapshot.readOnly)throw Object.assign(Error("Incomplete write scope."),{status:409});
  const statements=[...partitionWriteStatements(db,snapshot.generation,snapshot.revision,state,split,snapshot.scoped?snapshot.loadedIds:null),...extra];
  if(statements.length>40)throw Object.assign(Error("Partition write too large."),{status:413});
  try{await db.batch(statements);}

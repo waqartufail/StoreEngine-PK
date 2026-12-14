@@ -1,3 +1,4 @@
+import {coalesceReads,visiblePoll} from "./polling.mjs";
 import {exchangeGoogleToken} from "./googleAuthentication.mjs";
 import {requestPasswordReset} from "./passwordRecovery.mjs";
 import {createOfflineSync,offlineEdit} from "./offlineSync.js";
@@ -111,7 +112,7 @@ export function serviceClient(origin, merchant = false) {
   const endpoint=requestOrigin(origin);
   const directory=new URL(".",location.href).pathname;
   const roleKey=role=>"storeengine.session."+directory+"."+origin+"."+role;
-  const request=async (path, method = "GET", body, offlineId, expectedToken) => {
+  const sendRequest=async (path, method = "GET", body, offlineId, expectedToken) => {
     if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
       return sendPasswordReset(body?.email);
     // Hosted DEV/QA store uploads are externalized before business mutations.
@@ -187,13 +188,18 @@ export function serviceClient(origin, merchant = false) {
       sessionStorage.removeItem(key);
     return result;
   };
+  const request=coalesceReads(sendRequest,path=>merchant?sessionStorage.getItem(roleKey(/^\/owner(?:\/|$)/.test(path)?"owner":"admin")):null);
   // Only enable on DEV/QA hosted admin sessions with IndexedDB support.
   if(!merchant||endpoint===origin||typeof indexedDB==="undefined"||typeof window==="undefined")return request;
   const sync=createOfflineSync({endpoint,getToken:()=>sessionStorage.getItem(roleKey("admin")),send:request,notify:(state)=>window.dispatchEvent(new CustomEvent("buildzy-offline-sync",{detail:state}))});
   const flush=()=>sync.flush().catch(()=>{});
   window.addEventListener("online",flush);
-  window.addEventListener("focus",flush);
-  setInterval(flush,15000);
+  const stop=visiblePoll(()=>sync.flush(),15000,{focus:true});
+  const dispose=()=>{stop();window.removeEventListener("online",flush);window.removeEventListener("pagehide",leave);};
+  const leave=e=>{if(!e.persisted)dispose();};
+  window.addEventListener("pagehide",leave);
+  window.NW_OFFLINE_SYNC?.dispose?.();
+  sync.dispose=dispose;
   window.NW_OFFLINE_SYNC=sync;
   flush();
   return async(path,method="GET",body)=>{

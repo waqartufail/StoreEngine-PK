@@ -1,3 +1,4 @@
+import {ensureSchema} from "./staticCache.mjs";
 import {brandLogoPng,brandLogoContentId} from "../checkout-service/authEmailLogo.mjs";
 import {defaultResetTemplate,validEmail,validateTemplate,renderResetTemplate,upgradeDefaultLogo} from "../checkout-service/authEmailTemplate.mjs";
 const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});};
@@ -7,7 +8,7 @@ export function emailEnvironment(env){
  return "";
 }
 const checkEnv=env=>{const name=emailEnvironment(env);if(!name)fail("Email management is unavailable in this environment.",404);return name;};
-async function init(db){await db.prepare("CREATE TABLE IF NOT EXISTS auth_email_config (environment TEXT PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)").run();}
+async function init(db){await ensureSchema(db,"auth_email_config",()=>db.prepare("CREATE TABLE IF NOT EXISTS auth_email_config (environment TEXT PRIMARY KEY, config TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1)").run());}
 function providerConfig(v){
  const both=v.firebaseEnabled===true&&v.resendEnabled===true;
  const firebaseEnabled=v.firebaseEnabled===true&&(!both||v.primaryProvider!=="resend"),resendEnabled=(typeof v.resendEnabled==="boolean"?v.resendEnabled:v.enabled===true)&&!firebaseEnabled;

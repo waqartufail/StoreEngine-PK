@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import React,{useEffect,useState} from "react";
 import {Activity,RefreshCw,Code2,ClipboardCheck,Server,CheckCircle2,XCircle} from "lucide-react";
 import {api} from "./ui";
@@ -5,8 +6,8 @@ export default function SystemHealth(){
  const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  useEffect(()=>{let active=true,pending=false;
  const read=async()=>{if(pending||document.hidden)return;pending=true;setBusy(true);try{const d=await api("/owner/system-health");if(active){setData(d);setError("");}}catch{if(active)setError("Live health check unavailable. Last report may be stale.");}finally{pending=false;if(active)setBusy(false);}};
- const refresh=()=>read();window.addEventListener("buildzy-health-refresh",refresh);window.addEventListener("online",refresh);read();const timer=setInterval(read,30000);
- return()=>{active=false;clearInterval(timer);window.removeEventListener("buildzy-health-refresh",refresh);window.removeEventListener("online",refresh);};
+ const refresh=()=>read();window.addEventListener("buildzy-health-refresh",refresh);window.addEventListener("online",refresh);const timer=visiblePoll(read,30000,{immediate:true,focus:false});
+ return()=>{active=false;timer();window.removeEventListener("buildzy-health-refresh",refresh);window.removeEventListener("online",refresh);};
  },[]);
  const healthy=!error&&data?.live?.status==="ok";
  const environments={dev:{label:"DEV",Icon:Code2},qa:{label:"QA",Icon:ClipboardCheck},production:{label:"Production",Icon:Server},live:{label:"Production",Icon:Server}};

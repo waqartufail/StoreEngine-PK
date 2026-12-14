@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import RegionalDomains from "./RegionalDomains";
 import React,{useEffect,useState} from "react";
 import {Globe,Lock,ShieldCheck} from "lucide-react";
@@ -7,7 +8,7 @@ const merchantPath="/admin/custom-domains", executivePath="/owner/custom-domains
 function useDomainData(path){
  const [data,setData]=useState(null),a=useAction();
  async function load(){const next=await api(path);setData(next);return next;}
- useEffect(()=>{let live=true;const read=()=>api(path).then(d=>{if(live)setData(d);}).catch(e=>{if(live)a.setMessage(e.message);});read();const timer=setInterval(read,12000);return()=>{live=false;clearInterval(timer);};},[path]);
+ useEffect(()=>{let live=true;const read=()=>api(path).then(d=>{if(live)setData(d);}).catch(e=>{if(live)a.setMessage(e.message);});const timer=visiblePoll(read,12000,{immediate:true,focus:false});return()=>{live=false;timer();};},[path]);
  function update(b){return a.run(async()=>{const next=await api(path,"PUT",b);setData(next);a.setMessage(b.action==="Connect"?(next.domain?.status==="Active"?"Domain connected successfully.":"Hostname registered. SSL is pending; check again after propagation."):"Saved successfully.");});}
  return {data,update,a,load};
 }

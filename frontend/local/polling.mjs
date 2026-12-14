@@ -1,0 +1,73 @@
+// Observe just the API calls started by a poll, even if UI handlers catch
+// failures to show a message. Never retry a mutation from this module.
+let collecting;
+export function observeRequest(promise) {
+  if (collecting) collecting.push(promise.then(()=>true,()=>false));
+  return promise;
+}
+
+export function visiblePoll(run, interval, {immediate=false, focus=false}={}) {
+  let timer, stopped=false, running=false, failures=0, retryAt=0;
+  function schedule(delay) {
+    clearTimeout(timer);
+    if (!stopped && !document.hidden) timer=setTimeout(tick,delay);
+  }
+  async function tick() {
+    if (running || stopped || document.hidden) return;
+    if (retryAt>Date.now()) return schedule(retryAt-Date.now());
+    running=true;
+    const previous=collecting, calls=[];
+    let ok=false;
+    try {
+      collecting=calls;
+      let task;
+      try { task=run(); } finally { collecting=previous; }
+      await task;
+      ok=(await Promise.all(calls)).every(Boolean);
+    } catch { /* The next scheduled read backs off. */ }
+    finally {
+      running=false;
+      failures=ok?0:Math.min(4,failures+1);
+      const delay=Math.min(120000,interval*2**failures);
+      retryAt=ok?0:Date.now()+delay;
+      schedule(delay);
+    }
+  }
+  function resume() {
+    clearTimeout(timer);
+    if (!document.hidden) void tick();
+  }
+  document.addEventListener("visibilitychange",resume);
+  if(focus) window.addEventListener("focus",resume);
+  if(immediate) void tick(); else schedule(interval);
+  return ()=>{
+    stopped=true;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange",resume);
+    if(focus) window.removeEventListener("focus",resume);
+  };
+}
+
+// One instance per service client. No response cache, no sharing across
+// sessions, query strings, tenants, client instances or mutation boundaries.
+export function coalesceReads(send, sessionKey) {
+  const inflight=new Map();
+  let mutations=0;
+  return async function request(path, method="GET", body, ...extra) {
+    if(method!=="GET"){
+      inflight.clear();
+      mutations++;
+      try {return await send(path,method,body,...extra);}
+      finally {mutations--;inflight.clear();}
+    }
+    if(mutations || body!=null || extra.length || path.startsWith("/auth/"))
+      return send(path,method,body,...extra);
+    const key=JSON.stringify([path,sessionKey(path)]);
+    const existing=inflight.get(key);
+    if(existing) return structuredClone(await existing);
+    const promise=send(path,method,body);
+    inflight.set(key,promise);
+    try {return await promise;}
+    finally {if(inflight.get(key)===promise) inflight.delete(key);}
+  };
+}

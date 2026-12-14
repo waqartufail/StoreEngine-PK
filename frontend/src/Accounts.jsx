@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 const requiresEmailVerificationForEmailManagement=()=>!["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"].includes(globalThis.location?.hostname);
 import AuthEmailManagement from "./AuthEmailManagement";
 import {readExecutiveNavigation,saveExecutiveNavigation} from "./executiveNavigation.mjs";
@@ -213,13 +214,22 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const [initialNavigation]=useState(()=>{try{return readExecutiveNavigation(window.sessionStorage,!requiresEmailVerificationForEmailManagement());}catch{return {page:"Approvals",storeId:null};}});
   const [page,setPage]=useState(initialNavigation.page);
   const [executiveAccess,setExecutiveAccess]=useState(null);
-  useEffect(()=>{let live=true;const read=()=>api("/owner/access").then(v=>{if(live)setExecutiveAccess(v);}).catch(()=>{if(live)setExecutiveAccess(null);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
+  useEffect(()=>{let live=true;const read=()=>api("/owner/access").then(v=>{if(live)setExecutiveAccess(v);}).catch(()=>{if(live)setExecutiveAccess(null);});const timer=visiblePoll(read,30000,{immediate:true,focus:false});return()=>{live=false;timer();};},[]);
   const canExecutive=key=>!!executiveAccess&&(executiveAccess.primary||executiveAccess.permissions?.includes(key));
   const primaryExecutive=executiveAccess?.primary===true;
   const [directory,setDirectory]=useState(null),[directoryError,setDirectoryError]=useState("");
   const [history,setHistory]=useState([]),[historyNext,setHistoryNext]=useState(null),[historyRole,setHistoryRole]=useState(""),[historyError,setHistoryError]=useState(""),[historyBusy,setHistoryBusy]=useState(false);
   async function readHistory(role=historyRole,before=null){setHistoryBusy(true);setHistoryError("");try{const q=new URLSearchParams({role});if(before)q.set("before",String(before));const v=await api("/owner/activity-history?"+q);setHistory(old=>before?[...old,...v.rows]:v.rows);setHistoryNext(v.next);}catch(e){setHistoryError(e.message);}finally{setHistoryBusy(false);}}
-  useEffect(()=>{let live=true;const read=()=>api("/owner/presence").then(v=>{if(live){setDirectory(v);setDirectoryError("");}}).catch(e=>{if(live)setDirectoryError(e.message);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
+  const directoryVisible=page==="User presence" && canExecutive("activity.read");
+  useEffect(()=>{
+    let live=true;
+    if(!directoryVisible){setDirectory(null);setDirectoryError("");}
+    const read=()=>api(directoryVisible?"/owner/presence":"/owner/presence?heartbeat=1")
+      .then(v=>{if(live&&directoryVisible){setDirectory(v);setDirectoryError("");}})
+      .catch(e=>{if(live&&directoryVisible){setDirectory(null);setDirectoryError(e.message);}});
+    const stop=visiblePoll(read,30000,{immediate:true});
+    return()=>{live=false;stop();};
+  },[directoryVisible]);
   const [storeId,setStoreId]=useState(initialNavigation.storeId);
   const [lifecycleConfirmation,setLifecycleConfirmation]=useState(null);
   useEffect(()=>{try{saveExecutiveNavigation(window.sessionStorage,{page,storeId},!requiresEmailVerificationForEmailManagement());}catch{}},[page,storeId]);
@@ -244,11 +254,10 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     if(includePlans){const [plans,fees]=await Promise.all([api("/owner/plans"),api("/owner/fees")]);if(ticket===generation.current){setCustom(plans);setAvailablePlans(fees.map(p=>p.name));}}
   };
   useEffect(() => {
-    let active=true,failures=0,last=0,first=true;
-    const update=async()=>{if(!active||document.hidden||polling.current||Date.now()-last<Math.min(120000,30000*2**failures))return;polling.current=true;last=Date.now();try{await load(first);first=false;failures=0;}catch(e){failures=Math.min(2,failures+1);if(active)a.setMessage(e.message);}finally{polling.current=false;}};
-    update();const timer=setInterval(update,30000);window.addEventListener("focus",update);
-    document.addEventListener("visibilitychange",update);
-    return ()=>{active=false;generation.current++;clearInterval(timer);window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};
+    let active=true,first=true;
+    const update=async()=>{if(!active||document.hidden||polling.current)return;polling.current=true;try{await load(first);first=false;}catch(e){if(active)a.setMessage(e.message);throw e;}finally{polling.current=false;}};
+    const timer=visiblePoll(update,30000,{immediate:true,focus:true});
+    return ()=>{active=false;generation.current++;timer();};
   }, []);
   const confirmationStore=stores?.find(s=>s.id===lifecycleConfirmation?.id);
   const deleteEligible=s=>!!s&&primaryExecutive&&s.status!=="Active"&&!s.requestedPlan&&!s.requestedPayment;
@@ -336,7 +345,6 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="Global Markets"&&<GlobalMarkets/>}{page==="Platform Support"&&<ExecutivePlatformSupport/>}
         {page==="Channel Requests"&&<ExecutiveChannelRequests/>}
         {page==="User presence"&&<section className="panel form"><h2>Online users & last activity</h2><section className="panel form"><h3>Session activity history</h3><label>Role<select value={historyRole} disabled={historyBusy} onChange={e=>{setHistoryRole(e.target.value);readHistory(e.target.value);}}><option value="">All roles</option>{["executive","admin","staff","customer"].map(role=><option key={role}>{role}</option>)}</select></label><button type="button" disabled={historyBusy} onClick={()=>readHistory()}>Load / refresh history</button><Message text={historyError}/><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Date / time</th><th>User</th><th>Role</th><th>Store</th><th>Event</th></tr></thead><tbody>{history.map(r=><tr key={r.id}><td>{new Date(r.at).toLocaleString()}</td><td>{r.actor}</td><td>{r.role}</td><td>{r.storeName||r.storeId||"Platform"}</td><td>{r.event}</td></tr>)}</tbody></table></div>{historyNext&&<button type="button" disabled={historyBusy} onClick={()=>readHistory(historyRole,historyNext)}>Load more</button>}<small>Session observations are not exact login times. Inactivity is not an explicit logout.</small></section><Message text={directoryError?"Presence unknown — connection failed: "+directoryError:""}/>{!directory&&!directoryError&&<p>Loading presence…</p>}{directory&&<>{[["Executives",directory.executives||[]],["Store Admins",directory.admins||[]],["Staff / sub-users",directory.staff||[]],["Store customers",directory.customers||[]]].map(([label,rows])=><div key={label}><h3>{label}</h3><div className="bzGrowthTableScroll"><table className="bzGrowthTable"><thead><tr><th>Name / Email</th><th>Store</th><th>Role</th><th>Presence</th><th>Last online</th></tr></thead><tbody>{rows.map((u,i)=><tr key={i}><td>{u.name&&<strong>{u.name} · </strong>}{u.email}</td><td>{u.storeId??"Platform"}</td><td>{u.roleName||label}</td><td><span className={"executivePresence "+(u.online?"online":"offline")}><i aria-hidden="true"/>{directoryError?"Unknown":u.online?"Online":"Offline"}</span>{u.status&&<small> · {u.status}</small>}</td><td>{u.lastSeenAt?new Date(u.lastSeenAt).toLocaleString():"Not recorded"}</td></tr>)}</tbody></table></div>{!rows.length&&<p>No records available.</p>}</div>)}</>}</section>}{page==="Plans & fees" && <ExecutivePlans plans={custom} reload={load}/>}
-        
         {["Payment gateway","Payment methods"].includes(page) && <PaymentGateway role="owner" methods={<ExecutivePaymentMethods/>}/>}
         {page==="Custom domains" && <ExecutiveDomains/>}
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}{page==="Application Marketplace"&&<ExecutiveAppMarketplace/>}{page==="AI Provider"&&<AIProviderSettings/>}

@@ -1,10 +1,11 @@
+import {visiblePoll} from "../local/polling.mjs";
 import React,{useEffect,useState,useRef} from "react";import {api,Message,useAction} from "./ui";
 export default function StaffManagement(){
  const a=useAction(),[data,D]=useState(null),[role,R]=useState({name:"",permissions:[]}),[invite,I]=useState({name:"",email:"",roleId:""}),[secret,S]=useState(null);
  const [presence,setPresence]=useState([]),[checked,C]=useState(null),[presenceError,PE]=useState(""),[filter,F]=useState("all"),[search,Q]=useState(""),[roleFilter,RF]=useState("");const generation=useRef(0);
  const accept=v=>{D(v);if(Array.isArray(v.presence)){setPresence(v.presence);C(v.presenceCheckedAt||new Date().toISOString());PE("");}else PE("Presence unavailable; refresh to confirm.");};
  const load=async()=>{const ticket=++generation.current;try{const v=await api("/admin/staff-access");if(ticket===generation.current)accept(v);}catch(e){if(ticket===generation.current)PE(e.message);throw e;}};
- useEffect(()=>{a.run(load);const refresh=()=>load().catch(()=>{});const timer=setInterval(refresh,30000);window.addEventListener("focus",refresh);return()=>{generation.current++;clearInterval(timer);window.removeEventListener("focus",refresh);};},[]);
+ useEffect(()=>{a.run(load);const refresh=()=>load().catch(()=>{});const timer=visiblePoll(refresh,30000,{immediate:false,focus:true});return()=>{generation.current++;timer();};},[]);
  const update=b=>a.run(async()=>{++generation.current;const v=await api("/admin/staff-access","PUT",{...b,revision:data.revision,confirm:true});++generation.current;accept(v);S(v.invitation||null);if(b.action==="SaveRole")R({name:"",permissions:[]});if(b.action==="Invite")I({name:"",email:"",roleId:""});a.setMessage("Team access updated.");if(!Array.isArray(v.presence))await load();});
  const stale=!!presenceError||!checked;const online=r=>!stale&&presence.some(p=>p.id===r.id&&p.online)&&r.status==="Active";
  if(!data)return <section className="panel"><Message text={a.message||"Loading staff access…"}/></section>;

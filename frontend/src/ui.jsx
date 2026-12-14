@@ -1,3 +1,4 @@
+import {observeRequest} from "../local/polling.mjs";
 import {shouldLoseAccess} from "./sessionAccess.mjs";
 import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import { link, engineFavicon, local } from "./navigation";
@@ -15,7 +16,10 @@ export const statuses = [
   "Delivered",
   "Cancelled",
 ];
-export async function api(path, method = "GET", body) {
+export function api(path, method = "GET", body) {
+  return observeRequest(sendApi(path,method,body));
+}
+async function sendApi(path, method, body) {
   if (local) {
     try {
       const result = await window.NW_LOCAL.request(path, method, body);

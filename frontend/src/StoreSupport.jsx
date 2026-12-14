@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import AISupportChat from "./AISupportChat";
 import {SupportEditor,SupportMessage,TicketActivity,emptySupportMessage} from "./SupportTicketEditor";
 import React,{useState,useEffect,useRef} from "react";import {api,Message,useAction} from "./ui";
@@ -8,7 +9,7 @@ export default function StoreSupport({path,policy,account,endpoint=null,platform
  const track=()=>a.run(async()=>{T(await call({operation:"read",...credentials}));M("track");});
  const create=e=>{e.preventDefault();if(uploading)return;a.run(async()=>{pending.current??={id:crypto.randomUUID(),key:key(),messageId:crypto.randomUUID()};const c=pending.current;const t=await call({operation:"create",...draft,...(platform?{...richDraft,ticketType}:{}),...(account?.email?{email:account.email}:{}),...c});T(t);C({id:c.id,key:c.key});pending.current=null;DR(emptySupportMessage());RR(emptySupportMessage());if(platform)call({operation:"list"}).then(L).catch(()=>{});M("track");});};
  const mutate=operation=>!uploading&&a.run(async()=>{T(await call({operation,...credentials,id:ticket.id,revision:ticket.revision,...(operation==="reply"?{...(platform?richReply:{text:reply}),messageId:crypto.randomUUID()}: {})}));R("");RR(emptySupportMessage());});
- useEffect(()=>{if(!open)return;const timer=setInterval(()=>{if(ticket&&document.visibilityState==="visible"&&!a.busy)call({operation:"read",...credentials,id:ticket.id}).then(v=>T(old=>old?.id===v.id&&old.revision<=v.revision?v:old)).catch(()=>{});},30000);return()=>clearInterval(timer);},[open,ticket?.id,credentials.id,credentials.key,account?.token,a.busy]);
+ useEffect(()=>{if(!open)return;const timer=visiblePoll(()=>{if(ticket&&document.visibilityState==="visible"&&!a.busy)return call({operation:"read",...credentials,id:ticket.id}).then(v=>T(old=>old?.id===v.id&&old.revision<=v.revision?v:old)).catch(()=>{});},30000);return()=>timer();},[open,ticket?.id,credentials.id,credentials.key,account?.token,a.busy]);
  useEffect(()=>{T(null);C({id:"",key:""});L([]);pending.current=null;DR(emptySupportMessage());RR(emptySupportMessage());if(platform&&account?.email)call({operation:"list"}).then(L).catch(()=>{});},[account?.email,path,endpoint]);
  const openReference=id=>a.run(async()=>{const t=await call({operation:"read",id});C({id,key:""});T(t);RR(emptySupportMessage());M("track");});
  if(!policy||!policy.available&&!policy.enabled&&!open)return null;

@@ -223,3 +223,52 @@ try{
  await probeClient("/admin/workspace-help","POST",{question:"Synthetic guidance"});
  assert.deepEqual(timeouts,[45_000,45_000,65_000,65_000,25_000,25_000]);
 }finally{AbortSignal.timeout=nativeTimeout;globalThis.fetch=priorFetch;}
+
+// DB-05. Fake time and visibility, without network or browser storage.
+{
+ const {visiblePoll,coalesceReads,observeRequest}=await import("../frontend/local/polling.mjs");
+ const {test}=await import("node:test");
+ await test("in-flight GETs isolate sessions, mutations, failures and query parameters",async()=>{
+  let token="A",calls=0,release;
+  const wait=new Promise(resolve=>release=resolve);
+  const api=coalesceReads(async path=>{calls++;if(path==="/error")throw Error("offline");await wait;return {items:[]};},()=>token);
+  const a=api("/orders?page=1"),b=api("/orders?page=1");
+  assert.equal(calls,1);
+  const c=api("/orders?page=2");
+  token="B";const d=api("/orders?page=1");
+  assert.equal(calls,3);
+  const e=api("/orders","POST",{}),f=api("/orders","POST",{}),g=api("/orders?page=1");
+  assert.equal(calls,6);
+  release();
+  const [first,second]=await Promise.all([a,b,c,d,e,f,g]);
+  first.items.push(1);assert.deepEqual(second.items,[]);
+  await api("/orders?page=1");assert.equal(calls,7);
+  await assert.rejects(()=>api("/error"));await assert.rejects(()=>api("/error"));assert.equal(calls,9);
+ });
+ await test("polling pauses, backs off on handled errors, resumes once and cleans up",async t=>{
+  const doc=Object.assign(new EventTarget(),{hidden:true}),win=new EventTarget();
+  const originalDoc=globalThis.document,originalWin=globalThis.window;
+  try{
+   globalThis.document=doc;globalThis.window=win;
+   t.mock.timers.enable({apis:["Date","setTimeout"],now:10});
+   let calls=0,release;
+   const flush=()=>new Promise(resolve=>setImmediate(resolve));
+   const stop=visiblePoll(async()=>{
+    calls++;
+    if(calls===1)await observeRequest(Promise.reject(Error("503"))).catch(()=>{});
+    if(calls===2)await new Promise(resolve=>release=resolve);
+   },1000,{immediate:true,focus:true});
+   const show=hidden=>{doc.hidden=hidden;doc.dispatchEvent(new Event("visibilitychange"));};
+   const focus=()=>win.dispatchEvent(new Event("focus"));
+   t.mock.timers.tick(5000);assert.equal(calls,0);
+   show(false);focus();await flush();assert.equal(calls,1);
+   t.mock.timers.tick(1999);focus();assert.equal(calls,1);
+   t.mock.timers.tick(1);focus();assert.equal(calls,2);
+   t.mock.timers.tick(10000);assert.equal(calls,2);
+   release();await flush();t.mock.timers.tick(1000);await flush();assert.equal(calls,3);
+   show(true);t.mock.timers.tick(5000);assert.equal(calls,3);
+   show(false);await flush();assert.equal(calls,4);
+   stop();focus();show(false);t.mock.timers.tick(8000);assert.equal(calls,4);
+  }finally{globalThis.document=originalDoc;globalThis.window=originalWin;}
+ });
+}
