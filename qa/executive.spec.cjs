@@ -56,14 +56,20 @@ for (const fault of [503,429,409,'offline','timeout']) {
         if(fault==='timeout')return route.abort('timedout');
         return route.fulfill({status:fault,contentType:'application/json',body:JSON.stringify({message:'Simulated QA request failure'})});
       });
-      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(page.locator('.executiveStoreCard').first()).toBeVisible();
+      await refresh.click();
       await expect.poll(()=>injected,{timeout:15000}).toBeGreaterThan(0);
       const alert=page.locator('.bzExecutiveStoreError[role=alert]');
-      await expect(alert).toBeVisible({timeout:30000});
+      try { await expect(alert).toBeVisible({timeout:20000}); } catch (e) {
+        console.log('X05 diagnostic', JSON.stringify({fault,injected,heading:await page.locator('h1').first().textContent().catch(()=>null),alerts:await page.getByRole('alert').count(),cards:await page.locator('.executiveStoreCard').count()}));
+        throw e;
+      }
       await expect(alert).toContainText('Store data could not be refreshed.');
+      const retry=alert.getByRole('button',{name:'Retry stores',exact:true});
+      await expect(retry).toBeEnabled();
       await context.unrouteAll({behavior:'wait'});
       const recovery=page.waitForResponse(r=>new URL(r.url()).origin===endpoint.origin && new URL(r.url()).pathname===endpoint.pathname && r.ok(),{timeout:30000});
-      await page.reload({waitUntil:'domcontentloaded'});
+      await retry.click();
       await recovery;
       await expect(alert).toHaveCount(0);
       await expect(page.locator('.executiveStoreCard').first()).toBeVisible({timeout:30000});
