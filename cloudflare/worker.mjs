@@ -500,15 +500,6 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
-  if(api==="/auth/password-reset"&&method==="POST"&&emailEnvironment(env)){
-    const email=typeof b.email==="string"?b.email.trim():"";
-    if(!validResetEmail(email))fail("Enter your registered email address.");
-    await throttle(db,"password-reset-mail",30);
-    const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,"0")).join("");
-    await throttle(db,"password-reset-mail-ip:"+await hash(request.headers.get("CF-Connecting-IP")||"unknown"),8);
-    await throttle(db,"password-reset-mail-address:"+await hash(email.toLowerCase()),3);
-    return deliverResetEmail(env,email);
-  }
   if(api==="/auth/password-reset-complete"&&method==="POST"){
     resetInput(b);
     await throttle(db,"password-reset-complete",120);
@@ -1465,6 +1456,19 @@ const worker = {
         await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
         return Response.json(paginate(rows,pagination),{headers:cors(origin,allowed)});
       }
+      // Password reset delivery needs only rate-limit rows and email configuration.
+      if(url.pathname==="/api/auth/password-reset"&&request.method==="POST"&&emailEnvironment(env)&&allowed.length){
+        if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        if(request.headers.get("X-NW-Request")!=="portal")fail("Missing request header.",403);
+        const b=await readBody(request,64*1024),db=env.DB;
+        const email=typeof b.email==="string"?b.email.trim():"";
+        if(!validResetEmail(email))fail("Enter your registered email address.");
+        await throttle(db,"password-reset-mail",30);
+        const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,"0")).join("");
+        await throttle(db,"password-reset-mail-ip:"+await hash(request.headers.get("CF-Connecting-IP")||"unknown"),8);
+        await throttle(db,"password-reset-mail-address:"+await hash(email.toLowerCase()),3);
+            return Response.json(await deliverResetEmail(env,email),{headers:cors(origin,allowed)});
+      }
       // Store-scoped requests load only their own business data; other stores are metadata.
       // Global mutations and custom-domain operations retain the full authoritative path.
       let selector=null,validatedSession;
@@ -1516,12 +1520,14 @@ const worker = {
       return result === undefined ? new Response(null, { status: 204, headers }) :
         Response.json(result, { headers });
     } catch (e) {
-      const status = Number.isInteger(e.status) ? e.status : 500;
-      if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
+      const quotaExhausted=/D1_ERROR:.*(?:daily row (?:read|write) limit|daily.*quota)/i.test(String(e?.message||""));
+      const status = quotaExhausted?503:Number.isInteger(e.status) ? e.status : 500;
+      if (status === 500||quotaExhausted) console.error("StoreEngine Worker failure:", e?.message || e);
       const headers = cors(origin, allowed);
       if(env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev")headers.set("X-Buildzy-Environment","dev");else if(env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa")headers.set("X-Buildzy-Environment","qa");
+      if(quotaExhausted){headers.set("Retry-After",String(Math.max(1,Math.ceil((Math.floor(Date.now()/86400000)*86400000+86400000-Date.now())/1000))));headers.set("Cache-Control","no-store");}
       if(e.tenantMaintenance){headers.set("Retry-After","60");headers.set("X-Robots-Tag","noindex");}
-      return Response.json({message:status===500?"The service could not complete the request.":e.message,...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});
+      return Response.json({message:quotaExhausted?"Database daily capacity reached. Please retry after the daily reset.":status===500?"The service could not complete the request.":e.message,...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});
     }finally{if(tenantLease)try{await releaseTenantOperation(leaseDb,tenantLease);}catch(e){console.error("Tenant operation lease release failed",e.message);}}
   },
 };
