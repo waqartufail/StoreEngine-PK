@@ -1,0 +1,24 @@
+/* Scoped, theme-aware Executive security email status panel. */
+.bzAuthEmailManagement .bzAuthEmailEnvironment{min-width:0;display:grid;gap:14px;margin:4px 0 12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--soft);color:var(--ink)}
+.bzAuthEmailManagement .bzAuthEmailMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.bzAuthEmailManagement .bzAuthEmailMetric{min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;min-height:82px;box-sizing:border-box;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
+.bzAuthEmailManagement .bzAuthEmailLabel{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:650;line-height:1.4}
+.bzAuthEmailManagement .bzAuthEmailLabel svg,.bzAuthEmailManagement .bzAuthEmailStatus svg,.bzAuthEmailManagement .bzAuthEmailHint svg{flex-shrink:0}
+.bzAuthEmailManagement .bzAuthEmailMetric strong{font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.bzAuthEmailManagement .bzAuthEmailEnvBadge{padding:3px 9px;border-radius:7px;background:var(--soft);border:1px solid var(--line);color:var(--ink);letter-spacing:.04em}
+.bzAuthEmailManagement .bzAuthEmailStatus{display:flex;align-items:center;gap:6px}
+.bzAuthEmailManagement .bzAuthEmailStatus[data-state=ready]{color:var(--ink)}
+.bzAuthEmailManagement .bzAuthEmailStatus[data-state=ready] svg{color:#16a34a}
+.bzAuthEmailManagement .bzAuthEmailStatus[data-state=missing] svg{color:#d97706}
+.bzAuthEmailManagement .bzAuthEmailStatus[data-state=off]{color:var(--muted)}
+.bzAuthEmailManagement .bzAuthEmailDelivery{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.bzAuthEmailManagement label.bzAuthEmailToggle{display:flex;flex:1 1 220px;align-items:center;justify-content:flex-start;gap:10px;color:var(--ink);font-size:14px;font-weight:650;cursor:pointer;min-width:0}
+.bzAuthEmailManagement .bzAuthEmailToggle input[type=checkbox]{appearance:auto;flex:0 0 19px;width:19px;height:19px;min-width:19px;max-width:19px;min-height:19px;max-height:19px;margin:0;padding:0;accent-color:var(--accent);cursor:pointer}
+.bzAuthEmailManagement .bzAuthEmailToggle input:disabled{cursor:not-allowed}
+.bzAuthEmailManagement .bzAuthEmailToggle input:disabled+span{color:var(--muted)}
+.bzAuthEmailManagement .bzAuthEmailPending{font-size:12px;color:var(--muted);font-weight:600}
+.bzAuthEmailManagement .bzAuthEmailHint{display:flex;align-items:flex-start;gap:8px;margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.bzAuthEmailManagement .bzAuthEmailHint svg{margin-top:2px}
+.bzAuthEmailManagement .bzAuthEmailHint[data-state=missing] svg{color:#d97706}
+@media(max-width:1100px){.bzAuthEmailManagement .bzAuthEmailMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.bzAuthEmailManagement .bzAuthEmailEnvironment{padding:10px;gap:10px}.bzAuthEmailManagement .bzAuthEmailMetric{padding:9px;min-height:72px}.bzAuthEmailManagement .bzAuthEmailMetric strong{font-size:13px}.bzAuthEmailManagement .bzAuthEmailDelivery{padding:10px}.bzAuthEmailManagement label.bzAuthEmailToggle{font-size:13px;flex-basis:100%}}
