@@ -4,7 +4,7 @@ import {test} from "node:test";
 import {readFile} from "node:fs/promises";
 import {DatabaseSync} from "node:sqlite";
 import worker from "./worker.mjs";
-import {hash,seed,store} from "../checkout-service/engine.mjs";
+import {hash,seed,store,active} from "../checkout-service/engine.mjs";
 class Statement {
   constructor(db, sql, parameters = []) { this.db = db; this.sql = sql; this.parameters = parameters; }
   bind(...parameters) { return new Statement(this.db, this.sql, parameters); }
@@ -128,6 +128,58 @@ test("T05 exact confirmation, active/pending payment guards and deletion isolati
    try{assert.equal((await y.remove()).code,409);assert.equal((await y.current()).status,"Inactive");}finally{y.db.db.close();}
   }
   report("T05","exact name/slug, active-store and unresolved subscription guards, isolated delete, old token denied, other tenant unaffected");
+ }finally{x.db.db.close();}
+});
+
+test("X01 independent expected store records and new Executive session",async()=>{
+ const x=await setup();
+ try{
+  const expected=[{id:1,name:"QA02 Alpha",slug:"qa02-alpha",status:"Active",plan:"Launch",expiresAt:expiry},{id:2,name:"QA02 Beta",slug:"qa02-beta",status:"Active",plan:"Launch",expiresAt:expiry}];
+  const project=rows=>rows.map(({id,name,slug,status,plan,expiresAt})=>({id,name,slug,status,plan,expiresAt})).sort((a,b)=>a.id-b.id);
+  assert.deepEqual(project(await x.rows()),expected);
+  const next=await x.login("exec","owner");assert.equal(next.code,200);assert.notEqual(next.data.token,x.executive);
+  const fresh=await x.api("/owner/stores","GET",undefined,next.data.token);assert.equal(fresh.code,200);assert.deepEqual(project(fresh.data),expected);
+  report("X01","independently seeded store fields matched in two authenticated fixture sessions");
+ }finally{x.db.db.close();}
+});
+test("X02 missing and invalid credentials, IDs and mutations do not change stores",async()=>{
+ const x=await setup();try{
+  const snapshot=await x.rows();
+  for(const t of [undefined,"invalid-token"]){assert.equal((await x.api("/owner/stores","GET",undefined,t)).code,401);assert.equal((await x.api("/owner/stores/1","PUT",{action:"Suspend"},t)).code,401);}
+  const merchant=await x.login("a");assert.equal(merchant.code,200);
+  assert.equal((await x.api("/owner/stores","GET",undefined,merchant.data.token)).code,401);
+  assert.equal((await x.api("/owner/stores/2","PUT",{action:"Suspend"},merchant.data.token)).code,401);
+  for(const id of ["0","99999","-1","abc","1.2","9007199254740992"]){
+   const response=await x.api("/owner/stores/"+id,"PUT",{action:"Suspend"},x.executive);assert.equal(response.code,404,id);
+  }
+  for(const body of [{},{action:"Unknown"},{action:"Set plan"},{action:"Set plan",plan:"bad"}]){
+   const response=await x.api("/owner/stores/1","PUT",body,x.executive);assert.equal(response.code,400);
+  }
+  const row=await x.current(),before=snapshot.find(s=>s.id===1);for(const k of ["status","plan","expiresAt"])assert.equal(row[k],before[k]);
+  const other=(await x.rows()).find(s=>s.id===2);assert.equal(other.status,"Active");
+  assert.equal((await x.update("Suspend")).code,204);assert.equal((await x.update("Resume")).code,204);
+  report("X02","invalid identifiers, malformed actions, anonymous/merchant access denied; valid retry succeeded");
+ }finally{x.db.db.close();}
+});
+test("X03 exact expiry boundary and ID limits",async()=>{
+ const fixed=Date.UTC(2030,0,1),original=Date.now;
+ try{Date.now=()=>fixed;for(const delta of [-1,0,1])assert.equal(active({status:"Active",planSelectionRequired:false,expiresAt:new Date(fixed+delta).toISOString()}),delta>0);assert.equal(active({status:"Inactive",expiresAt:null}),false);assert.equal(active({status:"Active",planSelectionRequired:true,expiresAt:null}),false);}finally{Date.now=original;}
+ const x=await setup();try{
+  assert.equal((await x.api("/owner/stores/0","PUT",{action:"Suspend"},x.executive)).code,404);
+  assert.equal((await x.api("/owner/stores/9007199254740991","PUT",{action:"Suspend"},x.executive)).code,404);
+  assert.equal((await x.current()).status,"Active");
+  report("X03","exact expiry -1/0/+1ms and zero/max-safe unknown ID denied");
+ }finally{x.db.db.close();}
+});
+test("X04 two Executive sessions concurrent suspend and resume",async()=>{
+ const x=await setup();try{
+  const next=await x.login("exec","owner");assert.equal(next.code,200);const second=next.data.token;
+  const change=(action,t)=>x.api("/owner/stores/1","PUT",{action},t);
+  const race=async action=>{const results=await Promise.all([change(action,x.executive),change(action,second)]);const codes=results.map(v=>v.code);assert.equal(codes.filter(c=>c===204).length,1,action+" "+codes);assert.ok(codes.every(c=>[204,409,503].includes(c)),action+" "+codes);};
+  await race("Suspend");assert.equal((await x.current()).status,"Inactive");assert.equal((await x.api("/stores/qa02-alpha")).code,404);
+  await race("Resume");const row=await x.current();assert.equal(row.status,"Active");assert.equal(row.expiresAt,expiry);assert.equal(row.plan,"Launch");
+  const reread=await x.api("/owner/stores","GET",undefined,second);assert.equal(reread.code,200);assert.equal(reread.data.find(s=>s.id===1).status,"Active");assert.equal(reread.data.find(s=>s.id===2).expiresAt,expiry);
+  report("X04","concurrent duplicate suspend/resume each applied only once, both sessions converge, other store unchanged");
  }finally{x.db.db.close();}
 });
 test.after(()=>{globalThis.fetch=realFetch;});
