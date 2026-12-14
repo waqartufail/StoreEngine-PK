@@ -116,6 +116,20 @@ try{
    await owner.setViewportSize({width:1280,height:900});await owner.getByLabel("Search stores").focus();await owner.keyboard.press("Tab");assert.ok(await owner.getByLabel("Store status").evaluate(e=>document.activeElement===e));return "Authenticated filters and exact synthetic card across five widths and keyboard traversal";
   });
   await owner.getByLabel("Search stores").fill(fixture.slug);await owner.locator(".executiveStoreCard").filter({hasText:fixture.slug}).click();
+  await check("FC-01-WORKSPACE",async()=>{
+   await openExactFixture();await owner.getByRole("button",{name:"Back to stores"}).click();const search=owner.getByLabel("Search stores");await search.fill(fixture.slug);const card=owner.locator(".executiveStoreCard").filter({hasText:fixture.slug});await card.waitFor();
+   for(const width of [320,390,768,1280,1920]){await owner.setViewportSize({width,height:900});assert.ok(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+2));assert.ok(await search.isVisible());}
+   await owner.setViewportSize({width:1280,height:900});await owner.evaluate(()=>document.body.style.zoom="2");try{assert.ok(await search.isVisible());await card.click();await openExactFixture();}finally{await owner.evaluate(()=>document.body.style.zoom="1");}return "Authenticated workspace five widths and 200% zoom navigation; theme and touch coverage separate";
+  });
+  await check("FC-02-INVALID-SEARCH",async()=>{
+   await openExactFixture();await owner.getByRole("button",{name:"Back to stores"}).click();const search=owner.getByLabel("Search stores");await search.fill("no-match-"+fixture.slug);assert.equal(await owner.locator(".executiveStoreCard").count(),0);await search.fill(fixture.slug);await openExactFixture();return "Unknown search returns no cards; valid exact fixture retry succeeds";
+  });
+  await check("FC-03-X01-INDEPENDENT-EXEC",async()=>{
+   const p=await page();let token;try{token=await login(p,"owner",email,password);await p.getByLabel("Search stores").fill(fixture.slug);await p.locator(".executiveStoreCard").filter({hasText:fixture.slug}).click();await p.locator(".executiveStoreDetail").waitFor();const list=await api("/owner/stores","GET",undefined,token);assert.equal(list.status,200);const actual=list.data.find(x=>x.slug===fixture.slug),original=await row();assert.equal(actual.id,original.id);assert.equal(actual.status,original.status);assert.equal(actual.plan,original.plan);await p.reload();await p.locator(".executiveStoreDetail").waitFor();assert.ok((await p.locator(".executiveStoreDetail").textContent()).includes(fixture.slug));return "Independent Executive login, exact fixture API comparison and detail reload";}finally{if(token)await api("/auth/owner/logout","POST",undefined,token).catch(()=>{});await p.close();}
+  });
+  await check("FC-06-SEARCH-BOUNDARIES",async()=>{
+   await openExactFixture();await owner.getByRole("button",{name:"Back to stores"}).click();const search=owner.getByLabel("Search stores");for(const value of ["",fixture.slug.slice(0,1),fixture.slug,"x".repeat(1024)]){await search.fill(value);assert.equal(await search.inputValue(),value);if(value===fixture.slug)await owner.locator(".executiveStoreCard").filter({hasText:fixture.slug}).waitFor();if(value.length===1024)assert.equal(await owner.locator(".executiveStoreCard").count(),0);}await search.fill(fixture.slug);await openExactFixture();return "Empty, one-character, exact and 1024-character search vectors; no documented maximum asserted";
+  });
   const recover=async()=>{
    const refresh=owner.locator(".bzManualHeadingRefresh"),alert=owner.locator(".bzExecutiveStoreError"),url=base+"/api/owner/stores";
    const original=await row();
@@ -212,5 +226,5 @@ finally{
  if(adminToken)await api("/auth/admin/logout","POST",undefined,adminToken).catch(()=>{});
  if(execToken)await api("/auth/owner/logout","POST",undefined,execToken).catch(()=>{});
  await browser?.close();await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa02-live-qa.json",JSON.stringify({environment:environment.toUpperCase(),release:expected,fixture:fixture.slug,created,results},null,2));
- if(failed)process.exitCode=1;
+ if(failed||results.some(r=>r.status==="Blocked"))process.exitCode=1;
 }
