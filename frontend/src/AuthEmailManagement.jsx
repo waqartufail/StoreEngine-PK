@@ -5,27 +5,28 @@ import "./authEmailManagement.css";
 import {api,Message,useAction} from "./ui";
 import {defaultResetTemplate,resetPlaceholders,renderResetTemplate} from "../../checkout-service/authEmailTemplate.mjs";
 const path="/owner/auth-email";
+function ProviderLogo({provider}){return provider==="firebase"?<svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32"><path fill="#FFA000" d="M3 24 7 2 18 22Z"/><path fill="#F57C00" d="m8 22 9-17 8 19Z"/><path fill="#FFCA28" d="M3 24 27 9 30 25 16 32Z"/></svg>:provider==="resend"?<svg aria-hidden="true" width="25" height="25" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#171717"/><path fill="white" d="M9 6h8c6 0 9 3 9 7 0 4-2 6-6 7l7 7h-7l-7-8v8H9zm4 5v5h4c3 0 4-1 4-3s-1-2-4-2z"/></svg>:<Mail size={22} aria-hidden="true"/>;}
 export default function AuthEmailManagement(){
  const a=useAction(),[draft,D]=useState(null),[saved,S]=useState(null),[preview,P]=useState(false);
  const load=async()=>{const r=await api(path);D(r);S(r);};
  useEffect(()=>{a.run(load);},[]);
  const change=(k,v)=>D(old=>({...old,[k]:v}));
- const toggle=(k,v)=>D(old=>{const next={...old,[k]:v};next.enabled=next.firebaseEnabled||next.resendEnabled;next.primaryProvider=next.firebaseEnabled&&next.resendEnabled?(old.primaryProvider==="resend"?"resend":"firebase"):next.firebaseEnabled?"firebase":next.resendEnabled?"resend":"none";return next;});
+ const toggle=(k,v)=>D(old=>{const next={...old,firebaseEnabled:k==="firebaseEnabled"&&v,resendEnabled:k==="resendEnabled"&&v};next.enabled=next.firebaseEnabled||next.resendEnabled;next.primaryProvider=next.firebaseEnabled?"firebase":next.resendEnabled?"resend":"none";return next;});
+ const selectedConfigured=draft?.primaryProvider==="firebase"?draft.firebaseConfigured:draft?.primaryProvider==="resend"?draft.resendConfigured:draft?.configured;
  let example=null,error="";
  if(draft)try{example=renderResetTemplate({...draft,enabled:!!draft.resendEnabled},{email:"example@example.com",link:"https://example.invalid/password-reset",environment:draft.environment});}catch(e){error=e.message;}
  return <section className="panel form bzAuthEmailManagement"><h2>Email Management</h2><p>Platform security email · Password reset. The saved template is used for every eligible Forgot Password request in this environment.</p><Message text={a.message}/>
  {!draft?<p>Loading configuration…</p>:<>
  <div className="bzAuthEmailEnvironment" aria-label="Email environment and delivery">
  <div className="bzAuthEmailMetrics">
-  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Globe2 size={15} aria-hidden="true"/> Environment</span><strong className="bzAuthEmailEnvBadge">{draft.environment.toUpperCase()}</strong></div>
-  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Mail size={15} aria-hidden="true"/> Email provider</span><strong>{draft.primaryProvider==="firebase"?"Firebase":draft.primaryProvider==="resend"?"Resend":"Disabled"}</strong></div>
-  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><ShieldCheck size={15} aria-hidden="true"/> Credentials</span><strong className="bzAuthEmailStatus" data-state={draft.configured?"ready":"missing"}>{draft.configured?<CheckCircle2 size={16} aria-hidden="true"/>:<AlertCircle size={16} aria-hidden="true"/>}{draft.configured?"Configured":"Not configured"}</strong></div>
-  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel"><Power size={15} aria-hidden="true"/> Delivery status</span><strong className="bzAuthEmailStatus" data-state={draft.enabled?"ready":"off"}>{draft.enabled?"Enabled":"Disabled"}</strong></div>
+  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel">Environment</span><strong className="bzAuthEmailValue"><span className="bzAuthEmailEnvBadge">{draft.environment.toUpperCase()}</span><Globe2 size={23} aria-hidden="true"/></strong></div>
+  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel">Email Provider</span><strong className="bzAuthEmailValue"><span>{draft.primaryProvider==="firebase"?"Firebase":draft.primaryProvider==="resend"?"Resend":"Disabled"}</span><ProviderLogo provider={draft.primaryProvider}/></strong></div>
+  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel">Credentials</span><strong className="bzAuthEmailValue bzAuthEmailStatus" data-state={selectedConfigured?"ready":"missing"}><span>{selectedConfigured?"Configured":"Not configured"}</span>{selectedConfigured?<CheckCircle2 size={23} aria-hidden="true"/>:<AlertCircle size={23} aria-hidden="true"/>}</strong></div>
+  <div className="bzAuthEmailMetric"><span className="bzAuthEmailLabel">Delivery status</span><strong className="bzAuthEmailValue bzAuthEmailStatus" data-state={draft.enabled?"ready":"off"}><span>{draft.enabled?"Enabled":"Disabled"}</span><Power size={23} aria-hidden="true"/></strong></div>
  </div>
  <div className="bzAuthEmailDelivery">
   <label className="bzAuthEmailToggle"><input type="checkbox" checked={!!draft.firebaseEnabled} disabled={a.busy||!draft.firebaseConfigured&&!draft.firebaseEnabled} onChange={e=>toggle("firebaseEnabled",e.target.checked)}/><span>Enable Firebase Email · {draft.firebaseConfigured?"Credentials configured":"Not configured"}</span></label>
   <label className="bzAuthEmailToggle"><input type="checkbox" checked={!!draft.resendEnabled} disabled={a.busy||!draft.resendConfigured&&!draft.resendEnabled} onChange={e=>toggle("resendEnabled",e.target.checked)}/><span>Enable Resend Email · {draft.resendConfigured?"Credentials configured":"Not configured"}</span></label>
-  {draft.firebaseEnabled&&draft.resendEnabled&&<label>Primary email provider<select value={draft.primaryProvider} onChange={e=>change("primaryProvider",e.target.value)}><option value="firebase">Firebase</option><option value="resend">Resend</option></select></label>}
   {draft.firebaseEnabled&&<p>Firebase uses its managed sender. Saving synchronizes the master template, omitting the inline logo attachment.</p>}
   {(draft.firebaseEnabled!==saved.firebaseEnabled||draft.resendEnabled!==saved.resendEnabled||draft.primaryProvider!==saved.primaryProvider)&&<span className="bzAuthEmailPending" role="status">Unsaved provider change</span>}
  </div>
