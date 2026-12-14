@@ -49,7 +49,8 @@ for (const fault of [503,429,409,'offline','timeout']) {
       const baseline=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:25000});
       await refresh.click();
       await baseline;
-      let injected=0;
+      await expect(refresh).toBeEnabled({timeout:60000});
+      await expect(refresh).toHaveAttribute('aria-busy','false',{timeout:60000});
       const observed=[];
       // Intercept the actual fetch boundary, independently of browser routing or proxy redirects.
       await page.evaluate(({fault})=>{
@@ -70,6 +71,7 @@ for (const fault of [503,429,409,'offline','timeout']) {
       page.on('request',r=>{if(isRead(r))observed.push(new URL(r.url()).pathname);});
       const alert=page.locator('.bzExecutiveStoreError[role=alert]');
       try {
+        await expect(refresh).toBeEnabled();
         await refresh.click();
         await expect.poll(()=>page.evaluate(()=>window.__x05?.hits||0),{timeout:20000}).toBeGreaterThan(0);
         await expect(alert).toBeVisible({timeout:20000});
