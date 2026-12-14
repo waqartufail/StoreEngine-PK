@@ -47,7 +47,7 @@ try{
  await page.setViewportSize({width:390,height:850});
  assert.ok(await page.locator(".bzAuthEmailEnvironment").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
  assert.ok(await variables.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
- const mobileCheckbox=await toggle.boundingBox(),mobileLabel=await page.locator(".bzAuthEmailToggle span").boundingBox();
+ const mobileCheckbox=await toggle.boundingBox(),mobileLabel=await page.locator(".bzAuthEmailToggle").filter({has:toggle}).locator("span").boundingBox();
  assert.ok(mobileCheckbox.x+mobileCheckbox.width<=mobileLabel.x);
  console.log("Email environment desktop/mobile alignment, credential guard, explicit confirmation and persisted delivery status passed.");
 }finally{await browser.close();}
