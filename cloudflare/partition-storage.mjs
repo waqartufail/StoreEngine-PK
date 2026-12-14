@@ -28,7 +28,7 @@ function decode(rows,scope){
 }
 export async function readPartition(db,generation,selector=null){
  // Resolve store aliases in SQL; all statements see one D1 snapshot.
- const where=selector?.slug?"scope='global' OR scope='store:'||(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?)":selector?.id!=null?"scope='global' OR scope=?":selector?.summaryOnly?"scope='global'":"1=1";
+ const where=selector?.slug?"scope IN ('global','store:'||(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?))":selector?.id!=null?"scope IN ('global',?)":selector?.summaryOnly?"scope='global'":"1=1";
  const args=selector?.slug?[generation,selector.slug]:selector?.id!=null?["store:"+selector.id]:[];
  const [meta,mode,directory,chunks]=await db.batch([
   db.prepare("SELECT revision FROM workspace_meta WHERE id=1"),
