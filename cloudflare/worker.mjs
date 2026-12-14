@@ -1469,7 +1469,12 @@ const worker = {
       // Global mutations and custom-domain operations retain the full authoritative path.
       let selector=null,validatedSession;
       const storeMatch=url.pathname.match(/^\/api\/stores\/([a-z0-9-]+)(?:\/|$)/);
+      // An Executive lifecycle PUT mutates only the requested tenant. Read its
+      // full partition plus global policy and other store summaries; do not
+      // rewrite all merchants for a status/plan change.
+      const executiveStoreUpdate=request.method==="PUT"?url.pathname.match(/^\/api\/owner\/stores\/(\d+)$/):null;
       if(storeMatch)selector={slug:storeMatch[1]};
+      else if(executiveStoreUpdate){const id=Number(executiveStoreUpdate[1]);if(Number.isSafeInteger(id)&&id>0)selector={id};}
       else if(url.pathname.startsWith("/api/admin/")&&!url.pathname.includes("/custom-domains")&&!url.pathname.includes("/staff-access")){
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id};
