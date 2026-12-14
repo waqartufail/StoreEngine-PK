@@ -1,0 +1,44 @@
+name: Independent non-primary RTM regression
+on:
+  push:
+    branches: [test/rtm-reset-fix-20261215]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run isolated tests and keep going after failures
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, subprocess, re, concurrent.futures
+          P=pathlib.Path
+          tests=sorted(p for d in ['cloudflare','checkout-service','frontend/local','frontend/src','developer-sdk'] for p in P(d).glob('*.test.mjs'))
+          tests.extend(map(P,['checkout-service/test-promotion-rules.mjs','checkout-service/test-seo-public.mjs','cloudflare/test-client.mjs']))
+          def run(p):
+            if re.search('owner|primary|executive|qa02|bootstrap|live[-_]qa',str(p)+' '+p.read_text(),re.I):
+              return 'Excluded',p,0,0,''
+            try:
+              r=subprocess.run(['node','--test','--test-reporter=spec',str(p)],capture_output=True,text=True,timeout=100)
+              s=r.stdout+r.stderr
+              count=lambda k:sum(map(int,re.findall(r'ℹ '+k+r' (\d+)',s)))
+              return ('Failed' if r.returncode else 'Passed'),p,count('pass'),count('fail'),s
+            except subprocess.TimeoutExpired:
+              return 'Timeout',p,0,0,''
+          with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            results=list(pool.map(run,tests))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+            print('### DEV 008ffad · independent fixture results\nExcluded suites include possible Primary Executive dependencies. Counts represent automated tests.\n\n| File | Result | Passed | Failed |\n|---|---|---:|---:|',file=out)
+            for status,p,n,f,s in results:
+              print(f'| {p} | {status} | {n} | {f} |',file=out)
+              print('RESULT',p,status,n,f,flush=True)
+              print(s,flush=True)
+          raise SystemExit(any(row[0] in ('Failed','Timeout') for row in results))
+          PY
