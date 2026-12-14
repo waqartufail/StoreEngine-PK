@@ -272,3 +272,25 @@ try{
   }finally{globalThis.document=originalDoc;globalThis.window=originalWin;}
  });
 }
+
+{
+ const {test}=await import("node:test");
+ const {visiblePoll,observeRequest}=await import("../frontend/local/polling.mjs");
+ await test("DB-10 a quota failure defers automatic reads until Retry-After, including focus",async t=>{
+  const doc=Object.assign(new EventTarget(),{hidden:false}),win=new EventTarget();
+  const original=[globalThis.document,globalThis.window];
+  let stop;
+  try{
+   globalThis.document=doc;globalThis.window=win;
+   t.mock.timers.enable({apis:["Date","setTimeout"],now:100});
+   let calls=0;
+   stop=visiblePoll(async()=>{
+    calls++;
+    await observeRequest(Promise.reject(Object.assign(Error("quota"),{code:"D1_DAILY_QUOTA",retryAfter:3600}))).catch(()=>{});
+   },8000,{immediate:true,focus:true});
+   await new Promise(resolve=>setImmediate(resolve));
+   t.mock.timers.tick(3599999);win.dispatchEvent(new Event("focus"));assert.equal(calls,1);
+   t.mock.timers.tick(1);assert.equal(calls,2);
+  }finally{stop?.();[globalThis.document,globalThis.window]=original;}
+ });
+}

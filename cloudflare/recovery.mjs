@@ -1,3 +1,4 @@
+import {quotaError} from "./d1Budget.mjs";
 import {ensureSchema} from "./staticCache.mjs";
 // No automatic retries for mutations. No credentials or request bodies in logs.
 const retryable=new Set([500,502,503,504]);
@@ -25,7 +26,7 @@ export async function probeDatabase(db){
    if(row?.connected!==1)throw Error("Unavailable");
    const meta=await db.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
    return {status:meta?"ok":"unavailable",reason:meta?"healthy":"not_initialized",attempts:i+1};
-  }catch(error){if(/D1_ERROR:.*daily/i.test(String(error)))return {status:"unavailable",reason:"daily_capacity",attempts:i+1};if(i<2)await new Promise(r=>setTimeout(r,150*2**i));}
+  }catch(error){if(quotaError(error))return {status:"unavailable",reason:"daily_capacity",attempts:i+1};if(i<2)await new Promise(r=>setTimeout(r,150*2**i));}
  }
  return {status:"unavailable",reason:"database_unreachable",attempts:3};
 }

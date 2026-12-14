@@ -62,7 +62,7 @@ async function sendApi(path, method, body) {
         }[res.status] ||
         "The request failed. Please try again.",
     );
-    err.status = res.status;err.code=result?.code;err.tenantMaintenance=result?.status==="tenant-maintenance";
+    err.status = res.status;err.retryAfter=Number(res.headers.get("Retry-After"))||0;err.code=result?.code;err.tenantMaintenance=result?.status==="tenant-maintenance";
     if (shouldLoseAccess(path,err))
       window.dispatchEvent(
         new CustomEvent("access-lost", { detail: err.message }),

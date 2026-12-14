@@ -2,7 +2,7 @@
 // failures to show a message. Never retry a mutation from this module.
 let collecting;
 export function observeRequest(promise) {
-  if (collecting) collecting.push(promise.then(()=>true,()=>false));
+  if (collecting) collecting.push(promise.then(()=>0,error=>error?.code==="D1_DAILY_QUOTA"?Math.max(1,Math.min(86400,Number(error.retryAfter)||120)):1));
   return promise;
 }
 
@@ -17,18 +17,20 @@ export function visiblePoll(run, interval, {immediate=false, focus=false}={}) {
     if (retryAt>Date.now()) return schedule(retryAt-Date.now());
     running=true;
     const previous=collecting, calls=[];
-    let ok=false;
+    let ok=false,serverDelay=0;
     try {
       collecting=calls;
       let task;
       try { task=run(); } finally { collecting=previous; }
       await task;
-      ok=(await Promise.all(calls)).every(Boolean);
-    } catch { /* The next scheduled read backs off. */ }
+
+    } catch { calls.push(1); }
     finally {
+      serverDelay=Math.max(0,...await Promise.all(calls))*1000;
+      ok=serverDelay===0;
       running=false;
       failures=ok?0:Math.min(4,failures+1);
-      const delay=Math.min(120000,interval*2**failures);
+      const delay=Math.max(serverDelay,Math.min(120000,interval*2**failures));
       retryAt=ok?0:Date.now()+delay;
       schedule(delay);
     }

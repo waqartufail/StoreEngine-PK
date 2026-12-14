@@ -27,6 +27,11 @@ export async function onRequest({request,env}){
   const response=await send();
   if(health){
    const data=await response.json().catch(()=>null);
+   if(response.status===503&&response.headers.get("X-Buildzy-Environment")===environment&&data?.code==="D1_DAILY_QUOTA"){
+    const seconds=Number(response.headers.get("Retry-After"));
+    const retry=Number.isInteger(seconds)&&seconds>=1&&seconds<=86400?seconds:Math.ceil((86400000-Date.now()%86400000)/1000);
+    return Response.json({code:"D1_DAILY_QUOTA",message:"Daily database capacity reached."},{status:503,headers:{"Retry-After":String(retry),"Cache-Control":"no-store"}});
+   }
    if(!response.ok&&response.headers.get("X-Buildzy-Environment")===environment)return jsonError(data?.message||"Worker database unavailable.",503);
    if(response.headers.get("X-Buildzy-Environment")!==environment)return jsonError("API binding points to the wrong environment or Worker version. Deploy the matching Worker first.",503);
    if(!response.ok||data?.status!=="ok"||data.initialized!==true)return jsonError(data?.message||"Worker database is not initialized or healthy.");

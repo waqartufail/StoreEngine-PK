@@ -1,3 +1,5 @@
+import {quotaError,retrySeconds} from "./d1Budget.mjs";
+import {observe,usageView} from "./d1Observations.mjs";
 import {ensureSchema,staticConfig} from "./staticCache.mjs";
 import {instrumentBindings,routeLabel} from "./d1Metrics.mjs";
 import {authEmailSettings,deliverResetEmail,emailEnvironment} from "./authEmail.mjs";
@@ -107,7 +109,7 @@ import {cleanCustomerAuth,requiresCustomerLogin,googleCustomerAllowed} from "../
 import {parseImage,saveMedia,serveMedia,listMedia,removeMediaReference,isPromoVideo,readPromoVideo,savePromoVideo} from "./media-storage.mjs";
 import {activeGeneration,readPartition,writePartition,partitionWriteStatements,appendPartitionStore} from "./partition-storage.mjs";
 import {ensureDatabaseIndexes} from "./database-indexes.mjs";
-import {pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
+import {consistentPage,pageRequest,paginate,readEntityPage,publishEntityPage} from "./entity-read-model.mjs";
 import {readStoreModel,publishStoreModel} from "./store-read-model.mjs";
 import {sharedCircuit} from "./shared-circuit.mjs";
 import {monitorService,healthHistory,probeDatabase,criticalAlert} from "./recovery.mjs";
@@ -618,7 +620,9 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/security"&&["GET","POST"].includes(method)){await throttle(db,"security:"+session.session_version,10);return securitySettings(env,session,b,method,token);}
     if(api==="/owner/audit-access"&&method==="GET")return {monitor:session.session_version===state.executive.email};
     if(api==="/owner/audit"&&method==="GET"){const monitor=url.searchParams.get("monitor")==="1";if(monitor&&session.session_version!==state.executive.email)fail("Primary Executive required.",403);return auditPage(db,session,url.searchParams,env,monitor);}
-    if(api==="/owner/system-health"&&method==="GET"){const live=await probeDatabase(env.DB),history=await healthHistory(env.DB);return {live,history,alert:criticalAlert(live,history),environment:env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production",checkedAt:new Date().toISOString()};}
+    if(api==="/owner/system-health"&&method==="GET"){const live=await probeDatabase(env.DB);
+          if(live.reason==="daily_capacity")throw Error("D1_ERROR: daily quota exhausted");
+          const history=await healthHistory(env.DB);return {live,history,alert:criticalAlert(live,history),environment:env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production",checkedAt:new Date().toISOString()};}
     // Executive sessions use the otherwise unused session_version slot for the verified email.
     // Old executive sessions must sign in again before accessing their personal profile.
     if(api==="/owner/profile" && ["GET","PUT"].includes(method)){
@@ -1313,22 +1317,26 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   }
   fail("Unavailable.", 404);
 }
+const environmentOf=env=>env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
 const worker = {
   async scheduled(controller,env,ctx){if(env.DB){const cutover=await readCutover(env.DB);if(isFrozen(cutover))return;env=await routedEnvironment(env,cutover);}if(controller.cron==="2-59/5 * * * *"){if(env.DB)ctx.waitUntil(runMarketplaceLivePayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace dedicated payout maintenance failed")));return;}ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(runMarketplaceLivePayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace live payout maintenance failed")));if(env.DB)ctx.waitUntil(runMarketplaceTestPayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-test-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace sandbox transfer maintenance failed")));if(env.DB)ctx.waitUntil(runWebhookDeliveries(env,{load:async id=>{const snap=await readWorkspace(env.DB,{id:Number(id),tenantOnly:true});return active(snap?.data.stores.find(s=>s.id===Number(id)));},guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"webhook",fn,{skip:true})}).catch(()=>console.error("Webhook delivery maintenance failed")));if(env.DB)ctx.waitUntil(runMobilePush(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id),tenantOnly:true});const shop=snap?.data.stores.find(s=>s.id===Number(id));return shop&&active(shop)?shop:null;}).catch(()=>console.error("Mobile push maintenance failed")));if(env.DB&&env.WORKSPACE_BACKUPS)ctx.waitUntil(cleanupRecoveryCandidates(env).then(()=>runScheduledBackups(env,readWorkspace)).catch(()=>console.error("Workspace backup or recovery cleanup failed")));if(env.DB)ctx.waitUntil(runCommerceMaintenance(env).catch(e=>console.error("Commerce maintenance",e.message)));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id,tenantOnly:true});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;},(id,fn)=>withTenantOperation(env.DB,Number(id),"marketing",fn,{skip:true})).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id}),(id,fn)=>withTenantOperation(env.DB,Number(id),"design",fn,{skip:true})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
   async fetch(request, env) {
     const started=performance.now();
     const metrics={failedCalls:0,queries:0,rowsRead:0,rowsWritten:0,sqlMs:0,measured:0};
     if(env.DB)env=instrumentBindings(env,metrics);
-    let status=500;
+    let status=500,quotaHit=false;
+    const environment=environmentOf(env);
     try {
       const response=await worker.handle(request,env);
       status=response.status;
+      quotaHit=response.headers?.get("X-Buildzy-D1-Quota")==="exhausted";
       return response;
     } finally {
       const path=new URL(request.url).pathname;
+      observe(env,environment,metrics,quotaHit);
       const route=routeLabel(path);
       if(route){
-        console.log("BUILDZY_API_PERFORMANCE",JSON.stringify({method:request.method,route,status,wallMs:Math.round(performance.now()-started),...metrics,unmeasuredQueries:metrics.queries-metrics.measured}));
+        console.log("BUILDZY_API_PERFORMANCE",JSON.stringify({environment,method:request.method,route,status,wallMs:Math.round(performance.now()-started),...metrics,unmeasuredQueries:metrics.queries-metrics.measured}));
       }
     }
   },
@@ -1339,7 +1347,7 @@ const worker = {
     const gate=async(id,hold=true)=>{if(!id)return;if(hold){if(tenantLease){if(tenantLease.storeId!==Number(id))fail("Tenant request scope changed.",409);return;}leaseDb=env.DB;tenantLease=await acquireTenantOperation(leaseDb,id);}else await assertTenantAvailable(env.DB,id);};
     try {
       const expectedEnvironment=request.headers.get("X-Buildzy-Expected-Environment");
-      const deploymentEnvironment=env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev"?"dev":env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa"?"qa":"production";
+      const deploymentEnvironment=environmentOf(env);
       if(expectedEnvironment&&expectedEnvironment!==deploymentEnvironment)fail("API binding points to a different environment.",409);
       if (!env.DB) fail("D1 binding DB is missing.", 503);
       const cutover=await readCutover(env.DB);
@@ -1356,11 +1364,11 @@ const worker = {
       if(url.pathname==="/api/subscription-renewal-webhook"){if(request.method!=="POST"||deploymentEnvironment!=="dev"||origin&&!allowed.includes(origin))fail("Unavailable.",404);const raw=await request.text();if(new TextEncoder().encode(raw).length>65536)fail("Request too large.",413);let hint;try{hint=JSON.parse(raw);}catch{fail("Invalid event.",400);}let id=renewalStoreId(hint?.data?.reference);if(!id&&!hint?.data?.reference){const sub=hint?.data?.subscription_id||hint?.data?.id;if(typeof sub==="string"&&/^sub_[a-zA-Z0-9-]{8,100}$/.test(sub)){const full=await readWorkspace(env.DB);const matches=full?.data.stores.filter(s=>s.subscriptionRenewal?.contract?.subscriptionId===sub)||[];if(matches.length===1)id=matches[0].id;}}if(!id)fail("Recurring reference missing or invalid.",400);await gate(id,true);const snap=await readWorkspace(env.DB,{id,tenantOnly:true}),shop=snap?.data.stores.find(s=>s.id===id),c=shop?.subscriptionRenewal?.contract;if(!c||!(c.reference===hint.data.reference||!hint.data.reference&&c.subscriptionId===(hint.data.subscription_id||hint.data.id)))fail("Unknown subscription.",404);const adapter=await contractAdapter(snap.data,c,env),event=await adapter.evidence(raw,request.headers.get("X-SFPY-SIGNATURE"));const result=await transaction(env.DB,true,d=>applyRenewalEvent(d.stores.find(s=>s.id===id),event),{id});return Response.json(result,{headers:{"Cache-Control":"no-store"}});}
       if(url.pathname==="/api/developer/marketplace-subscription-webhook"){if(request.method!=="POST"||!["dev","production"].includes(deploymentEnvironment)||origin&&!allowed.includes(origin))fail("Unavailable.",404);if(Number(request.headers.get("Content-Length"))>65536)fail("Request too large.",413);const raw=await request.text();const result=await processMarketplaceSubscriptionEvent(env,raw,request.headers.get("X-SFPY-SIGNATURE"));return Response.json(result,{headers:{"Cache-Control":"no-store","X-Buildzy-Environment":deploymentEnvironment}});}
       if(url.pathname.startsWith("/api/developer/")){
-        const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Buildzy-Environment":deploymentEnvironment};try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("Developer API unavailable on custom domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);const base=env.PAGES_ORIGIN||url.origin;if(url.pathname==="/api/developer/manifest"&&request.method==="GET")return Response.json(developerManifest(base,deploymentEnvironment),{headers});if(request.method!=="POST")fail("Unavailable.",405);await throttle(env.DB,"developer-public:"+String(request.headers.get("CF-Connecting-IP")||"unknown").slice(0,80),60);let body;if(url.pathname==="/api/developer/token"&&request.headers.get("Content-Type")?.split(";")[0].trim()==="application/x-www-form-urlencoded"){if(Number(request.headers.get("Content-Length"))>16384)fail("Request too large.",413);const raw=await request.text();if(new TextEncoder().encode(raw).length>16384)fail("Request too large.",413);const params=new URLSearchParams(raw);body=Object.create(null);for(const [k,v] of params){if(Object.hasOwn(body,k))fail("Duplicate token parameter.",400);body[k]=v;}}else body=await readBody(request,16384);if(url.pathname==="/api/developer/publisher"){const user=await verifiedFirebaseUser(env,body.firebaseIdToken);await throttle(env.DB,"developer-publisher:"+user.uid,20);return Response.json(await marketplacePublisher(env.DB,user,body),{headers});}if(url.pathname==="/api/developer/sandbox")return Response.json(sandboxExample(body),{headers});if(url.pathname==="/api/developer/token"){const result=await exchangeDeveloperCode(env.DB,body,deploymentEnvironment,async id=>{await gate(id,true);const snapshot=await readWorkspace(env.DB,{id,tenantOnly:true});if(!active(snapshot?.data.stores.find(s=>s.id===id)))fail("Application unavailable.",403);});return Response.json(result,{headers});}fail("Unavailable.",404);}catch(e){const status=Number.isInteger(e.status)?e.status:500;return Response.json({error:status===400?"invalid_grant":status===429?"rate_limit":"request_failed",error_description:status===500?"Developer service unavailable.":e.message},{status,headers});}
+        const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Buildzy-Environment":deploymentEnvironment};try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("Developer API unavailable on custom domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);const base=env.PAGES_ORIGIN||url.origin;if(url.pathname==="/api/developer/manifest"&&request.method==="GET")return Response.json(developerManifest(base,deploymentEnvironment),{headers});if(request.method!=="POST")fail("Unavailable.",405);await throttle(env.DB,"developer-public:"+String(request.headers.get("CF-Connecting-IP")||"unknown").slice(0,80),60);let body;if(url.pathname==="/api/developer/token"&&request.headers.get("Content-Type")?.split(";")[0].trim()==="application/x-www-form-urlencoded"){if(Number(request.headers.get("Content-Length"))>16384)fail("Request too large.",413);const raw=await request.text();if(new TextEncoder().encode(raw).length>16384)fail("Request too large.",413);const params=new URLSearchParams(raw);body=Object.create(null);for(const [k,v] of params){if(Object.hasOwn(body,k))fail("Duplicate token parameter.",400);body[k]=v;}}else body=await readBody(request,16384);if(url.pathname==="/api/developer/publisher"){const user=await verifiedFirebaseUser(env,body.firebaseIdToken);await throttle(env.DB,"developer-publisher:"+user.uid,20);return Response.json(await marketplacePublisher(env.DB,user,body),{headers});}if(url.pathname==="/api/developer/sandbox")return Response.json(sandboxExample(body),{headers});if(url.pathname==="/api/developer/token"){const result=await exchangeDeveloperCode(env.DB,body,deploymentEnvironment,async id=>{await gate(id,true);const snapshot=await readWorkspace(env.DB,{id,tenantOnly:true});if(!active(snapshot?.data.stores.find(s=>s.id===id)))fail("Application unavailable.",403);});return Response.json(result,{headers});}fail("Unavailable.",404);}catch(e){if(quotaError(e))throw e;const status=Number.isInteger(e.status)?e.status:500;return Response.json({error:status===400?"invalid_grant":status===429?"rate_limit":"request_failed",error_description:status===500?"Developer service unavailable.":e.message},{status,headers});}
       }
       if(url.pathname.startsWith("/api/v1/")){
         const requestId=crypto.randomUUID(),started=Date.now(),headers=new Headers({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","X-Request-Id":requestId,"X-Buildzy-Environment":deploymentEnvironment});let key,target,status=500;
-        try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("API unavailable on customer domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);if(url.pathname==="/api/v1/openapi.json"&&request.method==="GET"){status=200;return Response.json(publicApiSpec(env.PAGES_ORIGIN||url.origin),{headers});}key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);await gate(key.store_id,true);key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);const quota=await reserveApiQuota(env.DB,key);headers.set("X-RateLimit-Limit",String(quota.limit));headers.set("X-RateLimit-Remaining",String(quota.remaining));headers.set("X-RateLimit-Reset",String(quota.reset));await throttle(env.DB,"public-api-tenant:"+key.store_id,key.tenantRate);target=apiTarget(url.pathname,request.method);if(!key.scopes.includes(target.scope))fail("API scope denied.",403);const body=target.write||target.body?await readBody(request,65536):{};const result=await transaction(env.DB,target.write,d=>{const shop=d.stores.find(s=>s.id===key.store_id);if(!active(shop))fail("Store unavailable.",403);return executePublicApi(d,shop,key,target,url.searchParams,body);},{id:key.store_id,tenantOnly:!target.write});status=200;return Response.json(result,{headers});}catch(e){status=Number.isInteger(e.status)?e.status:500;if(status===429||e.tenantMaintenance)headers.set("Retry-After","60");if(status===401)headers.set("WWW-Authenticate",'Bearer realm="Buildzy Public API"');return Response.json({error:{code:status,message:status===500?"API service unavailable.":e.message,requestId},...(e.tenantMaintenance?{status:"tenant-maintenance"}:{}),...(e.code==="PACKAGE_FEATURE_DISABLED"?{code:e.code}:{})},{status,headers});}finally{if(key)try{await logPublicApi(env.DB,key,requestId,request.method,target?.resource||"unknown",status,started);}catch{console.error("Public API audit unavailable");}}
+        try{if(env.CUSTOM_DOMAIN_API_HOST&&url.hostname!==env.CUSTOM_DOMAIN_API_HOST&&url.origin!==env.PAGES_ORIGIN)fail("API unavailable on customer domains.",404);if(origin&&!allowed.includes(origin))fail("Use a trusted server-side integration.",403);if(url.pathname==="/api/v1/openapi.json"&&request.method==="GET"){status=200;return Response.json(publicApiSpec(env.PAGES_ORIGIN||url.origin),{headers});}key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);await gate(key.store_id,true);key=await authenticatePublicApi(env.DB,request,deploymentEnvironment);const quota=await reserveApiQuota(env.DB,key);headers.set("X-RateLimit-Limit",String(quota.limit));headers.set("X-RateLimit-Remaining",String(quota.remaining));headers.set("X-RateLimit-Reset",String(quota.reset));await throttle(env.DB,"public-api-tenant:"+key.store_id,key.tenantRate);target=apiTarget(url.pathname,request.method);if(!key.scopes.includes(target.scope))fail("API scope denied.",403);const body=target.write||target.body?await readBody(request,65536):{};const result=await transaction(env.DB,target.write,d=>{const shop=d.stores.find(s=>s.id===key.store_id);if(!active(shop))fail("Store unavailable.",403);return executePublicApi(d,shop,key,target,url.searchParams,body);},{id:key.store_id,tenantOnly:!target.write});status=200;return Response.json(result,{headers});}catch(e){if(quotaError(e)){status=503;throw e;}status=Number.isInteger(e.status)?e.status:500;if(status===429||e.tenantMaintenance)headers.set("Retry-After","60");if(status===401)headers.set("WWW-Authenticate",'Bearer realm="Buildzy Public API"');return Response.json({error:{code:status,message:status===500?"API service unavailable.":e.message,requestId},...(e.tenantMaintenance?{status:"tenant-maintenance"}:{}),...(e.code==="PACKAGE_FEATURE_DISABLED"?{code:e.code}:{})},{status,headers});}finally{if(key)try{await logPublicApi(env.DB,key,requestId,request.method,target?.resource||"unknown",status,started);}catch{console.error("Public API audit unavailable");}}
       }
 
       const revokeHook=url.pathname.match(/^\/api\/webhooks\/marketplace\/(meta|tiktok|ebay)(?:\/(sandbox))?$/);if(revokeHook){if(revokeHook[2]&&revokeHook[1]!=="ebay")fail("Unavailable.",404);if(env.MARKETPLACE_WEBHOOK_ORIGIN!==url.origin)fail("Webhook origin unavailable.",404);return await revocationWebhook(request,env,revokeHook[1],revokeHook[2]||"production");}
@@ -1436,8 +1444,11 @@ const worker = {
         if(session?.role!=="executive"||session.expires_at<=Date.now())fail("Executive login required.",401);
         const headers=cors(origin,allowed);
         if(url.pathname==="/api/owner/system-health"){
-          const live=await probeDatabase(env.DB),history=await healthHistory(env.DB);
-          return Response.json({live,history,alert:criticalAlert(live,history),environment:deploymentEnvironment,checkedAt:new Date().toISOString()},{headers});
+          const live=await probeDatabase(env.DB);
+          if(live.reason==="daily_capacity")throw Error("D1_ERROR: daily quota exhausted");
+          const history=await healthHistory(env.DB);
+          const quota=await usageView(env,deploymentEnvironment);
+          return Response.json({live,history,quota,alert:criticalAlert(live,history),environment:deploymentEnvironment,checkedAt:new Date().toISOString()},{headers});
         }
         let model=await readStoreModel(env.DB);
         if(!model){
@@ -1451,14 +1462,21 @@ const worker = {
       }
       const entityKind=url.pathname.match(/^\/api\/admin\/(products|orders|customers)$/)?.[1];
       const pagination=request.method==="GET"&&entityKind?pageRequest(url.searchParams):null;
-      if(pagination&&allowed.length){
+      if(pagination){
+        if(!allowed.length && origin)fail("Unknown Pages origin.",403);
         if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);
-        const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));
+        const pageToken=(request.headers.get("Authorization")||"").replace(/^Bearer /,"");
+        const session=await readSession(env.DB,pageToken);
         if(session?.role!=="admin"||session.expires_at<=Date.now())fail("Please sign in to an active store.",401);if(isStaffSession(session))fail("Staff permission denied.",403);
         await gate(session.store_id,false);
         // The entity and authorization projections share one atomic snapshot.
         const generation=await activeGeneration(env.DB);
         await ensurePackagePolicy(env.DB,env);
+        const respond=async (page,revision)=>{
+          const result=await consistentPage(page,url.searchParams.get("snapshot"),pageToken,session.store_id,entityKind,generation,revision);
+          if(session.expires_at<=Date.now())fail("Please sign in to an active store.",401);
+          return Response.json(result,{headers:cors(origin,allowed)});
+        };
         const allowPage=async shop=>{
           const policy=await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(shop.plan||"").all();
           if(!routeAllowed(packageGrants(policy.results||[],shop.plan),url.pathname))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
@@ -1469,7 +1487,7 @@ const worker = {
           const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
           if(current?.revision===cached.revision){
             authorized({stores:[cached.shop]},session);
-            return Response.json(cached.result,{headers:cors(origin,allowed)});
+            return await respond(cached.result,cached.revision);
           }
         }
         const full=await readWorkspace(env.DB,{id:session.store_id,tenantOnly:true},generation);
@@ -1477,9 +1495,13 @@ const worker = {
         const shop=authorized(full.data,session);
         await allowPage(shop);
         const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
+        const response=await respond(paginate(rows,pagination),full.revision);
         if(!full.generation)await publishStoreModel(env.DB,full.revision,full.data);
         await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
-        return Response.json(paginate(rows,pagination),{headers:cors(origin,allowed)});
+        const after=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
+        if(after?.revision!==full.revision)fail("Collection changed. Reload to continue.",409);
+        authorized(full.data,session);
+        return response;
       }
       // Password reset delivery needs only rate-limit rows and email configuration.
       if(url.pathname==="/api/auth/password-reset"&&request.method==="POST"&&emailEnvironment(env)&&allowed.length){
@@ -1556,15 +1578,15 @@ const worker = {
       return result === undefined ? new Response(null, { status: 204, headers }) :
         Response.json(result, { headers });
     } catch (e) {
-      const quotaExhausted=/D1_ERROR:.*(?:daily row (?:read|write) limit|daily.*quota)/i.test(String(e?.message||""));
+      const quotaExhausted=quotaError(e);
       const status = quotaExhausted?503:Number.isInteger(e.status) ? e.status : 500;
       if(quotaExhausted) console.error("D1 daily capacity reached");
       else if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
       const headers = cors(origin, allowed);
       if(env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev")headers.set("X-Buildzy-Environment","dev");else if(env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa")headers.set("X-Buildzy-Environment","qa");
-      if(quotaExhausted){headers.set("Retry-After",String(Math.max(1,Math.ceil((Math.floor(Date.now()/86400000)*86400000+86400000-Date.now())/1000))));headers.set("Cache-Control","no-store");}
+      if(quotaExhausted){headers.set("Retry-After",String(retrySeconds(Date.now())));headers.set("X-Buildzy-D1-Quota","exhausted");headers.set("Cache-Control","no-store");}
       if(e.tenantMaintenance){headers.set("Retry-After","60");headers.set("X-Robots-Tag","noindex");}
-      return Response.json({message:quotaExhausted?"Database daily capacity reached. Please retry after the daily reset.":status===500?"The service could not complete the request.":e.message,...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});
+      return Response.json({...(quotaExhausted?{code:"D1_DAILY_QUOTA"}:{}),message:quotaExhausted?"Database daily capacity reached. Please retry after the daily reset.":status===500?"The service could not complete the request.":e.message,...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});
     }finally{if(tenantLease)try{await releaseTenantOperation(leaseDb,tenantLease);}catch(e){console.error("Tenant operation lease release failed",e.message);}}
   },
 };
