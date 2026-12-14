@@ -1,0 +1,29 @@
+name: QA Executive Playwright
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/workflows/qa-executive-playwright.yml', 'qa/executive.spec.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [C03, X05]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false @playwright/test@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Execute targeted QA test
+        env:
+          QA_EXEC_STORAGE_STATE: ${{ secrets.QA_EXEC_STORAGE_STATE }}
+          QA_EXEC_EMAIL: ${{ secrets.QA_EXEC_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.QA_EXEC_PASSWORD }}
+        run: npx playwright test qa/executive.spec.cjs --grep "${{ matrix.case }}" --reporter=line --workers=1
