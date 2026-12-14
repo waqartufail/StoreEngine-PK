@@ -1,8 +1,7 @@
 name: Buildzy DEV live health
 on:
   workflow_dispatch:
-  push:
-    branches: [dev]
+  # Temporarily manual-only while the shared D1 daily quota is exhausted.
 permissions:
   contents: read
   issues: write
