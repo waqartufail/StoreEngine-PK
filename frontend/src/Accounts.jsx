@@ -223,7 +223,8 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   const [storeId,setStoreId]=useState(initialNavigation.storeId);
   const [lifecycleConfirmation,setLifecycleConfirmation]=useState(null);
   useEffect(()=>{try{saveExecutiveNavigation(window.sessionStorage,{page,storeId},!requiresEmailVerificationForEmailManagement());}catch{}},[page,storeId]);
-  const [storeQuery,setStoreQuery]=useState(""),[storeFilter,setStoreFilter]=useState("all");
+  const [storeQuery,setStoreQuery]=useState(()=>{try{return sessionStorage.getItem("buildzy.executive.storeQuery")||"";}catch{return "";}}),[storeFilter,setStoreFilter]=useState(()=>{try{return sessionStorage.getItem("buildzy.executive.storeFilter")||"all";}catch{return "all";}});
+  useEffect(()=>{try{sessionStorage.setItem("buildzy.executive.storeQuery",storeQuery);sessionStorage.setItem("buildzy.executive.storeFilter",storeFilter);}catch{}},[storeQuery,storeFilter]);
   const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
   const account=useProfile("owner");
