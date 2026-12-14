@@ -11,14 +11,14 @@ async function run(id,fn){
  try{
  const one={id:101,name:"Disposable Alpha",slug:"qa02-fixture-alpha",email:"alpha@example.invalid",adminName:"Alpha admin",businessCountry:"PK",status:"Active",plan:"Launch",expiresAt:"2099-01-01T00:00:00Z",staff:[],staffRoles:[],adminAccountStatus:"Active"};
  const two={...one,id:102,name:"Disposable Beta",slug:"qa02-fixture-beta",email:"beta@example.invalid",adminName:"Beta admin",status:"Inactive",plan:"Momentum"};
- let stores=[one,two],failRead=false,readDelay=0,primary=true,writes=0,backupReads=0,writeStatus=403;
+ let stores=[one,two],failRead=false,readDelay=0,primary=true,writes=0,backupReads=0,writeStatus=403;const mutations=[];
  const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,styles=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
  await page.route("https://exec-qa02.example/**",async route=>{
   const path=new URL(route.request().url()).pathname;
   if(path==="/bundle.js")return route.fulfill({contentType:"application/javascript",body:js});
   if(path==="/bundle.css")return route.fulfill({contentType:"text/css",body:styles});
   if(path.startsWith("/api/")){
-   if(route.request().method()!=="GET"){writes++;return route.fulfill({status:writeStatus,json:{message:"Fixture mutation rejected "+writeStatus}});}
+   if(route.request().method()!=="GET"){writes++;const body=route.request().postDataJSON();mutations.push({path,body});if(writeStatus===204&&path==="/api/owner/stores/101"&&["Suspend","Resume"].includes(body.action)){stores=stores.map(s=>s.id===101?{...s,status:body.action==="Suspend"?"Inactive":"Active"}:s);return route.fulfill({status:204});}return route.fulfill({status:writeStatus,json:{message:"Fixture mutation rejected "+writeStatus}});}
    if(path==="/api/owner/stores"){if(readDelay)await new Promise(resolve=>setTimeout(resolve,readDelay));if(failRead==="offline")return route.abort("internetdisconnected");return failRead?route.fulfill({status:typeof failRead==="number"?failRead:503,json:{message:"Fixture read unavailable"}}):route.fulfill({json:stores});}
    if(path==="/api/owner/access")return route.fulfill({json:{primary,permissions:primary?["stores.lifecycle"]:[]}});
    if(path==="/api/owner/profile")return route.fulfill({json:{name:"QA actor"}});
@@ -42,7 +42,7 @@ async function run(id,fn){
  const open=async()=>{await cards.filter({hasText:one.name}).click();await page.getByRole("heading",{name:"Store details",exact:true}).waitFor();await page.locator(".executiveStoreDetail").waitFor();};
  const refresh=async()=>{await page.getByRole("button",{name:"Refresh",exact:true}).click();};
  const suspend=page.getByRole("button",{name:"Suspend",exact:true});
- await fn({page,cards,search,status,count,open,refresh,suspend,one,two,setStores:value=>{stores=value;},setReadFailure:value=>{failRead=value;},getWrites:()=>writes,getBackupReads:()=>backupReads,setReadDelay:value=>{readDelay=value;},setWriteStatus:value=>{writeStatus=value;}});
+ await fn({page,cards,search,status,count,open,refresh,suspend,one,two,setStores:value=>{stores=value;},setReadFailure:value=>{failRead=value;},getWrites:()=>writes,getMutations:()=>mutations,getStores:()=>stores,getBackupReads:()=>backupReads,setReadDelay:value=>{readDelay=value;},setWriteStatus:value=>{writeStatus=value;}});
  results.push({id,status:"Passed"});console.log("QA02_RESULT "+JSON.stringify({id,status:"Passed",scope:"isolated browser regression"}));
  }catch(e){results.push({id,status:"Failed"});console.log("QA02_RESULT "+JSON.stringify({id,status:"Failed",scope:"isolated browser regression",detail:String(e.message).slice(0,700)}));console.error(e);}
  finally{await context.close();}
@@ -88,14 +88,23 @@ try{
  await run("DEV-EXEC-008",async({page,open,suspend,one,getWrites})=>{
   await open();await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent==="Suspend"&&!b.disabled));
   assert.ok(await page.getByRole("button",{name:"Delete permanently"}).isDisabled());
-  const dialogPromise=page.waitForEvent("dialog",{timeout:10000});
-  const clicked=suspend.click();
-  const dialog=await dialogPromise;
-  const confirmed=dialog.type()==="confirm"&&dialog.message().includes(one.name);
-  await dialog.dismiss();await clicked;
-  assert.equal(confirmed,true);assert.equal(getWrites(),0);assert.ok((await page.locator(".executiveStoreDetail").textContent()).includes("Active"));
+  await suspend.click();const dialog=page.getByRole("dialog",{name:"Suspend store?"});await dialog.waitFor();assert.ok((await dialog.textContent()).includes(one.name));assert.equal(getWrites(),0);
+  const cancel=dialog.getByRole("button",{name:"Cancel",exact:true});assert.equal(await cancel.evaluate(e=>document.activeElement===e),true);
+  await cancel.click();await dialog.waitFor({state:"detached"});assert.equal(getWrites(),0);assert.equal(await suspend.evaluate(e=>document.activeElement===e),true);
+  await suspend.click();await dialog.waitFor();await page.keyboard.press("Escape");await dialog.waitFor({state:"detached"});assert.equal(getWrites(),0);assert.ok((await page.locator(".executiveStoreDetail").textContent()).includes("Active"));
+
  });
 
+ await run("T03-UI",async({page,open,suspend,one,two,getWrites,getMutations,getStores,setWriteStatus})=>{
+  await open();await page.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent==="Suspend"&&!b.disabled));setWriteStatus(204);
+  await suspend.click();const dialog=page.getByRole("dialog",{name:"Suspend store?"});await dialog.waitFor();assert.equal(getWrites(),0);
+  await dialog.getByRole("button",{name:"Confirm suspension",exact:true}).click();
+  const resume=page.getByRole("button",{name:"Resume",exact:true});await resume.waitFor();assert.equal(getWrites(),1);
+  assert.equal(getStores()[0].status,"Inactive");assert.equal(getStores()[0].plan,one.plan);assert.equal(getStores()[0].expiresAt,one.expiresAt);
+  await resume.click();const resumed=page.getByRole("dialog",{name:"Resume store?"});await resumed.waitFor();assert.equal(getWrites(),1);
+  await resumed.getByRole("button",{name:"Confirm resume",exact:true}).click();await suspend.waitFor();
+  assert.equal(getWrites(),2);assert.deepEqual(getStores(),[one,two]);assert.deepEqual(getMutations().map(x=>[x.path,x.body.action,x.body.plan]),[["/api/owner/stores/101","Suspend","Launch"],["/api/owner/stores/101","Resume","Launch"]]);
+ });
  await run("X01-UI",async({page,cards,search,count,one,open})=>{
   await search.fill(" Alpha ");await count(1);assert.ok((await cards.first().textContent()).includes(one.email));await open();assert.ok((await page.locator(".executiveStoreDetail").textContent()).includes(one.slug));await page.reload();await page.locator(".executiveStoreDetail").waitFor();assert.ok((await page.locator(".executiveStoreDetail").textContent()).includes(one.email));
  });
@@ -124,7 +133,7 @@ try{
   setReadDelay(500);await refresh();await page.waitForFunction(()=>!document.querySelector(".bzExecutiveStoreError"));setReadDelay(0);
   for(const code of [409,429,503]){
    setWriteStatus(code);const writes=getWrites();
-   const promise=page.waitForEvent("dialog",{timeout:10000});const clicking=suspend.click();const dialog=await promise;await dialog.accept();await clicking;
+   await suspend.click();const dialog=page.getByRole("dialog",{name:"Suspend store?"});await dialog.waitFor();await dialog.getByRole("button",{name:"Confirm suspension",exact:true}).click();
    await page.getByText("Fixture mutation rejected "+code,{exact:true}).waitFor();assert.equal(getWrites(),writes+1);assert.ok((await page.locator(".executiveStoreDetail").textContent()).includes("Active"));
   }
  });

@@ -184,6 +184,26 @@ function StoreSummary({store:s}){
  <div className="executiveStoreMeta"><span>Store status <b>{status}</b></span><span>Plan <b>{s.plan||"Unassigned"}</b></span><span>Expiry <b>{s.expiresAt?format(s.expiresAt):"No expiry recorded"}</b></span></div>
  {s.requestedPlan&&<div className="executiveStoreRequest">Requested plan · {s.requestedPlan} · {feeText(s.requestedFee)}{s.requestedPayment&&<small>Payment · {s.requestedPayment.label} · Ref: {s.requestedPayment.reference} · Submitted {format(s.requestedPayment.requestedAt)}</small>}</div>}</div>;
 }
+function StoreLifecycleConfirmation({request,canConfirm,onCancel,onConfirm}){
+ const dialog=useRef(null),cancelButton=useRef(null);
+ const suspend=request.action==="Suspend",heading=suspend?"Suspend store?":"Resume store?";
+ useEffect(()=>{
+  const element=dialog.current,previous=document.activeElement;
+  element.showModal();cancelButton.current?.focus();
+  return()=>{if(element.open)element.close();if(previous?.isConnected)previous.focus();};
+ },[]);
+ return <dialog ref={dialog} className="bzStoreLifecycleDialog" aria-labelledby="bzStoreLifecycleTitle" aria-describedby="bzStoreLifecycleDescription" onCancel={event=>{event.preventDefault();onCancel();}}>
+  <div className="bzStoreLifecycleInner">
+   <div className="bzStoreLifecycleHeading"><ShieldAlert aria-hidden="true" size={26}/><h2 id="bzStoreLifecycleTitle">{heading}</h2></div>
+   <div className="bzStoreLifecycleIdentity"><strong>{request.name}</strong><small>Store ID {request.id} · {request.slug}</small></div>
+   <p id="bzStoreLifecycleDescription">{suspend?"Storefront and Admin access will stop until this store is resumed.":"Restore Storefront and Admin access, subject to the existing subscription validity."}</p>
+   <div className="bzStoreLifecycleSummary"><div><span>Current plan</span><strong>{request.plan||"Unassigned"}</strong></div><div><span>Existing expiry</span><strong>{request.expiresAt?new Date(request.expiresAt).toLocaleString():"No expiry recorded"}</strong></div></div>
+   <ul><li>Subscription plan and expiry preserved</li><li>Products, orders and store settings retained</li><li>{suspend?"Existing Admin sessions will be invalidated.":"Admin must sign in again; expired subscriptions remain restricted."}</li></ul>
+   {!canConfirm&&<p role="alert">Store data or permissions changed. Cancel and refresh before trying again.</p>}
+   <div className="bzStoreLifecycleButtons"><button ref={cancelButton} type="button" className="secondary" onClick={onCancel}>Cancel</button><button type="button" className={suspend?"remove":"cta"} disabled={!canConfirm} onClick={onConfirm}>{suspend?"Confirm suspension":"Confirm resume"}</button></div>
+  </div>
+ </dialog>;
+}
 export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExecutiveTheme }) {
   const [initialNavigation]=useState(()=>{try{return readExecutiveNavigation(window.sessionStorage,!requiresEmailVerificationForEmailManagement());}catch{return {page:"Approvals",storeId:null};}});
   const [page,setPage]=useState(initialNavigation.page);
@@ -196,6 +216,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   async function readHistory(role=historyRole,before=null){setHistoryBusy(true);setHistoryError("");try{const q=new URLSearchParams({role});if(before)q.set("before",String(before));const v=await api("/owner/activity-history?"+q);setHistory(old=>before?[...old,...v.rows]:v.rows);setHistoryNext(v.next);}catch(e){setHistoryError(e.message);}finally{setHistoryBusy(false);}}
   useEffect(()=>{let live=true;const read=()=>api("/owner/presence").then(v=>{if(live){setDirectory(v);setDirectoryError("");}}).catch(e=>{if(live)setDirectoryError(e.message);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
   const [storeId,setStoreId]=useState(initialNavigation.storeId);
+  const [lifecycleConfirmation,setLifecycleConfirmation]=useState(null);
   useEffect(()=>{try{saveExecutiveNavigation(window.sessionStorage,{page,storeId},!requiresEmailVerificationForEmailManagement());}catch{}},[page,storeId]);
   const [storeQuery,setStoreQuery]=useState(""),[storeFilter,setStoreFilter]=useState("all");
   const [availablePlans,setAvailablePlans]=useState([]);
@@ -223,22 +244,31 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     document.addEventListener("visibilitychange",update);
     return ()=>{active=false;generation.current++;clearInterval(timer);window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};
   }, []);
-  async function decide(s, action) {
+  const confirmationStore=stores?.find(s=>s.id===lifecycleConfirmation?.id);
+  const lifecycleCanConfirm=!!lifecycleConfirmation&&!!confirmationStore&&!a.busy&&!storePresenceError&&canExecutive("stores.lifecycle")&&page==="Approvals"&&selectedStore===lifecycleConfirmation.id&&confirmationStore.status===lifecycleConfirmation.status&&confirmationStore.plan===lifecycleConfirmation.plan&&confirmationStore.expiresAt===lifecycleConfirmation.expiresAt;
+  async function performStoreDecision(s,action,plan){
     if(storePresenceError||!canExecutive("stores.lifecycle"))return;
-    const plan = plans[s.id] || s.requestedPlan || s.plan || "Trial";
-    if (
-      !window.confirm(
-        (action === "Activate" || action === "Set plan")
-          ? "Start " + s.name + " on " + plan + " starting today?"
-          : action==="Resume"?"Resume "+s.name+" without changing its existing plan or expiry?":action==="Suspend"?"Suspend "+s.name+"? Storefront and Admin access will stop; subscription details will remain.":action + " " + s.name + "?",
-      )
-    )
-      return;
-    await a.run(async () => {
-      await api("/owner/stores/" + s.id, "PUT", { action, plan });
+    await a.run(async()=>{
+      await api("/owner/stores/"+s.id,"PUT",{action,plan});
       await load();
-      a.setMessage(s.name + " updated.");
+      a.setMessage(s.name+" updated.");
     });
+  }
+  async function decide(s,action){
+    if(a.busy||storePresenceError||!canExecutive("stores.lifecycle"))return;
+    if(action==="Suspend"||action==="Resume"){
+      setLifecycleConfirmation({id:s.id,name:s.name,slug:s.slug,status:s.status,plan:s.plan,expiresAt:s.expiresAt,action});
+      return;
+    }
+    const plan=plans[s.id]||s.requestedPlan||s.plan||"Trial";
+    if(!window.confirm((action==="Activate"||action==="Set plan")?"Start "+s.name+" on "+plan+" starting today?":action+" "+s.name+"?"))return;
+    await performStoreDecision(s,action,plan);
+  }
+  function confirmLifecycle(){
+    if(!lifecycleCanConfirm)return;
+    const request=lifecycleConfirmation;
+    setLifecycleConfirmation(null);
+    void performStoreDecision(confirmationStore,request.action,request.plan);
   }
   async function permanentlyDelete(s) {
     if(storePresenceError||!primaryExecutive||s.status==="Active"||s.requestedPlan||s.requestedPayment)return;
@@ -278,6 +308,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   return (
     <div className="executiveShell executiveWorkspace bzWorkspace" data-bz-role="owner" data-executive-theme={executiveTheme} style={executiveThemeStyle(executiveTheme)}>
       <PortalAtmosphere/>
+      {lifecycleConfirmation&&<StoreLifecycleConfirmation request={lifecycleConfirmation} canConfirm={lifecycleCanConfirm} onCancel={()=>setLifecycleConfirmation(null)} onConfirm={confirmLifecycle}/>}
       <aside className="executiveRail">
         <PortalBrand role="owner" theme={executiveTheme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="executive-navigation"/>
         <nav id="executive-navigation" className="executiveNavigation" data-open={menuOpen} aria-label="Executive sections">
