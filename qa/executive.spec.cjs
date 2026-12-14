@@ -44,31 +44,47 @@ for (const fault of [503,429,409,'offline','timeout']) {
     const {context,page}=await session(browser);
     try {
       const refresh=page.getByRole('button',{name:'Refresh',exact:true});
-      const isRead=r=>r.method()==='GET' && ['fetch','xhr'].includes(r.resourceType()) && /\/owner\/stores(?:[/?]|$)/.test(new URL(r.url()).pathname);
-      const pending=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:20000});
-      await refresh.click();
-      const endpoint=new URL((await pending).url());
-      let injected=0;
-      await context.route(u=>u.origin===endpoint.origin && u.pathname===endpoint.pathname,async route=>{
-        if(route.request().method()!=='GET')return route.continue();
-        injected++;
-        if(fault==='offline')return route.abort('internetdisconnected');
-        if(fault==='timeout')return route.abort('timedout');
-        return route.fulfill({status:fault,contentType:'application/json',body:JSON.stringify({message:'Simulated QA request failure'})});
-      });
+      const isRead=r=>r.method()==='GET' && /\/api\/owner\/stores\/?$/.test(new URL(r.url()).pathname);
       await expect(page.locator('.executiveStoreCard').first()).toBeVisible();
+      const baseline=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:25000});
       await refresh.click();
-      await expect.poll(()=>injected,{timeout:15000}).toBeGreaterThan(0);
+      await baseline;
+      let injected=0;
+      const observed=[];
+      // Intercept the actual fetch boundary, independently of browser routing or proxy redirects.
+      await page.evaluate(({fault})=>{
+        const original=window.fetch;
+        window.__x05={hits:0,original};
+        window.fetch=async function(input,init){
+          const u=new URL(input instanceof Request?input.url:String(input),location.href);
+          const method=(init?.method||(input instanceof Request?input.method:'GET')).toUpperCase();
+          if(method==='GET'&&/\/api\/owner\/stores\/?$/.test(u.pathname)){
+            window.__x05.hits++;
+            if(fault==='offline')throw new TypeError('Simulated network disconnect');
+            if(fault==='timeout')throw new DOMException('Simulated timeout','TimeoutError');
+            return new Response(JSON.stringify({message:'Simulated QA request failure'}),{status:fault,headers:{'Content-Type':'application/json'}});
+          }
+          return original.apply(this,arguments);
+        };
+      },{fault});
+      page.on('request',r=>{if(isRead(r))observed.push(new URL(r.url()).pathname);});
       const alert=page.locator('.bzExecutiveStoreError[role=alert]');
-      try { await expect(alert).toBeVisible({timeout:20000}); } catch (e) {
-        console.log('X05 diagnostic', JSON.stringify({fault,injected,heading:await page.locator('h1').first().textContent().catch(()=>null),alerts:await page.getByRole('alert').count(),cards:await page.locator('.executiveStoreCard').count()}));
+      try {
+        await refresh.click();
+        await expect.poll(()=>page.evaluate(()=>window.__x05?.hits||0),{timeout:20000}).toBeGreaterThan(0);
+        await expect(alert).toBeVisible({timeout:20000});
+        await expect(alert).toContainText('Store data could not be refreshed.');
+        await expect(alert).toContainText('Last confirmed data retained');
+        await expect(page.locator('.executiveStoreCard').first()).toBeVisible();
+      } catch(e) {
+        console.log('X05 diagnostic',JSON.stringify({fault,hits:await page.evaluate(()=>window.__x05?.hits||0),observed,alerts:await page.getByRole('alert').count(),cards:await page.locator('.executiveStoreCard').count()}));
         throw e;
+      } finally {
+        await page.evaluate(()=>{if(window.__x05){window.fetch=window.__x05.original;delete window.__x05;}});
       }
-      await expect(alert).toContainText('Store data could not be refreshed.');
       const retry=alert.getByRole('button',{name:'Retry stores',exact:true});
       await expect(retry).toBeEnabled();
-      await context.unrouteAll({behavior:'wait'});
-      const recovery=page.waitForResponse(r=>new URL(r.url()).origin===endpoint.origin && new URL(r.url()).pathname===endpoint.pathname && r.ok(),{timeout:30000});
+      const recovery=page.waitForResponse(r=>isRead(r.request())&&r.ok(),{timeout:30000});
       await retry.click();
       await recovery;
       await expect(alert).toHaveCount(0);
