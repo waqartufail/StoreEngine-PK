@@ -1,0 +1,39 @@
+name: One-time DEV RTM session checks 2026-12-15
+on:
+  push:
+    branches: [test/rtm-20261215-008ffad]
+permissions: {}
+jobs:
+  dev:
+    if: github.run_attempt == 1 && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 190
+    steps:
+      - name: Check DEV availability and missing session
+        id: initial
+        continue-on-error: true
+        run: |
+          cat > "$RUNNER_TEMP/check.mjs" <<'JS'
+          const base = "https://storeengine-dev-web.pages.dev";
+          async function check(path,status,valid){
+            const r=await fetch(base+path,{redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
+            console.log(path, r.status, "retry-after", r.headers.get("retry-after"));
+            if(r.status!==status || !valid(await r.json()))throw Error("Unexpected response for "+path);
+          }
+          await check("/api/directory",200,Array.isArray);
+          await check("/api/admin/settings",401,v=>typeof v.message==="string");
+          console.log("E2E-R004-A04 DEV unsigned admin settings request rejected");
+          await check("/api/auth/owner/google",200,v=>typeof v.clientId==="string" && v.clientId.length>0);
+          console.log("E2E-R002-A01 discovery only, no interactive sign-in");
+          JS
+          node "$RUNNER_TEMP/check.mjs"
+      - name: Wait until 05:05 PKT only if unavailable
+        if: steps.initial.outcome == 'failure'
+        run: |
+          delay=$(( $(date -u -d '2026-12-15 00:05 UTC' +%s) - $(date -u +%s) ))
+          if (( delay > 10800 || delay < 0 )); then exit 1; fi
+          echo "One DEV retry scheduled for 2026-12-15 00:05 UTC"
+          sleep "$delay"
+      - name: Retry read-only DEV checks once
+        if: success() && steps.initial.outcome == 'failure'
+        run: node "$RUNNER_TEMP/check.mjs"
