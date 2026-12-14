@@ -12,7 +12,7 @@ function providerConfig(v){
  const both=v.firebaseEnabled===true&&v.resendEnabled===true;
  const firebaseEnabled=v.firebaseEnabled===true&&(!both||v.primaryProvider!=="resend"),resendEnabled=(typeof v.resendEnabled==="boolean"?v.resendEnabled:v.enabled===true)&&!firebaseEnabled;
  const primaryProvider=firebaseEnabled&&resendEnabled?(v.primaryProvider==="resend"?"resend":"firebase"):firebaseEnabled?"firebase":resendEnabled?"resend":"none";
- return { ...validateTemplate({...v,enabled:resendEnabled}),enabled:firebaseEnabled||resendEnabled,firebaseEnabled,resendEnabled,primaryProvider };
+ return { ...validateTemplate({...v,enabled:resendEnabled}),enabled:firebaseEnabled||resendEnabled,firebaseEnabled,resendEnabled,primaryProvider, firebaseSyncStatus:["synced","failed","pending"].includes(v.firebaseSyncStatus)?v.firebaseSyncStatus:"pending", firebaseSyncError:typeof v.firebaseSyncError==="string"?v.firebaseSyncError.slice(0,200):"" };
 }
 function providerStatus(env,c){const firebaseConfigured=!!serviceAccount(env),resendConfigured=firebaseConfigured&&!!env.BUILDZY_AUTH_EMAIL_API_KEY;return {...c,provider:c.primaryProvider==="firebase"?"Firebase":c.primaryProvider==="resend"?"Resend":"Disabled",configured:firebaseConfigured||resendConfigured,firebaseConfigured,resendConfigured};}
 export function firebaseTemplate(c,environment){return {senderDisplayName:c.senderName,subject:c.subject.replaceAll("%ENVIRONMENT%",environment.toUpperCase()).replaceAll("%APP_NAME%","Buildzy"),body:c.html.replace(/<img\b[^>]*>/gi,"").replaceAll("%ENVIRONMENT%",environment.toUpperCase()).replaceAll("%APP_NAME%","Buildzy"),bodyFormat:"HTML"};}
@@ -22,7 +22,7 @@ async function syncFirebase(env,c,fetcher=fetch){
  const mask=["subject","body","bodyFormat","senderDisplayName"].map(k=>"notification.sendEmail.resetPasswordTemplate."+k).join(",");
  const r=await fetcher(url+"?updateMask="+encodeURIComponent(mask),{method:"PATCH",headers,body:JSON.stringify({notification:{sendEmail:{resetPasswordTemplate:template}}}),signal:AbortSignal.timeout(8000)});
  diagnostic(env,"FIREBASE_TEMPLATE_SYNC",{status:r.status,ok:r.ok});
- if(!r.ok)fail("Firebase template synchronization failed (HTTP "+r.status+"). Check Identity Platform configuration permissions.",409);
+ if(!r.ok){const e=await r.json().catch(()=>({}));const message=String(e.error?.message||"");const reason=/smtp/i.test(message)?"SMTP configuration restriction":/read.only|immutable/i.test(message)?"Read-only template field":/permission/i.test(message)?"Permission denied":/invalid|argument/i.test(message)?"Invalid template configuration":"Provider rejected template";diagnostic(env,"FIREBASE_TEMPLATE_REJECTION",{status:r.status,reason});fail("HTTP "+r.status+": "+reason,409);}
  const result=await r.json().catch(()=>({})),actual=result.notification?.sendEmail?.resetPasswordTemplate;
  if(!actual||actual.body!==template.body||actual.subject!==template.subject)fail("Firebase did not confirm the saved template.",409);
 }
@@ -38,7 +38,9 @@ export async function authEmailSettings(env,method,b={}){
   if(config.resendEnabled&&!ready)fail("Configure Firebase service account and email provider secrets before enabling delivery.",409);
   if(b.revision!==current.revision)fail("Email template changed. Refresh before saving.",409);
   if(config.firebaseEnabled&&!serviceAccount(env))fail("Configure Firebase service account secrets first.",409);
-  if(config.firebaseEnabled)await syncFirebase(env,config);
+  config.firebaseSyncStatus=current.firebaseSyncStatus;config.firebaseSyncError=current.firebaseSyncError;
+  if(config.html!==current.html||config.subject!==current.subject||config.senderName!==current.senderName){config.firebaseSyncStatus="pending";config.firebaseSyncError="";}
+  if(config.firebaseEnabled&&b.syncTemplate===true){try{await syncFirebase(env,config);config.firebaseSyncStatus="synced";config.firebaseSyncError="";}catch(e){config.firebaseSyncStatus="failed";config.firebaseSyncError=e.status===409?e.message:"Firebase synchronization unavailable";}}
   const db=env.DB;
   const result=await db.prepare("INSERT INTO auth_email_config(environment,config,revision) VALUES(?,?,1) ON CONFLICT(environment) DO UPDATE SET config=excluded.config,revision=auth_email_config.revision+1 WHERE auth_email_config.revision=?").bind(environment,JSON.stringify(config),current.revision).run();
   if(result.meta?.changes!==1)fail("Email template changed. Refresh before saving.",409);
@@ -73,7 +75,7 @@ export async function deliverResetEmail(env,email,{fetcher=fetch,generate=genera
  const environment=checkEnv(env);let stage="CONFIG_LOAD";diagnostic(env,"RESET_REQUEST_RECEIVED");
  try{
  const config=await read(env),firebaseReady=!!serviceAccount(env),resendReady=!!env.BUILDZY_AUTH_EMAIL_API_KEY;
- diagnostic(env,"EMAIL_CONFIG_LOADED",{enabled:config.enabled,firebaseReady,resendReady,revision:config.revision});
+ diagnostic(env,"EMAIL_CONFIG_LOADED",{enabled:config.enabled,provider:config.primaryProvider,firebaseReady,resendReady,revision:config.revision});
  if(!config.enabled||!firebaseReady||(config.primaryProvider==="resend"&&!resendReady)){diagnostic(env,"RESET_SKIPPED");return {message:genericResetMessage};}
  if(config.primaryProvider==="firebase"){
   stage="FIREBASE_DELIVERY";const accessToken=await token(env,fetcher);
