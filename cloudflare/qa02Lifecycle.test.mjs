@@ -249,6 +249,10 @@ test("T02-ONBOARDING verified registration gate is exposed and activation clears
  const x=await setup({status:"Active",plan:"",expiresAt:new Date(0).toISOString(),tierOnboarding:true,tierTrialUsed:false,planSelectionRequired:true},true);
  try{
   const row=await x.current();assert.equal(row.planSelectionRequired,true);assert.equal(row.plan,"");assert.equal((await x.api("/stores/qa02-alpha")).code,404);
+  // Older summaries and cached projections omit the explicit flag. Keep the exact onboarding sentinel recognizable without rewriting tenants.
+  x.db.db.prepare("UPDATE partition_directory SET summary=json_remove(summary,\'$.planSelectionRequired\') WHERE store_id=1").run();
+  x.db.db.prepare("DELETE FROM store_read_model").run();
+  assert.equal((await x.current()).planSelectionRequired,true);
   assert.equal((await x.update("Activate","Launch")).code,204);
   const after=await x.current();assert.equal(after.planSelectionRequired,false);assert.equal(after.plan,"Launch");assert.equal(after.status,"Active");assert.ok(Date.parse(after.expiresAt)>Date.now());assert.equal((await x.api("/stores/qa02-alpha")).code,200);
   report("T02-ONBOARDING","new verified store gate exposed, activation clears gate, storefront opens");
