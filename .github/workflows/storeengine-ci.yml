@@ -121,7 +121,7 @@ jobs:
         run: node tests/adminTableLayout.mjs
       - name: Verify subscription payment layout and button spacing
         working-directory: frontend
-        run: node tests/subscriptionPaymentLayout.mjs && node tests/paymentIdentity.mjs && node tests/subscriptionEmbeddedFlow.mjs && node tests/planShowcase.mjs && node tests/executivePlanLayout.mjs && node tests/authEmailManagementLayout.mjs
+        run: node tests/subscriptionPaymentLayout.mjs && node tests/paymentIdentity.mjs && node tests/subscriptionEmbeddedFlow.mjs && node tests/planShowcase.mjs && node tests/executivePlanLayout.mjs && node tests/authEmailManagementLayout.mjs && node tests/qa02ExecutiveStores.mjs
       - name: Verify platform support rich messages and ticket history
         working-directory: frontend
         run: node tests/supportTicketEditor.mjs

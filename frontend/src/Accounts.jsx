@@ -174,8 +174,9 @@ export function LoginPage({ role, onLogin, reason , theme}) {
     </main>
   );
 }
+function executiveStoreStatus(s){return s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status==="Inactive"?"Suspended":s.status;}
 function StoreSummary({store:s}){
- const status=s.status==="Active"&&s.expiresAt&&Date.parse(s.expiresAt)<=Date.now()?"Expired":s.status==="Inactive"?"Suspended":s.status;
+ const status=executiveStoreStatus(s);
  const format=value=>value?new Date(value).toLocaleString():"Not recorded";
  return <div className="executiveStoreSummary"><div className="executiveStoreTitle"><strong>{s.name}</strong><span className={"executivePresence "+(s.adminOnline?"online":"offline")}><i aria-hidden="true"/>{s.adminOnline?"Active · Online":"Offline"}</span></div>
  <small>{s.adminName} · {s.email}</small><small>Store ID {s.id} · {s.slug} · Business country: {s.businessCountry||"PK"}</small>
@@ -196,6 +197,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   useEffect(()=>{let live=true;const read=()=>api("/owner/presence").then(v=>{if(live){setDirectory(v);setDirectoryError("");}}).catch(e=>{if(live)setDirectoryError(e.message);});read();const timer=setInterval(read,30000);return()=>{live=false;clearInterval(timer);};},[]);
   const [storeId,setStoreId]=useState(initialNavigation.storeId);
   useEffect(()=>{try{saveExecutiveNavigation(window.sessionStorage,{page,storeId},!requiresEmailVerificationForEmailManagement());}catch{}},[page,storeId]);
+  const [storeQuery,setStoreQuery]=useState(""),[storeFilter,setStoreFilter]=useState("all");
   const [availablePlans,setAvailablePlans]=useState([]);
   const selectedStore=storeId;
   const account=useProfile("owner");
@@ -206,6 +208,8 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     [plans, setPlans] = useState({});
   const a = useAction();
   const [custom,setCustom] = useState([]);
+  const filteredStores=(stores||[]).filter(s=>(storeFilter==="all"||executiveStoreStatus(s)===storeFilter)&&[s.name,s.adminName,s.email,s.slug,s.id,s.businessCountry,s.plan].some(value=>String(value??"").toLowerCase().includes(storeQuery.trim().toLowerCase()))).sort((x,y)=>Number(y.status==="Pending")-Number(x.status==="Pending")||y.id-x.id);
+  const storeStatuses=[...new Set(["Active","Pending","Suspended","Expired","Rejected","AwaitingVerification",...(stores||[]).map(executiveStoreStatus).filter(Boolean)])];
   const load = async (includePlans=true) => {
     const ticket=++generation.current;
     let list;try{list=await api("/owner/stores");}catch(e){if(ticket===generation.current)setStorePresenceError(e.message);throw e;}
@@ -220,6 +224,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     return ()=>{active=false;generation.current++;clearInterval(timer);window.removeEventListener("focus",update);document.removeEventListener("visibilitychange",update);};
   }, []);
   async function decide(s, action) {
+    if(storePresenceError||!canExecutive("stores.lifecycle"))return;
     const plan = plans[s.id] || s.requestedPlan || s.plan || "Trial";
     if (
       !window.confirm(
@@ -236,6 +241,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
     });
   }
   async function permanentlyDelete(s) {
+    if(storePresenceError||!primaryExecutive||s.status==="Active"||s.requestedPlan||s.requestedPayment)return;
     if (!window.confirm(`PERMANENTLY DELETE ${s.name}? This removes its products, orders, settings and customer data from the active database. This cannot be undone through StoreEngine.`)) return;
     const confirmationName = window.prompt(`Type the exact store name to confirm deletion:\n${s.name}`);
     if (confirmationName !== s.name) return;
@@ -315,13 +321,17 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
             <span className="swatches">{t.colors.map((c,i)=><i key={i} style={{background:c}}/>)}</span><span><b>{t.name}</b><small>{t.desc}</small></span>
           </button>)}</div>
         </section>}
-        {page==="Approvals" && <section className="panel">
+        {page==="Approvals" && <section className="panel bzExecutiveStores">
+          {storePresenceError&&<div className="bzExecutiveStoreError" role="alert"><strong>Store data could not be refreshed.</strong><span>{storePresenceError} {stores!==null?"Last confirmed data retained; account and store changes are disabled until refresh succeeds.":""}</span><button type="button" className="secondary" disabled={a.busy} onClick={()=>a.run(()=>load())}>Retry stores</button></div>}
           {selectedStore===null?<><h2>Registered stores ({stores?.length ?? "…"})</h2>
-          <div className="executiveStoreCards">{stores?.slice().sort((x,y)=>Number(y.status==="Pending")-Number(x.status==="Pending")||y.id-x.id).map(s=><button type="button" className="executiveStoreCard" key={s.id} onClick={()=>{setStoreId(s.id);window.scrollTo(0,0);}}>
+          <div className="bzExecutiveStoreFilters"><label>Search stores<input type="search" value={storeQuery} onChange={e=>setStoreQuery(e.target.value)} placeholder="Store, Admin, email, ID or plan"/></label><label>Store status<select value={storeFilter} onChange={e=>setStoreFilter(e.target.value)}><option value="all">All statuses</option>{storeStatuses.map(status=><option key={status}>{status}</option>)}</select></label><button type="button" className="secondary" onClick={()=>{setStoreQuery("");setStoreFilter("all");}} disabled={!storeQuery&&storeFilter==="all"}>Clear filters</button></div>
+          {stores===null&&!storePresenceError&&<p role="status">Loading stores…</p>}
+          {stores!==null&&<p className="bzExecutiveStoreCount" role="status">Showing {filteredStores.length} of {stores.length} stores</p>}
+          <div className="executiveStoreCards">{filteredStores.map(s=><button type="button" className="executiveStoreCard" key={s.id} onClick={()=>{setStoreId(s.id);window.scrollTo(0,0);}}>
             <StoreSummary store={s}/><span className="executiveStoreOpen">View store details →</span>
-          </button>)}</div>{stores?.length===0&&<p>No stores have registered yet.</p>}</>:<>
+          </button>)}</div>{stores?.length===0&&<p>No stores have registered yet.</p>}{!!stores?.length&&!filteredStores.length&&<p>No matching stores.</p>}</>:<>
           <button type="button" className="secondary" onClick={()=>setStoreId(null)}>← Back to stores</button>
-          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/><ExecutiveUserTree key={s.id} store={s} stale={!!storePresenceError} busy={a.busy} onAdmin={status=>{if(confirm("Set primary Admin account to "+status+"? Store data will be retained."))a.run(async()=>{await api("/owner/admin-status","PUT",{storeId:s.id,status,confirm:true});await load(false);});}} onStaff={(u,action)=>{if(confirm(action+" "+u.name+"?"))a.run(async()=>{await api("/owner/staff-status","PUT",{storeId:s.id,staffId:u.id,revision:s.staffRevision,action,confirm:true});++generation.current;setStores(old=>old.map(x=>x.id!==s.id?x:{...x,staff:(x.staff||[]).filter(v=>action!=="Delete"||v.id!==u.id).map(v=>v.id===u.id?{...v,online:false,status:action==="Suspend"?"Suspended":action==="Activate"?"Active":"Revoked"}:v)}));await load(false);});}}/>
+          {(()=>{const s=stores?.find(x=>x.id===selectedStore);return s?<article className="executiveStoreDetail"><StoreSummary store={s}/><ExecutiveUserTree key={s.id} store={s} stale={!!storePresenceError} busy={a.busy||!!storePresenceError||!primaryExecutive} onAdmin={status=>{if(primaryExecutive&&!storePresenceError&&confirm("Set primary Admin account to "+status+"? Store data will be retained."))a.run(async()=>{await api("/owner/admin-status","PUT",{storeId:s.id,status,confirm:true});await load(false);});}} onStaff={(u,action)=>{if(primaryExecutive&&!storePresenceError&&confirm(action+" "+u.name+"?"))a.run(async()=>{await api("/owner/staff-status","PUT",{storeId:s.id,staffId:u.id,revision:s.staffRevision,action,confirm:true});++generation.current;setStores(old=>old.map(x=>x.id!==s.id?x:{...x,staff:(x.staff||[]).filter(v=>action!=="Delete"||v.id!==u.id).map(v=>v.id===u.id?{...v,online:false,status:action==="Suspend"?"Suspended":action==="Activate"?"Active":"Revoked"}:v)}));await load(false);});}}/>
                           <div className="actions">
                 <Select
                   label="Approval plan"
@@ -341,13 +351,13 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
                           ? "remove"
                           : "secondary"
                     }
-                    disabled={a.busy||!canExecutive("stores.lifecycle")}
+                    disabled={a.busy||!!storePresenceError||!canExecutive("stores.lifecycle")}
                     onClick={() => decide(s, action)}
                   >
                     {action}
                   </button>
                 ))}
-                <button className="remove executiveDelete" disabled={a.busy||!primaryExecutive||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
+                <button className="remove executiveDelete" disabled={a.busy||!!storePresenceError||!primaryExecutive||s.status==="Active"||!!s.requestedPlan||!!s.requestedPayment} onClick={()=>permanentlyDelete(s)} title="Permanently delete store, orders and products"><Trash2 size={15}/> Delete permanently</button>
               </div>
 
           </article>:<p>{stores===null?"Loading store details…":"Store unavailable or removed."}</p>;})()}</>}

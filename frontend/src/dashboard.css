@@ -111,3 +111,14 @@
 /* Full available workspace width, excluding the navigation rail. */
 .bzWorkspace.merchantShell .merchantMain,.bzWorkspace.executiveWorkspace .executiveContent.wrap{width:100%;max-width:none;min-width:0;margin-inline:0;box-sizing:border-box;padding-inline:clamp(12px,2vw,32px)}
 .bzWorkspace :is(.merchantMain,.executiveContent)>:is(.panel,.form){width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+
+/* Executive store list filters and recoverable read state. */
+.bzExecutiveStores .bzExecutiveStoreFilters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin:12px 0}
+.bzExecutiveStores .bzExecutiveStoreFilters label{min-width:0;color:var(--muted);font-weight:650;font-size:13px}
+.bzExecutiveStores .bzExecutiveStoreFilters :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:42px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--surface);color:var(--ink)}
+.bzExecutiveStores .bzExecutiveStoreFilters button{min-height:42px;white-space:normal}
+.bzExecutiveStores .bzExecutiveStoreCount{color:var(--muted);font-size:13px;margin:6px 0 12px}
+.bzExecutiveStores .bzExecutiveStoreError{display:grid;gap:8px;margin-bottom:12px;padding:12px;border:1px solid var(--line);border-left:4px solid #d97706;border-radius:10px;background:var(--soft);color:var(--ink);overflow-wrap:anywhere}
+.bzExecutiveStores .bzExecutiveStoreError button{justify-self:start}
+.bzExecutiveStores .executiveStoreCard{min-width:0;overflow-wrap:anywhere}
+@media(max-width:680px){.bzExecutiveStores .bzExecutiveStoreFilters{grid-template-columns:minmax(0,1fr)}.bzExecutiveStores .bzExecutiveStoreFilters button{justify-self:start}}
