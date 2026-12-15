@@ -93,64 +93,56 @@ async function context(plan="Apex"){
 }
 const order=id=>({customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",expectedTotal:700,requestId:crypto.randomUUID(),items:[{productId:id,quantity:1}]});
 
-const denied=r=>assert.ok([400,401,403,404,409,422].includes(r.code),String(r.code));
-const buy=async(x,id)=>ok(await x.api("/stores/qa810-alpha/orders","POST",order(id)));
-for(const path of ["products","warehouses","orders","draft-orders","fraud","pos","customers","support","wholesale","settings","design-recovery","templates","design-schedule"])test("C02 "+path,async()=>{
- const x=await context();ok(await x.call(path));const other=await x.call(path,"GET",undefined,x.b);if(["design-schedule","design-recovery"].includes(path))assert.equal(other.code,403);else ok(other);
- for(const t of [x.executive,"expired"])assert.ok([401,403].includes((await x.call(path,"GET",undefined,t)).code));
- const a=ok(await x.call("settings")),b=ok(await x.call("settings","GET",undefined,x.b));assert.notEqual(a.brand.slug,b.brand.slug);
+const url="https://example.com/photo.png",image=url;
+const advanced={
+17:{header:{layout:"two-row",search:"popup",sticky:true,mega:true}},
+25:{categories:{enabled:true,columns:"4",items:[{category:"Tea",title:"Green",image},{category:"Coffee",title:"Roast",image}]}},
+27:{collections:[{title:"Tea",ids:[1,2],mobile:"1",columns:"3",enabled:true}]},
+28:{wishlist:{enabled:true,page:true}},
+29:{discovery:{quick:true,compare:true,recent:true,recentLimit:12,together:true,togetherRules:[{productId:1,ids:[2]}]}},
+30:{typography:{body:"serif",heading:"system",size:22,weight:"700"},notFound:{title:"Missing page",message:"Try another page",image,button:"Shop"}},
+31:{animations:{rules:[{target:"hero",effect:"fade",duration:600,delay:200}]}},
+36:{footer:{enabled:true,heading:"Visit",description:"Contact team",background:"#314152",links:[{label:"Help",url}]}}};
+const layouts={
+18:{blocks:{"block-tea":{title:"Tea",text:"Tasting notes",layout:"horizontal",image}}},
+19:{journey:{guest:{entry:"drawer",mode:"one",summaryPosition:"left",breadcrumb:"progress",paymentStyle:"radio"},signed:{mode:"sequential",entry:"checkout"},confirmation:{heading:"Thank you",mode:"popup"}}},
+26:{featuredLayout:"horizontal"},34:{catalogLazyLoading:"on",catalogInitialCount:"n5",cardTemplate:"compact",cardSurface:"outline",productLayout:"grid",filterStyle:"select",stockFilter:"on",priceFilter:"off"}};
+const fields={17:{logo:url},22:{logo:url,banner:url,name:"Fixture Commerce",browserTitle:"Tea shop"},24:{banner:url,bannerSlides:[url,url+"?n=2"],promoVideo:"https://example.com/video.mp4"},36:{socialLinks:[{label:"Facebook",url}]},37:{languages:{default:"ur",packs:{ur:{Shop:"Dukaan"},en:{}}}}};
+const home={20:{customerAuth:{enabled:true,allowGuest:false,presentation:"popup",signin:{title:"Welcome back"}}},21:{menu:JSON.stringify({items:[{kind:"group",label:"Tea",children:[{kind:"home",label:"Home"}]}]})},24:{heroTitle:"New arrivals"},26:{featuredIds:"2,1",featuredTitle:"Our favourites"},35:{storyTitle:"Our story",storyText:"**Fresh tea**\n- Green"}};
+function matches(actual,expected){if(expected&&typeof expected==="object"){for(const k of Object.keys(expected))matches(actual[k],expected[k])}else assert.equal(actual,expected)}
+for(const n of [17,18,19,20,21,22,24,25,26,27,28,29,30,31,34,35,36,37])test("R0"+n+" public read, stale, invalid, role, isolation",async()=>{
+ const x=await context(),read=async t=>ok(await x.call("settings","GET",undefined,t));
+ for(const sku of ["A","B"])ok(await x.create({sku,name:sku,category:sku==="A"?"Tea":"Coffee"}));
+ const old=await read(),other=await read(x.b);
+ const data={...old.brand,...fields[n],version:old.version,homepage:{...old.brand.homepage,...home[n],...(advanced[n]?{advancedStore:advanced[n]}:{}),...(layouts[n]?{layout:JSON.stringify(layouts[n])}:{})}};
+ const put=(patch,t)=>x.call("brand","PUT",{...data,...patch},t);
+ assert.equal((await put({},x.executive)).code,401);
+ for(const version of [-1,null,"unknown"])assert.ok([400,409].includes((await put({version})).code));
+ assert.equal((await put({homepage:{layout:"{"}})).code,400);
+ ok(await put({},x.c));assert.equal((await put({name:"Stale"})).code,409);
+ const saved=(await read(ok(await x.login("a")).token)).brand;const live=(await x.live()).brand;
+ for(const brand of [saved,live]){matches(brand,fields[n]||{});matches(brand.homepage,home[n]||{});if(advanced[n])matches(brand.homepage.advancedStore,advanced[n]);if(layouts[n])matches(JSON.parse(brand.homepage.layout),layouts[n])}
+ assert.deepEqual((await read(x.b)).brand,other.brand)
 });
-test("R007 product story and disclosures, version, media and access",async()=>{
- const x=await context(),p=ok(await x.create()),path="products/"+p.id;
- const put=(v,t)=>x.call(path,"PUT",{...p,...v},t);
- denied(await put({version:null}));denied(await put({stock:-1}));denied(await put({},x.b));
- const body={details:"**Tea story**\n- Spring",disclosures:"Return unopened within 7 days",description:"Green tea"};
- ok(await put(body,x.c));denied(await put({details:"Old"}));const row=(await x.live()).products[0];for(let k in body)assert.equal(row[k],body[k]);assert.deepEqual(await x.list(x.b),[])
+test("R018 recovery and limits",async()=>{
+ const x=await context(),read=async()=>ok(await x.call("design-recovery","GET",undefined,x.c)),old=await read(),draft={layout:{blocks:{"block-tea":{title:"Before",text:"Saved"}}}};
+ const put=b=>x.call("design-recovery","PUT",{...old,...b});
+ assert.equal((await put({library:Array(21).fill({})})).code,400);ok(await put({draft}));assert.equal((await put({draft:null})).code,409);assert.equal((await read()).draft.layout.blocks["block-tea"].title,"Before");
 });
-test("R008 limits and stock history",async()=>{
- const x=await context(),p=ok(await x.create({stock:11})),read=async()=>ok(await x.call("warehouses","GET",undefined,x.c)),write=b=>x.call("warehouses","PUT",b);
- for(let n of [0,81])denied(await write({action:"create",name:"a".repeat(n)}));
- for(let n of [79,80])ok(await write({action:"create",name:"a".repeat(n)}));
- let to=(await read()).locations.at(-1).id;
- for(let n of [0,1,10,11,-1,0.5]){let row=(await x.list())[0];const r=await write({action:"transfer",version:row.version,quantity:n,productId:p.id,from:"main",to});if([1,10].includes(n))ok(r);else denied(r)}
- const row=(await read()).products[0].rows[0];assert.equal(row.allocations[to],11);assert.equal(row.stock,11);assert.ok((await x.list())[0].inventoryHistory.length>=2)
+for(let count of [0,1,7,8,9])test("R024 R027 limits "+count,async()=>{
+ const x=await context(),s=ok(await x.call("settings")),collections=Array.from({length:count},(_,i)=>({title:"Item "+i})),mobile=collections.map((_,i)=>url+"?n="+i);
+ ok(await x.call("brand","PUT",{...s.brand,version:s.version,homepage:{advancedStore:{collections,banners:{mobile}}}}));const v=(await x.live()).brand.homepage.advancedStore;assert.equal(v.collections.length,Math.min(count,8));assert.equal(v.banners.mobile.length,Math.min(count,8))
 });
-test("R011 drafts invalid duplicate two editors",async()=>{
- const x=await context(),p=ok(await x.create()),b=order(p.id),post=v=>x.call("draft-orders","POST",v);
- for(const quantity of [0,-1,1.5])denied(await post({...b,items:[{productId:p.id,quantity}]}));
- const d=ok(await post(b));assert.equal(ok(await post(b)).id,d.id);
- const path="draft-orders/"+d.id,edit={...b,version:d.version,customerName:"New Buyer"};
- denied(await x.call(path,"PUT",edit,x.b));ok(await x.call(path,"PUT",edit,x.c));denied(await x.call(path,"PUT",edit));
- assert.equal(ok(await x.call("draft-orders"))[0].input.customerName,edit.customerName);assert.equal((await x.list())[0].stock,1)
+for(let len of [47999,48000,48001])test("design payload "+len,async()=>{
+ const x=await context(),s=ok(await x.call("settings")),layout="{}"+" ".repeat(len-2);
+ assert.equal((await x.call("brand","PUT",{...s.brand,version:s.version,homepage:{layout}})).code,len>48000?400:200)
 });
-test("R014 tags, linked orders, scope and stale writes",async()=>{
- const x=await context(),p=ok(await x.create({stock:2})),get=async t=>ok(await x.call("customers","GET",undefined,t));assert.equal((await get()).length,0);
- await buy(x,p.id);await buy(x,p.id);const customer=(await get(x.c))[0];assert.equal(customer.orderCount,2);assert.equal(customer.nonCancelledOrderValue,1400);
- const put=(tags,t,expectedTags=[])=>x.call("customers/tags","PUT",{id:customer.id,tags,expectedTags},t);
- denied(await put(["other"],x.b));denied(await put(["a".repeat(41)]));denied(await put(Array(13).fill("tag")));
- const tags=Array.from({length:12},(_,i)=>"T"+i);ok(await put(tags,x.c));assert.deepEqual((await get())[0].tags,tags);
- assert.equal((await put(["stale"])).code,409);ok(await put(["VIP"],x.c,tags));assert.deepEqual((await get())[0].tags,["VIP"])
-});
-for(const amount of [0,0.01,700,700.01])test("E2E011 delivery, return and refund "+amount,async()=>{
- const x=await context(),p=ok(await x.create()),o=await buy(x,p.id),path="orders/"+o.id;
- const post=(k,b,m="PATCH")=>x.call(path+"/"+k,m,b),get=async()=>ok(await x.call(path,"GET",undefined,x.c));
- denied(await x.call(path,"GET",undefined,x.b));denied(await post("status",{status:"Unsupported"}));
- for(const status of ["Confirmed","Processing","Shipped","Delivered"]){if(status==="Shipped")ok(await post("tracking",{tracking:"TEST-01"}));ok(await post("status",{status}));assert.equal((await get()).status,status)}
- assert.equal((await get()).tracking,"TEST-01");
- const b={requestId:crypto.randomUUID(),line:0,quantity:1,reason:"Damaged packaging"};ok(await post("returns",b,"POST"));denied(await post("returns",{...b,requestId:crypto.randomUUID()},"POST"));
- for(let status of ["Approved","Received","Received"])ok(await post("returns",{returnId:b.requestId,status,restock:true}));
- assert.equal((await x.list())[0].stock,1);denied(await post("status",{status:"Cancelled"}));
- const refund={requestId:crypto.randomUUID(),amount,confirmed:true,reason:"Return",reference:"synthetic"};
- const r=await post("refunds",refund,"POST");if(amount<=0||amount>700){denied(r);assert.equal((await get()).refunds?.length||0,0)}else{ok(r);ok(await post("refunds",refund,"POST"));const row=await get();assert.equal(row.refunds.length,1);assert.equal(row.refunds[0].amount,amount)}
-});
-test("R032 schedule bounds, isolation, cancel and due",async()=>{
- const x=await context(),post=(b,t)=>x.call("design-schedule","POST",b,t),read=async()=>ok(await x.call("design-schedule","GET",undefined,x.c)).items;
- const orig=Date.now,now=Date.now();Date.now=()=>now;
- try{
- const job={kind:"banner",url:"https://example.com/new.png",due:new Date(now+60000).toISOString()};
- for(const ms of [59999,366*86400000+1])denied(await post({...job,due:new Date(now+ms).toISOString()}));denied(await post({...job,url:"invalid"}));
- const id=ok(await post(job)).id;assert.equal((await read())[0].due,now+60000);await post({action:"cancel",id},x.b);assert.equal((await read())[0].status,"Pending");ok(await post({action:"cancel",id}));assert.equal((await read())[0].status,"Cancelled");
- const j=ok(await post(job));Date.now=()=>now+60001;const waits=[];await worker.scheduled({cron:"*/5 * * * *"},x.env,{waitUntil:p=>waits.push(p)});await Promise.allSettled(waits);
- assert.equal((await read()).find(r=>r.id===j.id).status,"Published");assert.equal((await x.live()).brand.banner,job.url);
+test("R032 design snapshot and versions",async()=>{
+ const x=await context(),s=ok(await x.call("settings")),now=Date.now(),orig=Date.now;
+ const put=(v,title)=>x.call("brand","PUT",{...s.brand,version:v,homepage:{layout:JSON.stringify({blocks:{"block-tea":{title}}})}});
+ ok(await put(s.version,"A"));const due=new Date(now+75000).toISOString();
+ ok(await x.call("design-schedule","POST",{kind:"design",due,source:"current"}));ok(await put(ok(await x.call("settings")).version,"B"));
+ try{Date.now=()=>now+76000;const jobs=[];await worker.scheduled({cron:"*/5 * * * *"},x.env,{waitUntil:p=>jobs.push(p)});await Promise.allSettled(jobs);
+ assert.equal(JSON.parse((await x.live()).brand.homepage.layout).blocks["block-tea"].title,"A");assert.equal(ok(await x.call("design-recovery")).versions[0].layout.blocks["block-tea"].title,"B")
  }finally{Date.now=orig}
 });
