@@ -1,0 +1,22 @@
+name: QA02-05 delegated screens and recovery
+on:
+  push:
+    branches: [test/rtm-views-01-05-a]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install --with-deps chromium
+          node rtmBrowser.mjs
