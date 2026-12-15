@@ -1,0 +1,19 @@
+name: Signup and invitation retry regression
+on:
+  push:
+    branches: [test/rtm-creation-retry-fix]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Worker checks
+        run: node --test --test-reporter=spec frontend/local/*.test.mjs cloudflare/test-client.mjs cloudflare/portalSecurity.integration.test.mjs cloudflare/qa02Lifecycle.test.mjs
