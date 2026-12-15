@@ -126,3 +126,13 @@
     overflow-x: auto;
   }
 }
+
+/* Product labels can exceed the mobile grid's available inline size. */
+.productDetailEditor > label,
+.productDetailEditor > label > select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.productDetailEditor > label > select { text-overflow: ellipsis; }

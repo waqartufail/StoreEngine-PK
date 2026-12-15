@@ -2610,10 +2610,42 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if(section==="warehouses"){
     const locations=warehouseList(s);
-    if(method==="GET")return {locations,products:s.products.filter(p=>p.productType!=="bundle").map(p=>({id:p.id,name:p.name,version:p.version,rows:p.variants?.length?p.variants.map(v=>({variantId:v.id,label:v.label,stock:v.stock,allocations:allocation(v)})):[{variantId:null,label:"Default",stock:p.stock,allocations:allocation(p)}]}))};
+    if(method==="GET")return {locations,products:s.products.filter(p=>p.productType!=="bundle").map(p=>({id:p.id,name:p.name,version:p.version,history:(p.inventoryHistory||[]).slice(-20),rows:p.variants?.length?p.variants.map(v=>({variantId:v.id,label:v.label,stock:v.stock,allocations:allocation(v)})):[{variantId:null,label:"Default",stock:p.stock,allocations:allocation(p)}]}))};
     if(method==="PUT"&&b.action==="create"){
       if(typeof b.name!=="string"||!b.name.trim()||b.name.length>80||locations.length>=20||locations.some(x=>x.name.toLowerCase()===b.name.trim().toLowerCase()))fail("Choose a unique warehouse name (maximum 20 locations).");
       (s.warehouses??=[]).push({id:crypto.randomUUID(),name:b.name.trim()});return {ok:true};
+    }
+    if(method==="PUT"&&b.action==="allocate"){
+      if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>500)fail("Import 1–500 stock rows.");
+      const seen=new Set(),changed=new Map();
+      const products=new Map(s.products.map(p=>[p.id,p]));
+      const edits=b.rows.map((entry,i)=>{
+        const p=products.get(entry?.productId),line="CSV row "+(i+2);
+        if(!p||p.productType==="bundle"||entry.version!==p.version)fail(line+" has an unknown product or an outdated version.",409);
+        const row=variantFor(p,entry.variantId)||p;
+        if(seen.has(row))fail(line+" repeats a product or variant.");
+        seen.add(row);
+        const map=entry.allocations;
+        if(!map||typeof map!=="object"||Array.isArray(map)||Object.keys(map).length!==locations.length)fail(line+" must include all warehouse columns.");
+        let sum=0,dirty=false;
+        for(const {id} of locations){
+          if(!Object.hasOwn(map,id)||!Number.isSafeInteger(map[id])||map[id]<0)fail(line+" has an invalid allocation.");
+          sum+=map[id];
+          if(map[id] !== (allocation(row)[id]??0))dirty=true;
+        }
+        if(!Number.isSafeInteger(sum)||sum!==row.stock)fail(line+" must preserve total stock.",409);
+        return {p,row,map,dirty};
+      });
+      for(const {p,row,map,dirty} of edits){
+        if(!dirty)continue;
+        const prior=allocation(row);
+        (p.inventoryHistory??=[]).push({at:new Date().toISOString(),reason:"Warehouse CSV allocation",delta:0,before:p.stock,after:p.stock,reference:row===p?"Default":row.id,from:{...prior},to:{...map}});
+        p.inventoryHistory=p.inventoryHistory.slice(-500);
+        row.warehouseStock={...map};
+        changed.set(p.id,p);
+      }
+      for(const p of changed.values())p.version++;
+      return {updated:changed.size};
     }
     if(method==="PUT"&&b.action==="transfer"){
       const p=s.products.find(x=>x.id===b.productId);
@@ -2660,10 +2692,22 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if (section === "products")
     return product(s, state, Number(arg), b, method, query);
+  if(section==="customers"&&method==="PUT"&&arg==="contact"){
+    // CRM overrides are local to this shop. Original orders and login identities stay unchanged.
+    const row=route(state,["admin","customers"],query,"GET",{},s).find(c=>c.id===b.id);
+    if(!row)fail("Customer unavailable.",404);
+    if(b.revision!==row.contactRevision)stale();
+    if(!text(b.name,160)||!text(b.city,160)||!text(b.phone,32)||!/^\+?[0-9 ()-]+$/.test(b.phone.trim())||b.phone.replace(/\D/g,"").length<7)fail("Check contact name, phone and city.");
+    const contact={name:b.name.trim(),phone:b.phone.trim(),city:b.city.trim(),contactRevision:row.contactRevision+1};
+    (s.crmContacts??={})[row.id]=contact;
+    return contact;
+  }
   if(section==="customers"&&method==="PUT"&&arg==="tags"){
     if(typeof b.id!=="string"||!Array.isArray(b.tags)||b.tags.length>12||b.tags.some(t=>!text(t,40)))fail("Enter up to 12 tags.");
     const rows=route(state,["admin","customers"],query,"GET",{},s);
-    if(!rows.some(c=>c.id===b.id))fail("Customer unavailable.",404);
+    const customer=rows.find(c=>c.id===b.id);
+    if(!customer)fail("Customer unavailable.",404);
+    if(Object.hasOwn(b,"expectedTags")&&JSON.stringify(b.expectedTags)!==JSON.stringify(customer.tags))stale();
     s.customerTags??={};s.customerTags[b.id]=[...new Set(b.tags.map(t=>t.trim()))];return {tags:s.customerTags[b.id]};
   }
   if(section==="abandoned"&&method==="GET")return (s.abandonedCheckouts||[]).filter(r=>!s.orders.some(o=>o.requestId===r.id)&&Date.now()-Date.parse(r.updatedAt)>=1800000&&Date.now()-Date.parse(r.updatedAt)<30*86400000);
@@ -2709,7 +2753,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       else c.nonCancelledOrderValue+=Math.round(Number(o.total||0)*100);
       c.orders.push({id:o.id,createdAt:o.createdAt,status:o.status,total:o.total});
     }
-    return [...customers.values()].map(c=>({...c,tags:s.customerTags?.[c.id]||[],nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
+    return [...customers.values()].map(c=>({...c,contactRevision:0,...s.crmContacts?.[c.id],tags:s.customerTags?.[c.id]||[],nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
   }
   if(section==="draft-orders"){
     s.draftOrders??=[];

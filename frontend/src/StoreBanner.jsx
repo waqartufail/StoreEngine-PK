@@ -29,14 +29,17 @@ export default function StoreBanner({ brand, t }) {
     30,
     Math.max(2, Number(brand.homepage?.slideSeconds) || 5),
   );
+  const [hovered,setHovered]=useState(false);
+  const [focused,setFocused]=useState(false);
   useEffect(() => {
-    if (total < 2) return;
+    if (total < 2 || hovered || focused) return;
     const timer = setTimeout(() => change(pos + 1), seconds * 1000);
     return () => clearTimeout(timer);
-  }, [pos, total, seconds, src]);
+  }, [pos, total, seconds, src, hovered, focused]);
   const fail = () => mark((list) => [...list, src]);
   return (
-    <div className="bannerStage">
+    <div className="bannerStage" onPointerEnter={e=>{if(e.pointerType==="mouse")setHovered(true)}} onPointerLeave={()=>setHovered(false)}
+      onFocusCapture={()=>setFocused(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false)}}>
       {src && src === brand.promoVideo ? (
         <video
           key={src}
