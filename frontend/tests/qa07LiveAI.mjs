@@ -81,13 +81,14 @@ async function populatedNativeZoom(a){
   for(const zoom of [1,2]){
    assert.equal(await setZoom(zoom),zoom);
    await q.waitForFunction(({dpr,zoom})=>Math.abs(devicePixelRatio-dpr*zoom)<0.05,{dpr:originalDpr,zoom});
-   for(const width of [640,768,1280,1920]){
+   for(const width of [640,780,768,1280,1920]){
     await q.setViewportSize({width,height:900});await assertLayout(q,width+" native zoom "+zoom);
     for(const device of ["Mobile","Desktop"]){
      await q.getByRole("button",{name:device,exact:true}).click();
      await cards.filter({hasText:name}).waitFor();
-     const fits=await cards.evaluateAll(es=>es.every(e=>{const r=e.getBoundingClientRect();return r.width>0&&e.scrollWidth<=e.clientWidth+2;}));
-     assert.ok(fits,"Populated product cards overflow at "+width+" / "+zoom+" / "+device);
+     await q.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     const cardMetrics=await cards.evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return {width:Math.round(r.width),client:e.clientWidth,scroll:e.scrollWidth,children:[...e.children].map(c=>({tag:c.tagName,width:Math.round(c.getBoundingClientRect().width),client:c.clientWidth,scroll:c.scrollWidth}))};}));
+     assert.ok(cardMetrics.length>=2&&cardMetrics.every(m=>m.width>0&&m.scroll<=m.client+2&&m.children.every(c=>c.width<=m.client+2&&c.scroll<=c.client+2)),"Populated product cards overflow at "+width+" / "+zoom+" / "+device+" "+JSON.stringify(cardMetrics));
     }
    }
   }
