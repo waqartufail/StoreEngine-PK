@@ -47,7 +47,7 @@ try{
  const a=await fixture("momentum");await activate(a,"Momentum");const p=a.p;
  const initial=await settings(a),baseline=await recovery(a);
  const productNames=["QA07B Tea Long "+("Organic harvest ".repeat(5)).trim(),"QA07B Green Tea","QA07B Black Tea"];
- for(const name of productNames)await api("/admin/products",a.token,"POST",{name,description:"Synthetic DEV Canvas fixture",category:"Tea",price:250,stock:5,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"",published:true});
+ for(const name of productNames)await api("/admin/products",a.token,"POST",{name,description:"Synthetic DEV Canvas fixture",category:"Tea",price:250,stock:5,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"",published:true,...(name===productNames[0]?{variantOptionName:"Size",variants:[{id:"small",label:"Small",sku:"QA07-S",stock:2},{id:"large",label:"Large",sku:"QA07-L",stock:3}]}:{})});
  const initialProducts=await api("/admin/products",a.token);assert.equal(initialProducts.length,3,"Expected exactly three fixture products");
  const png=await p.evaluate(()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const x=c.getContext("2d");x.fillStyle="#248965";x.fillRect(0,0,32,32);return c.toDataURL("image/png");});
  const gif="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -250,9 +250,18 @@ try{
   // Use a valid GIF with a standards-compliant comment extension to exercise exact byte bounds.
   const gifBytes=Buffer.from(gif.split(",")[1],"base64");function gifAtSize(size){const extra=size-gifBytes.length;assert.ok(extra>3);const parts=[gifBytes.subarray(0,-1),Buffer.from([0x21,0xfe])];let remain=extra-3;while(remain){const n=Math.min(255,remain-1);assert.ok(n>0);if(remain-n-1===1){parts.push(Buffer.from([n-1]),Buffer.alloc(n-1,65));remain-=n;}else{parts.push(Buffer.from([n]),Buffer.alloc(n,65));remain-=n+1;}}parts.push(Buffer.from([0,0x3b]));const result=Buffer.concat(parts);assert.equal(result.length,size);return result;}
   for(const n of [1048575,1048576,1048577]){const bytes=gifAtSize(n);const r=await request("/admin/media",f.token,"POST",{promo:"data:image/gif;base64,"+bytes.toString("base64"),name:"qa07b-bound-"+n+".gif"});assert.equal(r.status,n<=1048576?200:400,"GIF boundary "+n);if(r.ok){const saved=await r.json();assert.equal((await (await fetch(saved.url)).arrayBuffer()).byteLength,n);}}
-  // Native browser validates actual video separately (T05); boundary model exercises the 15 MiB limit.
-  const max=15*1024*1024;const oversized=await fetch(base+"/api/admin/media?name=qa07b-over.webm",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+f.token,"Content-Type":"video/webm"},body:Buffer.alloc(max+1),signal:AbortSignal.timeout(45000)});assert.ok([400,413].includes(oversized.status));
-  return {status:"Partial",detail:"Actual section count 0/1/17/18/19 and global 47/48/49; width/height clamping; valid GIF limit−1/limit/limit+1; oversized video rejected; exact video limit−1/limit positive vectors and viewport matrix pending"};
+  // Extend the real browser-recorded WebM with an EBML Void element; exact sizes
+  // keep valid media headers and do not fake a successful content-type check.
+  const max=15*1024*1024,originalVideo=await makeVideo();
+  function webmAtSize(n){const padding=n-originalVideo.length-5;assert.ok(padding>0&&padding<0x0fffffff);const header=Buffer.alloc(5);header[0]=0xec;header.writeUInt32BE(0x10000000+padding,1);const bytes=Buffer.concat([originalVideo,header,Buffer.alloc(padding)]);assert.equal(bytes.length,n);return bytes;}
+  for(const n of [max-1,max,max+1]){
+   const bytes=webmAtSize(n);const r=await fetch(base+"/api/admin/media?name=qa07b-bound-"+n+".webm",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+f.token,"Content-Type":"video/webm"},body:bytes,signal:AbortSignal.timeout(90000)});assert.equal(r.status,n<=max?200:413,"Video boundary "+n+" "+(r.ok?"":(await r.text()).slice(0,150)));
+   if(r.ok){const saved=await r.json(),head=await fetch(saved.url,{method:"HEAD"});assert.equal(head.status,200);assert.equal(Number(head.headers.get("content-length")),n);const range=await fetch(saved.url,{headers:{Range:"bytes=0-63"}});assert.equal(range.status,206);assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(0,64));}
+  }
+  await openCanvas(f.p);await f.p.locator(".bzVisualResumeTool").click();await status(f.p,"Saved draft loaded.");
+  for(const width of [320,768,1920]){await f.p.setViewportSize({width,height:900});assert.ok(await f.p.locator(".bzVisualExitTool").isVisible());assert.ok(await f.p.locator(".bzVisualPage").isVisible());}
+  await exitCanvas(f.p);await f.p.setViewportSize({width:1280,height:900});
+  return "Actual section bounds 0/1/17/18/19 and global 47/48/49; dimension clamping, valid GIF 1 MiB and WebM 15 MiB limit−1/limit/limit+1 with stored byte length and range checks, viewport 320/768/1920";
  });
  await runCase("X06",async()=>{
   const root=await mkdtemp(join(tmpdir(),"buildzy-qa07b-zoom-")),ext=join(root,"ext");let ctx,token;const errors=[];
@@ -286,5 +295,5 @@ finally{
  for(const k of all)if(!results.some(r=>r.id===id+k))report(id+k,"Not Run","Next Canvas coverage batch; not marked passed");
  for(const f of fixtures)if(f.token)await request("/auth/admin/logout",f.token,"POST").catch(()=>{});
  await browser?.close();if(paid||blockedWrites)report("DEV-SAFETY","Failed","Unexpected payment or live brand mutation blocked");
- await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa07-b-live-dev.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if(results.some(r=>["Failed","Blocked"].includes(r.status)))process.exitCode=1;
+ await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa07-b-live-dev.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if(results.some(r=>r.status!=="Passed"))process.exitCode=1;
 }
