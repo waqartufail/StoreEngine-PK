@@ -1,0 +1,26 @@
+name: QA05 login, Google consent and theme preferences
+on:
+  push:
+    branches: [test/qa05-theme-roles-b]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install --with-deps chromium
+          CI=false npm run build:local
+      - run: xvfb-run -a node frontend/tests/forms.mjs
+
+      - if: always()
+        run: node frontend/tests/google5.mjs
