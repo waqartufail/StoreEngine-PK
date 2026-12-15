@@ -146,7 +146,7 @@ const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
   GET: /^\/admin\/(?:campaign-report|market-rules|abandoned|gift-cards(?:\/[a-f0-9-]{36})?|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
-  PUT: /^\/admin\/(?:seo\/(?:store|\d+)|market-rules|customers\/tags|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
+  PUT: /^\/admin\/(?:seo\/(?:store|\d+)|market-rules|customers\/(?:tags|contact)|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:gift-cards|draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
   DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
   PATCH: /^\/admin\/(?:gift-cards\/[a-f0-9-]{36}|orders\/\d+\/(?:status|tracking|verify-payment|digital-fulfilled|returns|edit))$/,
@@ -910,6 +910,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(api==="/admin/profile")return {name:principal.name,email:principal.email};
       if(api==="/admin/staff-workspace"){if(method==="POST"){await throttle(db,"staff-workspace:"+principal.id,60);if(request.headers.get("X-Buildzy-Offline-Id"))fail("Staff edits require a live session.",409);return txn(true,d=>staffWorkspace(d,authorized(d,session),session,method,b,url.searchParams,route));}return staffWorkspace(state,accessShop,session,method,b,url.searchParams,route);}
     }
+    if(api==="/admin/customers/contact"&&isStaffSession(session))fail("Primary Admin required.",403);
     if(api==="/admin/fraud"&&["GET","PUT","POST"].includes(method)){const shop=authorized(state,session);if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return fraudView(shop,url.searchParams);await throttle(db,"fraud:"+shop.id,30);return txn(true,d=>{const s=authorized(d,session);return method==="PUT"?saveRiskPolicy(s,b):reviewRisk(s,b,"Primary Admin");});}
     if(api==="/admin/staff-access"&&["GET","PUT"].includes(method)){if(isStaffSession(session))fail("Primary Admin required.",403);if(method==="GET")return {...staffView(accessShop),presence:await teamPresence(db,accessShop),presenceCheckedAt:new Date().toISOString()};await throttle(db,"staff-access:"+accessShop.id,20);const result=await txn(true,d=>changeStaffAccess(d,authorized(d,session),b));try{await audit(db,"admin",accessShop.id,session.session_version,"Staff access: "+String(b.action).slice(0,50),"Success",env,request);}catch{console.error("Staff audit outcome unavailable");}const fresh=await readWorkspace(db,{id:accessShop.id});const updated=fresh?.data?.stores?.find(s=>s.id===accessShop.id);return {...result,presence:updated?await teamPresence(db,updated):null,presenceCheckedAt:updated?new Date().toISOString():null};}
     if(api==="/admin/regional-custom-domains"&&["GET","PUT"].includes(method)){

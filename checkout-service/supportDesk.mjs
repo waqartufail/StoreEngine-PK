@@ -24,10 +24,21 @@ function projection(t,internal=false,now=Date.now()){
  const missedFirst=!t.firstReplyAt&&now>firstReplyDue&&!["Closed","Resolved"].includes(t.status),missedResolution=!["Resolved","Closed"].includes(t.status)&&now>resolutionDue;
  const sla={firstReplyDue,resolutionDue,firstReplyOverdue:missedFirst,resolutionOverdue:missedResolution,firstReplyMissed:!!t.firstReplyAt&&Date.parse(t.firstReplyAt)>firstReplyDue};
  if(internal)return {...rest,messages,history,sla};
- return {id:t.id,subject:t.subject,category:t.category,status:t.status,orderId:t.orderId,createdAt:t.createdAt,updatedAt:t.updatedAt,revision:t.revision,...(t.platform?{ticketType:t.ticketType||"New",priority:t.priority,history:history.filter(h=>!h.internal&&h.action!=="note"&&h.action!=="assign").map(({action,actor,at,from,to})=>({action,actor,at,from,to}))}:{}),messages:messages.filter(m=>!m.internal).map(({id,side,text,at,richText,screenshots,references})=>({id,side,text,at,...(t.platform?{richText,screenshots,references}:{})}))};
+ return {id:t.id,subject:t.subject,category:t.category,status:t.status,orderId:t.orderId,createdAt:t.createdAt,updatedAt:t.updatedAt,revision:t.revision,...(t.platform?{ticketType:t.ticketType||"New",priority:t.priority,history:history.filter(h=>!h.internal&&h.action!=="note"&&h.action!=="assign").map(({action,actor,at,from,to})=>({action,actor,at,from,to}))}:{}),messages:messages.filter(m=>!m.internal).map(({id,side,text,at,richText,screenshots,references})=>({id,side,text,at,...(t.platform?{richText,screenshots,references}:screenshots?.length?{screenshots}:{})}))};
 }
 const audit=(t,action,actor,now,change={})=>{t.history.push({action,actor,at:new Date(now).toISOString(),...change});if(!t.platform&&t.history.length>200)t.history.splice(0,t.history.length-200);};
-function platformMessage(s,t,b,internal){if(!s.platformSupport)return {};const richText=b.richText===undefined||b.richText===""?undefined:clean(b.richText,16000);if(richText&&!richText.startsWith("<!--buildzy-rich-v1-->"))fail("Invalid formatted message.");const screenshots=b.screenshots??[],references=b.references??[];if(!limited(screenshots,2)||!limited(references,8))fail("Maximum two screenshots and eight ticket references per message.");const pics=screenshots.map(x=>{if(typeof x!=="string"||x.length>100000||!x.startsWith("data:image/jpeg;base64,/9j/")||!(/^[A-Za-z0-9+/]+={0,2}$/).test(x.slice("data:image/jpeg;base64,".length)))fail("Use compressed JPEG screenshots, maximum 100 KB each.");return x;});if(new Set(references).size!==references.length||references.some(id=>!uuid(id)||id===t.id||!rows(s).some(r=>r.id===id)))fail("Choose existing ticket references from this merchant.");return {richText,screenshots:pics,references};}
+function platformMessage(s,t,b,internal){if(!s.platformSupport){
+  if(b.richText||b.references?.length)fail("Ticket references and formatted text are unavailable.");
+  if(b.screenshots===undefined)return {};
+  if(!limited(b.screenshots,2))fail("Maximum two screenshots per message.");
+  for(const src of b.screenshots){
+    if(typeof src!=="string"||src.length>100000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(src))fail("Choose a compressed JPEG screenshot.");
+    let bytes;
+    try{bytes=atob(src.slice(23));}catch{fail("Invalid screenshot encoding.");}
+    if(bytes.length<16||!bytes.endsWith("\xff\xd9"))fail("Incomplete JPEG screenshot.");
+  }
+  return {screenshots:b.screenshots};
+ }const richText=b.richText===undefined||b.richText===""?undefined:clean(b.richText,16000);if(richText&&!richText.startsWith("<!--buildzy-rich-v1-->"))fail("Invalid formatted message.");const screenshots=b.screenshots??[],references=b.references??[];if(!limited(screenshots,2)||!limited(references,8))fail("Maximum two screenshots and eight ticket references per message.");const pics=screenshots.map(x=>{if(typeof x!=="string"||x.length>100000||!x.startsWith("data:image/jpeg;base64,/9j/")||!(/^[A-Za-z0-9+/]+={0,2}$/).test(x.slice("data:image/jpeg;base64,".length)))fail("Use compressed JPEG screenshots, maximum 100 KB each.");return x;});if(new Set(references).size!==references.length||references.some(id=>!uuid(id)||id===t.id||!rows(s).some(r=>r.id===id)))fail("Choose existing ticket references from this merchant.");return {richText,screenshots:pics,references};}
 function append(t,side,text,internal,actor,id,now,extra={}){
  if(t.messages.some(m=>m.id===id))fail("Message already submitted. Refresh the ticket.",409);
  if(t.messages.length>=100)fail("Ticket conversation is full. Open a follow-up ticket.",409);
