@@ -95,7 +95,7 @@ export async function sendPasswordReset(email) {
   const host=globalThis.location?.hostname;
   if(["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"].includes(host)){
     const address=typeof email==="string"?email.trim():"";
-    if(!address||address.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(address))throw Error("Enter your registered email address.");
+    if(!address||address.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))throw Error("Enter your registered email address.");
     let response;try{response=await fetch("/api/auth/password-reset",{method:"POST",headers:{"Content-Type":"application/json","X-NW-Request":"portal"},cache:"no-store",credentials:"omit",body:JSON.stringify({email:address}),signal:AbortSignal.timeout(25000)});}catch{throw Error("Authentication service is unreachable. Try again.");}
     const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.message||"Password reset could not be requested. Try again.");return data;
   }
