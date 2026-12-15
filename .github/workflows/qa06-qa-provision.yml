@@ -27,7 +27,8 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci
-      - run: npx playwright-core install chromium
+      - id: browser
+        run: npx playwright-core install chromium
       - name: Configure missing QA pricing and local verified sandbox method
         env:
           QA_EXPECTED_RELEASE: '3cb60896ff6bd33718ea667812702835c2df64a3'
@@ -37,7 +38,7 @@ jobs:
           QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
         run: node tests/qa06QaProvision.mjs
       - name: Retest QA-06 through QA-10
-        if: ${{ success() }}
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
         env:
           QA_EXPECTED_RELEASE: '3cb60896ff6bd33718ea667812702835c2df64a3'
           QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
