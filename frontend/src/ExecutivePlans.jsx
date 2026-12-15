@@ -6,16 +6,17 @@ import {api,Field,Message,useAction} from "./ui";
 export default function ExecutivePlans({plans,reload}) {
   const [name,setName] = useState(""), [days,setDays] = useState(30),[fee,setFee]=useState(""),[description,setDescription]=useState(""),[unlimited,setUnlimited]=useState(false),[editing,setEditing]=useState(false),[catalog,setCatalog]=useState([]),[promo,setPromo]=useState(false),[promoFee,setPromoFee]=useState(""),[promoLabel,setPromoLabel]=useState("Special offer"),[free,setFree]=useState(3);
 
+  const [expectedTier,setExpectedTier] = useState(null);
   const readCatalog=async()=>setCatalog(await api("/owner/fees"));
   useEffect(()=>{readCatalog().catch(e=>a.setMessage(e.message));},[]);
-  const reset=()=>{setName("");setDays(30);setUnlimited(false);setFee("");setDescription("");setEditing(false);setPromo(false);setPromoFee("");setPromoLabel("Special offer");setFree(3);};
-  const edit=p=>{setName(p.name);setDays(p.days??(p.name==="Yearly"?365:30));setUnlimited(p.name==="Lifetime"&&!p.days);setFee(p.regularFee??p.fee??"");setPromo(!!p.promotionEnabled);setPromoFee(p.promotionFee??"");setPromoLabel(p.promotionLabel||"Special offer");setFree(p.freeDays??0);setDescription(p.description||"");setEditing(true);};
+  const reset=()=>{setExpectedTier(null);setName("");setDays(30);setUnlimited(false);setFee("");setDescription("");setEditing(false);setPromo(false);setPromoFee("");setPromoLabel("Special offer");setFree(3);};
+  const edit=p=>{setExpectedTier(p);setName(p.name);setDays(p.days??(p.name==="Yearly"?365:30));setUnlimited(p.name==="Lifetime"&&!p.days);setFee(p.regularFee??p.fee??"");setPromo(!!p.promotionEnabled);setPromoFee(p.promotionFee??"");setPromoLabel(p.promotionLabel||"Special offer");setFree(p.freeDays??0);setDescription(p.description||"");setEditing(true);};
   const remove=p=>{if(!window.confirm("Delete unused plan "+p.name+"?"))return;a.run(async()=>{await api("/owner/plans","DELETE",{name:p.name,confirm:true});await reload();await readCatalog();reset();a.setMessage("Plan deleted.");});};
   const a=useAction();
   async function save(e) {
     e.preventDefault();
     await a.run(async()=>{
-      await api("/owner/plans","PUT",{action:editing?"Edit":"Add",name,days:unlimited&&name==="Lifetime"?null:Number(days),description,...(suggestedTiers.some(t=>t.name===name)?{freeDays:name==="Apex"?0:Number(free)}:{}),...(fee!==""?{fee:Number(fee)}:{}),...(name!=="Trial"?{promotion:{enabled:promo,...(promo?{fee:Number(promoFee),label:promoLabel}:{})}}:{})});
+      await api("/owner/plans","PUT",{...(editing?{expectedTier}:{}),action:editing?"Edit":"Add",name,days:unlimited&&name==="Lifetime"?null:Number(days),description,...(suggestedTiers.some(t=>t.name===name)?{freeDays:name==="Apex"?0:Number(free)}:{}),...(fee!==""?{fee:Number(fee)}:{}),...(name!=="Trial"?{promotion:{enabled:promo,...(promo?{fee:Number(promoFee),label:promoLabel}:{})}}:{})});
       await reload();await readCatalog();reset();
       a.setMessage("Plan saved. Select it beside a store to assign it.");
     });
