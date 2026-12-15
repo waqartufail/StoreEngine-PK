@@ -25,7 +25,7 @@ const steps=[["business","Business identity",BriefcaseBusiness],["design","Store
 const experience=[["cart","Cart & checkout",ShoppingCart],["shipping","Shipping",Truck],["payment","Payment",CreditCard],["receipt","Thank you",PartyPopper],["auth","Sign in / sign up",UserRound]];
 const empty=()=>({name:"",category:"",price:"",stock:"",weightKg:"",netQuantity:"",netUnit:"g",sku:"",description:"",details:"",disclosures:"",imageUrl:"",gallery:[]});
 const field=(label,value,onChange,props={})=><label>{label}<input {...props} value={value??""} onChange={e=>onChange(e.target.value)}/></label>;
-const select=(label,value,onChange,rows)=><label>{label}<select value={value} onChange={e=>onChange(e.target.value)}>{rows.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>;
+const select=(label,value,onChange,rows)=><label>{label}<select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{rows.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>;
 const check=(label,value,onChange)=><label className="check"><input type="checkbox" checked={!!value} onChange={e=>onChange(e.target.checked)}/>{label}</label>;
 const note=(text,path)=> <p className="bzLaunchNote"><Sparkles size={16}/><span>{text}<small>{path}</small></span></p>;
 function Choice({selected,onClick,title,desc,Icon}){return <button type="button" className="bzLaunchChoice" aria-pressed={selected} onClick={onClick}>{Icon&&<Icon size={24}/>}<strong>{title}</strong><small>{desc}</small>{selected&&<Check className="bzLaunchSelected" size={17}/>}</button>;}
