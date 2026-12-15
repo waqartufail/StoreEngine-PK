@@ -15,12 +15,16 @@ const initial=(await x.api("/admin/settings","GET",undefined,a)).data;
  const admin=(path,body,m="PUT")=>x.api("/admin/"+path,m,body,a);
  for(let i=0;i<15;i++){const r=await admin("products",{name:"Tea "+i,stock:i===2?0:10,sku:"S"+i,category:i%2?"Green":"Black",price:500,weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,published:i!==14,imageUrl:"",details:"**Fresh**",disclosures:"Return policy"},"POST");assert.equal(r.code,200)}
  const s=(await x.api("/admin/settings","GET",undefined,a)).data;
- const design={productLayout:"grid",catalogLazyLoading:"on",catalogInitialCount:"n5",stockFilter:"on",priceFilter:"on",cardTemplate:"compact",searchPosition:"catalog",featuredLayout:"horizontal"};
+ const design={journey:{guest:{entry:"checkout",mode:"one",confirmation:{heading:"Thank you"}}},productLayout:"grid",catalogLazyLoading:"on",catalogInitialCount:"n5",stockFilter:"on",priceFilter:"on",cardTemplate:"compact",searchPosition:"catalog",featuredLayout:"horizontal"};
  const advancedStore={banners:{mobile:["https://exec-qa02.example/c.gif"]},header:{layout:"two-row",sticky:true,mega:true},categories:{enabled:true,items:[{category:"Green",title:"Green category"},{category:"Empty",title:"No items"}]},collections:[{title:"Tea set",ids:[1,2],enabled:true}],wishlist:{enabled:true,page:true},discovery:{quick:true,recent:true,together:true,recentLimit:4,togetherRules:[{productId:1,ids:[2]}]},typography:{body:"serif",size:18},notFound:{title:"Custom missing"},animations:{rules:[{target:"hero",effect:"fade",duration:400}]},footer:{enabled:true,heading:"Company",links:[{label:"Help",url:"https://example.com/help"}],background:"#224466"}};
- const homepage={slideSeconds:2,menu:JSON.stringify({enabled:true,placement:"top",style:"pills",appearance:{mode:"gradient",start:"#445566",end:"#775566"},items:[{kind:"catalog",label:"Browse"},{kind:"group",label:"Choices",children:[{kind:"category",value:"Green",label:"Green tea"}]}]}),...s.brand.homepage,layout:JSON.stringify(design),heroTitle:"Harvest",storyTitle:"About Tea",storyText:"Fresh leaves",catalogTitle:"Selections",featuredIds:"1,2",featuredVisible:"on",collectionsVisible:"on",advancedStore};
+ const homepage={slideSeconds:2,menu:JSON.stringify({enabled:true,placement:"top",style:"pills",appearance:{mode:"gradient",start:"#445566",end:"#775566"},items:[{kind:"catalog",value:"",label:"Browse"},{kind:"group",value:"",label:"Choices",children:[{kind:"category",value:"Green",label:"Green tea"}]}]}),...s.brand.homepage,layout:JSON.stringify(design),heroTitle:"Harvest",storyTitle:"About Tea",storyText:"Fresh leaves",catalogTitle:"Selections",featuredIds:"1,2",featuredVisible:"on",collectionsVisible:"on",advancedStore};
  const result=await admin("brand",{...s.brand,banner:"https://exec-qa02.example/a.gif",bannerSlides:["https://exec-qa02.example/b.gif"],version:s.version,homepage,languages:{default:"en",packs:{ur:{},en:{}}},socialLinks:[{label:"Facebook",url:"https://example.com/social"}]});assert.ok([200,204].includes(result.code));
- const tabs=["hero","header","menu","item","quick","animation","reduce","media","featured","story"];
+ const tabs=["retry","sequential","required"];
 async function run(tab){
+ let fault=0,seen=0;
+ const last=(await x.api("/admin/settings","GET",undefined,a)).data;
+ design.journey.guest.mode=tab==="sequential"?"sequential":"one";
+ const r=await admin("brand",{...last.brand,version:last.version,homepage:{...last.brand.homepage,layout:JSON.stringify(design),customerAuth:{allowGuest:tab!=="required",enabled:true}}});assert.ok([204,200].includes(r.code));
 const p=await browser.newPage({viewport:{width:1280,height:900},hasTouch:true});p.setDefaultTimeout(5000);
 const errors=[],calls=[];p.on("pageerror",e=>errors.push(e.message.slice(0,70)));
 await p.addInitScript(s=>window.initial=s,initial);
@@ -31,6 +35,7 @@ await p.addInitScript(s=>window.initial=s,initial);
  if(path==="/bundle.css")return route.fulfill({contentType:"text/css",body:css});
  if(path.startsWith("/api/")){
 
+ if(fault&&path.endsWith("/orders")&&r.method()==="POST"){seen++;await new Promise(r=>setTimeout(r,150));return fault===1?route.abort():route.fulfill({status:fault,json:{message:"QA interruption"}})}
  const out=await x.api(path.slice(4)+u.search,r.method(),r.postData()?r.postDataJSON():undefined,a);
  if(out.code>=400)calls.push(path+"="+out.code);return route.fulfill({status:out.code,json:out.data??{}});
 
@@ -40,20 +45,32 @@ await p.addInitScript(s=>window.initial=s,initial);
  });
  try{
 
- await p.emulateMedia({reducedMotion:tab==="animation"?"no-preference":"reduce"});await p.goto("https://exec-qa02.example/store/qa02-alpha"+(tab==="item"?"#item":""));await p.waitForTimeout(1100);
+ await p.emulateMedia({reducedMotion:tab==="animation"?"no-preference":"reduce"});await p.goto("https://exec-qa02.example/store/qa02-alpha"+"#item");await p.waitForTimeout(1100);
 
 
  const q=s=>p.locator(s).first(),body=()=>q("body").innerText();
- if(tab==="hero"){const target=q(".bannerStage"),pic=q(".bannerStage img");await target.hover();const old=await pic.getAttribute("src");await p.waitForTimeout(2250);assert.equal(await pic.getAttribute("src"),old);await p.getByRole("button",{name:"Next banner"}).first().click();assert.notEqual(await pic.getAttribute("src"),old);await p.setViewportSize({width:360,height:840});await p.waitForTimeout(300);assert.match(await pic.getAttribute("src"),/c.gif/)}
- if(tab==="header"||tab==="menu"){const nav=q(".shopMenu");assert.equal(await nav.getAttribute("data-color-mode"),"gradient");await q(".shopMenu a").hover();await p.setViewportSize({width:360,height:840});await p.waitForTimeout(350);const toggle=q(".shopMenuToggle");await toggle.tap();assert.equal(await toggle.getAttribute("aria-expanded"),"true");await q(".shopMenu summary").tap();await q(".shopMenuDropdown a").tap();assert.equal(await q(".bzAdvancedHeader").getAttribute("data-sticky"),"true")}
- if(tab==="item"){const txt=await body();console.log("ITEM",txt.slice(0,320).replaceAll("\n"," "));assert.ok(txt.includes("Fresh"));assert.ok(txt.includes("Return policy"))}
- if(tab==="quick"){await p.locator("#catalog").getByText("Quick view",{exact:true}).first().click();await p.waitForTimeout(360);console.log("QUICK",(await body()).slice(-265).replaceAll("\n"," "));assert.ok(await p.locator('[role=dialog]:visible,dialog[open]').count())}
- if(tab==="featured"){const t=await q('[data-section=featured]').innerText();assert.match(t,/Tea 1/);assert.match(t,/Tea 0/);assert.ok(!(await body()).includes("Tea 14"))}
- if(tab==="animation"||tab==="reduce"){const hero=q('[data-section="hero"]');assert.equal(await hero.getAttribute("data-bz-animate"),tab==="reduce"?null:"fade");if(tab==="animation")assert.equal(await hero.getAttribute("data-bz-animate-visible"),"true")}
- if(tab==="story"){assert.match(await q('[data-section=story]').innerText(),/Fresh leaves/);assert.ok(await p.locator('a[href^="https://example.com/social"]').count())}
- if(tab==="media"){const values=await p.evaluate(async()=>{let c=document.createElement('canvas'),blob=await new Promise(done=>c.toBlob(done)),res=[];for(let n of [-1,0,1]){const file=new File([blob,new Uint8Array(16*1024*1024-blob.size+n)],"f.png",{type:"image/png"});try{await window.optimize(file);res.push(1)}catch(e){res.push(0)}}return res});assert.deepEqual(values,[1,1,0])}
- assert.equal(errors.length,0);console.log("OK",tab)
- }catch(e){console.log("FAIL",tab,e.message.split("\n")[0].slice(0,90),errors.slice(0,2),calls.slice(0,4));failures++}finally{await p.close()}
+ {
+ await p.getByRole("button",{name:"Add to bag",exact:true}).first().tap();await p.waitForTimeout(470);
+
+ if(!await p.locator(".drawer:visible").count())await p.getByRole("button",{name:/Bag.*1/i}).first().tap();
+ await p.waitForTimeout(430);
+ if(tab==="required"){console.log("AUTHSTATE",(await body()).slice(-155).replaceAll("\n"," "));assert.equal(await p.getByRole("button",{name:"Place order"}).count(),0);assert.match(await body(),/Sign in/i);console.log("OK required");return}
+ const place=p.getByRole("button",{name:"Place order",exact:true}).first();
+ for(let step=0;step<8;step++){
+ for(const [k,v] of Object.entries({customerName:"QA Buyer",phone:"03001234567",city:"Lahore",address:"Fixture address"})){const input=q("input[name="+k+"]:visible");if(await input.count())await input.fill(v)}
+ if(await place.isVisible())break;
+ console.log("STEP",step,(await body()).slice(-118).replaceAll("\n"," "));await p.locator(".drawer button.cta:visible").last().tap();await p.waitForTimeout(450)}
+ if(tab==="retry"){for(fault of [1,409,429,503]){const old=seen;await place.tap();await p.waitForTimeout(780);assert.equal(seen,old+1);assert.equal((await x.api("/admin/orders","GET",undefined,a)).data.length,0)}fault=0}
+ await place.tap();await p.waitForTimeout(1200);assert.match(await body(),/Order confirmation/);
+ const orders=(await x.api("/admin/orders","GET",undefined,a)).data;assert.equal(orders.length,tab==="retry"?1:2);
+ const api=(path,method="GET",v)=>x.api("/admin/"+path,method,v,a);
+ const path="orders/"+Math.max(...orders.map(o=>o.id));for(const status of ["Confirmed","Processing","Shipped","Delivered"]){if(status==="Shipped")assert.equal((await api(path+"/tracking","PATCH",{tracking:"QA-101"})).code,204);assert.equal((await api(path+"/status","PATCH",{status})).code,204)}
+ const id=crypto.randomUUID();assert.equal((await api(path+"/returns","POST",{requestId:id,line:0,quantity:1,reason:"Return"})).code,200);
+ for(const status of ["Approved","Received"])assert.equal((await api(path+"/returns","PATCH",{returnId:id,status,restock:true})).code,200);
+ assert.equal((await api(path+"/refunds","POST",{requestId:crypto.randomUUID(),reference:"QA-"+id,confirmed:true,amount:700,reason:"Refund"})).code,200);
+ const saved=(await api(path)).data;assert.equal(saved.refunds[0].amount,saved.total);assert.equal(saved.tracking,"QA-101");const report=(await api("overview")).data;assert.equal(report.totalOrders,orders.length);assert.equal(report.products.find(k=>k.id===1).stock,10);
+ console.log("OK JOURNEY",tab,seen)}
+ }catch(e){console.log("FAIL",tab,e.message.slice(0,150).replaceAll("\n"," "),errors.slice(0,2),calls.slice(0,4));failures++}finally{await p.close()}
 }
-for(let i=0;i<tabs.length;i+=3)await Promise.all(tabs.slice(i,i+3).map(run));
+for(let i=0;i<tabs.length;i++)await Promise.all(tabs.slice(i,i+1).map(run));
 await browser.close();process.exitCode=failures?1:0;
