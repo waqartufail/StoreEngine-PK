@@ -79,7 +79,7 @@ export function ExecutiveDomains(){
  const [fee,setFee]=useState("");
  useEffect(()=>{if(data?.fee!=null)setFee(String(data.fee));},[data?.fee]);
  return <section className="panel domainPanel"><h2>Custom Domain · One-time Add-on</h2><RegionalDomains executive/>
- <form className="form" onSubmit={e=>{e.preventDefault();update({action:"Price",fee:Number(fee)});}}>
+ <form className="form" onSubmit={e=>{e.preventDefault();update({action:"Price",fee:Number(fee),expectedFee:data?.fee??null});}}>
  <Field label="One-time unlock fee (PKR)" type="number" min=".01" max="10000000" step=".01" required value={fee} onChange={e=>setFee(e.target.value)}/>
  <button className="cta" disabled={a.busy}>Publish one-time fee</button>
  </form>

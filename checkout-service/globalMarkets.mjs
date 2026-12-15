@@ -112,6 +112,11 @@ export function saveGlobalMarket(state,body){
  (state.globalMarkets??=[]).push({custom:true,country,name,currency,timeZone,phoneCode,languages,registrationOpen:false,deliveryCountries:null,paymentGateways:[],couriers:[],marketplaces:[],notes:"",readiness:Object.fromEntries(checklist.map(k=>[k,false]))});return globalMarkets(state);
  }
  const existing=globalMarkets(state).find(m=>m.country===body.country);
+ if(existing&&body.expectedMarket!==undefined){
+  const fields=["country","notes","registrationOpen","readiness","paymentGateways","couriers","marketplaces","deliveryCountries"];
+  if(!body.expectedMarket||fields.some(key=>JSON.stringify(existing[key])!==JSON.stringify(body.expectedMarket[key])))
+   fail("Market changed. Refresh markets before saving.",409);
+ }
  if(!existing||typeof body.registrationOpen!=="boolean"||typeof body.notes!=="string"||body.notes.length>2000||!body.readiness||checklist.some(k=>typeof body.readiness[k]!=="boolean"))fail("Check global market configuration.");
  if(body.registrationOpen&&!existing.runtimeSupported)fail("Country runtime is not certified. Registration must remain closed.",409);
  const ids=body.paymentGateways??existing.paymentGateways;
