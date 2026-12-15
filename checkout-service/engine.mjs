@@ -2663,7 +2663,9 @@ function route(state, parts, query, method, b, authorizedShop) {
   if(section==="customers"&&method==="PUT"&&arg==="tags"){
     if(typeof b.id!=="string"||!Array.isArray(b.tags)||b.tags.length>12||b.tags.some(t=>!text(t,40)))fail("Enter up to 12 tags.");
     const rows=route(state,["admin","customers"],query,"GET",{},s);
-    if(!rows.some(c=>c.id===b.id))fail("Customer unavailable.",404);
+    const customer=rows.find(c=>c.id===b.id);
+    if(!customer)fail("Customer unavailable.",404);
+    if(Object.hasOwn(b,"expectedTags")&&JSON.stringify(b.expectedTags)!==JSON.stringify(customer.tags))stale();
     s.customerTags??={};s.customerTags[b.id]=[...new Set(b.tags.map(t=>t.trim()))];return {tags:s.customerTags[b.id]};
   }
   if(section==="abandoned"&&method==="GET")return (s.abandonedCheckouts||[]).filter(r=>!s.orders.some(o=>o.requestId===r.id)&&Date.now()-Date.parse(r.updatedAt)>=1800000&&Date.now()-Date.parse(r.updatedAt)<30*86400000);

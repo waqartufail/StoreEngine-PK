@@ -1,0 +1,22 @@
+name: QA-08 to QA-10 isolated regression
+on:
+  push:
+    branches: [test/qa810-crm-fix]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-reporter=spec cloudflare/qa810.test.mjs
+      - if: always()
+        run: node cloudflare/test-worker.mjs
+      - if: always()
+        run: node --test --test-reporter=spec cloudflare/p0RefundCourier.test.mjs cloudflare/courierFulfillment.test.mjs cloudflare/channelStockLedger.test.mjs cloudflare/fraudRisk.test.mjs cloudflare/wholesale.test.mjs cloudflare/supportDesk.test.mjs checkout-service/buildzyCanvas.test.mjs
