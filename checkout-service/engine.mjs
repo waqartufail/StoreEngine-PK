@@ -2240,7 +2240,7 @@ function product(s, state, id, b, method, query) {
     s.products.splice(index, 1);
     return;
   }
-  if (!text(b.name, 160) || !text(b.category, 1e3) || !categories(b.category).length || !amount(b.price) || b.price <= 0 || !Number.isInteger(b.stock) || b.stock < 0 || !(b.weightKg > 0) || !amount(b.shippingCharge))
+  if (!text(b.name, 160) || !text(b.category, 1e3) || !categories(b.category).length || !amount(b.price) || b.price <= 0 || !Number.isSafeInteger(b.stock) || b.stock < 0 || !Number.isFinite(b.weightKg) || b.weightKg <= 0 || !amount(b.shippingCharge))
     fail("Check product details.");
   if (!["None", "Percent", "Fixed"].includes(b.promoKind) || !amount(b.promoValue) || b.promoKind !== "None" && (!text(b.promoLabel, 100) || b.promoValue <= 0) || b.promoKind === "Percent" && b.promoValue > 100 || b.promoKind === "Fixed" && b.promoValue > b.price)
     fail("Check the promotion amount.");
