@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import {mkdir,writeFile} from "node:fs/promises";
+import {mkdir,writeFile,mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {chromium} from "playwright-core";
 const base="https://storeengine-dev-web.pages.dev",expected=process.env.QA_EXPECTED_RELEASE;
 const results=[],fixtures=[];let browser,paid=0;
 const run=process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
 function report(id,status,detail){results.push({id,status,detail});console.log("QA07_AI "+JSON.stringify(results.at(-1)));}
 async function check(id,fn){try{report(id,"Passed",await fn());return true;}catch(e){report(id,"Failed",String(e.message).split("\n")[0].slice(0,200));return false;}}
-async function api(path,token,method="GET",body){const r=await fetch(base+"/api"+path,{method,headers:{Origin:base,"X-NW-Request":"portal",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(25000)});assert.equal(r.status,200,path+" HTTP "+r.status);return r.json();}
+async function api(path,token,method="GET",body){const r=await fetch(base+"/api"+path,{method,headers:{Origin:base,"X-NW-Request":"portal",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(25000)});assert.equal(r.status,200,method+" "+path+" HTTP "+r.status+(r.ok?"":" "+String((await r.json().catch(()=>null))?.message||"").slice(0,180)));return r.json();}
 const response=(p,path,method="POST")=>p.waitForResponse(r=>new URL(r.url()).origin===base&&new URL(r.url()).pathname==="/api"+path&&r.request().method()===method,{timeout:45000});
 async function fixture(letter){const slug="qa07a-ci-"+run+"-"+letter,email=slug+"@example.com",password="Q!a9"+randomBytes(24).toString("hex");
  const p=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:"reduce"});p.setDefaultTimeout(30000);
@@ -43,6 +45,59 @@ async function assertLayout(p,width){
  assert.ok(stats.input&&stats.button,"Clipped AI controls "+width+" "+JSON.stringify(stats));
 }
 async function applyTheme(p,t){await p.evaluate(theme=>{document.documentElement.dataset.storeTheme=theme.id;for(const [k,v] of Object.entries(theme.vars))document.documentElement.style.setProperty("--"+k,v);},t);}
+async function populatedNativeZoom(a){
+ const name="QA07 Tea "+("Organic harvest ".repeat(6)).trim();
+ const products=[];
+ const publicBefore=await api("/stores/"+encodeURIComponent(a.slug),null);
+ assert.ok(Array.isArray(publicBefore.products));
+ for(const [label,published] of [[name,true],["QA07 Green Tea",true],["QA07 Unpublished",false]]){
+  const product=await api("/admin/products",a.token,"POST",{name:label,description:"Synthetic QA preview only",category:"Tea",price:250,stock:5,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"",published});
+  products.push(product);
+ }
+ const before=await api("/admin/products",a.token);
+ const publicAfter=await api("/stores/"+encodeURIComponent(a.slug),null);
+ for(const product of products)assert.equal(publicAfter.products.some(x=>x.id===product.id),product.published,"Published product visibility mismatch");
+ const root=await mkdtemp(join(tmpdir(),"buildzy-qa07-zoom-")),ext=join(root,"ext");let ctx,token;
+ try{
+  await mkdir(ext);
+  await writeFile(join(ext,"manifest.json"),JSON.stringify({manifest_version:3,name:"Buildzy local QA browser zoom",version:"1.0.0",permissions:["tabs"],background:{service_worker:"worker.js"}}));
+  await writeFile(join(ext,"worker.js"),"chrome.runtime.onInstalled.addListener(()=>{});");
+  ctx=await chromium.launchPersistentContext(join(root,"profile"),{channel:"chromium",headless:true,args:["--no-sandbox","--disable-extensions-except="+ext,"--load-extension="+ext],viewport:{width:1280,height:900}});
+  const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker",{timeout:20000});
+  const q=ctx.pages()[0]||await ctx.newPage();q.setDefaultTimeout(30000);
+  await q.route("**/api/admin/brand",r=>r.request().method()==="GET"?r.continue():r.abort());
+  await q.route("**/api/admin/subscription-payments",r=>r.request().method()==="GET"?r.continue():r.abort());
+  await q.route(endpoint,r=>r.request().method()==="GET"?r.fulfill({json:{aiAvailable:true,designAvailable:true}}):r.fulfill({json:{status:"design-proposed",proposal:example}}));
+  await q.goto(base+"/admin.html");await q.locator('input[name="email"]').fill(a.email);await q.locator('input[name="password"]').fill(a.password);
+  const login=response(q,"/auth/admin/login");await q.getByRole("button",{name:"Sign in",exact:true}).click();const rr=await login;assert.equal(rr.status(),200);token=(await rr.json()).token;
+  await q.goto(base+"/admin.html#/admin#launchStudioAI");await q.getByRole("heading",{name:"Design Store with AI"}).waitFor();
+  await q.locator(".bzAIComposer textarea").fill(brief);await q.locator(".bzAIComposer button[type=submit]").click();
+  await q.getByText("Preview ready. Nothing was saved or published.",{exact:true}).waitFor();
+  const cards=q.locator(".bzAIPreviewFrame .bzAIPreviewProduct");
+  await cards.filter({hasText:name}).waitFor();await cards.filter({hasText:"QA07 Green Tea"}).waitFor();
+  assert.equal(await cards.filter({hasText:"QA07 Unpublished"}).count(),0);
+  const originalDpr=await q.evaluate(()=>devicePixelRatio);
+  const setZoom=async value=>sw.evaluate(async ({origin,value})=>{const tabs=await chrome.tabs.query({});const tab=tabs.find(t=>t.url?.startsWith(origin));if(!tab)throw Error("DEV tab unavailable");await chrome.tabs.setZoom(tab.id,value);return chrome.tabs.getZoom(tab.id);},{origin:base,value});
+  for(const zoom of [1,2]){
+   assert.equal(await setZoom(zoom),zoom);
+   await q.waitForFunction(({dpr,zoom})=>Math.abs(devicePixelRatio-dpr*zoom)<0.05,{dpr:originalDpr,zoom});
+   for(const width of [640,768,1280,1920]){
+    await q.setViewportSize({width,height:900});await assertLayout(q,width+" native zoom "+zoom);
+    for(const device of ["Mobile","Desktop"]){
+     await q.getByRole("button",{name:device,exact:true}).click();
+     await cards.filter({hasText:name}).waitFor();
+     const fits=await cards.evaluateAll(es=>es.every(e=>{const r=e.getBoundingClientRect();return r.width>0&&e.scrollWidth<=e.clientWidth+2;}));
+     assert.ok(fits,"Populated product cards overflow at "+width+" / "+zoom+" / "+device);
+    }
+   }
+  }
+  assert.deepEqual(await api("/admin/products",a.token),before,"AI preview changed inventory");
+ }finally{
+  if(token)await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+token},signal:AbortSignal.timeout(10000)}).catch(()=>{});
+  await ctx?.close();await rm(root,{recursive:true,force:true});
+ }
+ return "Real published product catalog (long name, second product and unpublished exclusion), native Chromium tab zoom 100/200%, mobile/desktop preview, no stock mutation";
+}
 async function staffModelGuard(){
  const shop={id:1001,plan:"Scale",status:"Active",sessionVersion:1,email:"qa-primary@example.com",staffAccess:{revision:0,roles:[],staff:[]}},other={id:1002,plan:"Scale",status:"Active",sessionVersion:1,email:"qa-other@example.com"},state={stores:[shop,other]};
  const role=await changeStaffAccess(state,shop,{action:"SaveRole",revision:0,confirm:true,name:"QA catalog only",permissions:["catalog.read"]});
@@ -100,7 +155,7 @@ try{
   try{
    await sp.goto(base+"/admin.html");await sp.locator('input[name="email"]').fill(email);await sp.locator('input[name="password"]').fill(password);await sp.locator('input[name="inviteCode"]').fill(code);
    await sp.getByRole("button",{name:"Create invited staff sign-in",exact:true}).click();
-   await sp.getByText("Staff sign-in created. Sign in with your invitation code.",{exact:true}).waitFor({timeout:45000});
+   await sp.getByText("Staff sign-in created. Sign in with your invitation code.",{exact:true}).first().waitFor({timeout:45000});
    const login=response(sp,"/auth/admin/login");await sp.getByRole("button",{name:"Sign in",exact:true}).click();
    const rr=await login;assert.equal(rr.status(),200,"Actual DEV Firebase staff sign-in");staffToken=(await rr.json()).token;assert.ok(staffToken);
    const info=await api("/admin/settings",staffToken);assert.equal(info.staff,true);assert.equal(info.brand.slug,a.slug);assert.deepEqual(info.principal.permissions,["catalog.read"]);
@@ -195,7 +250,7 @@ try{
   const mobile=p.getByRole("button",{name:"Mobile",exact:true});await mobile.scrollIntoViewIfNeeded();const b=await mobile.boundingBox();assert.ok(b);const x=b.x+b.width/2,y=b.y+b.height/2;
   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await p.waitForFunction(()=>[...document.querySelectorAll(".bzAIDevices button")].some(b=>b.textContent.includes("Mobile")&&b.getAttribute("aria-pressed")==="true"));
   assert.deepEqual(errors,[]);
-  return {status:"Partial",detail:"Five widths, all "+themes.length+" theme token sets, maximum prompt, keyboard, Chromium touch events and CSS 200% zoom; native browser zoom and populated-product preview matrix remain unverified"};
+  const extra=await populatedNativeZoom(a);return "Five widths, all "+themes.length+" theme token sets, maximum prompt, keyboard, touch, CSS 200% zoom; "+extra;
  }finally{p.off("pageerror",onError);await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false});await cdp.detach();await p.evaluate(()=>{document.documentElement.style.zoom="";});await p.setViewportSize({width:1280,height:900});await applyTheme(p,themes.find(t=>t.id===JSON.parse(initial).theme)||themes[1]);}});
  mode="success";await input.fill(brief);await generate.click();await p.getByText("Preview ready. Nothing was saved or published.",{exact:true}).waitFor();
  if(!results.some(r=>r.id===id+"X01"))await runCase("X01",async()=>{assert.equal(await snapshot(a),initial);assert.equal(await p.getByText(/AI-generated design/).count(),1);return {status:"Partial",detail:"Controlled proposal renders; actual provider draft persistence unavailable"};});
