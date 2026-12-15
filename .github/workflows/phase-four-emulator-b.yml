@@ -1,0 +1,23 @@
+name: QA01-05 delegated Worker and browser
+on:
+  push:
+    branches: [test/phase-four-emulator-b]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run demo project only
+        run: |
+          echo '{"emulators":{"auth":{"host":"127.0.0.1","port":9099},"ui":{"enabled":false}}}' > runner-firebase.json
+          npx --yes firebase-tools@14.27.0 emulators:exec --project demo-buildzy --only auth --config runner-firebase.json "node --test --test-reporter=spec cloudflare/emulator*.test.mjs" > "$RUNNER_TEMP/emulator.log" 2>&1 || result=$?
+          grep -E 'STAGE|BEFORE|POSTVERIFY|✔ |✖ |ℹ |AssertionError|Expected values|Error:|npm error code|^    [0-9]+ !==' "$RUNNER_TEMP/emulator.log" | cut -c1-140 || true
+          exit "${result:-0}"
