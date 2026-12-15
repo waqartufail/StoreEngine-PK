@@ -2336,6 +2336,14 @@ function executiveRoute(state, [, section, arg], method, b) {
     if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods,state);
     return planPaymentMethods(state);
   }
+  // Compare the editor's original values inside the same mutation as the save.
+  // Older clients that do not send a snapshot keep their existing API contract.
+  if (method === "PUT" && ["fees","plans"].includes(section) && b.expectedTier !== undefined) {
+    const current = planPrices(state).find(p => p.name === b.name);
+    const fields = ["name","days","freeDays","description","fee","regularFee","promotionEnabled","promotionFee","promotionLabel"];
+    if (!current || !b.expectedTier || fields.some(k => (current[k] ?? null) !== (b.expectedTier[k] ?? null)))
+      fail("This tier changed. Refresh and review the latest prices before saving.", 409);
+  }
   if (section === "fees") {
     if (method === "PUT") {
       if (!isTier(b.name)||!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
@@ -2381,6 +2389,11 @@ function executiveRoute(state, [, section, arg], method, b) {
     if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending")||(s.subscriptionPayments||[]).some(p=>["creating","pending","review"].includes(p.status))||s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
+  }
+  if (["Activate","Set plan"].includes(b.action) && b.expectedStore !== undefined) {
+    const fields = ["id","plan","status","expiresAt","requestedPlan","requestedFee"];
+    if (!b.expectedStore || fields.some(k => (s[k] ?? null) !== (b.expectedStore[k] ?? null)))
+      fail("The store subscription changed. Refresh and review the plan before confirming.", 409);
   }
   if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status)&&["Suspend","Deactivate","Activate","Set plan","Reject"].includes(b.action))fail("Cancel the recurring contract before changing store status or plan.",409);
   if(b.action==="Suspend"||b.action==="Deactivate"){
