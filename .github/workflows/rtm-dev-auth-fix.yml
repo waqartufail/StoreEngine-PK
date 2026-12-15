@@ -1,0 +1,28 @@
+name: QA01 independent reset and session flows
+on:
+  push:
+    branches: [test/rtm-dev-auth-fix]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test frontend/local/passwordRecovery*.test.mjs
+      - if: always()
+        run: |
+          cd frontend
+          npm ci
+          npx playwright-core install --with-deps chromium
+          CI=false npm run build:local
+      - if: always()
+        run: node frontend/tests/delegatedC.mjs
+      - if: always()
+        run: xvfb-run -a node frontend/tests/delegatedD.mjs
