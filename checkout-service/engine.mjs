@@ -1739,6 +1739,8 @@ function executiveTemplates(state, method, b) {
       else (state.templateOverrides ??= {})[item.id] = updated;
     } else if (b.action === "Price") {
       const item = templateFor(state, b.id);
+      if (b.expectedFee !== undefined && b.expectedFee !== (state.templateLaunchPrices?.[item.id] ?? null))
+        fail("Template price changed. Refresh before saving.", 409);
       if (typeof b.fee !== "number" || !(b.fee >= 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
         fail("Enter a PKR price from zero with up to two decimal places.");
       if(b.fee===0)delete (state.templateLaunchPrices??={})[item.id];else { (state.templateLaunchPrices??={})[item.id]=b.fee;if(item.collection==="essential"){const next={...item,collection:"professional"};if((state.customTemplates||[]).some(t=>t.id===item.id))state.customTemplates=state.customTemplates.map(t=>t.id===item.id?next:t);else (state.templateOverrides??={})[item.id]=next;}}
@@ -2354,7 +2356,9 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (section === "plans"){if(method==="GET")return [];if(!isTier(b.name))fail("Only current subscription tiers can be configured.");return editPlanCatalog(state,method,b,builtInPlans);}
   if (section === "google") {
     if (method === "PUT") {
-      const value = b.clientId?.trim();
+      if (b.expectedClientId !== undefined && b.expectedClientId !== (state.googleClientId || ""))
+        fail("Google configuration changed. Refresh before saving.", 409);
+      const value = typeof b.clientId === "string" ? b.clientId.trim() : undefined;
       if (typeof value !== "string" || value && !/^[a-zA-Z0-9-]{1,220}\.apps\.googleusercontent\.com$/.test(value)) fail("Enter the Google web client ID.");
       state.googleClientId = value;
       for (const shop of state.stores) shop.version++;

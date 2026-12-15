@@ -69,6 +69,7 @@ export function executiveDomain(state,method,b,verified=null){
  if(method==="GET")return {...publicConfig(state),stores:state.stores.filter(s=>record(s).license||record(s).domain||record(s).retiredDomains?.length).map(s=>({id:s.id,name:s.name,slug:s.slug,license:record(s).license||null,domain:record(s).domain||null,retiredDomains:record(s).retiredDomains||[]}))};
  if(method!=="PUT")fail("Unavailable.",404);
  if(b.action==="Price"){
+  if(b.expectedFee!==undefined&&b.expectedFee!==(state.domainAddonFee??null))fail("Domain fee changed. Refresh before saving.",409);
   if(!feeValid(b.fee))fail("Enter a positive one-time PKR fee.");
   state.domainAddonFee=b.fee;
  }else{

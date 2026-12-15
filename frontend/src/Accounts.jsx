@@ -265,7 +265,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
   function approvalPlan(s){const preferred=plans[s.id]||s.requestedPlan||s.plan;return availablePlans.includes(preferred)?preferred:availablePlans[0]||"";}
   function openLifecycle(s,action){
     const selectedPlan=approvalPlan(s);
-    setLifecycleConfirmation({id:s.id,name:s.name,slug:s.slug,status:s.status,plan:s.plan,expiresAt:s.expiresAt,planSelectionRequired:s.planSelectionRequired,requestedPlan:s.requestedPlan,requestedFee:s.requestedFee,requestedPayment:JSON.stringify(s.requestedPayment||null),selectedPlan,action});
+    setLifecycleConfirmation({id:s.id,name:s.name,slug:s.slug,status:s.status,plan:s.plan,expiresAt:s.expiresAt,planSelectionRequired:s.planSelectionRequired,requestedPlan:s.requestedPlan,requestedPayment:JSON.stringify(s.requestedPayment||null),selectedPlan,action});
   }
   function decide(s,action){
     if(a.busy||storePresenceError||!canExecutive("stores.lifecycle"))return;
@@ -286,12 +286,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         setStoreId(null);await load();
         a.setMessage(request.name+" permanently deleted from the active database. Cloudflare D1 backups may retain prior snapshots.");
       }else{
-        await api("/owner/stores/"+request.id,"PUT",{action:request.action,plan:request.action==="Suspend"||request.action==="Resume"?request.plan:request.selectedPlan,
-          ...(["Set plan","Activate"].includes(request.action) ? {expectedStore:{
-            id:request.id,plan:request.plan,status:request.status,expiresAt:request.expiresAt,
-            requestedPlan:request.requestedPlan,requestedFee:request.requestedFee
-          }} : {})
-        });
+        await api("/owner/stores/"+request.id,"PUT",{action:request.action,plan:request.action==="Suspend"||request.action==="Resume"?request.plan:request.selectedPlan});
         await load();
         a.setMessage(request.name+" updated.");
       }
@@ -355,7 +350,7 @@ export function Owner({ logout, executiveTheme=defaultExecutiveTheme, chooseExec
         {page==="Business Templates" && <ExecutiveBusinessTemplates/>}{page==="Application Marketplace"&&<ExecutiveAppMarketplace/>}{page==="AI Provider"&&<AIProviderSettings/>}
         {page==="Email Management"&&primaryExecutive&&!requiresEmailVerificationForEmailManagement()&&<AuthEmailManagement/>}
         {page==="Executive accounts" && <ExecutiveTeam/>}
-        {page==="Google settings" && <OwnerGoogle/>}
+        {page==="Google settings" && <OwnerGoogle canEdit={primaryExecutive}/>}
         {page==="System Health" && <SystemHealth/>}{page==="Database Backups" && <DatabaseBackups/>}
         {page==="Themes & Appearance" && <section className="panel executiveThemeGallery">
           <div className="businessTemplateStudioHeading"><div><h2>Executive theme gallery</h2><p className="muted">Choose any of the 25 gradient and frosted-glass themes. This changes only your Executive workspace and is remembered in this browser.</p></div>
