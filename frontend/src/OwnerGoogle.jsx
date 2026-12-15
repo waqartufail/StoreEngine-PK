@@ -20,7 +20,7 @@ export default function OwnerGoogle() {
         onSubmit={(e) => {
           e.preventDefault();
           a.run(async () => {
-            await api("/owner/google", "PUT", { clientId: id.trim() });
+            await api("/owner/google", "PUT", { clientId: id.trim(), expectedClientId: savedId });
             setSavedId(id.trim());a.setMessage("Platform Google settings saved.");
           });
         }}
