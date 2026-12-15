@@ -1,0 +1,29 @@
+name: Buildzy isolated phase regression
+on:
+  push:
+    branches: [test/qa05-dev-checks]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-reporter=spec cloudflare/marketplaceReplenishment.test.mjs frontend/src/marketingEmail.test.mjs cloudflare/commerceMaintenance.test.mjs cloudflare/marketAndChannel.test.mjs cloudflare/globalMarkets.test.mjs cloudflare/regionalDomains.test.mjs cloudflare/marketingWorkflows.test.mjs cloudflare/marketplaceAdapters.test.mjs cloudflare/marketplaceRead.test.mjs cloudflare/channelReconciliation.test.mjs cloudflare/channelRequests.test.mjs cloudflare/channelOperations.test.mjs cloudflare/channelCatalogSync.test.mjs cloudflare/amazonChannelSync.test.mjs cloudflare/multiChannelOrders.test.mjs cloudflare/channelStockLedger.test.mjs cloudflare/orderDetails.test.mjs cloudflare/channelFinanceSync.test.mjs cloudflare/channelListingCreate.test.mjs cloudflare/channelPricePolicy.test.mjs cloudflare/channelReservations.test.mjs cloudflare/marketplaceOAuth.test.mjs cloudflare/authEmail.test.mjs cloudflare/portalSecurity.test.mjs cloudflare/staffAccess.test.mjs cloudflare/supportDesk.test.mjs cloudflare/developerEcosystem.test.mjs cloudflare/appMarketplace.test.mjs cloudflare/marketplaceTestPayouts.test.mjs cloudflare/marketplaceSubscriptions.test.mjs cloudflare/marketplaceLivePayouts.test.mjs cloudflare/aiCenter.test.mjs cloudflare/aiForecast.test.mjs cloudflare/portalSecurity.integration.test.mjs cloudflare/recoveryMarketplaceOrders.test.mjs cloudflare/recoveryMarketplaceFinance.test.mjs cloudflare/recoveryMarketplaceCoverage.test.mjs developer-sdk/sdk.test.mjs cloudflare/customerGoogleHandoff.test.mjs frontend/local/googleAuthentication.test.mjs checkout-service/packageFeatures.test.mjs cloudflare/packagePolicy.test.mjs cloudflare/tenantMaintenance.test.mjs cloudflare/recoveryIntegrity.test.mjs cloudflare/extraCases.test.mjs
+      - if: always()
+        run: node cloudflare/test-worker.mjs
+      - if: always()
+        run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+      - if: always()
+        run: |
+          cd frontend
+          node tests/supportTicketEditor.mjs
