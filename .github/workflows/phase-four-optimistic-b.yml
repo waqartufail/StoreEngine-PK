@@ -1,0 +1,34 @@
+name: Buildzy isolated phase regression
+on:
+  push:
+    branches: [test/phase-four-optimistic-b]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-reporter=spec cloudflare/matrix.test.mjs checkout-service/planConcurrency.test.mjs
+      - if: always()
+        run: node --test cloudflare/subscription*.test.mjs cloudflare/portalSecurity.test.mjs cloudflare/staffAccess.test.mjs frontend/local/*.test.mjs
+      - if: always()
+        run: node cloudflare/test-worker.mjs
+      - if: always()
+        run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+      - if: always()
+        run: |
+          cd frontend
+          fail=0
+          for t in packagePermissionTree executivePlanLayout qa02ExecutiveStores subscriptionEmbeddedFlow subscriptionPaymentLayout planShowcase; do node tests/$t.mjs || fail=1; done
+          node rtmBrowser.mjs || fail=1
+          exit $fail

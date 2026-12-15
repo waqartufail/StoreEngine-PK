@@ -8,8 +8,8 @@ const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
 
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 const pages=["Approvals","Global Markets","Platform Support","Channel Requests","Plans & fees","Payment gateway","Custom domains","Business Templates","Application Marketplace","AI Provider",null,"User presence","Google settings","System Health",null,"My profile","Themes & Appearance"];let failures=0;
-for(const task of ["stores","grants","prices",1,409,429,503]){
- const tab=task==="stores"?"Approvals":"Plans & fees"; if(!tab)continue;
+for(const task of ["stalePlan","stalePrice","stores","grants","prices",1,409,429,503]){
+ const tab=task==="stores"||task==="stalePlan"?"Approvals":"Plans & fees"; if(!tab)continue;
  const id="EXE-R"+String(1).padStart(3,'0');
  const p=await browser.newPage({viewport:{width:1280,height:900},hasTouch:true});p.setDefaultTimeout(4200);
  const x=await setup({plan:'Launch'});for(const name of ['Launch','Momentum','Scale','Apex'])assert.equal((await x.api('/owner/fees','PUT',{name,fee:13000},x.executive)).code,200);let writes=0;let bad=0,errors=[],calls=[],overflow=[],focus=true;
@@ -34,7 +34,12 @@ for(const task of ["stores","grants","prices",1,409,429,503]){
 
 
  const btn=name=>p.getByRole("button",{name,exact:true});
- if(task==="stores"){
+ if(task==="stalePlan"){
+ await p.locator('.executiveStoreCard').filter({hasText:'QA02 Alpha'}).click();await p.getByLabel('Approval plan').selectOption("Momentum");await btn("Set plan").click();const confirm=btn("Confirm plan assignment");await confirm.waitFor();assert.equal((await x.update("Set plan","Scale")).code,204);await confirm.click();await p.waitForTimeout(550);assert.ok(calls.includes("/api/owner/stores/1=409"));assert.equal((await x.current()).plan,'Scale');
+ }else if(task==="stalePrice"){
+ await p.locator(".bzTierTable tr").filter({hasText:"Launch"}).first().getByText("Edit",{exact:true}).click();await p.getByLabel("Regular plan fee (PKR)").fill("10000");
+ assert.equal((await x.api('/owner/fees','PUT',{name:"Launch",fee:12888},x.executive)).code,200);await btn("Save changes").click();await p.waitForTimeout(500);assert.ok(calls.includes("/api/owner/plans=409"));assert.equal((await x.api('/owner/fees','GET',null,x.executive)).data.find(t=>t.name==='Launch').fee,12888);
+ }else if(task==="stores"){
  const s=p.getByLabel("Search stores");await s.tap();await s.fill("missing");await p.waitForTimeout(200);assert.equal(await p.locator(".executiveStoreCard").count(),0);
  await s.fill("Alpha");await p.locator(".executiveStoreCard").first().tap();await p.locator(".executiveStoreDetail").waitFor();
  }else if(task==="grants"){

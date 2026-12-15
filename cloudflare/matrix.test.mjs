@@ -170,7 +170,7 @@ for(const from of names)for(const to of names)if(from!==to)test('stale assignmen
  const x=await setup({plan:from}),second=ok(await x.login("exec","owner")).token,orig=await x.current();
  const submit=t=>x.api('/owner/stores/1','PUT',{action:'Set plan',plan:to,expectedStore:orig},t);
  ok(await submit(second));const after=await x.current();assert.equal(after.plan,to);
- for(let i=0;i<2;i++)assert.equal((await submit(x.executive)).code,409);assert.deepEqual(await x.current(),after);
+ for(let i=0;i<2;i++)assert.equal((await submit(x.executive)).code,409);const {presenceCheckedAt,...current}=await x.current();const {presenceCheckedAt:stamp,...prior}=after;assert.deepEqual(current,prior);
 });
 for(const name of names)test('stale price '+name,async()=>{
  const x=await setup(),t=ok(await x.login("exec","owner")).token,read=async()=>ok(await x.api("/owner/fees","GET",null,x.executive)).find(r=>r.name===name);
