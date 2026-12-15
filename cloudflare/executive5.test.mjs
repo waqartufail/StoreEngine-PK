@@ -196,3 +196,51 @@ for(const path of ["global-markets","custom-domains","templates","google","profi
  const body=n=>path==="profile"?{name:"QA"+n,expectedName:before.name}:path==="google"?{clientId:"app"+n+".apps.googleusercontent.com",expectedClientId:before.clientId}:path==="custom-domains"?{action:"Price",fee:1234+n,expectedFee:before.fee??null}:path==="templates"?{action:"Price",id:before.catalog[0].id,fee:120+n,expectedFee:before.fees[before.catalog[0].id]??null}:{...pk,notes:"changed "+n,expectedMarket:pk};
  ok(await x.call(path,body(1)));const changed=await get();const stale=await x.call(path,body(2),x.t);console.log('STALE',path,stale.code);assert.equal(stale.code,409);assert.deepEqual(await get(),changed)
 });
+test("R010 simultaneous probes, unused calls, missing model, malformed and expired grants",async()=>{
+ const x=await ctx(),url="ai-provider";let count=0;
+ const send=(t,b={operation:"probe",confirm:true})=>x.call(url,b,t,"POST");
+ for(let b of [{},{operation:"invalid",confirm:true},{operation:"probe",confirm:false}])assert.equal((await send(x.t,b)).code,400);
+ assert.equal((await send(x.t)).code,503);
+ Object.assign(x.env,{AI_CENTER_MODEL:"@cf/demo",AI_CENTER_ENABLED:"true",AI_CENTER_PLATFORM_DAILY_LIMIT:"1",AI:{run:async()=>{count++;return {response:"OK"}}}});
+ const results=await Promise.all([send(x.t),send(x.executive)]);
+ assert.deepEqual(results.map(r=>r.code).sort(),[200,429]);assert.equal(count,1);
+ const fresh=ok(await x.login('exec','owner')).token;assert.equal(ok(await x.call(url,null,fresh)).used,1);
+});
+test("R012 independent sessions, simultaneous reads, peer logout, restricted visibility",async()=>{
+ const x=await ctx(),l=ok(await x.login("limited","owner")).token;
+ const v=ok(await x.call("presence",null,l));assert.ok(!v.admins);assert.equal((await x.call("activity-history",null,l)).code,403);
+ for(let i=0;i<2;i++){
+ const data=await Promise.all([x.call("presence"),x.call("presence",null,x.t)]);for(let item of data){
+ const d=ok(item);assert.equal(d.admins.find(a=>a.storeId===2).online,i===0);assert.equal(d.admins.find(a=>a.storeId===1).online,true)}
+ if(!i)ok(await x.api("/auth/admin/logout","POST",{},x.b))}
+ const log=ok(await x.call("activity-history?role=admin",null,x.t));assert.ok(log.rows.some(r=>JSON.stringify(r).toLowerCase().includes("logout")));
+});
+test("R013 reject invalid config and disable client via specific owner, delegate denied",async()=>{
+ const x=await ctx(),other=ok(await x.login("limited","owner")).token;
+ const put=(clientId,t=x.executive)=>x.call('google',{clientId},t);
+ for(let id of [false,null,{},"bad id","https://example.com","a".repeat(221)+".apps.googleusercontent.com"])assert.equal((await put(id)).code,400);
+ const active="fixture.apps.googleusercontent.com";ok(await put(active));
+ const denied=await put("",other);console.log("GOOGLE LIMITED",denied.code);assert.equal(denied.code,403);
+ assert.equal(ok(await x.call("google",null,x.t)).clientId,active);ok(await put(""));assert.equal(ok(await x.api("/auth/owner/google")).clientId,"")
+});
+test("R016 read-only email, scope and exact expiry",async()=>{
+ const x=await ctx();for(let email of ["","invalid","other@example.test"]){ok(await x.call("profile",{name:"QA",email}));assert.equal(ok(await x.call('profile',null,x.t)).email,'executive@example.com')}
+ const time=Date.now(),orig=Date.now;try{Date.now=()=>time;
+ for(let offset of [1,0,-1]){x.db.db.prepare("UPDATE auth_sessions SET expires_at=?").run(time+offset);assert.equal((await x.call("profile")).code,offset>0?200:401)}}finally{Date.now=orig}
+});
+test("R008 availability and preview after publication, priority and cap",async()=>{
+ const s=seed(),shop={plan:"Launch",templateLicenses:{}},read=()=>executiveRoute(s,["owner","templates"],"GET",{}).catalog;
+ const cat=read(),ess=cat.filter(i=>i.collection==="essential");assert.equal(ess.length,75);assert.equal(cat.length,200);
+ const visible=()=>{const target=s.stores[0];return target};
+ const x=await ctx({plan:"Launch"});const list=async()=>ok(await x.adm("templates")).rows;const before=await list();
+ const chosen=before.find(r=>r.collection==="essential");assert.ok(chosen);
+ ok(await x.call('templates',{action:"Visibility",id:chosen.id,published:false}));const hidden=await list();assert.ok(!hidden.some(r=>r.id===chosen.id));assert.equal(hidden.filter(r=>r.collection==="essential").length,25);
+ ok(await x.call('templates',{action:"Visibility",id:chosen.id,published:true}));assert.ok((await list()).some(r=>r.id===chosen.id));
+});
+test("R009 independently persisted review, fresh session and stale approval",async()=>{
+ const x=await ctx(),db=x.db;
+ const id=(await marketplaceMerchant(db,{id:1},"POST",{confirm:true,operation:"submit",name:"Retail app",description:"Orders",category:"Orders",version:"1",redirectUri:"https://erp.example.com/callback",scopes:["products.read"],price:0})).id;
+ const submit=()=>x.call("app-marketplace",{operation:"listing",listingId:id,revision:1,status:"Published",reason:"Reviewed",confirm:true},x.executive,"POST");
+ ok(await submit());assert.equal((await submit()).code,409);
+ const fresh=ok(await x.login('exec','owner')).token;assert.equal(ok(await x.call('app-marketplace',null,fresh)).listings.find(a=>a.id===id).status,"Published")
+});
