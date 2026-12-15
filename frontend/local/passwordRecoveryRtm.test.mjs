@@ -37,3 +37,15 @@ for(const status of [409,429,503,"offline"]){
   assert.equal(calls,2);
  });
 }
+
+test("E2E-R003-A03 hosted DEV and QA paths reject multiple email separators",async t=>{
+ const {sendPasswordReset}=await import("./checkoutClient.js");
+ const original=Object.getOwnPropertyDescriptor(globalThis,"location");
+ t.after(()=>{if(original)Object.defineProperty(globalThis,"location",original);else delete globalThis.location;});
+ const send=t.mock.method(globalThis,"fetch",async()=>new Response("{}"));
+ for(const hostname of ["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"]){
+  Object.defineProperty(globalThis,"location",{value:{hostname},configurable:true});
+  await assert.rejects(sendPasswordReset("user@domain@example.test"),/registered email/);
+ }
+ assert.equal(send.mock.callCount(),0);
+});
