@@ -1786,91 +1786,503 @@ try {
                     await request("/auth/admin/logout", i.token, "POST").catch(() => {}), await i.p.close()
                 }
                 return "Real session B save, two stale session A attempts rejected 409, reload converges and public design/commerce unchanged"
-            }), await t("X05", async () => {
-                e("X05");
-                let a = await c(),
-                    t = a.p;
-                await t.reload(), await openCanvas(t);
-                let i = await publicLayout(a),
-                    o = await recovery(a),
-                    r = "QA07D publish retry " + run;
-                await u(t, r), await saveDraft(t);
-                let l = await recovery(a);
-                assert.ok(l.revision > o.revision);
-                let s = "503",
-                    d = async a => "PUT" !== a.request().method() ? a.continue() : "offline" === s ? a.abort("failed") : "timeout" === s ? a.abort("timedout") : a.fulfill({
-                        status: Number(s),
-                        json: {
-                            message: "QA07D controlled publish " + s
-                        }
-                    });
-                await t.route("**/api/admin/brand", d);
-                try {
-                    for (let n of ["503", "429", "409", "offline", "timeout"]) {
-                        s = n;
-                        let y = t.waitForEvent("dialog"),
-                            $ = t.waitForRequest(a => "/api/admin/brand" === new URL(a.url()).pathname && "PUT" === a.method()),
-                            p = t.locator(".bzVisualPublishTool").click();
-                        await (await y).accept(), await p, await $, await t.waitForFunction(() => !document.querySelector(".bzVisualPublishTool")?.disabled), assert.deepEqual(await publicLayout(a), i), assert.deepEqual(await recovery(a), l), await w(a)
+            }),             await t("X05", async () => {
+              e("X05");
+
+              const fixture = await c();
+              const page = fixture.p;
+
+              await page.reload();
+              await openCanvas(page);
+
+              const originalLive = await publicLayout(fixture);
+              const originalRecovery = await recovery(fixture);
+
+              const title = "QA07D publish retry " + run;
+
+              await u(page, title);
+              await saveDraft(page);
+
+              const savedRecovery = await recovery(fixture);
+
+              assert.ok(
+                savedRecovery.revision >
+                  originalRecovery.revision
+              );
+
+              assert.ok(
+                hasTitle(savedRecovery.draft.layout, title),
+                "Retry draft was not saved"
+              );
+
+              const publishButton = page.locator(
+                ".bzVisualPublishTool"
+              );
+
+              const resumeButton = page.locator(
+                ".bzVisualResumeTool"
+              );
+
+              const waitUntilEnabled = async (selector) => {
+                await page.waitForFunction(
+                  (selector) => {
+                    const button =
+                      document.querySelector(selector);
+
+                    return button && !button.disabled;
+                  },
+                  selector,
+                  { timeout: 30000 }
+                );
+              };
+
+              const faults = [
+                "503",
+                "429",
+                "409",
+                "offline",
+                "timeout"
+              ];
+
+              for (const fault of faults) {
+
+                // Start each fault from a clean UI state.
+                await page.reload();
+                await openCanvas(page);
+
+                await waitUntilEnabled(
+                  ".bzVisualResumeTool"
+                );
+
+                await resumeButton.click();
+
+                await status(
+                  page,
+                  "Saved draft loaded."
+                );
+
+                await page.locator(".bzVisualPage")
+                  .getByText(title, { exact: true })
+                  .first()
+                  .waitFor();
+
+                await waitUntilEnabled(
+                  ".bzVisualPublishTool"
+                );
+
+                let interceptedRequests = 0;
+
+                const faultRoute = async (route) => {
+                  if (
+                    route.request().method() !== "PUT"
+                  ) {
+                    return route.continue();
+                  }
+
+                  interceptedRequests++;
+
+                  if (fault === "offline") {
+                    return route.abort("failed");
+                  }
+
+                  if (fault === "timeout") {
+                    return route.abort("timedout");
+                  }
+
+                  return route.fulfill({
+                    status: Number(fault),
+                    json: {
+                      message:
+                        "QA07D controlled publish " +
+                        fault
                     }
-                } finally {
-                    await t.unroute("**/api/admin/brand", d)
-                }
-                return await doPublish(a), await verifyPublic(a, r), await w(a), "Same-run draft failure evidence plus five controlled publish faults; public/recovery state unchanged and actual publication retry succeeds"
-            }), await t("X06", async () => {
-                e("X06");
-                let a = await c(),
-                    t = a.p;
-                await t.reload(), await openCanvas(t);
-                let i = [],
-                    o = a => i.push(a.message);
-                t.on("pageerror", o);
+                  });
+                };
+
+                await page.route(
+                  "**/api/admin/brand",
+                  faultRoute
+                );
+
                 try {
-                    let r = await publicLayout(a),
-                        l = await recovery(a),
-                        s = "QA07D keyboard saved " + run;
-                    await u(t, s);
-                    let d = t.locator(".bzVisualSaveTool");
-                    await d.focus(), assert.ok(await d.evaluate(a => a === document.activeElement));
-                    let n = response(t, "/admin/design-recovery", "PUT");
-                    await t.keyboard.press("Enter"), assert.equal((await n).status(), 200), await status(t, "Draft saved. Your live store is unchanged.");
-                    let y = await recovery(a);
-                    assert.ok(y.revision > l.revision), assert.ok(hasTitle(y.draft.layout, s)), assert.deepEqual(await publicLayout(a), r), await t.reload(), await openCanvas(t), await t.setViewportSize({
-                        width: 390,
-                        height: 844
-                    });
-                    let $ = t.locator(".bzVisualResumeTool");
-                    await $.scrollIntoViewIfNeeded();
-                    let p = await $.boundingBox();
-                    assert.ok(p);
-                    let v = await t.context().newCDPSession(t);
-                    try {
-                        await v.send("Emulation.setTouchEmulationEnabled", {
-                            enabled: !0,
-                            maxTouchPoints: 1
-                        }), await v.send("Input.dispatchTouchEvent", {
-                            type: "touchStart",
-                            touchPoints: [{
-                                x: p.x + p.width / 2,
-                                y: p.y + p.height / 2
-                            }]
-                        }), await v.send("Input.dispatchTouchEvent", {
-                            type: "touchEnd",
-                            touchPoints: []
-                        }), await status(t, "Saved draft loaded.")
-                    } finally {
-                        await v.detach()
-                    }
-                    await t.locator(".bzVisualPage").getByText(s, {
-                        exact: !0
-                    }).first().waitFor(), assert.deepEqual(await recovery(a), y), assert.deepEqual(await publicLayout(a), r), assert.deepEqual(i, []), await w(a)
-                } finally {
-                    t.off("pageerror", o), await t.setViewportSize({
-                        width: 1280,
-                        height: 900
+                  console.log(
+                    "QA07D X05 fault started: " + fault
+                  );
+
+                  const requestPromise =
+                    page.waitForRequest(
+                      (request) =>
+                        new URL(request.url()).pathname ===
+                          "/api/admin/brand" &&
+                        request.method() === "PUT",
+                      { timeout: 45000 }
+                    );
+
+                  const dialogPromise =
+                    page.waitForEvent("dialog");
+
+                  await Promise.all([
+                    requestPromise,
+
+                    publishButton.click(),
+
+                    dialogPromise.then(async (dialog) => {
+                      assert.match(
+                        dialog.message(),
+                        /Publish this Canvas design/
+                      );
+
+                      await dialog.accept();
                     })
+                  ]);
+
+                  await page.waitForFunction(
+                    () => {
+                      const message =
+                        document.querySelector(
+                          ".bzVisualStatus"
+                        )?.textContent?.trim();
+
+                      return Boolean(
+                        message &&
+                        !message.includes(
+                          "Saved draft loaded."
+                        ) &&
+                        !message.includes(
+                          "Store design published."
+                        )
+                      );
+                    },
+                    null,
+                    { timeout: 30000 }
+                  );
+
+                  await waitUntilEnabled(
+                    ".bzVisualPublishTool"
+                  );
+
+                  assert.equal(
+                    interceptedRequests,
+                    1,
+                    "Unexpected request count: " + fault
+                  );
+
+                  assert.deepEqual(
+                    await publicLayout(fixture),
+                    originalLive,
+                    "Live design changed: " + fault
+                  );
+
+                  assert.deepEqual(
+                    await recovery(fixture),
+                    savedRecovery,
+                    "Saved draft changed: " + fault
+                  );
+
+                  await w(fixture);
+
+                  console.log(
+                    "QA07D X05 fault passed: " + fault
+                  );
+
+                } catch (error) {
+                  const uiStatus = await page
+                    .locator(".bzVisualStatus")
+                    .allTextContents();
+
+                  const buttonEnabled =
+                    await publishButton.isEnabled();
+
+                  throw new Error(
+                    "Publish fault: " + fault +
+                    "; intercepted: " +
+                    interceptedRequests +
+                    "; publish enabled: " +
+                    buttonEnabled +
+                    "; UI status: " +
+                    JSON.stringify(uiStatus) +
+                    "; error: " +
+                    error.message
+                  );
+
+                } finally {
+                  await page.unroute(
+                    "**/api/admin/brand",
+                    faultRoute
+                  );
                 }
-                return "Same-run native 100/200% zoom, five widths, 25 themes and populated/empty layouts; actual keyboard draft save and touch resume"
+              }
+
+              // Actual successful publication retry.
+              await page.reload();
+              await openCanvas(page);
+
+              await waitUntilEnabled(
+                ".bzVisualResumeTool"
+              );
+
+              await resumeButton.click();
+
+              await status(
+                page,
+                "Saved draft loaded."
+              );
+
+              await waitUntilEnabled(
+                ".bzVisualPublishTool"
+              );
+
+              await doPublish(fixture);
+
+              await verifyPublic(fixture, title);
+              await w(fixture);
+
+              return (
+                "All five publish faults verified; " +
+                "saved recovery and live design preserved; " +
+                "actual retry and commerce integrity passed"
+              );
+            }),
+
+            // ============================================
+            // X06 — Keyboard and touch recovery
+            // ============================================
+
+            await t("X06", async () => {
+              e("X06");
+
+              const fixture = await c();
+              const page = fixture.p;
+
+              await page.reload();
+              await openCanvas(page);
+
+              const errors = [];
+
+              const onError = (error) => {
+                errors.push(error.message);
+              };
+
+              page.on("pageerror", onError);
+
+              let mobileContext;
+              let mobileToken;
+
+              try {
+                const originalLive =
+                  await publicLayout(fixture);
+
+                const originalRecovery =
+                  await recovery(fixture);
+
+                const title =
+                  "QA07D keyboard saved " + run;
+
+                await u(page, title);
+
+                const saveButton = page.locator(
+                  ".bzVisualSaveTool"
+                );
+
+                await page.waitForFunction(() => {
+                  const button =
+                    document.querySelector(
+                      ".bzVisualSaveTool"
+                    );
+
+                  return button && !button.disabled;
+                });
+
+                // Verify actual keyboard focus.
+                await saveButton.focus();
+
+                assert.ok(
+                  await saveButton.evaluate(
+                    (element) =>
+                      element === document.activeElement
+                  )
+                );
+
+                const saveResponse = response(
+                  page,
+                  "/admin/design-recovery",
+                  "PUT"
+                );
+
+                await page.keyboard.press("Enter");
+
+                assert.equal(
+                  (await saveResponse).status(),
+                  200
+                );
+
+                await status(
+                  page,
+                  "Draft saved. Your live store is unchanged."
+                );
+
+                const savedRecovery =
+                  await recovery(fixture);
+
+                assert.ok(
+                  savedRecovery.revision >
+                    originalRecovery.revision
+                );
+
+                assert.ok(
+                  hasTitle(
+                    savedRecovery.draft.layout,
+                    title
+                  )
+                );
+
+                assert.deepEqual(
+                  await publicLayout(fixture),
+                  originalLive
+                );
+
+                // Use an independent touch-enabled session.
+                mobileContext = await browser.newContext({
+                  viewport: {
+                    width: 390,
+                    height: 844
+                  },
+                  hasTouch: true,
+                  isMobile: true,
+                  deviceScaleFactor: 2
+                });
+
+                const mobilePage =
+                  await mobileContext.newPage();
+
+                mobilePage.on("pageerror", onError);
+
+                mobilePage.setDefaultTimeout(45000);
+
+                await mobilePage.goto(
+                  base + "/admin.html"
+                );
+
+                await mobilePage
+                  .locator('input[name="email"]')
+                  .fill(fixture.email);
+
+                await mobilePage
+                  .locator('input[name="password"]')
+                  .fill(fixture.password);
+
+                const loginResponse = response(
+                  mobilePage,
+                  "/auth/admin/login"
+                );
+
+                await mobilePage.getByRole("button", {
+                  name: "Sign in",
+                  exact: true
+                }).click();
+
+                const logged = await loginResponse;
+
+                assert.equal(logged.status(), 200);
+
+                mobileToken = (await logged.json()).token;
+
+                assert.ok(mobileToken);
+
+                // Verify independently persisted draft.
+                assert.deepEqual(
+                  await api(
+                    "/admin/design-recovery",
+                    mobileToken
+                  ),
+                  savedRecovery
+                );
+
+                await openCanvas(mobilePage);
+
+                const resumeButton = mobilePage.locator(
+                  ".bzVisualResumeTool"
+                );
+
+                await resumeButton.waitFor({
+                  state: "visible"
+                });
+
+                // Wait for recovery data to become available.
+                await mobilePage.waitForFunction(
+                  () => {
+                    const button =
+                      document.querySelector(
+                        ".bzVisualResumeTool"
+                      );
+
+                    return button && !button.disabled;
+                  },
+                  null,
+                  { timeout: 45000 }
+                );
+
+                assert.ok(
+                  await resumeButton.isEnabled(),
+                  "Resume draft button is disabled"
+                );
+
+                await resumeButton.scrollIntoViewIfNeeded();
+
+                // Actual Playwright touchscreen interaction.
+                await resumeButton.tap();
+
+                await status(
+                  mobilePage,
+                  "Saved draft loaded."
+                );
+
+                await mobilePage
+                  .locator(".bzVisualPage")
+                  .getByText(title, {
+                    exact: true
+                  })
+                  .first()
+                  .waitFor();
+
+                assert.deepEqual(
+                  await recovery(fixture),
+                  savedRecovery
+                );
+
+                assert.deepEqual(
+                  await publicLayout(fixture),
+                  originalLive
+                );
+
+                assert.deepEqual(errors, []);
+
+                await w(fixture);
+
+                return (
+                  "Existing native zoom and theme coverage; " +
+                  "actual keyboard save and independent " +
+                  "touchscreen resume verified"
+                );
+
+              } finally {
+                page.off("pageerror", onError);
+
+                if (mobileToken) {
+                  await request(
+                    "/auth/admin/logout",
+                    mobileToken,
+                    "POST"
+                  ).catch(() => {});
+                }
+
+                await mobileContext?.close();
+
+                await page.setViewportSize({
+                  width: 1280,
+                  height: 900
+                });
+              }
             }), a)) results.some(a => a.id === "E2E-R014-" + y) || report("E2E-R014-" + y, "Not Run", "Recovery case was not reached")
     }
     assert.deepEqual(await api("/admin/products", a.token), initialProducts);
