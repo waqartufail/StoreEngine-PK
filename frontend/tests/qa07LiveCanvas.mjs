@@ -1786,263 +1786,378 @@ try {
                     await request("/auth/admin/logout", i.token, "POST").catch(() => {}), await i.p.close()
                 }
                 return "Real session B save, two stale session A attempts rejected 409, reload converges and public design/commerce unchanged"
-            }),             await t("X05", async () => {
-              e("X05");
+            }),             
+await t("X05", async () => {
+  e("X05");
 
-              const fixture = await c();
-              const page = fixture.p;
+  const fixture = await c();
+  const page = fixture.p;
 
-              await page.reload();
-              await openCanvas(page);
+  await page.reload();
+  await openCanvas(page);
 
-              const originalLive = await publicLayout(fixture);
-              const originalRecovery = await recovery(fixture);
+  const originalLive = await publicLayout(fixture);
+  const originalRecovery = await recovery(fixture);
 
-              const title = "QA07D publish retry " + run;
+  const title = "QA07D publish retry " + run;
 
-              await u(page, title);
-              await saveDraft(page);
+  await u(page, title);
+  await saveDraft(page);
 
-              const savedRecovery = await recovery(fixture);
+  const savedRecovery = await recovery(fixture);
 
-              assert.ok(
-                savedRecovery.revision >
-                  originalRecovery.revision
-              );
+  assert.ok(
+    savedRecovery.revision > originalRecovery.revision
+  );
 
-              assert.ok(
-                hasTitle(savedRecovery.draft.layout, title),
-                "Retry draft was not saved"
-              );
+  assert.ok(
+    hasTitle(savedRecovery.draft.layout, title),
+    "Recovery draft was not saved"
+  );
 
-              const publishButton = page.locator(
-                ".bzVisualPublishTool"
-              );
+  assert.ok(
+    !hasTitle(originalLive, title),
+    "Draft must not already be published"
+  );
 
-              const resumeButton = page.locator(
-                ".bzVisualResumeTool"
-              );
+  // Open the saved draft in an independent session.
+  async function openRecoverySession() {
+    const session = await loginAgain(fixture);
 
-              const waitUntilEnabled = async (selector) => {
-                await page.waitForFunction(
-                  (selector) => {
-                    const button =
-                      document.querySelector(selector);
+    try {
+      await session.p.route(
+        "**/api/admin/subscription-payments",
+        route => {
+          if (route.request().method() !== "GET") {
+            paid++;
+            return route.abort();
+          }
 
-                    return button && !button.disabled;
-                  },
-                  selector,
-                  { timeout: 30000 }
-                );
-              };
+          return route.continue();
+        }
+      );
 
-              const faults = [
-                "503",
-                "429",
-                "409",
-                "offline",
-                "timeout"
-              ];
+      assert.equal(
+        (await settings(session)).brand.slug,
+        fixture.slug
+      );
 
-              for (const fault of faults) {
+      assert.deepEqual(
+        await recovery(session),
+        savedRecovery
+      );
 
-                // Start each fault from a clean UI state.
-                await page.reload();
-                await openCanvas(page);
+      await openCanvas(session.p);
 
-                await waitUntilEnabled(
-                  ".bzVisualResumeTool"
-                );
+      const resumeButton = session.p.locator(
+        ".bzVisualResumeTool"
+      );
 
-                await resumeButton.click();
+      const draftTitle = session.p.locator(".bzVisualPage")
+        .getByText(title, { exact: true })
+        .first();
 
-                await status(
-                  page,
-                  "Saved draft loaded."
-                );
+      // Wait for either an already loaded draft
+      // or an enabled Resume button.
+      await session.p.waitForFunction(
+        expectedTitle => {
+          const resume = document.querySelector(
+            ".bzVisualResumeTool"
+          );
 
-                await page.locator(".bzVisualPage")
-                  .getByText(title, { exact: true })
-                  .first()
-                  .waitFor();
+          const titleVisible = Array.from(
+            document.querySelectorAll(".bzVisualPage *")
+          ).some(element =>
+            element.textContent.trim() === expectedTitle &&
+            element.getClientRects().length > 0
+          );
 
-                await waitUntilEnabled(
-                  ".bzVisualPublishTool"
-                );
+          return titleVisible ||
+            Boolean(resume && !resume.disabled);
+        },
+        title,
+        { timeout: 30000 }
+      );
 
-                let interceptedRequests = 0;
+      if (!(await draftTitle.isVisible())) {
+        await resumeButton.click();
 
-                const faultRoute = async (route) => {
-                  if (
-                    route.request().method() !== "PUT"
-                  ) {
-                    return route.continue();
-                  }
+        await status(
+          session.p,
+          "Saved draft loaded."
+        );
+      }
 
-                  interceptedRequests++;
+      await draftTitle.waitFor({
+        state: "visible"
+      });
 
-                  if (fault === "offline") {
-                    return route.abort("failed");
-                  }
+      await session.p.waitForFunction(() => {
+        const publish = document.querySelector(
+          ".bzVisualPublishTool"
+        );
 
-                  if (fault === "timeout") {
-                    return route.abort("timedout");
-                  }
+        return publish && !publish.disabled;
+      });
 
-                  return route.fulfill({
-                    status: Number(fault),
-                    json: {
-                      message:
-                        "QA07D controlled publish " +
-                        fault
-                    }
-                  });
-                };
+      assert.deepEqual(
+        await publicLayout(fixture),
+        originalLive
+      );
 
-                await page.route(
-                  "**/api/admin/brand",
-                  faultRoute
-                );
+      return session;
 
-                try {
-                  console.log(
-                    "QA07D X05 fault started: " + fault
-                  );
+    } catch (error) {
+      const diagnostic = await session.p.evaluate(() => ({
+        resumeReason: document.querySelector(
+          ".bzVisualResumeTool"
+        )?.title,
 
-                  const requestPromise =
-                    page.waitForRequest(
-                      (request) =>
-                        new URL(request.url()).pathname ===
-                          "/api/admin/brand" &&
-                        request.method() === "PUT",
-                      { timeout: 45000 }
-                    );
+        resumeDisabled: document.querySelector(
+          ".bzVisualResumeTool"
+        )?.disabled,
 
-                  const dialogPromise =
-                    page.waitForEvent("dialog");
+        publishDisabled: document.querySelector(
+          ".bzVisualPublishTool"
+        )?.disabled,
 
-                  await Promise.all([
-                    requestPromise,
+        status: document.querySelector(
+          ".bzVisualStatus"
+        )?.textContent
+      })).catch(() => null);
 
-                    publishButton.click(),
+      await closeRecoverySession(session);
 
-                    dialogPromise.then(async (dialog) => {
-                      assert.match(
-                        dialog.message(),
-                        /Publish this Canvas design/
-                      );
+      throw new Error(
+        error.message +
+        "; Recovery diagnostics: " +
+        JSON.stringify(diagnostic)
+      );
+    }
+  }
 
-                      await dialog.accept();
-                    })
-                  ]);
+  async function closeRecoverySession(session) {
+    if (!session) return;
 
-                  await page.waitForFunction(
-                    () => {
-                      const message =
-                        document.querySelector(
-                          ".bzVisualStatus"
-                        )?.textContent?.trim();
+    await request(
+      "/auth/admin/logout",
+      session.token,
+      "POST"
+    ).catch(() => {});
 
-                      return Boolean(
-                        message &&
-                        !message.includes(
-                          "Saved draft loaded."
-                        ) &&
-                        !message.includes(
-                          "Store design published."
-                        )
-                      );
-                    },
-                    null,
-                    { timeout: 30000 }
-                  );
+    await session.p.close();
+  }
 
-                  await waitUntilEnabled(
-                    ".bzVisualPublishTool"
-                  );
+  // Verify each fault using a separate browser session.
+  const faults = [
+    "503",
+    "429",
+    "409",
+    "offline",
+    "timeout"
+  ];
 
-                  assert.equal(
-                    interceptedRequests,
-                    1,
-                    "Unexpected request count: " + fault
-                  );
+  for (const fault of faults) {
+    let session;
 
-                  assert.deepEqual(
-                    await publicLayout(fixture),
-                    originalLive,
-                    "Live design changed: " + fault
-                  );
+    console.log(
+      "QA07D X05 preparing fault: " + fault
+    );
 
-                  assert.deepEqual(
-                    await recovery(fixture),
-                    savedRecovery,
-                    "Saved draft changed: " + fault
-                  );
+    try {
+      session = await openRecoverySession();
 
-                  await w(fixture);
+      const faultPage = session.p;
 
-                  console.log(
-                    "QA07D X05 fault passed: " + fault
-                  );
+      let interceptedRequests = 0;
+      let invalidPayload = false;
 
-                } catch (error) {
-                  const uiStatus = await page
-                    .locator(".bzVisualStatus")
-                    .allTextContents();
+      const faultRoute = async route => {
+        const req = route.request();
 
-                  const buttonEnabled =
-                    await publishButton.isEnabled();
+        if (req.method() !== "PUT") {
+          return route.continue();
+        }
 
-                  throw new Error(
-                    "Publish fault: " + fault +
-                    "; intercepted: " +
-                    interceptedRequests +
-                    "; publish enabled: " +
-                    buttonEnabled +
-                    "; UI status: " +
-                    JSON.stringify(uiStatus) +
-                    "; error: " +
-                    error.message
-                  );
+        const payload = req.postDataJSON();
 
-                } finally {
-                  await page.unroute(
-                    "**/api/admin/brand",
-                    faultRoute
-                  );
-                }
-              }
+        interceptedRequests++;
 
-              // Actual successful publication retry.
-              await page.reload();
-              await openCanvas(page);
+        // Protect unrelated stores.
+        if (payload?.slug !== fixture.slug) {
+          invalidPayload = true;
+          return route.abort();
+        }
 
-              await waitUntilEnabled(
-                ".bzVisualResumeTool"
-              );
+        if (fault === "offline") {
+          return route.abort("failed");
+        }
 
-              await resumeButton.click();
+        if (fault === "timeout") {
+          return route.abort("timedout");
+        }
 
-              await status(
-                page,
-                "Saved draft loaded."
-              );
+        return route.fulfill({
+          status: Number(fault),
+          json: {
+            message: "QA07D controlled publish " + fault
+          }
+        });
+      };
 
-              await waitUntilEnabled(
-                ".bzVisualPublishTool"
-              );
+      await faultPage.route(
+        "**/api/admin/brand",
+        faultRoute
+      );
 
-              await doPublish(fixture);
+      try {
+        console.log(
+          "QA07D X05 fault started: " + fault
+        );
 
-              await verifyPublic(fixture, title);
-              await w(fixture);
+        const requestPromise = faultPage.waitForRequest(
+          req =>
+            new URL(req.url()).pathname ===
+              "/api/admin/brand" &&
+            req.method() === "PUT",
+          { timeout: 45000 }
+        );
 
-              return (
-                "All five publish faults verified; " +
-                "saved recovery and live design preserved; " +
-                "actual retry and commerce integrity passed"
-              );
-            }),
+        const dialogPromise =
+          faultPage.waitForEvent("dialog");
+
+        await Promise.all([
+          requestPromise,
+
+          faultPage.locator(
+            ".bzVisualPublishTool"
+          ).click(),
+
+          dialogPromise.then(async dialog => {
+            assert.match(
+              dialog.message(),
+              /Publish this Canvas design/
+            );
+
+            await dialog.accept();
+          })
+        ]);
+
+        // Wait for the failed operation to complete.
+        await faultPage.waitForFunction(() => {
+          const message = document.querySelector(
+            ".bzVisualStatus"
+          )?.textContent?.trim();
+
+          return Boolean(
+            message &&
+            !message.includes("Saved draft loaded.") &&
+            !message.includes("Store design published.")
+          );
+        });
+
+        assert.equal(
+          invalidPayload,
+          false,
+          "Unexpected tenant payload"
+        );
+
+        assert.equal(
+          interceptedRequests,
+          1,
+          "Unexpected publication request count: " + fault
+        );
+
+        assert.deepEqual(
+          await publicLayout(fixture),
+          originalLive,
+          "Live design changed during " + fault
+        );
+
+        assert.deepEqual(
+          await recovery(fixture),
+          savedRecovery,
+          "Saved recovery changed during " + fault
+        );
+
+        await w(fixture);
+
+        console.log(
+          "QA07D X05 fault passed: " + fault
+        );
+
+      } finally {
+        await faultPage.unroute(
+          "**/api/admin/brand",
+          faultRoute
+        );
+      }
+
+    } catch (error) {
+      throw new Error(
+        "X05 scenario failed: " +
+        fault +
+        "; " +
+        error.message
+      );
+
+    } finally {
+      await closeRecoverySession(session);
+    }
+  }
+
+  // Final real publication retry.
+  let retrySession;
+
+  try {
+    retrySession = await openRecoverySession();
+
+    await retrySession.p.route(
+      "**/api/admin/brand",
+      route => {
+        if (route.request().method() === "GET") {
+          return route.continue();
+        }
+
+        const payload = route.request().postDataJSON();
+
+        if (
+          payload?.slug !== fixture.slug ||
+          !payload?.homepage?.layout
+        ) {
+          blockedWrites++;
+          return route.abort();
+        }
+
+        return route.continue();
+      }
+    );
+
+    await doPublish({
+      ...fixture,
+      p: retrySession.p,
+      token: retrySession.token
+    });
+
+    await verifyPublic(fixture, title);
+
+    await w(fixture);
+
+    console.log(
+      "QA07D X05 final publication retry passed"
+    );
+
+  } finally {
+    await closeRecoverySession(retrySession);
+  }
+
+  return (
+    "Five independent publication fault scenarios passed; " +
+    "saved draft and live layout preserved; " +
+    "actual publication retry and commerce integrity verified"
+  );
+}),
+
 
             // ============================================
             // X06 — Keyboard and touch recovery
