@@ -1,0 +1,36 @@
+name: QA-08 to QA-10 isolated regression
+on:
+  push:
+    branches: [test/qa08-10-baseline]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          ls frontend/tests frontend/src checkout-service cloudflare
+          npm ci --prefix frontend
+      - if: always()
+        run: |
+          node --test --test-reporter=spec $(git ls-files '*.test.mjs' | grep -Ei '(warehouse|inventory|products?|order|stock|wholesale|fraud|support|customers?|pricing|checkout|designer|design|canvas|templates?|catalog|storefront|permission|staffAccess|portalSecurity|payment|shipping|courier|receipt|sales|marketplace|pos\.|language|locale|publish)')
+      - if: always()
+        run: node cloudflare/test-worker.mjs
+      - if: always()
+        run: |
+          cd frontend
+          npx playwright-core install chromium
+          result=0
+          for t in adminTableLayout supportTicketEditor packagePermissionTree canvasProductsLazy canvasCardSelection canvasInlineCopy; do
+            node tests/$t.mjs || result=1
+          done
+          exit $result
+      - if: always()
+        run: cd frontend && npm run build:local && node tests/designerCanvasPreview.mjs
