@@ -30,7 +30,7 @@ const brief="Design a simple synthetic tea shop with a welcome hero, new arrival
 const example={title:"QA tea preview",palette:"natural",sections:[{type:"hero",label:"QA tea welcome"},{type:"shelf",label:"New arrivals",source:"new",desktop:4,mobile:2,limit:4},{type:"text",label:"Tea story",text:"Synthetic testing content."}]};
 const endpoint="**/api/admin/workspace-help";
 function note(k,status,detail){report(id+k,status,detail);}
-async function runCase(k,fn){try{const d=await fn();note(k,d?.status||"Passed",d?.detail||d);return true;}catch(e){note(k,"Failed",String(e.message).split("\n")[0].slice(0,250));return false;}}
+async function runCase(k,fn){try{const d=await fn();note(k,d?.status||"Passed",d?.detail||d);return true;}catch(e){note(k,"Failed",String(e.message).split("\n").slice(0,4).join(" | ").slice(0,1000));return false;}}
 async function raw(path,token,body){const r=await fetch(base+"/api"+path,{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",...(token?{Authorization:"Bearer "+token}:{}),"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});return {status:r.status,data:await r.json().catch(()=>null)};}
 async function open(f){await f.p.goto(base+"/admin.html#/admin#launchStudioAI");await f.p.getByRole("heading",{name:"Design Store with AI"}).waitFor({timeout:45000});}
 const snapshot=async f=>{const s=await api("/admin/settings",f.token);return JSON.stringify(s.brand);};
@@ -38,7 +38,7 @@ let blockedWrites=0,staleVerified=false,isolatedStaffVerified=false;
 async function assertLayout(p,width){
  const stats=await p.evaluate(()=>{const root=document.documentElement,composer=document.querySelector(".bzAIComposer"),input=composer?.querySelector("textarea"),button=composer?.querySelector("button[type=submit]");
  const fits=e=>{const r=e?.getBoundingClientRect();return !!r&&r.width>0&&r.height>0&&r.left>=-2&&r.right<=root.clientWidth+2;};
- return {w:root.clientWidth,s:root.scrollWidth,input:fits(input),button:fits(button)};});
+ return {w:root.clientWidth,s:root.scrollWidth,input:fits(input),button:fits(button),overflow:[...document.querySelectorAll("body *")].filter(e=>{const r=e.getBoundingClientRect();return r.width&&r.right>root.clientWidth+2&&getComputedStyle(e).position!=="fixed";}).slice(0,8).map(e=>({tag:e.tagName,cls:typeof e.className==="string"?e.className.slice(0,80):"",right:Math.round(e.getBoundingClientRect().right)}))};});
  assert.ok(stats.s<=stats.w+2,"Page overflow "+width+" "+JSON.stringify(stats));
  assert.ok(stats.input&&stats.button,"Clipped AI controls "+width+" "+JSON.stringify(stats));
 }
@@ -78,7 +78,50 @@ try{
    }
    assert.deepEqual(errors,[]);return "Four viewport widths across all "+themes.length+" actual application theme token sets, AI controls reachable, keyboard and device switches, no page errors (theme tokens applied locally, no persisted theme write)";
  }finally{p.off("pageerror",onError);await p.setViewportSize({width:1280,height:900});await applyTheme(p,themes.find(t=>t.id===JSON.parse(initial).theme)||themes[1]);}});
- await runCase("C02",async()=>{const low=await fixture("launch");await activate(low,"Launch");const payload={mode:"design",question:brief,confirm:true,screen:"launchStudio",language:"en"};const anon=await raw("/admin/workspace-help",null,payload);assert.equal(anon.status,401);const denied=await raw("/admin/workspace-help",low.token,payload);assert.equal(denied.status,403);assert.equal((await api("/admin/settings",low.token)).brand.slug,low.slug);assert.equal((await api("/admin/settings",a.token)).brand.slug,a.slug);const lowDraft=await api("/admin/design-recovery",low.token);const ownDraft=await api("/admin/design-recovery",a.token);assert.notEqual(low.slug,a.slug);assert.deepEqual(await api("/admin/design-recovery",low.token),lowDraft);assert.deepEqual(await api("/admin/design-recovery",a.token),ownDraft);await staffModelGuard();isolatedStaffVerified=true;return {status:"Partial",detail:"Live anonymous and Launch denials plus independent tenant draft reads; actual staff invitation, restricted permission, cross-tenant and revoked session model checks executed with synthetic verified identity; live Firebase-verified staff login still required"};});
+ await runCase("C02",async()=>{
+  const low=await fixture("launch");await activate(low,"Launch");
+  const payload={mode:"design",question:brief,confirm:true,screen:"launchStudio",language:"en"};
+  assert.equal((await raw("/admin/workspace-help",null,payload)).status,401);
+  assert.equal((await raw("/admin/workspace-help",low.token,payload)).status,403);
+  const read=async(path,token)=>fetch(base+"/api"+path,{headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+token},signal:AbortSignal.timeout(25000)});
+  assert.equal((await read("/admin/design-recovery",low.token)).status,403,"Launch must not access Canvas recovery");
+  assert.equal((await api("/admin/settings",low.token)).brand.slug,low.slug);
+  assert.equal((await api("/admin/settings",a.token)).brand.slug,a.slug);
+  assert.notEqual(low.slug,a.slug);
+  const ownDraft=await api("/admin/design-recovery",a.token);
+  await staffModelGuard();
+  const access=await api("/admin/staff-access",a.token);
+  const role=await api("/admin/staff-access",a.token,"PUT",{action:"SaveRole",revision:access.revision,confirm:true,name:"QA AI catalog only",permissions:["catalog.read"]});
+  const roleId=role.roles.find(r=>r.name==="QA AI catalog only")?.id;assert.ok(roleId);
+  const email=a.slug+"-staff@example.com",password="Q!a9"+randomBytes(24).toString("hex");
+  const inv=await api("/admin/staff-access",a.token,"PUT",{action:"Invite",revision:role.revision,confirm:true,roleId,name:"QA AI restricted staff",email});
+  const code=inv.invitation?.code,staffId=inv.staff.find(r=>r.email===email)?.id;assert.ok(code&&staffId,"Synthetic staff invite missing");
+  const sp=await browser.newPage({viewport:{width:1280,height:900}});let staffToken;
+  try{
+   await sp.goto(base+"/admin.html");await sp.locator('input[name="email"]').fill(email);await sp.locator('input[name="password"]').fill(password);await sp.locator('input[name="inviteCode"]').fill(code);
+   await sp.getByRole("button",{name:"Create invited staff sign-in",exact:true}).click();
+   await sp.getByText("Staff sign-in created. Sign in with your invitation code.",{exact:true}).waitFor({timeout:45000});
+   const login=response(sp,"/auth/admin/login");await sp.getByRole("button",{name:"Sign in",exact:true}).click();
+   const rr=await login;assert.equal(rr.status(),200,"Actual DEV Firebase staff sign-in");staffToken=(await rr.json()).token;assert.ok(staffToken);
+   const info=await api("/admin/settings",staffToken);assert.equal(info.staff,true);assert.equal(info.brand.slug,a.slug);assert.deepEqual(info.principal.permissions,["catalog.read"]);
+   assert.equal((await read("/admin/workspace-help",staffToken)).status,403);
+   assert.equal((await raw("/admin/workspace-help",staffToken,payload)).status,403);
+   assert.equal((await read("/admin/design-recovery",staffToken)).status,403);
+   assert.equal((await read("/admin/staff-access",staffToken)).status,403);
+   assert.deepEqual(await api("/admin/design-recovery",a.token),ownDraft);
+   assert.equal(await snapshot(a),initial);
+   const current=await api("/admin/staff-access",a.token);
+   await api("/admin/staff-access",a.token,"PUT",{action:"Revoke",revision:current.revision,confirm:true,staffId});
+   const revoked=await read("/admin/settings",staffToken);assert.ok([401,403].includes(revoked.status),"Revoked staff session must be denied");
+   isolatedStaffVerified=true;
+   return "Real DEV Firebase identity and catalog-only staff login; anonymous, Launch and staff AI/Canvas denial; tenant scope and draft unchanged; revoked staff session denied; staff model cross-tenant guard verified";
+  }finally{
+   if(staffToken)await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+staffToken},signal:AbortSignal.timeout(10000)}).catch(()=>{});
+   const current=await api("/admin/staff-access",a.token).catch(()=>null);
+   if(current&&current.staff.some(r=>r.id===staffId&&r.status!=="Revoked"))await api("/admin/staff-access",a.token,"PUT",{action:"Revoke",revision:current.revision,confirm:true,staffId});
+   await sp.close();
+  }
+ });
  let live=false,liveProposal=null;
  if((status.designAvailable??status.aiAvailable)!==true)note("T01","Blocked","No actual design provider available in DEV");
  else live=await runCase("T01",async()=>{await input.fill(brief);const pending=response(p,"/admin/workspace-help");await generate.click();const r=await pending;const data=await r.json().catch(()=>null);if(!r.ok()||data?.status!=="design-proposed"){return {status:"Blocked",detail:"Actual provider did not return design: HTTP "+r.status()+" / "+String(data?.status||"unknown").slice(0,100)};}liveProposal=validateAICanvasDraft(data.proposal);assert.ok(liveProposal);await p.getByText("Preview ready. Nothing was saved or published.",{exact:true}).waitFor();await p.getByText(/AI-generated design|AI-generated ·/).waitFor();assert.equal(await snapshot(a),initial);return "Actual AI proposal validated and rendered; persisted brand unchanged";});
