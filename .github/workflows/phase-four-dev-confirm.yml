@@ -1,0 +1,20 @@
+name: Buildzy isolated phase regression
+on:
+  push:
+    branches: [test/phase-four-dev-confirm]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-reporter=spec cloudflare/matrix.test.mjs checkout-service/planConcurrency.test.mjs checkout-service/packageFeatures.test.mjs cloudflare/subscriptionRenewal.test.mjs cloudflare/subscriptionPayments.test.mjs
+      - if: always()
+        run: node --test cloudflare/qa02Lifecycle.test.mjs cloudflare/packagePolicy.test.mjs checkout-service/planCatalog.test.mjs
