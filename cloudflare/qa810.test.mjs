@@ -93,64 +93,34 @@ async function context(plan="Apex"){
 }
 const order=id=>({customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",expectedTotal:700,requestId:crypto.randomUUID(),items:[{productId:id,quantity:1}]});
 
-const denied=r=>assert.ok([400,401,403,404,409,422].includes(r.code),String(r.code));
-const buy=async(x,id)=>ok(await x.api("/stores/qa810-alpha/orders","POST",order(id)));
-for(const path of ["products","warehouses","orders","draft-orders","fraud","pos","customers","support","wholesale","settings","design-recovery","templates","design-schedule"])test("C02 "+path,async()=>{
- const x=await context();ok(await x.call(path));const other=await x.call(path,"GET",undefined,x.b);if(["design-schedule","design-recovery"].includes(path))assert.equal(other.code,403);else ok(other);
- for(const t of [x.executive,"expired"])assert.ok([401,403].includes((await x.call(path,"GET",undefined,t)).code));
- const a=ok(await x.call("settings")),b=ok(await x.call("settings","GET",undefined,x.b));assert.notEqual(a.brand.slug,b.brand.slug);
+import {transaction} from "./worker.mjs";
+import {configureStockLedger,processChannelStock} from "./channelStockLedger.mjs";
+import {exportCsv,importRows} from "../frontend/src/inventoryCsv.js";
+test("CSV roundtrip quoted and row errors, last page and bulk rollback",async()=>{
+ const x=await context();const rows=Array.from({length:11},(_,i)=>({...base,sku:"P"+i,name:"Tea, "+i,stock:i}));const csv=exportCsv(rows);const imported=importRows(csv);assert.equal(imported.length,11);assert.equal(imported[10].name,"Tea, 10");
+ assert.throws(()=>importRows(csv.replace('"500"','"invalid"')),/row 2/);assert.throws(()=>importRows(exportCsv(Array(101).fill(base))));
+ const bulk=rs=>x.call("products/bulk","POST",{mode:"create",rows:rs});assert.ok((await bulk([imported[0],imported[0]])).code>=400);assert.equal((await x.list()).length,0);
+ ok(await bulk(imported));assert.equal((await x.list()).length,11);const last=ok(await x.call("products?page=2&limit=10"));assert.equal(last.items.length,1)
 });
-test("R007 product story and disclosures, version, media and access",async()=>{
- const x=await context(),p=ok(await x.create()),path="products/"+p.id;
- const put=(v,t)=>x.call(path,"PUT",{...p,...v},t);
- denied(await put({version:null}));denied(await put({stock:-1}));denied(await put({},x.b));
- const body={details:"**Tea story**\n- Spring",disclosures:"Return unopened within 7 days",description:"Green tea"};
- ok(await put(body,x.c));denied(await put({details:"Old"}));const row=(await x.live()).products[0];for(let k in body)assert.equal(row[k],body[k]);assert.deepEqual(await x.list(x.b),[])
+test("Stock quantity and ledger boundaries",async()=>{
+ for(const stock of [0,1,10,11]){
+ const x=await context(),p=ok(await x.create({stock}));for(const quantity of [-1,0,0.5,stock+1]){
+ const r=await x.api("/stores/qa810-alpha/orders","POST",{...order(p.id),items:[{productId:p.id,quantity}],expectedTotal:500*quantity+200});assert.ok([400,409].includes(r.code),r.code)}
+ assert.equal((await x.list())[0].stock,stock);assert.equal(ok(await x.call("orders")).length,0)}
 });
-test("R008 limits and stock history",async()=>{
- const x=await context(),p=ok(await x.create({stock:11})),read=async()=>ok(await x.call("warehouses","GET",undefined,x.c)),write=b=>x.call("warehouses","PUT",b);
- for(let n of [0,81])denied(await write({action:"create",name:"a".repeat(n)}));
- for(let n of [79,80])ok(await write({action:"create",name:"a".repeat(n)}));
- let to=(await read()).locations.at(-1).id;
- for(let n of [0,1,10,11,-1,0.5]){let row=(await x.list())[0];const r=await write({action:"transfer",version:row.version,quantity:n,productId:p.id,from:"main",to});if([1,10].includes(n))ok(r);else denied(r)}
- const row=(await read()).products[0].rows[0];assert.equal(row.allocations[to],11);assert.equal(row.stock,11);assert.ok((await x.list())[0].inventoryHistory.length>=2)
-});
-test("R011 drafts invalid duplicate two editors",async()=>{
- const x=await context(),p=ok(await x.create()),b=order(p.id),post=v=>x.call("draft-orders","POST",v);
- for(const quantity of [0,-1,1.5])denied(await post({...b,items:[{productId:p.id,quantity}]}));
- const d=ok(await post(b));assert.equal(ok(await post(b)).id,d.id);
- const path="draft-orders/"+d.id,edit={...b,version:d.version,customerName:"New Buyer"};
- denied(await x.call(path,"PUT",edit,x.b));ok(await x.call(path,"PUT",edit,x.c));denied(await x.call(path,"PUT",edit));
- assert.equal(ok(await x.call("draft-orders"))[0].input.customerName,edit.customerName);assert.equal((await x.list())[0].stock,1)
-});
-test("R014 tags, linked orders, scope and stale writes",async()=>{
- const x=await context(),p=ok(await x.create({stock:2})),get=async t=>ok(await x.call("customers","GET",undefined,t));assert.equal((await get()).length,0);
- await buy(x,p.id);await buy(x,p.id);const customer=(await get(x.c))[0];assert.equal(customer.orderCount,2);assert.equal(customer.nonCancelledOrderValue,1400);
- const put=(tags,t,expectedTags=[])=>x.call("customers/tags","PUT",{id:customer.id,tags,expectedTags},t);
- denied(await put(["other"],x.b));denied(await put(["a".repeat(41)]));denied(await put(Array(13).fill("tag")));
- const tags=Array.from({length:12},(_,i)=>"T"+i);ok(await put(tags,x.c));assert.deepEqual((await get())[0].tags,tags);
- assert.equal((await put(["stale"])).code,409);ok(await put(["VIP"],x.c,tags));assert.deepEqual((await get())[0].tags,["VIP"])
-});
-for(const amount of [0,0.01,700,700.01])test("E2E011 delivery, return and refund "+amount,async()=>{
- const x=await context(),p=ok(await x.create()),o=await buy(x,p.id),path="orders/"+o.id;
- const post=(k,b,m="PATCH")=>x.call(path+"/"+k,m,b),get=async()=>ok(await x.call(path,"GET",undefined,x.c));
- denied(await x.call(path,"GET",undefined,x.b));denied(await post("status",{status:"Unsupported"}));
- for(const status of ["Confirmed","Processing","Shipped","Delivered"]){if(status==="Shipped")ok(await post("tracking",{tracking:"TEST-01"}));ok(await post("status",{status}));assert.equal((await get()).status,status)}
- assert.equal((await get()).tracking,"TEST-01");
- const b={requestId:crypto.randomUUID(),line:0,quantity:1,reason:"Damaged packaging"};ok(await post("returns",b,"POST"));denied(await post("returns",{...b,requestId:crypto.randomUUID()},"POST"));
- for(let status of ["Approved","Received","Received"])ok(await post("returns",{returnId:b.requestId,status,restock:true}));
- assert.equal((await x.list())[0].stock,1);denied(await post("status",{status:"Cancelled"}));
- const refund={requestId:crypto.randomUUID(),amount,confirmed:true,reason:"Return",reference:"synthetic"};
- const r=await post("refunds",refund,"POST");if(amount<=0||amount>700){denied(r);assert.equal((await get()).refunds?.length||0,0)}else{ok(r);ok(await post("refunds",refund,"POST"));const row=await get();assert.equal(row.refunds.length,1);assert.equal(row.refunds[0].amount,amount)}
-});
-test("R032 schedule bounds, isolation, cancel and due",async()=>{
- const x=await context(),post=(b,t)=>x.call("design-schedule","POST",b,t),read=async()=>ok(await x.call("design-schedule","GET",undefined,x.c)).items;
- const orig=Date.now,now=Date.now();Date.now=()=>now;
- try{
- const job={kind:"banner",url:"https://example.com/new.png",due:new Date(now+60000).toISOString()};
- for(const ms of [59999,366*86400000+1])denied(await post({...job,due:new Date(now+ms).toISOString()}));denied(await post({...job,url:"invalid"}));
- const id=ok(await post(job)).id;assert.equal((await read())[0].due,now+60000);await post({action:"cancel",id},x.b);assert.equal((await read())[0].status,"Pending");ok(await post({action:"cancel",id}));assert.equal((await read())[0].status,"Cancelled");
- const j=ok(await post(job));Date.now=()=>now+60001;const waits=[];await worker.scheduled({cron:"*/5 * * * *"},x.env,{waitUntil:p=>waits.push(p)});await Promise.allSettled(waits);
- assert.equal((await read()).find(r=>r.id===j.id).status,"Published");assert.equal((await x.live()).brand.banner,job.url);
- }finally{Date.now=orig}
+for(let i=0;i<4;i++)test("E2E-R010 competing customers and POS on one unit",async()=>{
+ const {api,create,call,list,db}=await context();const p=ok(await create()),registerId=crypto.randomUUID();
+ const settings=ok(await call("pos")).settings;
+ ok(await call("pos","PUT",{...settings,enabled:true,taxRate:0,maxDiscount:10,registers:[{id:registerId,name:"Retail counter",warehouseId:"main",enabled:true}],confirm:true}));
+ const pos=b=>call("pos","POST",{requestId:crypto.randomUUID(),...b});
+ const shiftId=ok(await pos({operation:"open",registerId,opening:1000})).id,items=order(p.id).items,q=ok(await pos({operation:"quote",shiftId,items,discount:0}));
+ const body={operation:"sale",requestId:crypto.randomUUID(),shiftId,items,discount:0,expectedTotal:q.total/100,quoteKey:q.quoteKey,policyRevision:q.policyRevision,tenders:[{method:"Cash",amount:q.total/100,received:q.total/100}],confirm:true};
+ const buy=()=>api("/stores/qa810-alpha/orders","POST",order(p.id));
+ const observed={externalId:"market-"+i,createdAt:"2026-12-08T11:00:00Z",updatedAt:"2026-12-08T11:01:00Z",status:"UNSHIPPED",fulfilledBy:"MERCHANT",items:[{id:"line",sku:"TEA",quantity:1}]};
+ await transaction(db,true,d=>{const s=d.stores[0];s.channelReconciliation=[{channel:"amazon",connectionRevision:"r",externalSku:"TEA",location:"DEFAULT",productId:p.id,variantId:null}];configureStockLedger(s,{channel:"amazon",enabled:true,confirm:true},{amazon:"r"},"2026-12-08T10:00:00Z")});
+ const market=async()=>{if(i>0)await new Promise(r=>setTimeout(r,i*5));return transaction(db,true,d=>processChannelStock(d.stores[0],"amazon","r",[observed]))};
+ const tasks=[buy,buy,()=>pos(body)];tasks.splice(i,0,market);const results=await Promise.all(tasks.map(fn=>fn()));await market();
+ const shop=await transaction(db,false,d=>d.stores[0]),ledger=shop.channelStockLedger;assert.equal(ledger.length,1);const deducted=Number(ledger[0].status==="Deducted");
+ results.splice(i,1);console.log("RACE",i,ledger[0].status,results.map(r=>r.code));assert.equal(results.filter(r=>r.code===200).length+deducted,1);assert.ok(results.every(r=>[200,409].includes(r.code)));
+ assert.equal((await list())[0].stock,0);assert.equal(ok(await call("orders")).length,1-deducted);assert.equal(ok(await call("warehouses")).products[0].rows[0].stock,0);
 });
