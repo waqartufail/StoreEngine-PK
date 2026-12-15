@@ -126,11 +126,590 @@ try{
  await runCase("X02",async()=>{const saved=await state(a),stock=await products(a);for(const body of [{action:"save",revision:saved.revision,draft:null},{action:"save",revision:"unknown",draft:saved.draft},{action:"save",revision:saved.revision,draft:{...saved.draft,identity:{...saved.draft.identity,logo:"javascript:alert(1)"}}},{action:"product",revision:saved.revision,requestId:"qa07c-invalid-123456",draft:saved.draft,product:{name:"Invalid",category:"Tea",price:-1,stock:0,weightKg:1}},{action:"launch",revision:saved.revision,confirm:false,draft:saved.draft}]){const r=await request(path,a.token,"PUT",body);assert.ok([400,409].includes(r.status),"Invalid journey action accepted "+r.status);}assert.deepEqual(await state(a),saved);assert.deepEqual(await products(a),stock);return "Malformed draft/revision, unsafe image URL, negative product price and unconfirmed launch rejected; no mutation";});
  await runCase("X04",async()=>{const before=await state(a);const second=await loginAgain(a);try{const next=await saveApi(a,d=>({...d,identity:{...d.identity,intro:"Concurrent session saved value"}}));const stale=await request(path,second.token,"PUT",{action:"save",revision:before.revision,draft:before.draft});assert.equal(stale.status,409);assert.deepEqual(await state(second),next);return "Two independently authenticated sessions; stale revision rejected 409, newest saved draft unchanged";}finally{await request("/auth/admin/logout",second.token,"POST").catch(()=>{});await second.p.close();await p.reload();await journey(p).waitFor();}});
  await runCase("X05",async()=>{const saved=await state(a);let fault="503";const route=async r=>{if(r.request().method()!=="PUT")return r.continue();if(fault==="offline")return r.abort("failed");if(fault==="timeout")return r.abort("timedout");return r.fulfill({status:Number(fault),json:{message:"QA controlled journey save "+fault}});};await p.route("**/api/admin/launch-studio",route);try{for(const x of ["503","429","409","offline","timeout"]){fault=x;const btn=journey(p).getByRole("button",{name:"Save progress",exact:true});const attempted=p.waitForRequest(r=>r.url().endsWith("/api"+path)&&r.method()==="PUT");await btn.click();await attempted;await p.waitForFunction(()=>[...document.querySelectorAll(".bzLaunchFooter button")].some(e=>e.textContent.includes("Save progress")&&!e.disabled));assert.deepEqual(await state(a),saved);}}finally{await p.unroute("**/api/admin/launch-studio",route);}await save(a);assert.ok((await state(a)).revision>saved.revision);return "Controlled save 503/429/409/offline/timeout leaves saved draft unchanged; real retry succeeds";});
- assert.deepEqual((await settings(a)).brand,expectedBrand);
+ 
+// ============================================================
+// ADM-R005-X03 — Boundary and validation testing
+// ============================================================
+
+await runCase("X03", async () => {
+  const before = await state(a);
+  const originalBrand = (await settings(a)).brand;
+  const originalProducts = await products(a);
+
+  try {
+    const limits = [
+      ["name", 100],
+      ["title", 120],
+      ["intro", 1000]
+    ];
+
+    // Test minimum, maximum and excessive field lengths.
+    for (const [field, max] of limits) {
+      for (const length of [0, 1, max - 1, max, max + 1]) {
+        const value = "A".repeat(length);
+
+        const result = await saveApi(a, d => ({
+          ...d,
+          identity: {
+            ...d.identity,
+            [field]: value
+          }
+        }));
+
+        assert.equal(
+          result.draft.identity[field],
+          value.slice(0, max),
+          `${field}: boundary ${length}`
+        );
+      }
+    }
+
+    // Test supported variant counts.
+    const variants = count =>
+      Array.from({length: count}, (_, i) => ({
+        id: `variant-${i}`,
+        label: `Variant ${i}`,
+        sku: `QA-V-${i}`,
+        stock: "1"
+      }));
+
+    for (const count of [0, 1, 99, 100]) {
+      const result = await saveApi(a, d => ({
+        ...d,
+        productDraft: {
+          ...d.productDraft,
+          variants: variants(count)
+        }
+      }));
+
+      assert.equal(
+        result.draft.productDraft.variants.length,
+        count,
+        `Variant boundary: ${count}`
+      );
+    }
+
+    // Reject more than 100 variants.
+    const saved = await state(a);
+
+    const rejected = await request(
+      path, a.token, "PUT", {
+        action: "save",
+        revision: saved.revision,
+        draft: {
+          ...saved.draft,
+          productDraft: {
+            variants: variants(101)
+          }
+        }
+      }
+    );
+
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await state(a), saved);
+
+    // Validate supported image URL length.
+    const prefix = "https://example.com/";
+
+    const validLogo =
+      prefix + "a".repeat(8192 - prefix.length);
+
+    const validImage = await saveApi(a, d => ({
+      ...d,
+      identity: {
+        ...d.identity,
+        logo: validLogo
+      }
+    }));
+
+    assert.equal(
+      validImage.draft.identity.logo,
+      validLogo
+    );
+
+    // Reject unsupported and oversized image URLs.
+    const imageBaseline = await state(a);
+
+    for (const logo of [
+      "http://example.com/logo.png",
+      "javascript:alert(1)",
+      validLogo + "a"
+    ]) {
+      const invalid = await request(
+        path, a.token, "PUT", {
+          action: "save",
+          revision: imageBaseline.revision,
+          draft: {
+            ...imageBaseline.draft,
+            identity: {
+              ...imageBaseline.draft.identity,
+              logo
+            }
+          }
+        }
+      );
+
+      assert.equal(invalid.status, 400);
+      assert.deepEqual(await state(a), imageBaseline);
+    }
+
+    // Verify that live store data was not changed.
+    assert.deepEqual(
+      (await settings(a)).brand,
+      originalBrand
+    );
+
+    assert.deepEqual(
+      await products(a),
+      originalProducts
+    );
+
+    return "Identity field boundaries, variant limits, image URL validation and live data integrity verified";
+
+  } finally {
+    // Restore the original Journey draft.
+    const restored = await saveApi(
+      a, () => before.draft
+    );
+
+    assert.deepEqual(
+      restored.draft,
+      before.draft
+    );
+
+    await reopen(a);
+  }
+});
+
+// ============================================================
+// ADM-R005-X06 — Accessibility and responsive testing
+// ============================================================
+
+await runCase("X06", async () => {
+  const errors = [];
+  const onError = e => errors.push(e.message);
+  const before = await state(a);
+
+  p.on("pageerror", onError);
+
+  try {
+    await reopen(a);
+
+    if ((await state(a)).draft.step !== "business") {
+      await jump(a, "Business identity");
+    }
+
+    assert.equal(themes.length, 25);
+
+    for (const width of [
+      1920, 1280, 768, 640, 360, 320
+    ]) {
+      await p.setViewportSize({
+        width,
+        height: 900
+      });
+
+      // Verify all application theme tokens.
+      for (const theme of themes) {
+        await p.evaluate(t => {
+          document.documentElement.dataset.storeTheme =
+            t.id;
+
+          for (const [key, value] of Object.entries(t.vars)) {
+            document.documentElement.style.setProperty(
+              "--" + key,
+              value
+            );
+          }
+        }, theme);
+
+        const size = await p.evaluate(() => ({
+          width: document.documentElement.clientWidth,
+          scroll: document.documentElement.scrollWidth
+        }));
+
+        assert.ok(
+          size.scroll <= size.width + 2,
+          `Page overflow: ${width}px / ${theme.id}`
+        );
+      }
+
+      // Verify accessible navigation.
+      const navigation = journey(p).getByRole(
+        "navigation",
+        {name: "Store creation steps"}
+      );
+
+      assert.equal(
+        await navigation.getByRole("button").count(),
+        5
+      );
+
+      assert.equal(
+        await navigation.locator(
+          '[aria-current="step"]'
+        ).count(),
+        1
+      );
+
+      // Verify keyboard focus.
+      const businessName = panel(p).getByLabel(
+        "Business name",
+        {exact: true}
+      );
+
+      await businessName.focus();
+
+      assert.ok(await businessName.evaluate(
+        el => el === document.activeElement
+      ));
+
+      await p.keyboard.press("Tab");
+
+      assert.ok(await p.evaluate(() =>
+        document.activeElement !== document.body &&
+        document.activeElement.getBoundingClientRect().width > 0
+      ));
+
+      // Verify keyboard-based save operation.
+      const saveButton = journey(p).getByRole(
+        "button",
+        {name: "Save progress", exact: true}
+      );
+
+      await saveButton.focus();
+
+      assert.ok(await saveButton.evaluate(
+        el => el === document.activeElement
+      ));
+
+      const pending = actionResponse(p, "save");
+
+      await p.keyboard.press("Enter");
+
+      await accepted(
+        await pending,
+        "Keyboard save"
+      );
+
+      await journey(p).getByText(
+        "Progress saved. You can leave and resume later.",
+        {exact: true}
+      ).first().waitFor();
+
+      await p.waitForFunction(() =>
+        [...document.querySelectorAll(
+          ".bzLaunchFooter button"
+        )].some(e =>
+          e.textContent.includes("Save progress") &&
+          !e.disabled
+        )
+      );
+    }
+
+    assert.deepEqual(errors, []);
+
+    return "25 application themes, six viewport widths, accessible navigation, keyboard focus, keyboard save and responsive reflow verified";
+
+  } finally {
+    p.off("pageerror", onError);
+
+    await p.setViewportSize({
+      width: 1280,
+      height: 900
+    });
+
+    await saveApi(a, () => before.draft);
+    await reopen(a);
+  }
+});
+
+// ============================================================
+// Existing branding integrity verification — DO NOT REMOVE
+// ============================================================
+
+assert.deepEqual(
+  (await settings(a)).brand,
+  expectedBrand
+);
+
+// ============================================================
+// ADM-R005-T06 — Journey publication and refinement
+// ============================================================
+
+await runCase("T06", async () => {
+
+  // Restrict publication to this run's synthetic DEV store.
+  assert.equal(
+    base,
+    "https://storeengine-dev-web.pages.dev"
+  );
+
+  assert.equal(
+    a.slug,
+    "qa07c-ci-" + run + "-momentum"
+  );
+
+  await reopen(a);
+
+  if ((await state(a)).draft.step !== "launch") {
+    await jump(a, "Grow & launch");
+  }
+
+  const saved = await state(a);
+  const before = await settings(a);
+  const originalProducts = await products(a);
+
+  assert.equal(before.brand.slug, a.slug);
+  assert.equal(saved.status, "draft");
+  assert.ok(saved.products.length > 0);
+
+  assert.ok(saved.products.every(
+    item => !item.published && !item.changed
+  ));
+
+  assert.ok(
+    before.config.payments.some(item =>
+      item.enabled && (
+        item.kind === "cod" ||
+        (item.kind === "online" && item.details?.trim()) ||
+        (item.kind === "card" && item.url)
+      )
+    ),
+    "Usable payment method required"
+  );
+
+  assert.ok(
+    before.config.couriers.some(item =>
+      item.enabled &&
+      item.name === before.config.defaultShipper
+    ),
+    "Default delivery service required"
+  );
+
+  // Verify draft remains available after reload.
+  await reopen(a);
+  assert.deepEqual(await state(a), saved);
+
+  // Verify independent login and persisted Journey.
+  const second = await loginAgain(a);
+
+  try {
+    await open(second);
+    assert.deepEqual(await state(second), saved);
+  } finally {
+    await request(
+      "/auth/admin/logout",
+      second.token,
+      "POST"
+    ).catch(() => {});
+
+    await second.p.close();
+  }
+
+  // Verify draft products are not publicly visible.
+  const publicBefore = await api(
+    "/stores/" + a.slug,
+    null
+  );
+
+  for (const item of saved.products) {
+    assert.ok(!publicBefore.products.some(
+      product => product.id === item.id
+    ));
+  }
+
+  // Open final review screen.
+  await panel(p).locator(
+    ".bzLaunchSubtabs"
+  ).getByRole("button", {
+    name: "Review",
+    exact: true
+  }).click();
+
+  const launchButton = panel(p).getByRole(
+    "button",
+    {name: "Launch my store", exact: true}
+  );
+
+  await launchButton.waitFor();
+  assert.ok(await launchButton.isEnabled());
+
+  // Cancel publication and verify no data mutation.
+  const cancelledDialog = p.waitForEvent("dialog");
+  const cancelClick = launchButton.click();
+
+  const confirmation = await cancelledDialog;
+
+  const message = confirmation.message();
+  await confirmation.dismiss();
+  await cancelClick;
+
+  assert.match(
+    message,
+    /Publish the saved draft products/
+  );
+
+  assert.deepEqual(await state(a), saved);
+  assert.deepEqual(await products(a), originalProducts);
+  assert.deepEqual((await settings(a)).brand, before.brand);
+
+  // Explicitly confirm publication of the synthetic test store.
+  // Existing publication protection remains active outside this test.
+  const publishResponse = actionResponse(p, "launch");
+  const publishDialog = p.waitForEvent("dialog");
+
+  allowedLaunch = true;
+
+  try {
+    const publishClick = launchButton.click();
+
+    const dialog = await publishDialog;
+
+    await dialog.accept();
+    await publishClick;
+
+    const launched = await accepted(
+      await publishResponse,
+      "Publish synthetic DEV store"
+    );
+
+    assert.equal(launched.status, "launched");
+    assert.ok(launched.launchedAt);
+
+    await journey(p).getByRole("heading", {
+      name: "Congratulations!",
+      exact: true
+    }).waitFor();
+
+  } finally {
+    allowedLaunch = false;
+  }
+
+  // Verify actual published store settings.
+  const after = await settings(a);
+
+  assert.equal(
+    after.brand.name,
+    saved.draft.identity.name
+  );
+
+  assert.equal(
+    after.brand.browserTitle,
+    saved.draft.identity.title
+  );
+
+  assert.equal(after.brand.slug, a.slug);
+
+  // Verify selected business template.
+  if (saved.draft.template !== "current") {
+    const templates = await api(
+      "/admin/templates",
+      a.token
+    );
+
+    assert.equal(
+      templates.last,
+      saved.draft.template
+    );
+  }
+
+  // Verify checkout and confirmation settings.
+  const layout = JSON.parse(
+    after.brand.homepage.layout
+  );
+
+  assert.equal(
+    layout.journey.guest.layout,
+    saved.draft.flow.layout
+  );
+
+  assert.equal(
+    layout.journey.confirmation.heading,
+    saved.draft.confirmation.heading
+  );
+
+  assert.equal(
+    layout.journey.confirmation.message,
+    saved.draft.confirmation.message
+  );
+
+  // Verify published products.
+  const publishedProducts = await products(a);
+
+  const publicStore = await api(
+    "/stores/" + a.slug,
+    null
+  );
+
+  for (const item of saved.products) {
+    const product = publishedProducts.find(
+      row => row.id === item.id
+    );
+
+    assert.ok(product);
+    assert.equal(product.published, true);
+
+    assert.ok(publicStore.products.some(
+      row => row.id === item.id
+    ));
+  }
+
+  // Previously existing products must remain unchanged.
+  for (const item of originalProducts) {
+    if (!saved.products.some(row => row.id === item.id)) {
+      assert.deepEqual(
+        publishedProducts.find(row => row.id === item.id),
+        item
+      );
+    }
+  }
+
+  // Verify completed Journey survives reload.
+  await reopen(a);
+
+  await journey(p).getByRole("heading", {
+    name: "Congratulations!",
+    exact: true
+  }).waitFor();
+
+  const completed = await state(a);
+
+  assert.equal(completed.status, "launched");
+
+  // Verify refinement Journey.
+  const restartResponse = actionResponse(p, "restart");
+
+  await journey(p).getByRole("button", {
+    name: "Start a refinement journey",
+    exact: true
+  }).click();
+
+  const refined = await accepted(
+    await restartResponse,
+    "Start refinement Journey"
+  );
+
+  assert.equal(refined.status, "draft");
+  assert.ok(refined.revision > completed.revision);
+  assert.equal(refined.products.length, 0);
+
+  assert.deepEqual(
+    (await settings(a)).brand,
+    after.brand
+  );
+
+  assert.deepEqual(
+    await products(a),
+    publishedProducts
+  );
+
+  return "Journey resume, publication cancellation, synthetic DEV publication, template and storefront verification, existing products preserved and refinement Journey verified";
+});
 }catch(e){report("DEV-SETUP","Failed",String(e.stack || e.message));}
 finally{
  for(const k of all)if(!results.some(r=>r.id===id+k))report(id+k,"Not Run","Next Journey coverage batch; not marked passed");
  for(const f of fixtures)if(f.token)await request("/auth/admin/logout",f.token,"POST").catch(()=>{});
  await browser?.close();if(paid||blockedWrites)report("DEV-SAFETY","Failed","Unexpected payment or launch request blocked");
- await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa07-c-live-dev.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if(results.some(r=>["Failed","Blocked"].includes(r.status)))process.exitCode=1;
+ await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa07-c-live-dev.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if (results.some(r =>["Failed", "Blocked", "Not Run", "Partial"].includes(r.status))){process.exitCode = 1;}
 }
