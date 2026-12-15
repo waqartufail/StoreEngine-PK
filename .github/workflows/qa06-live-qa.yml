@@ -1,0 +1,49 @@
+name: Buildzy QA-06 live QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, qa]
+    paths:
+      - '.github/workflows/qa06-live-qa.yml'
+      - 'frontend/tests/qa06LiveQa.mjs'
+      - 'frontend/tests/qa06LiveQaPayments.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa06-live-qa
+  cancel-in-progress: false
+jobs:
+  live-qa:
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      QA_EXPECTED_RELEASE: ${{ github.ref == 'refs/heads/qa' && github.sha || '3cb60896ff6bd33718ea667812702835c2df64a3' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - id: browser
+        run: npx playwright-core install chromium
+      - name: QA-01 through QA-05 dashboard and plans
+        run: node tests/qa06LiveQa.mjs
+      - name: QA-06 through QA-10 payment and renewal
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        env:
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa06LiveQaPayments.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa06-live-qa-evidence
+          path: frontend/qa-evidence/qa06-live-qa*.json
+          retention-days: 7
+          if-no-files-found: warn
