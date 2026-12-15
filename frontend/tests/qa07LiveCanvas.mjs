@@ -211,10 +211,17 @@ try{
   await f.p.route("**/api/admin/brand",async r=>{if(r.request().method()==="GET")return r.continue();let payload;try{payload=r.request().postDataJSON();}catch{}if(payload?.slug!==f.slug||!payload?.homepage?.layout){blockedWrites++;return r.abort();}return r.continue();});
   publisherFixture=f;return f;
  }
- const publicLayout=async f=>{const data=await api("/stores/"+encodeURIComponent(f.slug),null);return JSON.parse(data.brand.homepage.layout||"{}");};
+ const publicLayout=async (f,{requirePublished=false}={})=>{
+  const data=await api("/stores/"+encodeURIComponent(f.slug),null);
+  assert.equal(data?.brand?.slug,f.slug,"Public response must belong to isolated fixture");
+  const raw=data.brand.homepage?.layout;
+  if(raw==null||raw===""){assert.ok(!requirePublished,"Published storefront must expose its layout");return {};}
+  assert.equal(typeof raw,"string","Published layout should be serialized JSON");
+  return JSON.parse(raw);
+ };
  const hasTitle=(layout,name)=>layout?.canvas?.pages?.home?.blocks?.some(b=>b.label===name);
  async function verifyPublic(f,name,absent){
-  assert.ok(hasTitle(await publicLayout(f),name),"Public API layout lacks "+name);
+  assert.ok(hasTitle(await publicLayout(f,{requirePublished:true}),name),"Public API layout lacks "+name);
   const shop=await browser.newPage({viewport:{width:1280,height:900}});try{await shop.goto(base+"/?store="+encodeURIComponent(f.slug));await shop.getByText(name,{exact:true}).first().waitFor({timeout:45000});if(absent)assert.equal(await shop.getByText(absent,{exact:true}).count(),0);return true;}finally{await shop.close();}
  }
  async function doPublish(f){
