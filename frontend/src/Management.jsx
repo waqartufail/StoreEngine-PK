@@ -258,7 +258,7 @@ export function Admin({ settings, refresh, logout }) {
   }
   return (
     <>
-    <div className="merchantShell bzWorkspace" data-bz-role="admin" hidden={canvasOpen}>
+    <div className="merchantShell bzWorkspace" data-bz-role="admin" data-studio-view={studioView||undefined} hidden={canvasOpen}>
       <PortalAtmosphere/>
       <aside className="merchantRail" aria-label="Administration">
         <PortalBrand role="admin" theme={settings.brand.theme} open={menuOpen} onToggle={()=>setMenuOpen(v=>!v)} controls="merchant-navigation"/>
