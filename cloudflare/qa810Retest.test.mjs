@@ -287,3 +287,14 @@ test("R032 design snapshot and versions",async()=>{
  assert.equal(JSON.parse((await x.live()).brand.homepage.layout).blocks["block-tea"].title,"A");assert.equal(ok(await x.call("design-recovery")).versions[0].layout.blocks["block-tea"].title,"B")
  }finally{Date.now=orig}
 });
+test("R032 two sessions scheduling same snapshot and cancellation",async()=>{
+ const x=await context(),post=(b,t)=>x.call("design-schedule","POST",b,t),get=async()=>ok(await x.call("design-schedule")).items;
+ const body={kind:"design",source:"current",due:new Date(Date.now()+144000).toISOString()};
+ const [one,two]=await Promise.all([post(body,x.a),post(body,x.c)]);assert.equal(ok(one).id,ok(two).id);assert.equal((await get()).length,1);
+ const cancel={action:"cancel",id:one.data.id};ok(await post(cancel));assert.equal((await post(cancel,x.c)).code,409);assert.equal((await get())[0].status,"Cancelled")
+});
+test("R032 decline stale scheduled layout",async()=>{
+ const x=await context(),s=ok(await x.call("settings"));ok(await x.call("brand","PUT",{...s.brand,browserTitle:"revised",version:s.version},x.c));
+ const r=await x.call("design-schedule","POST",{kind:"design",source:"current",expectedVersion:s.version,due:new Date(Date.now()+160000).toISOString()});
+ assert.equal(r.code,409)
+});
