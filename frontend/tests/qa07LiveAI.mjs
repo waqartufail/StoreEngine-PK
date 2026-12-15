@@ -59,7 +59,7 @@ try{
     assert.equal(await snapshot(a),initial);
     await p.getByRole("button",{name:"Open in Canvas"}).click();
     await p.getByRole("button",{name:"Exit Studio",exact:true}).waitFor();
-    await p.getByText(/Editable Home draft loaded/).waitFor();
+    await p.locator(".bzVisualStatus").filter({hasText:/Editable Home draft loaded/}).waitFor({state:"visible"});
     assert.equal(await snapshot(a),initial);
     assert.deepEqual(await api("/admin/design-recovery",a.token),recoveryBefore);
     return "Actual provider proposal transferred only after explicit Open in Canvas and any replacement confirmation; no saved or published changes";
@@ -68,7 +68,7 @@ try{
     const savedResponse=response(p,"/admin/design-recovery","PUT");
     await p.getByRole("button",{name:"Save draft",exact:true}).click();
     assert.equal((await savedResponse).status(),200);
-    await p.getByText("Draft saved. Your live store is unchanged.",{exact:true}).waitFor();
+    await p.locator(".bzVisualStatus").filter({hasText:"Draft saved. Your live store is unchanged."}).waitFor({state:"visible"});
     const saved=await api("/admin/design-recovery",a.token);
     assert.ok(saved.revision>recoveryBefore.revision);
     const blocks=saved.draft?.layout?.canvas?.pages?.home?.blocks;
@@ -86,7 +86,7 @@ try{
       await second.goto(base+"/admin.html#/admin#launchStudio");
       await second.getByRole("button",{name:"Launch Studio",exact:true}).click();
       await second.getByRole("button",{name:"Resume draft",exact:true}).click();
-      await second.getByText("Saved draft loaded.",{exact:true}).waitFor();
+      await second.locator(".bzVisualStatus").filter({hasText:"Saved draft loaded."}).waitFor({state:"visible"});
       assert.deepEqual(await api("/admin/design-recovery",token),saved);
       await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+token}}).catch(()=>{});
     }finally{await second.close();}
@@ -99,7 +99,7 @@ try{
  await p.route(endpoint,async r=>{if(r.request().method()==="GET")return r.fulfill({json:{aiAvailable:true,designAvailable:true}});posts++;if(mode==="delay")await new Promise(resolve=>{releaseRequest=resolve;});if(mode==="offline")return r.abort("failed");if(mode==="quota")return r.fulfill({status:429,json:{message:"Test quota"}});if(mode==="timeout")return r.abort("timedout");if(mode==="503"||mode==="409")return r.fulfill({status:Number(mode),json:{message:"Controlled test fault"}});if(mode==="malformed")return r.fulfill({json:{status:"design-proposed",proposal:{title:"Invalid",sections:[]}}});if(mode==="missing")return r.fulfill({json:{status:"design-pool-unavailable",answer:null}});if(mode==="rejected")return r.fulfill({json:{status:"design-refused",answer:null}});return r.fulfill({json:{status:"design-proposed",proposal:example}});});
  await p.reload();await p.getByRole("heading",{name:"Design Store with AI"}).waitFor();
  await runCase("X02",async()=>{const blank=await raw("/admin/workspace-help",a.token,{mode:"design",question:"",confirm:true});assert.equal(blank.status,400);const noConsent=await raw("/admin/workspace-help",a.token,{mode:"design",question:brief,confirm:false});assert.equal(noConsent.status,400);const privatePrompt=await raw("/admin/workspace-help",a.token,{mode:"design",question:"token: DO-NOT-SEND",confirm:true});assert.equal(privatePrompt.data?.status,"restricted");const invalid=await raw("/admin/workspace-help",a.token,{mode:"revise-design",question:brief,confirm:true,designContext:{title:"Bad",sections:[]}});assert.equal(invalid.data?.status,"design-unusable");const image=await raw("/admin/workspace-help",a.token,{mode:"design",question:brief,confirm:true,referenceImage:"data:text/html;base64,AAAA"});assert.equal(image.status,400);mode="malformed";await input.fill(brief);await generate.click();await feedback.waitFor();assert.equal(await input.inputValue(),brief);assert.equal(await p.getByRole("button",{name:"Open in Canvas"}).count(),0);return "Actual API rejects missing input, consent, private data, invalid revision and reference image; malformed provider schema rejected by browser";});
- await runCase("X03",async()=>{assert.equal(await input.getAttribute("maxlength"),"3000");const tooLong=await raw("/admin/workspace-help",a.token,{mode:"design",question:"x".repeat(3001),confirm:true});assert.equal(tooLong.status,400);assert.equal(await generate.isDisabled(),true);return {status:"Partial",detail:"Empty input disabled, 3000 client bound and 3001 live API rejection; exact 3000 provider payload independently verified in automated aiCenter.test.mjs (19/19 previous run)"};});
+ await runCase("X03",async()=>{assert.equal(await input.getAttribute("maxlength"),"3000");const tooLong=await raw("/admin/workspace-help",a.token,{mode:"design",question:"x".repeat(3001),confirm:true});assert.equal(tooLong.status,400);await input.fill("");assert.equal(await generate.isDisabled(),true,"Empty prompt must disable Generate");await input.fill("x".repeat(3000));assert.equal((await input.inputValue()).length,3000,"Exact maximum accepted in UI");assert.equal(await generate.isEnabled(),true,"Maximum-length valid input enables Generate");await input.fill("");return "Empty prompt disabled, 3000-character input accepted, 3001 rejected by live API; exact 3000 provider forwarding covered by automated aiCenter.test.mjs";});
  await runCase("T02",async()=>{for(const fault of ["missing","rejected","timeout"]){mode=fault;await input.fill(brief);await generate.click();await feedback.waitFor();assert.match(await feedback.textContent(),/No configured|declined|couldn.t generate/);assert.equal(await input.inputValue(),brief);assert.equal(await p.getByRole("button",{name:"Open in Canvas"}).count(),0);}assert.equal(await snapshot(a),initial);return "Controlled missing-provider, rejected prompt and provider transport timeout preserve prompt and no mutation; automated provider fallback regression supplements live UI";});
  await runCase("X05",async()=>{for(const fault of ["offline","quota","timeout","503","409"]){mode=fault;await input.fill(brief);await generate.click();await feedback.waitFor();assert.equal(await input.inputValue(),brief);assert.equal(await p.getByRole("button",{name:"Open in Canvas"}).count(),0);}assert.equal(await snapshot(a),initial);return "Injected offline, timeout, HTTP 409, 429 and 503 preserve prompt, no draft or live mutation; recovery is checked by subsequent successful request";});
  await runCase("X04",async()=>{mode="delay";await input.fill(brief);const before=posts;try{await generate.click();await p.waitForFunction(()=>document.querySelector(".bzAIComposer button[type=submit]")?.disabled);for(let i=0;i<3;i++)await input.press("Control+Enter").catch(()=>{});assert.equal(posts,before+1);return {status:"Partial",detail:"One in-flight request; duplicate shortcut suppressed; cross-session stale proposal remains"};}finally{mode="success";releaseRequest?.();}});
