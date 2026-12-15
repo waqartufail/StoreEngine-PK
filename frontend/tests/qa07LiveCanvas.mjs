@@ -164,6 +164,122 @@ try{
   return "Real three-product catalog renders two first, Load more renders third, all names verified; lazy batch=2 persisted, stock unchanged";
  });
  await runCase("X05",async()=>{await tool(p,"text").click();const saved=await recovery(a);let fault="503";const route=async r=>{if(r.request().method()!=="PUT")return r.continue();if(fault==="offline")return r.abort("failed");if(fault==="timeout")return r.abort("timedout");return r.fulfill({status:Number(fault),json:{message:"Controlled draft save fault "+fault}});};await p.route("**/api/admin/design-recovery",route);try{for(const x of ["503","429","409","offline","timeout"]){fault=x;await p.locator(".bzVisualSaveTool").click();await p.locator(".bzVisualStatus").waitFor();await p.waitForFunction(()=>!document.querySelector(".bzVisualSaveTool")?.disabled);assert.deepEqual(await recovery(a),saved);}}finally{await p.unroute("**/api/admin/design-recovery",route);}await saveDraft(p);assert.ok((await recovery(a)).revision>saved.revision);return "Controlled save 503/429/409/offline/timeout; no persisted change; actual retry succeeds";});
+
+ await runCase("T03",async()=>{
+  await tool(p,"text").click();const selected=p.locator(".bzVisualPage .bzVisualBlock[data-selected=true]");const controlId=await selected.getAttribute("data-control-id");assert.ok(controlId);
+  await selected.locator(".bzCanvasInlineBlockText").click();const dialog=p.getByRole("dialog",{name:"Edit text on canvas"});await dialog.waitFor();await dialog.getByLabel("Text to edit",{exact:true}).selectOption("label");await dialog.getByLabel("Title",{exact:true}).fill("QA07B inline title");await dialog.getByRole("button",{name:"Apply text",exact:true}).click();
+  await selected.getByText("QA07B inline title",{exact:true}).waitFor();
+  const inspector=p.locator("#bz-visual-properties");const rich=inspector.getByRole("textbox",{name:"Section text",exact:true});await rich.fill("QA07B rich formatting");await rich.press("ControlOrMeta+a");await inspector.getByRole("button",{name:"B",exact:true}).click();
+  await saveDraft(p);const b=blockList(await recovery(a)).find(x=>x.id===controlId);assert.equal(b?.label,"QA07B inline title");assert.match(b?.text||"",/QA07B rich formatting/);assert.match(b.text,/<(?:b|strong)(?:\s|>)/i);assert.equal(await selected.locator("b,strong").filter({hasText:"QA07B rich formatting"}).count()>0,true);
+  return "Inline canvas text dialog and WYSIWYG bold formatting verified in rendered block and actual persisted draft";
+ });
+ await runCase("T04",async()=>{
+  const inspector=p.locator("#bz-visual-properties");await p.locator("#bz-visual-toolbox").getByRole("button",{name:"Product card",exact:true}).click();
+  await inspector.getByLabel("Style applies to",{exact:true}).selectOption("default");await inspector.getByLabel("Shape",{exact:true}).selectOption("square");await inspector.getByLabel("Hover effect",{exact:true}).selectOption("flip");await inspector.getByLabel("Show product name on front",{exact:true}).check();await inspector.getByLabel("Back layout",{exact:true}).selectOption("stack");await inspector.getByLabel("Show product name on back",{exact:true}).check();await inspector.getByLabel("Card action",{exact:true}).selectOption("add");await inspector.getByLabel("Add button format",{exact:true}).selectOption("text");await inspector.getByLabel("Add button text",{exact:true}).fill("QA07 Add");await inspector.getByLabel("Show card action on",{exact:true}).selectOption("back");await inspector.getByLabel("Share button placement",{exact:true}).selectOption("inside");
+  const share=inspector.locator(".bzVisualGlyphs").getByRole("button",{name:"WhatsApp",exact:true});if(await share.getAttribute("aria-pressed")!=="true")await share.click();
+  const pair=p.locator(".bzVisualCards");const front=pair.locator('.bzCanvasProduct[data-back="false"]'),back=pair.locator('.bzCanvasProduct[data-back="true"]');await front.waitFor();await back.waitFor();assert.equal(await front.getAttribute("data-shape"),"square");assert.equal(await back.locator(".bzCanvasCardBack").getAttribute("data-layout"),"stack");
+  const variants=back.locator(".bzCanvasCardVariant select");await variants.waitFor();const option=await variants.locator("option").evaluateAll(es=>es.find(e=>e.value&&!e.disabled)?.value);assert.ok(option);await variants.selectOption(option);assert.equal(await back.getByRole("button",{name:"QA07 Add",exact:true}).isEnabled(),true);
+  assert.ok(await back.getByRole("button",{name:"Share",exact:true}).isVisible());await saveDraft(p);const card=(await recovery(a)).draft.layout.canvas.card;assert.equal(card.shape,"square");assert.equal(card.hover,"flip");assert.equal(card.backLayout,"stack");assert.equal(card.actionSide,"back");assert.ok(card.share.includes("whatsapp"));assert.equal(card.addLabel,"QA07 Add");assert.deepEqual(await api("/admin/products",a.token),initialProducts);
+  return "Product card editor front/back, flip setting, selectable variant, action state, share destination and persisted customization; no inventory mutation";
+ });
+ let videoBuffer;
+ async function makeVideo(){
+  if(videoBuffer)return videoBuffer;
+  const data=await p.evaluate(async()=>{const c=document.createElement("canvas");c.width=32;c.height=32;const ctx=c.getContext("2d");ctx.fillStyle="#248965";ctx.fillRect(0,0,32,32);const stream=c.captureStream(12),parts=[];const recorder=new MediaRecorder(stream,{mimeType:"video/webm"});const done=new Promise((resolve,reject)=>{recorder.ondataavailable=e=>parts.push(e.data);recorder.onerror=reject;recorder.onstop=async()=>{try{const bytes=new Uint8Array(await new Blob(parts,{type:"video/webm"}).arrayBuffer());resolve(Array.from(bytes));}catch(e){reject(e);}}});recorder.start();await new Promise(r=>setTimeout(r,450));ctx.fillStyle="#e4a038";ctx.fillRect(0,0,32,32);await new Promise(r=>setTimeout(r,300));recorder.stop();const bytes=await done;stream.getTracks().forEach(t=>t.stop());return bytes;});
+  videoBuffer=Buffer.from(data);assert.ok(videoBuffer.length>100);return videoBuffer;
+ }
+ await runCase("T05",async()=>{
+  const pic=Buffer.from(png.split(",")[1],"base64");
+  await tool(p,"image").click();const selected=p.locator(".bzVisualPage .bzVisualBlock[data-selected=true]");const imageId=await selected.getAttribute("data-control-id");const inspector=p.locator("#bz-visual-properties");
+  const imageWait=response(p,"/admin/media");await inspector.getByLabel("Upload Section image",{exact:true}).setInputFiles({name:"qa07b-ui.png",mimeType:"image/png",buffer:pic});const im=await imageWait;assert.equal(im.status(),200);const img=(await im.json()).url;await selected.locator("img").waitFor();assert.equal(await selected.locator("img").getAttribute("src"),img);
+  await tool(p,"hero").click();const hero=p.locator(".bzVisualPage .bzVisualBlock[data-selected=true]");const heroId=await hero.getAttribute("data-control-id");await inspector.getByRole("button",{name:"Interaction",exact:true}).click();
+  await inspector.getByLabel("Reveal",{exact:true}).selectOption("video");const upload=inspector.getByLabel("Upload video",{exact:true});await upload.setInputFiles({name:"invalid.txt",mimeType:"text/plain",buffer:Buffer.from("invalid")});await status(p,"Choose an MP4 or WebM up to 15 MB.");
+  await upload.setInputFiles({name:"oversize.webm",mimeType:"video/webm",buffer:Buffer.alloc(15*1024*1024+1)});await status(p,"Choose an MP4 or WebM up to 15 MB.");
+  const bytes=await makeVideo();const vwait=response(p,"/admin/media");await upload.setInputFiles({name:"qa07b-ui.webm",mimeType:"video/webm",buffer:bytes});const vr=await vwait;assert.equal(vr.status(),200);const video=(await vr.json()).url;await status(p,"Promo uploaded.");assert.equal(await inspector.getByLabel("Promo media HTTPS URL",{exact:true}).inputValue(),video);
+  const served=await fetch(video);assert.equal(served.status,200);assert.match(served.headers.get("content-type")||"",/video\/webm/);assert.deepEqual(Buffer.from(await served.arrayBuffer()),bytes);
+  await saveDraft(p);const blocks=blockList(await recovery(a));assert.equal(blocks.find(b=>b.id===imageId)?.image,img);assert.equal(blocks.find(b=>b.id===heroId)?.media,video);assert.deepEqual(await api("/admin/products",a.token),initialProducts);
+  return "Actual UI PNG and browser-generated WebM upload; invalid extension and 15 MiB+1 rejected; served video byte equality and saved image/video references verified";
+ });
+ // Publish and restore are permitted only on a new, isolated synthetic DEV tenant.
+ let publisherFixture,publishedTitle="QA07B published layout A",secondTitle="QA07B published layout B",publishedInventory,publishedOrders;
+ async function publishFixture(){
+  if(publisherFixture)return publisherFixture;
+  const f=await fixture("publish");await activate(f,"Momentum");
+  assert.ok(f.slug.startsWith("qa07b-ci-"+run+"-publish"));assert.equal((await settings(f)).brand.slug,f.slug);
+  await api("/admin/products",f.token,"POST",{name:"QA07B publish stock",description:"Synthetic design restoration fixture",category:"Tea",price:200,stock:9,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"",published:true});
+  publishedInventory=await api("/admin/products",f.token);publishedOrders=await api("/admin/orders",f.token);
+  await f.p.route("**/api/admin/brand",async r=>{if(r.request().method()==="GET")return r.continue();let payload;try{payload=r.request().postDataJSON();}catch{}if(payload?.slug!==f.slug||!payload?.homepage?.layout){blockedWrites++;return r.abort();}return r.continue();});
+  publisherFixture=f;return f;
+ }
+ const publicLayout=async f=>{const data=await api("/stores/"+encodeURIComponent(f.slug),null);return JSON.parse(data.brand.homepage.layout||"{}");};
+ const hasTitle=(layout,name)=>layout?.canvas?.pages?.home?.blocks?.some(b=>b.label===name);
+ async function verifyPublic(f,name,absent){
+  assert.ok(hasTitle(await publicLayout(f),name),"Public API layout lacks "+name);
+  const shop=await browser.newPage({viewport:{width:1280,height:900}});try{await shop.goto(base+"/?store="+encodeURIComponent(f.slug));await shop.getByText(name,{exact:true}).first().waitFor({timeout:45000});if(absent)assert.equal(await shop.getByText(absent,{exact:true}).count(),0);return true;}finally{await shop.close();}
+ }
+ async function doPublish(f){
+  const q=f.p;const confirm=q.waitForEvent("dialog");const wait=response(q,"/admin/brand","PUT");const clicked=q.locator(".bzVisualPublishTool").click();const d=await confirm;assert.match(d.message(),/Publish this Canvas design/);await d.accept();await clicked;assert.equal((await wait).status(),200);await status(q,"Store design published.");
+ }
+ async function addPublishedTitle(f,name){const q=f.p;await openCanvas(q);await tool(q,"text").click();await q.locator("#bz-visual-properties").getByLabel("Title",{exact:true}).fill(name);}
+ await runCase("T09",async()=>{
+  const f=await publishFixture();await addPublishedTitle(f,publishedTitle);assert.ok(!hasTitle(await publicLayout(f),publishedTitle));await doPublish(f);await verifyPublic(f,publishedTitle);assert.deepEqual(await api("/admin/products",f.token),publishedInventory);assert.deepEqual(await api("/admin/orders",f.token),publishedOrders);
+  return "Confirmed actual Canvas publish on isolated DEV store; published API and independent storefront render agree; stock/orders unchanged";
+ });
+ await runCase("T10",async()=>{
+  const f=await publishFixture();if(!hasTitle(await publicLayout(f),publishedTitle)){await f.p.reload();await addPublishedTitle(f,publishedTitle);await doPublish(f);}
+  await f.p.reload();await openCanvas(f.p);const old=f.p.locator(".bzVisualPage .bzVisualBlock").filter({hasText:publishedTitle}).first();await old.click({position:{x:12,y:12}});await f.p.locator("#bz-visual-properties").getByLabel("Title",{exact:true}).fill(secondTitle);await doPublish(f);await verifyPublic(f,secondTitle,publishedTitle);
+  const current=await recovery(f);const snapshot=current.versions.find(v=>hasTitle(v.layout,publishedTitle)&&!hasTitle(v.layout,secondTitle));assert.ok(snapshot,"Server previous published layout snapshot missing");
+  // Load the exact server-recorded historical snapshot into a saved draft; publish through Canvas.
+  const restored=await api("/admin/design-recovery",f.token,"PUT",{revision:current.revision,library:current.library,draft:{layout:snapshot.layout}});assert.ok(hasTitle(restored.draft.layout,publishedTitle));
+  assert.ok(hasTitle(await publicLayout(f),secondTitle),"Restore draft unexpectedly published");
+  await f.p.reload();await openCanvas(f.p);await f.p.locator(".bzVisualResumeTool").click();await status(f.p,"Saved draft loaded.");await doPublish(f);await verifyPublic(f,publishedTitle,secondTitle);
+  assert.deepEqual(await api("/admin/products",f.token),publishedInventory);assert.deepEqual(await api("/admin/orders",f.token),publishedOrders);
+  return "Actual second publish archived original design; server snapshot restored into draft, resumed and republished via Canvas; independent storefront and exact stock/orders verified";
+ });
+ await runCase("X03",async()=>{
+  const f=await fixture("boundary");await activate(f,"Momentum");let current=await recovery(f);
+  for(const n of [0,1,17,18,19]){
+   const blocks=Array.from({length:n},(_,i)=>({id:"control-boundary-"+i,type:"text",label:"Boundary "+i,width:i===0?19:101,height:i===0?23:761}));
+   current=await api("/admin/design-recovery",f.token,"PUT",{revision:current.revision,library:[],draft:{layout:{canvas:{version:1,pages:{home:{layout:"flow",blocks}}}}}});
+   assert.equal(blockList(current).length,Math.min(n,18));if(n){assert.equal(blockList(current)[0].width,20);assert.equal(blockList(current)[0].height,24);if(n>1){assert.equal(blockList(current)[1].width,100);assert.equal(blockList(current)[1].height,760);}}
+  }
+  for(const n of [47,48,49]){
+   const pages={};let remaining=n;for(const key of ["home","product","bag","checkout"]){const count=Math.min(18,remaining);remaining-=count;pages[key]={layout:"flow",blocks:Array.from({length:count},(_,i)=>({id:"control-"+key+"-"+i,type:"text",label:"Boundary "+i}))};}
+   current=await api("/admin/design-recovery",f.token,"PUT",{revision:current.revision,library:[],draft:{layout:{canvas:{version:1,pages}}}});assert.equal(Object.values(current.draft.layout.canvas.pages).reduce((n,p)=>n+p.blocks.length,0),Math.min(n,48));
+  }
+  // Use a valid GIF with a standards-compliant comment extension to exercise exact byte bounds.
+  const gifBytes=Buffer.from(gif.split(",")[1],"base64");function gifAtSize(size){const extra=size-gifBytes.length;assert.ok(extra>3);const parts=[gifBytes.subarray(0,-1),Buffer.from([0x21,0xfe])];let remain=extra-3;while(remain){const n=Math.min(255,remain-1);assert.ok(n>0);if(remain-n-1===1){parts.push(Buffer.from([n-1]),Buffer.alloc(n-1,65));remain-=n;}else{parts.push(Buffer.from([n]),Buffer.alloc(n,65));remain-=n+1;}}parts.push(Buffer.from([0,0x3b]));const result=Buffer.concat(parts);assert.equal(result.length,size);return result;}
+  for(const n of [1048575,1048576,1048577]){const bytes=gifAtSize(n);const r=await request("/admin/media",f.token,"POST",{promo:"data:image/gif;base64,"+bytes.toString("base64"),name:"qa07b-bound-"+n+".gif"});assert.equal(r.status,n<=1048576?200:400,"GIF boundary "+n);if(r.ok){const saved=await r.json();assert.equal((await (await fetch(saved.url)).arrayBuffer()).byteLength,n);}}
+  // Native browser validates actual video separately (T05); boundary model exercises the 15 MiB limit.
+  const max=15*1024*1024;const oversized=await fetch(base+"/api/admin/media?name=qa07b-over.webm",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+f.token,"Content-Type":"video/webm"},body:Buffer.alloc(max+1),signal:AbortSignal.timeout(45000)});assert.ok([400,413].includes(oversized.status));
+  return {status:"Partial",detail:"Actual section count 0/1/17/18/19 and global 47/48/49; width/height clamping; valid GIF limit−1/limit/limit+1; oversized video rejected; exact video limit−1/limit positive vectors and viewport matrix pending"};
+ });
+ await runCase("X06",async()=>{
+  const root=await mkdtemp(join(tmpdir(),"buildzy-qa07b-zoom-")),ext=join(root,"ext");let ctx,token;const errors=[];
+  try{
+   await mkdir(ext);await writeFile(join(ext,"manifest.json"),JSON.stringify({manifest_version:3,name:"Buildzy Canvas local QA zoom",version:"1.0.0",permissions:["tabs"],background:{service_worker:"worker.js"}}));await writeFile(join(ext,"worker.js"),"chrome.runtime.onInstalled.addListener(()=>{});");
+   ctx=await chromium.launchPersistentContext(join(root,"profile"),{channel:"chromium",headless:true,args:["--no-sandbox","--disable-extensions-except="+ext,"--load-extension="+ext],viewport:{width:1280,height:900}});
+   const sw=ctx.serviceWorkers()[0]||await ctx.waitForEvent("serviceworker",{timeout:20000}),q=ctx.pages()[0]||await ctx.newPage();q.on("pageerror",e=>errors.push(e.message));
+   await q.route("**/api/admin/brand",r=>r.request().method()==="GET"?r.continue():r.abort());await q.route("**/api/admin/subscription-payments",r=>r.request().method()==="GET"?r.continue():r.abort());
+   await q.goto(base+"/admin.html");await q.locator('input[name="email"]').fill(a.email);await q.locator('input[name="password"]').fill(a.password);const login=response(q,"/auth/admin/login");await q.getByRole("button",{name:"Sign in",exact:true}).click();const rr=await login;assert.equal(rr.status(),200);token=(await rr.json()).token;
+   await openCanvas(q);const dpr=await q.evaluate(()=>devicePixelRatio);
+   const setZoom=async value=>sw.evaluate(async ({origin,value})=>{const tabs=await chrome.tabs.query({});const tab=tabs.find(t=>t.url?.startsWith(origin));if(!tab)throw Error("DEV tab unavailable");await chrome.tabs.setZoom(tab.id,value);return chrome.tabs.getZoom(tab.id);},{origin:base,value});
+   const testLayout=async(label)=>{const metrics=await q.evaluate(()=>({w:document.documentElement.clientWidth,s:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll(".bzVisualToolbarRow button")].filter(e=>e.getBoundingClientRect().right>document.documentElement.clientWidth+2).map(e=>e.textContent)}));assert.ok(metrics.s<=metrics.w+2&&!metrics.overflow.length,label+" "+JSON.stringify(metrics));for(const cls of [".bzVisualExitTool",".bzVisualSaveTool",".bzVisualResumeTool",".bzVisualPublishTool",".bzVisualPreviewTool"])assert.ok(await q.locator(cls).isVisible(),label+" missing "+cls);};
+   for(const populated of [false,true]){
+    if(populated){await q.locator(".bzVisualResumeTool").click();await status(q,"Saved draft loaded.");}
+    for(const zoom of [1,2]){
+     assert.equal(await setZoom(zoom),zoom);await q.waitForFunction(({dpr,zoom})=>Math.abs(devicePixelRatio-dpr*zoom)<0.05,{dpr,zoom});
+     for(const width of [320,390,768,1280,1920]){
+      await q.setViewportSize({width:width*zoom,height:900});for(const t of themes){await q.evaluate(t=>{document.documentElement.dataset.storeTheme=t.id;for(const [k,v] of Object.entries(t.vars))document.documentElement.style.setProperty("--"+k,v);},t);await testLayout((populated?"populated":"empty")+" "+width+" native "+zoom+" "+t.id);}
+      await q.locator(".bzVisualExitTool").focus();await q.keyboard.press("Tab");assert.ok(await q.evaluate(()=>document.activeElement!==document.body));
+     }
+    }
+   }
+   await setZoom(1);await q.setViewportSize({width:390,height:844});const cdp=await q.context().newCDPSession(q);try{await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});const mobile=studio(q).getByRole("button",{name:"Mobile",exact:true});await mobile.scrollIntoViewIfNeeded();const b=await mobile.boundingBox();assert.ok(b);const x=b.x+b.width/2,y=b.y+b.height/2;await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await q.waitForFunction(()=>document.querySelector(".bzVisualStage")?.dataset.device==="mobile");}finally{await cdp.detach();}
+   assert.deepEqual(errors,[]);
+   return "Actual native Chromium zoom 100/200%, five effective viewport widths, all 25 themes, empty/populated Canvas, keyboard and touch controls; no page overflow or console errors";
+  }finally{if(token)await request("/auth/admin/logout",token,"POST").catch(()=>{});await ctx?.close();await rm(root,{recursive:true,force:true});}
+ });
  assert.deepEqual((await settings(a)).brand,initial.brand);assert.deepEqual(await api("/admin/products",a.token),initialProducts);
 }catch(e){report("DEV-SETUP","Failed",String(e.message).split("\n").slice(0,4).join(" | ").slice(0,900));}
 finally{
