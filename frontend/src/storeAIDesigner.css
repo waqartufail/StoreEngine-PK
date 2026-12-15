@@ -33,8 +33,15 @@
 .bzAIPreviewFrame[data-device=mobile] .bzCanvasHeroCopy{padding-inline:1rem}
 .bzAIPreviewStore{padding:.7rem;background:#fff;color:#242036;font-size:.85rem}
 .bzAIPreviewStore img{width:2rem;height:2rem;object-fit:contain}
-.bzAIPreviewProduct{display:grid;gap:.3rem;min-width:0;padding:.6rem;background:#fff;color:#292238;border-radius:.65rem;font-size:.8rem;overflow-wrap:anywhere}
-.bzAIPreviewProduct :is(img,div){width:100%;aspect-ratio:1;background:#f1ebfb;object-fit:cover;border-radius:.4rem}
+.bzAIPreviewProduct{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;min-width:0;max-width:100%;padding:.6rem;box-sizing:border-box;background:#fff;color:#292238;border-radius:.65rem;font-size:.8rem;overflow-wrap:anywhere}
+.bzAIPreviewProduct>*{min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+.bzAIPreviewProduct>:is(strong,small){display:block;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.bzAIPreviewProduct>:is(img,div){display:block;width:100%;min-width:0;max-width:100%;height:auto;aspect-ratio:1;background:#f1ebfb;object-fit:cover;border-radius:.4rem}
+/* At high zoom the preview may have less space than the viewport suggests.
+   Keep the configured column count when cards fit; reflow only when necessary. */
+.bzAIPreviewFrame{container-type:inline-size}
+@container (max-width:340px){.bzAIPreviewFrame .bzCanvasRetail{--bz-retail-columns:2}}
+@container (max-width:200px){.bzAIPreviewFrame .bzCanvasRetail{--bz-retail-columns:1}.bzAIPreviewProduct{padding:.3rem}}
 .bzAIEmpty{display:grid;place-items:center;text-align:center;align-content:center;min-height:21rem;padding:1rem;color:var(--ai-sub);background:radial-gradient(ellipse at 52% 90%,#f8efff,transparent 74%),#fbf9ff;border-radius:0 0 1rem 1rem}
 .bzAIEmpty h4{margin:1rem 0 .25rem;color:var(--ai-ink)}
 .bzAIEmpty p{margin:.4rem 0;max-width:31ch}
