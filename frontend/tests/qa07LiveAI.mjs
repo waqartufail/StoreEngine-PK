@@ -84,8 +84,8 @@ try{
       assert.deepEqual(await api("/admin/design-recovery",token),saved);
       assert.equal(JSON.stringify((await api("/admin/settings",token)).brand),initial);
       await second.goto(base+"/admin.html#/admin#launchStudio");
-      await second.getByRole("button",{name:"Launch Studio",exact:true}).click();
-      await second.getByRole("button",{name:"Resume draft",exact:true}).click();
+      const launcher=second.getByRole("region",{name:"Buildzy Canvas",exact:true});await launcher.getByRole("button",{name:"Launch Studio",exact:true}).click();
+      await second.getByRole("button",{name:"Exit Studio",exact:true}).waitFor();await second.locator(".bzVisualResumeTool").click();
       await second.locator(".bzVisualStatus").filter({hasText:"Saved draft loaded."}).waitFor({state:"visible"});
       assert.deepEqual(await api("/admin/design-recovery",token),saved);
       await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+token}}).catch(()=>{});
