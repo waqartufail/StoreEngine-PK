@@ -41,6 +41,9 @@ function firebaseMode() {
   return globalThis.NATUR_WALA_AUTH_MODE === "firebase";
 }
 export async function firebasePassword(action, email, password) {
+  return (await passwordIdentity(action, email, password)).idToken;
+}
+async function passwordIdentity(action, email, password) {
   const apiKey = firebaseSettings().apiKey;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");
@@ -72,7 +75,7 @@ export async function firebasePassword(action, email, password) {
       "Check your email and password in Firebase Authentication.";
     throw Error(message);
   }
-  return data.idToken;
+  return { idToken: data.idToken, localId: data.localId };
 }
 export async function firebaseGoogle(accessToken) {return exchangeGoogleToken(accessToken,{apiKey:firebaseSettings().apiKey,origin:location.origin});}
 export async function sendVerificationEmail(idToken) {
@@ -112,6 +115,24 @@ export function serviceClient(origin, merchant = false) {
   const endpoint=requestOrigin(origin);
   const directory=new URL(".",location.href).pathname;
   const roleKey=role=>"storeengine.session."+directory+"."+origin+"."+role;
+  // Keep only the last unfinished identity per creation form in this client.
+  // A manual resubmission must authenticate again. Never cache credentials or
+  // automatically replay a portal mutation after a lost response.
+  const unfinished = new Map();
+  async function creationIdentity(path, body) {
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const previous = unfinished.get(path);
+    if (previous && previous.email === email) {
+      const identity = await passwordIdentity("signInWithPassword", body.email, body.password);
+      if (identity.localId !== previous.localId)
+        throw Error("Account changed. Please restart registration.");
+      return { token: identity.idToken, pending: previous };
+    }
+    const identity = await passwordIdentity("signUp", body?.email, body?.password);
+    const pending = { email, localId: identity.localId };
+    if (identity.localId) unfinished.set(path, pending);
+    return { token: identity.idToken, pending };
+  }
   const sendRequest=async (path, method = "GET", body, offlineId, expectedToken) => {
     if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
       return sendPasswordReset(body?.email);
@@ -129,16 +150,16 @@ export function serviceClient(origin, merchant = false) {
       };
       body=await convert(body);
     }
-    let verificationToken, loginIdToken;
+    let verificationToken, loginIdToken, pending;
     if (firebaseMode() && method === "POST") {
       if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
         loginIdToken = typeof body?.firebaseIdToken==="string"&&body.firebaseIdToken ? body.firebaseIdToken : await firebasePassword("signInWithPassword", body?.email, body?.password);
         body = { firebaseIdToken: loginIdToken,...(path==="/auth/admin/login"?{inviteCode:body?.inviteCode||""}:{}) };
       } else if (path === "/auth/signup") {
-        verificationToken = await firebasePassword("signUp", body?.email, body?.password);
+        ({ token: verificationToken, pending } = await creationIdentity(path, body));
         body = { name: body.name, adminName: body.adminName, email: body.email, slug: body.slug, businessCountry:body.businessCountry, firebaseIdToken: verificationToken };
       } else if (path === "/owner/executives") {
-        verificationToken = await firebasePassword("signUp", body?.email, body?.password);
+        ({ token: verificationToken, pending } = await creationIdentity(path, body));
         body = { email: body.email, firebaseIdToken: verificationToken };
       }
     }
@@ -181,6 +202,7 @@ export function serviceClient(origin, merchant = false) {
         Error(result?.message || (endpoint!==origin ? "Buildzy API returned an invalid response (HTTP "+res.status+"). Check /api/connection-health." : "The checkout service is unavailable.")),
         { status: res.status, code:result?.code, retryAfter:Number(res.headers?.get?.("Retry-After"))||0, tenantMaintenance:result?.status==="tenant-maintenance", network: !!offlineId && res.ok && !result },
       );
+    if (pending && unfinished.get(path) === pending) unfinished.delete(path);
     if (verificationToken) await sendVerificationEmail(verificationToken);
     if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path)&&result?.token)
       {sessionStorage.setItem(key, result.token);if(result.trustedDevice)try{localStorage.setItem(key+".trusted",result.trustedDevice);}catch{}}
