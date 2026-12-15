@@ -1,3 +1,4 @@
+import {downloadCsv,inventoryRows,allocations} from "./merchantCsv.js";
 import React,{useEffect,useState} from "react";
 import {api,Field,Message,useAction} from "./ui";
 export default function Warehouses(){
@@ -13,7 +14,25 @@ export default function Warehouses(){
  useEffect(()=>{a.run(load);},[]);
  const p=data?.products.find(x=>String(x.id)===product),row=p?.rows.find(x=>(x.variantId||"")===variant);
  return <section className="panel form"><h2>Warehouse inventory</h2><Message text={a.message}/><form className="actions" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/admin/warehouses","PUT",{action:"create",name});await load();setName("");a.setMessage("Warehouse added.");});}}><Field label="Warehouse name" value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/><button className="cta" disabled={a.busy}>Add warehouse</button></form>
- {data&&<><div className="metricGrid">{data.locations.map(l=><div className="panel" key={l.id}><h3>{l.name}</h3><strong>{data.products.reduce((sum,p)=>sum+p.rows.reduce((n,r)=>n+(r.allocations[l.id]||0),0),0)} units</strong></div>)}</div><h3>Transfer stock</h3><form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/admin/warehouses","PUT",{action:"transfer",productId:p.id,variantId:row.variantId,version:p.version,from,to,quantity:Number(qty)});await load();a.setMessage("Stock transferred.");});}}>
+ {data&&<><div className="metricGrid">{data.locations.map(l=><div className="panel" key={l.id}><h3>{l.name}</h3><strong>{data.products.reduce((sum,p)=>sum+p.rows.reduce((n,r)=>n+(r.allocations[l.id]||0),0),0)} units</strong></div>)}</div><details><summary>Warehouse CSV and inventory history</summary>
+ <p>Export filtered stock and edit the location quantities only. Keep each row total unchanged. Import up to 500 rows at once.</p>
+ <ul>{data.locations.map(l=><li key={l.id}>{l.name} · <code style={{overflowWrap:"anywhere"}}>{l.id}</code></li>)}</ul>
+ <button type="button" className="secondary" disabled={!filteredRows.length||a.busy} onClick={()=>downloadCsv("warehouse-stock.csv",inventoryRows(filteredRows,data.locations))}>Export warehouse CSV</button>
+ <label>Import warehouse CSV<input type="file" accept=".csv,text/csv" disabled={a.busy} onChange={e=>{
+   const file=e.target.files?.[0];e.target.value="";
+   if(file)a.run(async()=>{
+    if(file.size>1024*1024)throw Error("Choose a CSV under 1 MB.");
+    const rows=allocations(await file.text(),data.locations);
+    if(!window.confirm("Apply "+rows.length+" warehouse allocation rows?"))return;
+    const result=await api("/admin/warehouses","PUT",{action:"allocate",rows});
+    await load();a.setMessage("Products updated · "+result.updated);
+   });
+ }}/></label>
+ <h3>Recent inventory history</h3>
+ {data.products.filter(p=>p.history?.length).map(p=><details key={p.id}><summary>{p.name}</summary>
+ {p.history.slice().reverse().map((h,i)=><p key={i} style={{overflowWrap:"anywhere"}}>{new Date(h.at).toLocaleString()} · {h.reason} · {h.reference} · {h.before} → {h.after}
+ {h.to&&typeof h.to==="object"&&data.locations.map(l=><span key={l.id}> · {l.name} {h.from?.[l.id]??0} → {h.to[l.id]??0}</span>)}</p>)}</details>)}
+ </details><h3>Transfer stock</h3><form className="form" onSubmit={e=>{e.preventDefault();a.run(async()=>{await api("/admin/warehouses","PUT",{action:"transfer",productId:p.id,variantId:row.variantId,version:p.version,from,to,quantity:Number(qty)});await load();a.setMessage("Stock transferred.");});}}>
  <div className="warehouseTransferPair"><label>Product<select required value={product} onChange={e=>{setProduct(e.target.value);setVariant("");}}><option value="">Choose product</option>{data.products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label><Field label="Transfer quantity" type="number" min="1" max={row?.allocations[from]||0} required value={qty} onChange={e=>setQty(e.target.value)}/></div>
  {p?.rows.some(r=>r.variantId)&&<label>Variant<select required value={variant} onChange={e=>setVariant(e.target.value)}><option value="">Choose variant</option>{p.rows.map(r=><option key={r.variantId} value={r.variantId}>{r.label}</option>)}</select></label>}
  <div className="warehouseTransferPair"><label>From<select value={from} onChange={e=>{setFrom(e.target.value);if(e.target.value===to)setTo("");}}>{data.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label><label>To<select required value={to} onChange={e=>setTo(e.target.value)}><option value="">Choose destination</option>{data.locations.filter(l=>l.id!==from).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label></div>
