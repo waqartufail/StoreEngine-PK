@@ -733,7 +733,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     const user = await verifiedFirebaseUser(env, b.firebaseIdToken);
     await throttle(db, "email:" + user.email, 20);
     let shop = state.stores.find((s) => s.email === user.email);
-    if(!shop){const f=staffCandidate(state,user.email);if(!f)fail("Check your email and password.",401);if(!user.verified)fail("Verify your Firebase email address before signing in.",403);if(!active(f.shop))fail("Staff access unavailable.",403);await assertTenantAvailable(db,f.shop.id);const result=f.row.status==="Invited"?await txn(true,d=>acceptStaffLogin(d,user,b.inviteCode)):await acceptStaffLogin(state,user,b.inviteCode);return login("admin",result.shopId,result.version);}
+    if(!shop){const f=staffCandidate(state,user.email);if(!f)fail("Check your email and password.",401);if(!user.verified)fail("Verify your Firebase email address before signing in.",403);if(!active(f.shop))fail("Staff access unavailable.",403);await assertTenantAvailable(db,f.shop.id);const result=f.row.status==="Invited"?await transaction(db,true,d=>{const current=staffCandidate(d,user.email);if(!current||current.shop.id!==f.shop.id||!active(current.shop))fail("Staff access unavailable.",403);return acceptStaffLogin(d,user,b.inviteCode);},{id:f.shop.id}):await acceptStaffLogin(state,user,b.inviteCode);return login("admin",result.shopId,result.version);}
 
     if(["Suspended","Deleted"].includes(shop.adminAccountStatus))fail("Admin account access disabled.",403);
     if (!user.verified) fail("Verify your Firebase email address before signing in.", 403);
@@ -1526,7 +1526,7 @@ const worker = {
       const executiveStoreUpdate=["PUT","DELETE"].includes(request.method)?url.pathname.match(/^\/api\/owner\/stores\/(\d+)$/):null;
       if(storeMatch)selector={slug:storeMatch[1],tenantOnly:request.method==="GET" && (url.hostname===env.CUSTOM_DOMAIN_API_HOST||url.origin===env.PAGES_ORIGIN||!env.CUSTOM_DOMAIN_API_HOST && url.hostname.endsWith(".workers.dev"))};
       else if(executiveStoreUpdate){const id=Number(executiveStoreUpdate[1]);if(Number.isSafeInteger(id)&&id>0)selector={id};}
-      else if(url.pathname.startsWith("/api/admin/")&&(request.method==="GET"||(!url.pathname.includes("/custom-domains")&&!url.pathname.includes("/staff-access")))){
+      else if(url.pathname.startsWith("/api/admin/")&&(request.method==="GET"||!url.pathname.includes("/custom-domains"))){
         const session=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));validatedSession=session;
         if(session?.role==="admin")selector={id:session.store_id,tenantOnly:request.method==="GET" && /^\/api\/admin\/(access|package-access|dashboard|orders|customers|products|profile|payment-providers|subscription-payments|custom-domains|staff-access|settings|plans)$/.test(url.pathname)};
         else if(request.method==="GET")fail("Please sign in to an active store.",401);
