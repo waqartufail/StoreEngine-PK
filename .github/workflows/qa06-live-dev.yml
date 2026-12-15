@@ -1,0 +1,40 @@
+name: Buildzy QA-06 live DEV
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/qa06-live-dev.yml'
+      - 'frontend/tests/qa06LiveDev.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa06-live-dev
+  cancel-in-progress: false
+jobs:
+  live-dev:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright-core install chromium
+      - name: DEV-01 through DEV-05
+        env:
+          QA_EXPECTED_RELEASE: ${{ github.sha }}
+        run: node tests/qa06LiveDev.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa06-live-dev-evidence
+          path: frontend/qa-evidence/qa06-live-dev.json
+          if-no-files-found: warn
