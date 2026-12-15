@@ -1,0 +1,28 @@
+name: Buildzy isolated phase regression
+on:
+  push:
+    branches: [test/qa05-integrated-d]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test --test-reporter=spec cloudflare/executive5.test.mjs
+      - if: always()
+        run: node --test cloudflare/supportDesk.test.mjs cloudflare/portalSecurity.test.mjs cloudflare/globalMarkets.test.mjs cloudflare/regionalDomains.test.mjs
+      - if: always()
+        run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node rtmBrowser.mjs
+      - if: always()
+        run: cd frontend && node merchantCheck.mjs

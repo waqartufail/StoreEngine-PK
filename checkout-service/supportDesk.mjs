@@ -65,18 +65,21 @@ export async function customerSupport(s,b,user=null,now=Date.now()){
  else{if(t.status!=="Resolved")fail("Only resolved tickets can be closed.",409);t.status="Closed";}
  audit(t,op,s.platformSupport?"Admin":"Customer",now,previous!==t.status?{from:previous,to:t.status}:{});bump(t,now);checkCapacity(s);return projection(t);
 }
+function ticketForAgent(s,t){
+ if(!s.platformSupport)return t;
+ const row={...t,platform:true,ticketType:t.ticketType??"New"};
+ if(!s.platformAgents){
+  row.assignee=t.assignee?"assigned":null;
+  row.history=t.history.filter(h=>h.action!=="assign");
+ }
+ return row;
+}
 export function supportAdminView(s,q,principal=null,now=Date.now()){
  const type=q.get("ticketType")||"All";if(!["All",...ticketTypes].includes(type))fail("Invalid ticket type filter.");
  const page=Number(q.get("page")||1),status=q.get("status")||"All",priority=q.get("priority")||"All",search=(q.get("search")||"").trim().toLowerCase().slice(0,160),assigned=q.get("assigned")||"All";
  if(!Number.isSafeInteger(page)||page<1||!["All",...statuses].includes(status)||!["All",...priorities].includes(priority)||!["All","Mine","Unassigned"].includes(assigned))fail("Invalid support filters.");
- const all=rows(s);if(s.platformSupport)for(const t of all){
-  t.platform=true;t.ticketType??="New";
-  if(!s.platformAgents){
-   // This model contains ticket copies. Delegates only see whether a ticket is assigned.
-   t.assignee=t.assignee?"assigned":null;
-   t.history=t.history.filter(h=>h.action!=="assign");
-  }
- }const counts={};for(const t of all)counts[t.status]=(counts[t.status]||0)+1;
+ const all=s.platformSupport?rows(s).map(t=>ticketForAgent(s,t)):rows(s);
+ const counts={};for(const t of all)counts[t.status]=(counts[t.status]||0)+1;
  const filtered=all.filter(t=>(type==="All"||(t.ticketType||"New")===type)&&(status==="All"||t.status===status)&&(priority==="All"||t.priority===priority)&&(assigned==="All"||assigned==="Mine"&&t.assignee===principal?.id||assigned==="Unassigned"&&!t.assignee)&&(!search||[t.id,t.subject,t.email,t.name,String(t.orderId||"")].some(x=>x.toLowerCase().includes(search))));
  const sort=(a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt);filtered.sort(sort);
  const id=q.get("id"),detail=id?all.find(t=>t.id===id):null;if(id&&!detail)fail("Ticket unavailable.",404);
@@ -99,7 +102,7 @@ export function supportAdminAction(s,b,principal=null,now=Date.now()){
   if(!allowed[t.status]?.includes(b.status))fail("Invalid ticket status transition.",409);
   t.status=b.status;if(b.status==="Resolved")t.resolvedAt=new Date(now).toISOString();else if(b.status==="Waiting staff"&&t.resolvedAt){t.resolvedAt=null;t.resolutionDue=now+supportPolicy(s).resolutionHours*3600000;}
  }else fail("Unknown support action.");
- const field=op==="assign"?"assignee":op==="priority"?"priority":op==="ticketType"?"ticketType":"status";audit(t,op==="status"?"Status: "+b.status:op,actor,now,{...(op==="note"||(s.platformSupport&&op==="assign")?{internal:true}:{}),...(before[field]!==t[field]?{from:before[field],to:t[field]}:{})});bump(t,now);checkCapacity(s);return projection(t,true,now);
+ const field=op==="assign"?"assignee":op==="priority"?"priority":op==="ticketType"?"ticketType":"status";audit(t,op==="status"?"Status: "+b.status:op,actor,now,{...(op==="note"||(s.platformSupport&&op==="assign")?{internal:true}:{}),...(before[field]!==t[field]?{from:before[field],to:t[field]}:{})});bump(t,now);checkCapacity(s);return projection(ticketForAgent(s,t),true,now);
 }
 
 // A separate ticket namespace for merchant-to-platform requests. No access to
