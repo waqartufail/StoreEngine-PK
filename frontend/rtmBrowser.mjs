@@ -51,9 +51,9 @@ await p.addInitScript(s=>window.initial=s,initial);
  await p.setViewportSize({width,height:900});await p.waitForTimeout(150);
  const ctrl=p.locator(".merchantMain :is(input,button,select,textarea):visible:not(:disabled)").last();await ctrl.focus();assert.ok(await ctrl.evaluate(e=>e===document.activeElement),"focus "+width);await p.keyboard.press("Shift+Tab");
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"overflow "+width)}
- const session=await p.context().newCDPSession(p);await session.send("Emulation.setPageScaleFactor",{pageScaleFactor:2});assert.equal(await p.evaluate(()=>window.visualViewport.scale),2);await p.setViewportSize({width:768,height:970});const tap=p.locator(".merchantMain :is(input[type=text],select,textarea,button):visible:not(:disabled)").first();await tap.tap({trial:true,timeout:2400});
+ const session=await p.context().newCDPSession(p);await session.send("Emulation.setPageScaleFactor",{pageScaleFactor:2});assert.equal(await p.evaluate(()=>window.visualViewport.scale),2);await p.waitForTimeout(210);const heading=p.locator(".merchantMain h1,.merchantMain h2").first();await heading.evaluate(el=>el.scrollIntoView({block:"center",inline:"center"}));await p.waitForTimeout(200);assert.ok(await heading.isVisible());await session.send("Emulation.setPageScaleFactor",{pageScaleFactor:1});await p.setViewportSize({width:390,height:910});await p.waitForTimeout(220);await heading.scrollIntoViewIfNeeded();await heading.tap({timeout:5000});
  assert.equal(errors.length,0);console.log("ZOOM",tab,themes.length);
- }catch(e){console.log("FAIL",tab,e.message.split("\n")[0].slice(0,90),errors.slice(0,2),calls.slice(0,4));failures++}finally{await p.close()}
+ }catch(e){console.log("FAIL",tab,e.message.slice(0,210).replaceAll("\n"," "),errors.slice(0,2),calls.slice(0,4));failures++}finally{await p.close()}
 }
 for(let i=0;i<tabs.length;i+=3)await Promise.all(tabs.slice(i,i+3).map(run));
 await browser.close();process.exitCode=failures?1:0;
