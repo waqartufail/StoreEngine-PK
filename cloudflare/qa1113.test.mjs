@@ -48,9 +48,15 @@ for(const seo of [{redirects:[{from:'/old',to:'https://other.example'}]},{redire
 test("R47 R49 OAuth expiry refresh property metrics no data error disconnect",async()=>{
  const {env,a,b}=await setup({plan:'Apex'});Object.assign(env,{GSC_CLIENT_ID:"abc",GSC_CLIENT_SECRET:"synthetic",GSC_ENCRYPTION_SECRET:crypto.randomUUID()});
  const orig=global.fetch;let mode=0,tokens=0;const property='https://example.test/';
- global.fetch=async url=>{if(url.endsWith('/token')){tokens++;return Response.json({refresh_token:"refresh",access_token:"test",expires_in:tokens===1?-1:3600,scope:"https://www.googleapis.com/auth/webmasters.readonly"})}if(url.endsWith('/sites'))return Response.json({siteEntry:[{siteUrl:property,permissionLevel:'siteOwner'}]});if(mode===2)throw Error('offline');return Response.json(mode?{}:{rows:[{clicks:3}]})};
+ global.fetch=async url=>{if(url.endsWith('/token')){tokens++;return Response.json({refresh_token:"refresh",access_token:"test",expires_in:tokens===1?-1:3600,scope:"https://www.googleapis.com/auth/webmasters.readonly"})}if(mode>=3){await new Promise(r=>setTimeout(r,60));if(mode===3)throw Error('offline');return Response.json({},{status:mode})}if(url.endsWith('/sites'))return Response.json({siteEntry:[{siteUrl:property,permissionLevel:'siteOwner'}]});if(mode===2)throw Error('offline');return Response.json(mode?{}:{rows:[{clicks:3}]})};
  const post=(action,opts={})=>searchConsole(env,a,'POST',{action,property,keywords:['tea'],...opts});
- try{await post('connect',{code:'test'});assert.equal((await searchConsole(env,b,'GET',{})).connected,false);await post("test");assert.ok(tokens>=2);await assert.rejects(post('report',{property:'other'}));await post('keywordSettings',{save:true});for(let k of ['keywords','report']){mode=0;assert.equal((await post(k)).rows[0].clicks,3);mode=1;assert.deepEqual((await post(k)).rows,[]);mode=2;await assert.rejects(post(k))}mode=0;await post('disconnect');await assert.rejects(post('report'))}finally{global.fetch=orig}
+ try{await assert.rejects(post("connect",{code:""}));await assert.rejects(post("connect",{code:"a".repeat(4097)}));for(const code of ['a','a'.repeat(4096)])await post('connect',{code});assert.equal((await searchConsole(env,b,'GET',{})).connected,false);await post("test");assert.ok(tokens>=2);await assert.rejects(post('report',{property:'other'}));await post('keywordSettings',{save:true});
+ const sessionB=(action,opts={})=>searchConsole(env,{...a},'POST',{action,property,keywords:['tea'],...opts});
+ for(const n of [0,1,50,51]){const p=post("keywordSettings",{save:true,keywords:Array.from({length:n},(_,i)=>'word'+i)});if(n===51)await assert.rejects(p);else assert.equal((await p).keywords.length,n)}
+ for(const n of [1,120,121]){const p=sessionB("keywordSettings",{save:true,keywords:['k'.repeat(n)]});if(n===121)await assert.rejects(p);else await p}
+ const [saved1,saved2]=await Promise.all([post('keywordSettings'),sessionB('keywordSettings')]);assert.deepEqual(saved1,saved2);
+ for(const status of [3,409,429,503]){mode=status;for(const action of ["test","keywords","report"])await assert.rejects(post(action))}
+ mode=0;for(const k of ["report","keywords"])assert.deepEqual((await Promise.all([post(k),sessionB(k)])).map(x=>x.rows[0].clicks),[3,3]);for(let k of ['keywords','report']){mode=0;assert.equal((await post(k)).rows[0].clicks,3);mode=1;assert.deepEqual((await post(k)).rows,[]);mode=2;await assert.rejects(post(k))}mode=0;await sessionB("disconnect");await assert.rejects(post("report"));await assert.rejects(post("keywords"))}finally{global.fetch=orig}
 });
 
 for(const p of gatewayCatalog)test('gateway '+p.name,async()=>{
@@ -173,7 +179,7 @@ test('R58 trigger once, rerun, opt out and disable',async()=>{
  const {a,env}=await setup({plan:'Apex'});env.MARKETING_EMAIL_FROM='x@example.test';env.MARKETING_EMAIL_TOKEN="synthetic";const acct={uid:'one',email:'a@example.test'};a.customerAccounts=[acct];
  const rules=enabled=>marketingAction(env,a,'POST',{action:'workflows',workflows:{birthday:{enabled:false},winback:{enabled:false,days:60},welcome:{enabled,subject:'Hello',message:'Welcome'}}});
  await rules(true);const prefs=email=>preferences(a,acct,{},{operation:"save",email,sms:false,birthday:""});prefs(true);const old=global.fetch;let n=0;global.fetch=async()=>{n++;return Response.json({id:'synthetic'})};
- try{for(let k=0;k<2;k++){await queueWorkflows(env,a);await runMarketing(env,async()=>a)}assert.equal(n,1);prefs(false);await rules(false);await queueWorkflows(env,a);await runMarketing(env,async()=>a);assert.equal(n,1)}finally{global.fetch=old}
+ try{for(let k=0;k<2;k++){await Promise.all([queueWorkflows(env,a),queueWorkflows(env,structuredClone(a))]);await Promise.all([runMarketing(env,async()=>a),runMarketing(env,async()=>structuredClone(a))])}assert.equal(n,1);prefs(false);await rules(false);await queueWorkflows(env,a);await runMarketing(env,async()=>a);assert.equal(n,1)}finally{global.fetch=old}
 });
 test("gateway role and tenant separation across configured, disabled and removed",async()=>{
  const {get,b,req,x}=await init();let body={action:"save",adapterId:"stripe",name:"Stripe",environment:"sandbox",auth:"Bearer Token",requestedEnabled:true,createUrl:"https://gateway.example.com/create",verifyUrl:"https://gateway.example.com/status",refundUrl:"",mapping:{transactionId:"data.id",status:"data.status"}};
