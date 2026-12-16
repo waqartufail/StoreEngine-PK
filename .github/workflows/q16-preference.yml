@@ -1,0 +1,23 @@
+name: QA-13 to QA-16 isolated DEV regression
+on:
+  push:
+    branches: [test/q16-preference]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node case0.mjs || failed=1
+          exit ${failed:-0}
