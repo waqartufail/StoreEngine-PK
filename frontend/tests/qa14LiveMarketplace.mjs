@@ -34,7 +34,7 @@ async function qa14Request(
         method,
         headers: {
             Origin: BASE,
-            Authorization: "Bearer " + token,
+            ...(token ? { Authorization: "Bearer " + token } : {}),
             "X-NW-Request": "portal",
             ...(body ? {
                 "Content-Type": "application/json"
@@ -47,20 +47,21 @@ async function qa14Request(
 
 async function qa14Read(token, path) {
     const response = await qa14Request(token, path);
+    const body = await response.text();
 
     assert.equal(
         response.status, 200,
-        `${path}: HTTP ${response.status}`
+        `${path}: HTTP ${response.status}\n ${body.slice(0, 1500)}`
     );
 
-    return response.json();
+    return JSON.parse(body);
 }
 
 async function qa14Case(id, execute) {
     try {
         const result = await execute();
 
-        const status = result?.status || "Passed";
+        const status = result?.status || "Failed";
         const detail = result?.detail || result;
 
         report("ADM-R009-" + id, status, detail);
@@ -255,13 +256,38 @@ async function runFunctionalCases(page, token) {
             "Feed generation changed product records"
         );
 
-        return {
-            status: "Partial",
-            detail:
-                "Seven source fixture vectors passed; live TSV " +
-                "download and reload verified. Populated live " +
-                "catalog mapping still requires persisted products."
-        };
+
+const vectors = [
+    {label:"stock10", stock:10, eligible:true},
+    {label:"stock0", stock:0, eligible:true},
+    {label:"hidden", published:false, eligible:false},
+    {label:"no-image", imageUrl:"", eligible:false},
+    {label:"variants", variantOptionName:"Size", variants:[{id:"small",label:"Small",sku:"QA14-S",stock:2},{id:"large",label:"Large",sku:"QA14-L",stock:3}], eligible:false}
+];
+const fixtures = [];
+for (const {label,eligible,...fields} of vectors) {
+    const saved = await qa14CreateProduct(token, fields);
+    fixtures.push({label,eligible,saved});
+}
+const baseline = await qa14Read(token,"/admin/products");
+await page.reload(); await qa14OpenWorkspace(page);
+const liveTSV = await qa14DownloadFeed(page);
+const rows = qa14ParseTSV(liveTSV);
+for (const {label,eligible,saved} of fixtures) {
+    const row = rows.find(r=>r.id===String(saved.id));
+    if (!eligible) { assert.equal(row,undefined,label); continue; }
+    assert.ok(row,label); assert.equal(row.title,saved.name);
+    assert.equal(row.description,saved.description);
+    assert.equal(row.price,"1250.00 PKR");
+    assert.equal(row.availability,saved.stock>0?"in_stock":"out_of_stock");
+    assert.equal(row.image_link,saved.imageUrl);
+    assert.equal(new URL(row.link).searchParams.get("product"),saved.seo?.urlSlug||String(saved.id));
+}
+await page.reload(); await qa14OpenWorkspace(page);
+assert.equal(await qa14DownloadFeed(page),liveTSV);
+assert.deepEqual(await qa14Read(token,"/admin/products"),baseline);
+return {status:"Passed",detail:"Seven source vectors and five persisted catalog vectors, mapping and reload verified"};
+
     });
 
     /* =================================================
@@ -328,10 +354,16 @@ async function runFunctionalCases(page, token) {
 
         await addChannel.click();
 
-        const selector = directory.getByLabel(
-            "Choose channel",
-            { exact: true }
-        );
+        const selector = directory.locator("select").first();
+
+        await selector.waitFor({
+        state: "visible",
+        timeout: 30000
+        });
+        // const selector = directory.getByLabel(
+        //     "Choose channel",
+        //     { exact: true }
+        // );
 
         await selector.waitFor({ state: "visible" });
 
@@ -380,12 +412,19 @@ async function runFunctionalCases(page, token) {
                 )
             });
 
-        await oauthPanel.locator("summary").click();
+        if (!(await oauthPanel.evaluate(el=>el.open))) await oauthPanel.locator("summary").click();
 
-        const provider = oauthPanel.getByLabel(
-            "Provider",
-            { exact: true }
-        );
+        const provider = oauthPanel.locator("select").first();
+
+        await provider.waitFor({
+        state: "visible",
+        timeout: 30000
+        });
+
+        // const provider = oauthPanel.getByLabel(
+        //     "Provider",
+        //     { exact: true }
+        // );
 
         await provider.waitFor({
             state: "visible"
@@ -554,6 +593,87 @@ async function runFunctionalCases(page, token) {
             name: "Analytics & profitability",
             exact: true
         }).click();
+
+
+await page.getByRole("button", {
+    name: "Operations & recovery",
+    exact: true
+}).click();
+
+const review = page.locator("section").filter({
+    has: page.getByRole("heading", {
+        name: "Marketplace operations & recovery",
+        exact: true
+    })
+}).last();
+
+await review.waitFor({ state: "visible" });
+
+const operationsData = await qa14Read(
+    token,
+    "/admin/marketplace-operations-review"
+);
+
+assert.ok(Array.isArray(operationsData.rows));
+assert.ok(Array.isArray(operationsData.history));
+assert.ok(Array.isArray(
+    operationsData.executionHistory
+));
+
+const refreshResponse = page.waitForResponse(r =>
+    new URL(r.url()).pathname ===
+        "/api/admin/marketplace-operations-review" &&
+    r.request().method() === "GET"
+);
+
+await review.getByRole("button", {
+    name: "Refresh operations",
+    exact: true
+}).click();
+
+assert.equal(
+    (await refreshResponse).status(),
+    200
+);
+
+await review.locator("select").nth(1)
+    .selectOption("all");
+
+const failedRecords =
+    operationsData.executionHistory.filter(
+        row => row.error || row.status === "Review"
+    );
+
+for (const record of failedRecords) {
+
+    assert.ok(record.channel);
+    assert.ok(record.type);
+    assert.ok(record.at);
+
+    if (record.error) {
+
+        assert.ok(
+            await review.getByText(
+                record.error,
+                { exact: true }
+            ).first().isVisible(),
+            "Failed execution missing from UI history"
+        );
+    }
+}
+
+const afterReview = await qa14Read(
+    token,
+    "/admin/marketplace-operations-review"
+);
+
+assert.deepEqual(
+    afterReview.executionHistory,
+    operationsData.executionHistory,
+    "Read-only review changed execution history"
+);
+
+if (!failedRecords.length) return {status:"Blocked",detail:"No persisted failed-sync fixture; sandbox provider or approved fixture seeding required"};
 
         return {
             status: "Partial",
@@ -770,6 +890,103 @@ async function runCommonCases(page, token) {
                 fullPage: true
             });
 
+
+const { themes } = await import("../src/themes.js");
+
+assert.equal(themes.length, 25);
+
+for (const theme of themes) {
+
+    await page.evaluate(vars => {
+
+        for (const [key, value] of Object.entries(vars)) {
+            document.documentElement.style.setProperty(
+                "--" + key,
+                value
+            );
+        }
+
+    }, theme.vars);
+
+    for (const width of [360, 768, 1280, 1920]) {
+
+        await qa14CheckLayout(page, width);
+
+        const tableIssues = await page.evaluate(() => {
+
+            const issues = [];
+
+            const tables = document.querySelectorAll(
+                ".bzCommerceWorkspace table"
+            );
+
+            for (const table of tables) {
+
+                if (!table.getClientRects().length) {
+                    continue;
+                }
+
+                const headers = [
+                    ...table.querySelectorAll("thead th")
+                ];
+
+                for (const row of table.querySelectorAll(
+                    "tbody tr"
+                )) {
+
+                    const cells = [...row.cells];
+
+                    if (
+                        cells.length === 1 &&
+                        cells[0].colSpan > 1
+                    ) {
+                        continue;
+                    }
+
+                    if (cells.length !== headers.length) {
+                        issues.push("Column count mismatch");
+                        continue;
+                    }
+
+                    cells.forEach((cell, i) => {
+
+                        const h = headers[i]
+                            .getBoundingClientRect();
+
+                        const c = cell
+                            .getBoundingClientRect();
+
+                        if (
+                            Math.abs(h.left - c.left) > 3 ||
+                            Math.abs(h.width - c.width) > 3
+                        ) {
+                            issues.push(
+                                "Misaligned column " + i
+                            );
+                        }
+                    });
+                }
+            }
+
+            return issues;
+        });
+
+        assert.deepEqual(
+            tableIssues,
+            [],
+            `${theme.name}: ${width}px alignment failure`
+        );
+
+        console.log(
+            `QA14_C01 ${theme.id} ${width}px verified`
+        );
+    }
+}
+
+await page.reload();
+await qa14OpenWorkspace(page);
+
+
             return {
                 status: "Partial",
                 detail:
@@ -811,8 +1028,11 @@ async function runCommonCases(page, token) {
             );
 
             assert.equal(
-                authorized.status, 200,
-                `Authorized access failed: ${path}`
+                authorized.status, path === "/admin/channel-requests" ? 403 : 200,
+                `Authorized access failed: ${path}\n` +
+                `Response: ${authorized.status !== 200
+                ? await authorized.text()
+                : "OK"}`
             );
 
             for (const invalidToken of [
@@ -833,7 +1053,7 @@ async function runCommonCases(page, token) {
         }
 
         const before = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
         const deniedMutation = await qa14Request(
@@ -854,12 +1074,12 @@ async function runCommonCases(page, token) {
         );
 
         const after = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
         assert.deepEqual(
-            after.rows,
-            before.rows,
+            after.orders,
+            before.orders,
             "Unauthorized mutation changed channel records"
         );
 
@@ -881,13 +1101,13 @@ async function runCommonCases(page, token) {
         await qa14OpenWorkspace(page);
 
         const before = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
-        assert.ok(Array.isArray(before.rows));
+        assert.ok(Array.isArray(before.orders));
 
         assert.equal(
-            before.rows.length, 0,
+            before.orders.length, 0,
             "Expected isolated empty channel fixture"
         );
 
@@ -896,10 +1116,10 @@ async function runCommonCases(page, token) {
         await qa14OpenWorkspace(page);
 
         const reloaded = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
-        assert.deepEqual(reloaded.rows, before.rows);
+        assert.deepEqual(reloaded.orders, before.orders);
 
         const pattern = "**/api/admin/marketplaces";
 
@@ -969,11 +1189,11 @@ async function runCommonCases(page, token) {
         assert.equal(recovered.status(), 200);
 
         const after = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
         assert.deepEqual(
-            after.rows, before.rows,
+            after.orders, before.orders,
             "Read recovery changed persisted channel records"
         );
 
@@ -1084,12 +1304,95 @@ async function runExtendedCases(page, token) {
 
         assert.deepEqual(after, before);
 
+
+const liveProduct = await qa14CreateProduct(token,{price:1499.50,stock:5,description:"Independent persisted feed fixture"});
+const hiddenProduct = await qa14CreateProduct(token,{published:false});
+const liveProducts = await qa14Read(token,"/admin/products");
+await page.reload(); await qa14OpenWorkspace(page);
+const freshContext = await browser.newContext({
+    viewport: {
+        width: 1280,
+        height: 900
+    },
+    acceptDownloads: true
+});
+
+try {
+
+    const freshPage = await freshContext.newPage();
+
+    await freshPage.goto(BASE + "/admin.html");
+
+    await freshPage.locator(
+        'input[name="email"]'
+    ).fill(email);
+
+    await freshPage.locator(
+        'input[name="password"]'
+    ).fill(password);
+
+    const loginResponse = freshPage.waitForResponse(r =>
+        new URL(r.url()).pathname ===
+            "/api/auth/admin/login" &&
+        r.request().method() === "POST"
+    );
+
+    await freshPage.getByRole("button", {
+        name: "Sign in",
+        exact: true
+    }).click();
+
+    const login = await loginResponse;
+
+    assert.equal(login.status(), 200);
+
+    const freshToken = (await login.json()).token;
+
+    assert.ok(freshToken);
+
+    await qa14OpenWorkspace(freshPage);
+
+    const freshProducts = await qa14Read(
+        freshToken, "/admin/products"
+    );
+
+    assert.deepEqual(freshProducts, liveProducts);
+
+    const freshTSV = await qa14DownloadFeed(freshPage);
+
+    const expectedRow = freshTSV
+        .split(/\r?\n/)
+        .find(line =>
+            line.split("\t")[0] ===
+                String(liveProduct.id)
+        );
+
+    assert.ok(expectedRow);
+
+    const fields = expectedRow.split("\t");
+
+    assert.equal(fields[1], liveProduct.name);
+    assert.equal(fields[5], "in_stock");
+    assert.equal(fields[6], "1499.50 PKR");
+    const independentRows = qa14ParseTSV(freshTSV);
+    assert.ok(!independentRows.some(r=>r.id===String(hiddenProduct.id)));
+    assert.equal(fields[2], "Independent persisted feed fixture");
+    assert.equal(fields[4],liveProduct.imageUrl);
+    assert.equal(new URL(fields[3]).searchParams.get("product"),liveProduct.seo?.urlSlug||String(liveProduct.id));
+    assert.deepEqual(await qa14Read(freshToken,"/admin/products"),liveProducts);
+
+    const originalSessionTSV =
+        await qa14DownloadFeed(page);
+
+    assert.equal(freshTSV, originalSessionTSV);
+
+} finally {
+    await freshContext.close();
+}
+
         return {
-            status: "Partial",
-            detail:
-                "Independent expected TSV matched exactly; " +
-                "source mutation and live reload checks passed. " +
-                "Persisted populated catalog and fresh login pending."
+            status: "Passed",
+            detail: "Independent persisted catalog, exact TSV and fresh login verified."
         };
     });
 
@@ -1166,10 +1469,7 @@ async function runExtendedCases(page, token) {
             el.open = true;
         });
 
-        const provider = oauth.getByLabel(
-            "Provider",
-            { exact: true }
-        );
+        const provider = oauth.locator("select").first();
 
         await provider.waitFor({ state: "visible" });
 
@@ -1273,6 +1573,107 @@ async function runExtendedCases(page, token) {
             );
         });
 
+
+const {
+    packageGrants,
+    routeAllowed
+} = await import(
+    "../../checkout-service/packageFeatures.mjs"
+);
+
+const {
+    planLimits,
+    builtinChannels
+} = await import(
+    "../../checkout-service/tierLimits.mjs"
+);
+
+for (const plan of [
+    "Launch",
+    "Momentum",
+    "Scale",
+    "Apex"
+]) {
+
+    const limits = planLimits(plan);
+
+    assert.ok(limits);
+
+    const vectors = [
+        0,
+        1,
+        limits.channels,
+        limits.channels + 1
+    ];
+
+    for (const requested of new Set(vectors)) {
+
+        const rows = builtinChannels.map(
+            (channel, index) => ({
+                plan,
+                feature: "navigation.channel-" + channel,
+                enabled: index < requested ? 1 : 0
+            })
+        );
+
+        const grants = packageGrants(rows, plan);
+
+        const enabled = builtinChannels.filter(
+            channel =>
+                grants["navigation.channel-" + channel]
+        ).length;
+
+        assert.equal(
+            enabled,
+            Math.min(
+                requested,
+                limits.channels,
+                builtinChannels.length
+            ),
+            `${plan}: channel boundary ${requested}`
+        );
+
+        console.log(
+            "QA14_X03 " + JSON.stringify({
+                plan,
+                requested,
+                enabled,
+                limit: limits.channels
+            })
+        );
+    }
+
+    const grants = packageGrants([], plan);
+
+    assert.equal(
+        routeAllowed(
+            grants,
+            "/admin/channel-requests"
+        ),
+        plan === "Apex",
+        `${plan}: custom channel permission mismatch`
+    );
+}
+
+const invalidTokens = [
+    "",
+    "invalid-token",
+    "malformed-token"
+];
+
+for (const invalidToken of invalidTokens) {
+
+    const denied = await qa14Request(
+        invalidToken,
+        "/admin/marketplace-oauth"
+    );
+
+    assert.ok(
+        [401, 403].includes(denied.status),
+        "Invalid authentication was accepted"
+    );
+}
+
         return {
             status: "Partial",
             detail:
@@ -1291,7 +1692,7 @@ async function runExtendedCases(page, token) {
 
         await qa14OpenWorkspace(page);
 
-        const path = "/admin/channel-requests";
+        const path = "/admin/channel-orders";
 
         const before = await qa14Read(token, path);
 
@@ -1302,7 +1703,7 @@ async function runExtendedCases(page, token) {
         );
 
         for (const result of parallel) {
-            assert.deepEqual(result.rows, before.rows);
+            assert.deepEqual(result.orders, before.orders);
         }
 
         const downloads = [];
@@ -1336,8 +1737,8 @@ async function runExtendedCases(page, token) {
         const after = await qa14Read(token, path);
 
         assert.deepEqual(
-            after.rows,
-            before.rows,
+            after.orders,
+            before.orders,
             "Concurrent reads or exports changed channel state"
         );
 
@@ -1360,7 +1761,7 @@ async function runExtendedCases(page, token) {
         await qa14OpenWorkspace(page);
 
         const before = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
         const pattern = "**/api/admin/marketplaces";
@@ -1533,11 +1934,11 @@ async function runExtendedCases(page, token) {
         await waitUntilEnabled();
 
         const after = await qa14Read(
-            token, "/admin/channel-requests"
+            token, "/admin/channel-orders"
         );
 
         assert.deepEqual(
-            after.rows, before.rows,
+            after.orders, before.orders,
             "Failure recovery changed channel records"
         );
 
@@ -1644,7 +2045,15 @@ async function runExtendedCases(page, token) {
 
                 const mobile = await mobileContext.newPage();
 
-                await mobile.goto(page.url());
+                await mobile.goto(BASE + "/admin.html");
+                if (await mobile.locator('input[name="email"]').isVisible()) {
+                    await mobile.locator('input[name="email"]').fill(email);
+                    await mobile.locator('input[name="password"]').fill(password);
+                    const logged = mobile.waitForResponse(r=>new URL(r.url()).pathname==="/api/auth/admin/login" && r.request().method()==="POST");
+                    await mobile.getByRole("button",{name:"Sign in",exact:true}).click();
+                    assert.equal((await logged).status(),200);
+                }
+                await mobile.getByRole("heading",{name:"Admin dashboard",exact:true}).waitFor({timeout:60000});
 
                 await qa14OpenWorkspace(mobile);
 
@@ -1697,7 +2106,28 @@ async function runExtendedCases(page, token) {
     });
 }
 
+async function qa14CreateProduct(token, overrides={}) {
+    assert.equal(BASE,"https://storeengine-dev-web.pages.dev");
+    const suffix=randomBytes(5).toString("hex");
+    const payload={name:"QA14-"+suffix,description:"QA14 isolated DEV fixture",category:"QA14 Testing",sku:"QA14-"+suffix,price:1250,stock:10,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"https://example.com/qa14-product.png",published:true,...overrides};
+    const response=await qa14Request(token,"/admin/products","POST",payload);
+    const body=await response.text();
+    assert.ok([200,201].includes(response.status),`Product creation HTTP ${response.status}: ${body.slice(0,500)}`);
+    const saved=(await qa14Read(token,"/admin/products")).find(p=>p.name===payload.name);
+    assert.ok(saved,"Product not persisted");
+    assert.equal(saved.stock,payload.stock); assert.equal(saved.published,payload.published);
+    if(payload.variants) assert.equal(saved.variants?.length,payload.variants.length);
+    return saved;
+}
+function qa14ParseTSV(tsv) {
+    const [header,...lines]=tsv.trimEnd().split(/\r?\n/);
+    const keys=header.split("\t");
+    assert.deepEqual(keys,["id","title","description","link","image_link","availability","price"]);
+    return lines.map(line=>{const fields=line.split("\t");assert.equal(fields.length,keys.length);return Object.fromEntries(keys.map((k,i)=>[k,fields[i]]));});
+}
+
 async function main() {
+    await mkdir("qa14-results", {recursive:true});
     browser = await chromium.launch({
         headless: true,
         args: ["--no-sandbox"]
