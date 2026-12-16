@@ -1,7 +1,7 @@
 import {seed,checkout} from '../checkout-service/engine.mjs';
-import {beginSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
-import {reserveRefund,completeRefund} from './gatewayRefunds.mjs';
-import {affiliateAdmin,reconcileGrowth} from './growth.mjs';
+import {beginSandboxPayment,finishSandboxPayment,sandboxStatus} from "../cloudflare/sandboxPayments.mjs";
+import {reserveRefund,completeRefund} from '../cloudflare/gatewayRefunds.mjs';
+import {affiliateAdmin,reconcileGrowth} from '../cloudflare/growth.mjs';
 const provider={id:'sp',name:"Safepay",adapterId:'safepay',environment:'sandbox',credentialVault:{},requestedEnabled:true};
 import {setup} from "../cloudflare/qa1113Fixture.mjs";
 import assert from "node:assert/strict";
