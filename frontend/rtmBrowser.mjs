@@ -2,61 +2,59 @@ import {setup} from "../cloudflare/delegated.mjs";
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-const entry=`import React from "react";import {createRoot} from "react-dom/client";import StoreSupport from "./src/StoreSupport";import {Admin} from "./src/Management.jsx";import {themes} from "./src/themes";import "./src/style.css";import "./src/adminTables.css";function Test(){const [s,S]=React.useState(window.initial);window.flip=()=>S({...s,brand:{...s.brand,theme:themes.find(t=>t.id!==s.brand.theme).id}});if(location.hash==="#guest")return <StoreSupport path="/stores/qa02-alpha" policy={{title:"Customer support",enabled:true}}/>;return <Admin settings={s} refresh={async()=>S(await (await fetch("/api/admin/settings")).json())} logout={()=>{}}/>}createRoot(document.getElementById("root")).render(<Test/>);`;const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"owner-test.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const entry=`import React from "react";import {createRoot} from "react-dom/client";import {optimizeDesignImage} from "./src/designImage.js";window.optimize=optimizeDesignImage;import StoreAccountMenu from "./src/StoreAccountMenu.jsx";import {themes} from "./src/themes";window.names=themes.map(t=>t.id);import Store from "./src/Store.jsx";import "./src/style.css";import {direction,translator,visibleLanguages} from "./src/storeLocale";window.langTest=()=>[direction("ur"),direction("en"),translator("en",visibleLanguages())("missing","Original")];createRoot(document.getElementById("root")).render(location.hash==="#signed"?<StoreAccountMenu account={{email:"buyer@example.com"}} onMode={()=>{}} onSignOut={()=>{}} t={x=>x}/>:<Store slug="qa02-alpha" productId={location.hash==="#item"?1:null}/>);`;const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"owner-test.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
 const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
 
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
 
 import {adminModules,adminTabLabels} from "../checkout-service/packageNavigation.mjs";
 let failures=0;
-const tabs=["featured","story"];
-async function run(tab){
 const x=await setup({plan:"Apex"}),a=(await x.login("a")).data.token;
 const initial=(await x.api("/admin/settings","GET",undefined,a)).data;
-const prod=(await x.api("/admin/products","POST",{name:"Tea "+"Long name ".repeat(10),price:500,category:"Tea",stock:11,sku:"TEA",weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,imageUrl:""},a)).data;
-const o=await x.api("/stores/qa02-alpha/orders","POST",{customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",expectedTotal:700,requestId:crypto.randomUUID(),items:[{productId:prod.id,quantity:1}]});
-if(tab==="pos"){const cfg=(await x.api("/admin/pos","GET",undefined,a)).data.settings,id=crypto.randomUUID();let c=await x.api("/admin/pos","PUT",{...cfg,enabled:true,taxRate:0,maxDiscount:10,registers:[{id,name:"Shop",warehouseId:"main",enabled:true}],confirm:true},a);assert.equal(c.code,200);const opened=await x.api("/admin/pos","POST",{operation:"open",registerId:id,opening:1000,requestId:crypto.randomUUID()},a);assert.equal(opened.code,200)}
- if(tab==="support"){const cfg=(await x.api("/admin/support","GET",undefined,a)).data.policy;assert.equal((await x.api("/admin/support","PUT",{...cfg,enabled:true},a)).code,200)}
-await x.api("/admin/orders/"+o.data.id+"/status","PATCH",{status:"Delivered"},a);
-let bad=0,hits=0,done=0,armed=false;
+
+ const admin=(path,body,m="PUT")=>x.api("/admin/"+path,m,body,a);
+ for(let i=0;i<15;i++){const r=await admin("products",{name:"Tea "+i,stock:i===2?0:10,sku:"S"+i,category:i%2?"Green":"Black",price:500,weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,published:i!==14,imageUrl:"",details:"<!--buildzy-rich-v1--><p><b>Fresh</b></p><script>window.itemUnsafe=true</script>",disclosures:"Return policy"},"POST");assert.equal(r.code,200)}
+ const s=(await x.api("/admin/settings","GET",undefined,a)).data;
+ const design={journey:{guest:{entry:"checkout",mode:"one",confirmation:{heading:"Thank you"}}},productLayout:"grid",catalogLazyLoading:"on",catalogInitialCount:"n5",stockFilter:"on",priceFilter:"on",cardTemplate:"compact",searchPosition:"catalog",featuredLayout:"horizontal"};
+ const advancedStore={banners:{mobile:["https://exec-qa02.example/c.gif"]},header:{layout:"two-row",sticky:true,mega:true},categories:{enabled:true,items:[{category:"Green",title:"Green category"},{category:"Empty",title:"No items"}]},collections:[{title:"Tea set",ids:[1,2],enabled:true}],wishlist:{enabled:true,page:true},discovery:{quick:true,recent:true,together:true,recentLimit:4,togetherRules:[{productId:1,ids:[2]}]},typography:{body:"serif",size:18},notFound:{title:"Custom missing"},animations:{rules:[{target:"hero",effect:"fade",duration:400}]},footer:{enabled:true,heading:"Company",links:[{label:"Help",url:"https://example.com/help"}],background:"#224466"}};
+ const homepage={customerAuth:{enabled:true,allowGuest:true,signin:{title:"Welcome to Tea"}},templatePhoto:{story:"https://exec-qa02.example/a.gif"},slideSeconds:2,menu:JSON.stringify({enabled:true,placement:"top",style:"pills",appearance:{mode:"gradient",start:"#445566",end:"#775566"},items:[{kind:"catalog",value:"",label:"Browse"},{kind:"group",value:"",label:"Choices",children:[{kind:"category",value:"Green",label:"Green tea"}]}]}),...s.brand.homepage,layout:JSON.stringify(design),heroTitle:"Harvest",storyTitle:"About Tea",storyText:"<!--buildzy-rich-v1--><p><strong>Fresh leaves</strong></p><script>window.storyUnsafe=true</script>",catalogTitle:"Selections",featuredIds:"1,2",featuredVisible:"on",collectionsVisible:"on",advancedStore};
+ const result=await admin("brand",{...s.brand,banner:"https://exec-qa02.example/a.gif",bannerSlides:["https://exec-qa02.example/b.gif"],version:s.version,homepage,languages:{default:"en",packs:{ur:{},en:{}}},socialLinks:[{label:"Facebook",url:"https://example.com/social"}]});assert.ok([200,204].includes(result.code));
+ const tabs=["item","signed","guest","long","story"];
+async function run(tab){
 const p=await browser.newPage({viewport:{width:1280,height:900},hasTouch:true});p.setDefaultTimeout(5000);
-p.on("dialog",d=>d.accept());const errors=[],calls=[];p.on("pageerror",e=>errors.push(e.message.slice(0,70)));
-await p.addInitScript(s=>window.initial=s,initial);
+const errors=[],calls=[];p.on("pageerror",e=>errors.push(e.message.slice(0,70)));
+await p.addInitScript(s=>{window.initial=s;window.NW_LOCAL={authEnvironment:"dev"}},initial);
  await p.route("**/*",async route=>{
  const r=route.request(),u=new URL(r.url()),path=u.pathname;
  if(u.origin!=="https://exec-qa02.example")return route.abort();
- if(path==="/bundle.js")return route.fulfill({contentType:"application/javascript",body:js});
+ if(path.endsWith(".gif"))return route.fulfill({contentType:"image/gif",body:Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==","base64")});if(path==="/bundle.js")return route.fulfill({contentType:"application/javascript",body:js});
  if(path==="/bundle.css")return route.fulfill({contentType:"text/css",body:css});
  if(path.startsWith("/api/")){
 
- const target=armed&&(r.method()!=="GET"||path.endsWith(({orders:"orders",fraud:"fraud",pos:"pos",customers:"customers",support:"support",mobileTesting:"qa02-alpha",businessTemplates:"templates"})[tab]||"/none"));
- if(target&&bad){hits++;await new Promise(res=>setTimeout(res,180));return bad===1?route.abort():route.fulfill({status:bad,json:{message:"QA retry"}})}
  const out=await x.api(path.slice(4)+u.search,r.method(),r.postData()?r.postDataJSON():undefined,a);
- if(target&&out.code<300)done++;if(out.code>=400)calls.push(path+"="+out.code);return route.fulfill({status:out.code,json:out.data??{}});
+ if(tab==="long"&&out.data?.brand)out.data.brand.theme=new URL(p.url()).searchParams.get("theme")||out.data.brand.theme;if(out.code>=400)calls.push(path+"="+out.code);return route.fulfill({status:out.code,json:out.data??{}});
 
  }
- if(path==="/admin")return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/bundle.css"><div id="root"></div><script src="/bundle.js"></script>'});
+ if(path.startsWith("/store/"))return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/bundle.css"><div id="root"></div><script src="/bundle.js"></script>'});
  return route.fulfill({status:404,body:""});
  });
  try{
 
- await p.goto("https://exec-qa02.example/admin#"+tab);await p.locator(".merchantMain").waitFor();await p.waitForTimeout(420);
- const h=tab==="headerDesigner"?await p.locator(".merchantMain").innerText():await p.locator(".merchantMain h1").first().innerText();
- assert.ok(h.includes(adminTabLabels[tab])||tab==="headerDesigner"&&/Header/.test(h),"wrong panel "+h.slice(0,32));
-
- const button=name=>p.getByRole("button",{name,exact:true}).first(),fill=async(k,v)=>p.getByLabel(k,{exact:true}).first().fill(v);
-
- const file=async(name)=>{const [d]=await Promise.all([p.waitForEvent("download"),button(name).tap()]);return (await import("node:fs/promises")).readFile(await d.path(),"utf8")};
- const upload=async()=>{const base=await p.evaluate(()=>{const c=document.createElement("canvas");c.width=200;c.height=110;return c.toDataURL().split(",")[1]});await p.locator('input[type=file]:visible').last().setInputFiles({name:"s.png",mimeType:"image/png",buffer:Buffer.from(base,"base64")});await button("Remove screenshot").waitFor()};
+ await p.emulateMedia({reducedMotion:tab==="animation"?"no-preference":"reduce"});await p.goto("https://exec-qa02.example/store/qa02-alpha"+(tab==="item"?"#item":tab==="signed"?"#signed":""));await p.waitForTimeout(1100);
 
 
- if(tab==="featured"){await button("Select best sellers").tap();await p.getByText("Selected 1 best sellers.",{exact:false}).first().waitFor()}
- if(tab==="story"){await fill("Story image URL","https://example.com/tea.png");await p.locator('[contenteditable=true]').first().fill("Our tea story");await p.locator('img[alt="Story image preview"]').waitFor()}
- await button("Save section").tap();await p.waitForTimeout(810);
- const view=(await x.api("/stores/qa02-alpha")).data.brand.homepage;
- if(tab==="featured")assert.equal(view.featuredIds,String(prod.id));else {assert.equal(view.templatePhoto.story,"https://example.com/tea.png");assert.match(view.storyText,/Our tea story/)}
- assert.equal(errors.length,0);console.log("VERIFIED",tab)
- }catch(e){console.log("FAIL",tab,e.message.slice(0,190).replaceAll("\n"," "),errors.slice(0,2),calls.slice(0,4));failures++}finally{await p.close()}
+ const q=s=>p.locator(s).first(),body=()=>q("body").innerText();
+
+ if(tab==="item"){assert.match(await body(),/Frequently bought together/);const cards=p.locator(".bzTogetherGrid article");assert.equal(await cards.count(),2);assert.ok((await cards.nth(1).innerText()).includes("Tea 1"))}
+ if(tab==="signed"){await p.getByRole("button",{name:"My Account"}).first().tap();await p.getByText("My Orders",{exact:true}).waitFor()}
+ if(tab==="guest"){await p.getByRole("button",{name:"Sign In",exact:true}).first().tap();await p.getByText("Welcome to Tea",{exact:true}).first().waitFor()}
+ if(tab==="story"){await q('[data-section=story] img').scrollIntoViewIfNeeded();await p.waitForTimeout(320);assert.ok(await q('[data-section=story] img').evaluate(e=>e.naturalWidth>0))}
+ if(tab==="long"){const themes=await p.evaluate(()=>window.names);for(const [i,theme] of themes.entries()){
+ const width=[320,390,768,1280,1920][i%5];await p.setViewportSize({width,height:930});
+ await p.goto("https://exec-qa02.example/store/qa02-alpha?theme="+theme+"#item");await p.reload();const add=p.getByRole("button",{name:"Add to bag",exact:true}).first();await add.waitFor();await add.focus();await p.keyboard.press("Shift+Tab");assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),theme+" "+width);await add.tap({trial:true})}
+ const session=await p.context().newCDPSession(p);await session.send("Emulation.setPageScaleFactor",{pageScaleFactor:2});assert.equal(await p.evaluate(()=>window.visualViewport.scale),2);console.log("OK THEMES",themes.length)}
+ assert.equal(errors.length,0);console.log("OK PORTAL",tab);
+ }catch(e){console.log("FAIL",tab,e.message.slice(0,150).replaceAll("\n"," "),errors.slice(0,2),calls.slice(0,4));failures++}finally{await p.close()}
 }
-for(let i=0;i<tabs.length;i++)await Promise.all(tabs.slice(i,i+1).map(run));
+for(let i=0;i<tabs.length;i+=3)await Promise.all(tabs.slice(i,i+3).map(run));
 await browser.close();process.exitCode=failures?1:0;
