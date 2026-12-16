@@ -71,7 +71,7 @@ try{
   assert.equal(await toolbox.locator(".bzVisualTools button").count(),1);
   await search.clear();
   await toolbox.getByRole("button",{name:"Media",exact:true}).click();
-  assert.ok(await toolbox.getByRole("button",{name:"Image",exact:true}).isVisible());
+  await toolbox.getByRole("button",{name:"Image",exact:true}).waitFor({state:"visible"});
   assert.equal(await toolbox.locator('[data-canvas-block-type="button"]').count(),0);
   await toolbox.getByRole("button",{name:"All",exact:true}).click();
   await toolbox.locator('[data-canvas-block-type="button"]').click();
