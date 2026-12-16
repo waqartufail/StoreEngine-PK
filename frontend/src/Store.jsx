@@ -1019,7 +1019,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       <DiscoveryOverlays d={productDiscovery} {...{products,slug,fmt,t}} bag={bag.items}/>
       <CanvasWelcomePopup config={canvas?.welcome} slug={slug} page={storefrontPage} suspended={!!customerMode||drawer} onBusyChange={setWelcomeBusy}
         actionHref={canvas?.welcome?.href==="#catalog"&&storefrontPage!=="home"?link("/store/"+slug)+"#catalog":undefined}/>
-      <MarketingPopup suspended={!!customerMode||welcomeBusy} campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
+      <MarketingPopup suspended={!!customerMode||welcomeBusy} campaign={home.marketingPopup} slug={slug} page={checkout && drawer ? "checkout" : drawer ? "bag" : productId ? "product" : "home"} pageKey={productId || ""} onCoupon={code=>{if(code&&!window.NW_LOCAL?.preview&&analyticsAllowed(slug,home.advancedStore?.consent?.enabled))api(path+"/traffic","POST",{campaignClick:code,analyticsConsent:true}).catch(()=>{});setCouponInput(code);setCouponQuote(null);if(count)open(true);else if(productId)location.assign(link("/store/"+slug));else document.getElementById("catalog")?.scrollIntoView({behavior:"smooth"});}} />
       <StudioSection design={design} target="newsletter"><NewsletterSignup
         slug={slug}
         rule={rule}
