@@ -453,9 +453,9 @@ function flowSteps(journeyFlow){return (journeyFlow.mode==="custom"?journeyFlow.
 function publicRoute(state, parts, method, body, verifiedClient = null) {
   const [area, slug, action] = parts;
   if (area === "directory" && method === "GET")
-    return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
+    return state.stores.filter(shop=>active(shop)&&shop.storefrontPublished!==false).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
-  if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
+  if (area !== "stores" || !active(s) || (s.storefrontPublished===false&&!["tracking","payment-status","payment-webhook"].includes(action))) fail("This store is unavailable.", 404);
   if(action==="seo"&&method==="GET")return {mobileApp:publicMobile(s),brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,languages:s.brand.languages,seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{blog:Object.fromEntries((s.brand.seo?.blog||[]).filter(x=>x.published).map(x=>[x.slug,{title:x.title,description:x.body.slice(0,320),seo:x.seo}])),category:Object.fromEntries([...new Set(s.products.filter(visibleProduct).flatMap(p=>categories(p.category)))].map(name=>[name,{title:name,seo:s.brand.seo?.contentSeo?.category?.[name]}])),collection:Object.fromEntries(cleanAdvancedStore(s.brand.homepage?.advancedStore).collections.filter(x=>x.enabled).map(x=>[x.title,{title:x.title,description:x.description,seo:s.brand.seo?.contentSeo?.collection?.[x.title]}])),page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
   if(action==="traffic"&&method==="POST"&&body.campaignClick!==undefined){
     const popup=s.brand.homepage?.marketingPopup;
@@ -2564,6 +2564,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (section === "access") return active(s) ? void 0 : { renewalOnly: true };
   if (section === "settings" && method === "GET")
     return {
+      storefrontPublished:s.storefrontPublished!==false,
       brand: s.brand,
       config: s.config,
       version: s.version,
