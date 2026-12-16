@@ -1,0 +1,47 @@
+import {setup} from "../cloudflare/delegated.mjs";
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+import {chromium} from "playwright-core";
+const entry=`import React from "react";import {createRoot} from "react-dom/client";import StoreSupport from "./src/StoreSupport";import {Admin} from "./src/Management.jsx";import {themes} from "./src/themes";import "./src/style.css";import "./src/adminTables.css";function Test(){const [s,S]=React.useState(window.initial);window.themeCount=themes.length;window.flip=i=>S({...s,brand:{...s.brand,theme:themes[i].id}});if(location.hash==="#guest")return <StoreSupport path="/stores/qa02-alpha" policy={{title:"Customer support",enabled:true}}/>;return <Admin settings={s} refresh={async()=>S(await (await fetch("/api/admin/settings")).json())} logout={()=>{}}/>}createRoot(document.getElementById("root")).render(<Test/>);`;const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"owner-test.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+
+const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
+
+import {paymentNames,adminModules,adminTabLabels} from "../checkout-service/packageNavigation.mjs";
+let failures=0;
+const tabs=adminModules.filter(x=>["seo","marketing","shipping","payments"].includes(x.id)).flatMap(x=>x.items);
+async function run(tab){
+const x=await setup({plan:"Apex"}),a=(await x.login("a")).data.token;
+const initial=(await x.api("/admin/settings","GET",undefined,a)).data;
+let bad=0,hits=0,done=0,armed=false;
+const p=await browser.newPage({viewport:{width:1280,height:900},hasTouch:true});p.setDefaultTimeout(5000);
+p.on("dialog",d=>d.accept());const errors=[],calls=[];p.on("pageerror",e=>errors.push(e.message.slice(0,70)));
+await p.addInitScript(s=>window.initial=s,initial);
+ await p.route("**/*",async route=>{
+ const r=route.request(),u=new URL(r.url()),path=u.pathname;
+ if(u.origin!=="https://exec-qa02.example")return route.abort();
+ if(path==="/bundle.js")return route.fulfill({contentType:"application/javascript",body:js});
+ if(path==="/bundle.css")return route.fulfill({contentType:"text/css",body:css});
+ if(path.startsWith("/api/")){
+
+ const target=armed&&path.startsWith("/api/admin/");
+ if(!armed&&!calls.includes(path))calls.push(path);if(target&&bad){hits++;await new Promise(res=>setTimeout(res,180));return bad===1?route.abort():route.fulfill({status:bad,json:{message:"QA retry"}})}
+ const out=await x.api(path.slice(4)+u.search,r.method(),r.postData()?r.postDataJSON():undefined,a);
+ if(target&&out.code<300)done++;if(out.code>=400)calls.push(path+"="+out.code);return route.fulfill({status:out.code,json:out.data??{}});
+
+ }
+ if(path==="/admin")return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/bundle.css"><div id="root"></div><script src="/bundle.js"></script>'});
+ return route.fulfill({status:404,body:""});
+ });
+ try{
+
+ await p.goto("https://exec-qa02.example/admin#"+tab);await p.locator(".merchantMain").waitFor();await p.waitForTimeout(420);
+const main=p.locator(".merchantMain"),title=async()=>(await main.innerText()).slice(0,68).replaceAll("\n"," ");
+console.log("PANEL",tab,await title(),calls.join(","),await main.locator('button').evaluateAll(els=>els.map(b=>b.innerText).filter(Boolean).slice(-5).join("/").slice(-95).replaceAll("\n"," ")));
+const label=adminTabLabels[tab]||paymentNames[tab.slice(8)];assert.ok((await main.innerText()).toLowerCase().includes(label.toLowerCase()),label);
+const widths=[360,768,1280,1920,320,390];const n=await p.evaluate(()=>window.themeCount);
+for(let i=0;i<n;i++){let width=widths[i%6];await p.setViewportSize({width,height:880});await p.evaluate(i=>window.flip(i),i);await p.waitForTimeout(85);const extra=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert.ok(extra<=2,width+" overflow "+extra);await p.keyboard.press("Tab");assert.ok(await p.evaluate(()=>!!document.activeElement));}
+let cdp=await p.context().newCDPSession(p);await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:2});assert.equal(await p.evaluate(()=>window.visualViewport.scale),2);await cdp.send("Emulation.setPageScaleFactor",{pageScaleFactor:1});
+let el=main.locator("button:visible:not(:disabled),input:visible:not(:disabled),select:visible:not(:disabled)").first();if(await el.count())await el.tap({trial:true});await p.setViewportSize({width:1280,height:900});assert.equal(errors.length,0);assert.ok(!calls.some(c=>c.includes("=404")));console.log("OK UI",tab,n,hits);
+}catch(e){console.log("FAIL",tab,e.message.replaceAll("\n"," ").slice(0,145),errors);failures++}finally{await p.close()}}
+for(let i=0;i<tabs.length;i+=4)await Promise.all(tabs.slice(i,i+4).map(run));await browser.close();process.exitCode=failures?1:0;
