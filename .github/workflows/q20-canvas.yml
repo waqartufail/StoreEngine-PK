@@ -1,0 +1,27 @@
+name: QA-17 to QA-20 isolated DEV regression
+on:
+  push:
+    branches: [test/q20-canvas]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node --test --test-reporter=spec src/*.test.mjs local/*.test.mjs || failed=1
+          for name in canvasWorkspace canvasLookbook canvasRoutine canvasProductsLazy canvasCardSelection canvasInlineCopy canvasIcons buildzyCanvas canvasWelcome designerCanvasPreview googleNewsletter mobileApp; do
+            echo "START $name"
+            timeout 110 node tests/$name.mjs && echo "OK $name" || { echo "FAIL $name"; failed=1; }
+          done
+          exit ${failed:-0}
