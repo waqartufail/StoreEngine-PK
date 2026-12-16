@@ -100,7 +100,14 @@ for(const cents of [0,1,62500,62501])test("E2E13 UAE charge, shipment and refund
  a.config.payments.push({name:p.name,enabled:true,kind:'online',marketGateway:true});
  for(const status of ["declined","timeout","cancelled"])assert.throws(()=>sim.receive(pending,sim.send(pending,{status})));
  const paid=sim.receive(pending,sim.send(pending));const pay=()=>checkout(a,state,{...input,paymentMethod:p.name,paymentReference:paid.transactionId});
- const order=pay();assert.equal(pay().id,order.id);assert.equal(order.total*100,paid.amount);assert.equal(order.country,'AE');assert.equal(a.orders.length,1);
+ const {createServer}=await import("node:http");let mode=409;
+ const server=createServer((req,res)=>{setTimeout(()=>{if(mode==="offline"){req.socket.destroy();return}if(mode==="lost"){pay();req.socket.destroy();return}if(mode!==200){res.writeHead(mode);res.end();return}res.end(JSON.stringify(pay()))},30)});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));let order;
+ try{const submit=()=>fetch("http://127.0.0.1:"+server.address().port+"/place",{method:"POST",body:JSON.stringify(input)});
+ for(mode of [409,429,503]){assert.equal((await submit()).status,mode);assert.equal(a.orders.length,0)}
+ mode="offline";await assert.rejects(submit());assert.equal(a.orders.length,0);
+ mode="lost";await assert.rejects(submit());assert.equal(a.orders.length,1);mode=200;order=await (await submit()).json();assert.equal(pay().id,order.id);
+ }finally{server.closeAllConnections();server.close()}assert.equal(order.total*100,paid.amount);assert.equal(order.country,'AE');assert.equal(a.orders.length,1);
  const id='AE'+order.id;const result=await trackDhl("synthetic",id,"sandbox",async()=>Response.json({shipments:[{id,status:{statusCode:"delivered",status:"Delivered"}}]}));assert.match(JSON.stringify(result),/delivered/i);
  const refund=()=>sim.receive(paid,sim.send(paid,{status:'refunded',amount:cents,refundId:"r"}));if(!cents||cents>62500)assert.throws(refund);else assert.equal(refund().refunded,cents)
 });
