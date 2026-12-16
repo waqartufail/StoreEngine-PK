@@ -3,7 +3,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {api,money} from "./ui";
 import {giftThemes,defaultGiftDesign,drawGiftCard} from "./giftCardArtwork";
 
-export const giftStatus=card=>!card.enabled?"Disabled":Number(card.balance)<=0?"Redeemed":Number(card.balance)<Number(card.value)?"Partially redeemed":"Enabled";
+export const giftStatus=card=>card.expires&&card.expires<new Date().toISOString().slice(0,10)?"Expired":!card.enabled?"Disabled":Number(card.balance)<=0?"Redeemed":Number(card.balance)<Number(card.value)?"Partially redeemed":"Enabled";
 export const giftThemeName=card=>giftThemes.find(t=>t.id===card.design?.theme)?.name||giftThemes[0].name;
 
 export default function IssuedGiftCardModal({id,brand,logo,onClose,onRefresh}){
@@ -21,8 +21,8 @@ export default function IssuedGiftCardModal({id,brand,logo,onClose,onRefresh}){
  <div className="giftFaceHeader"><h3 id="issuedGiftTitle">{card?giftThemeName(card):"Issued gift card"}</h3><button type="button" className="secondary" onClick={close} aria-label="Close gift card">Close ×</button></div>
  {error&&<p role="alert">{error}</p>}
  {!card&&!error&&<p role="status">Loading gift card…</p>}
- {card&&<><div className="issuedGiftFace"><canvas key={side} ref={canvas} aria-label={"Gift card "+side+" preview"}/>{(status==="Disabled"||status==="Redeemed")&&<div className={"issuedGiftWatermark "+status.toLowerCase()}><span>{status}</span></div>}</div>
- <div className="issuedGiftSummary"><div><strong>{card.design?.customerName||"No customer name"} · •••• {card.last4}</strong><p>{money(card.balance)} remaining of {money(card.value)}</p><small>Status: {status}</small></div><small>{side==="front"?"Front view":"Back view"}</small></div>
+ {card&&<><div className="issuedGiftFace"><canvas key={side} ref={canvas} aria-label={"Gift card "+side+" preview"}/>{(status==="Expired"||status==="Disabled"||status==="Redeemed")&&<div className={"issuedGiftWatermark "+status.toLowerCase()}><span>{status}</span></div>}</div>
+ <div className="issuedGiftSummary"><div><strong>{card.design?.customerName||"No customer name"} · •••• {card.last4}</strong><p>{money(card.balance)} remaining of {money(card.value)}</p><small>Status: {status}{card.expires?" · Valid through "+card.expires+" UTC":""}</small></div><small>{side==="front"?"Front view":"Back view"}</small></div>
  <div className="actions"><button type="button" className="secondary" onClick={()=>setSide(old=>old==="front"?"back":"front")}>↻ Flip Card</button></div><small>Private card details. Do not disclose the redeem code to anyone other than the intended recipient.</small></>}
  </dialog>;
 }
