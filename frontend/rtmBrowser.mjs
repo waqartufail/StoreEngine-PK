@@ -1,13 +1,13 @@
 import {seed,checkout} from '../checkout-service/engine.mjs';
-import {beginSandboxPayment,finishSandboxPayment,sandboxStatus} from "./sandboxPayments.mjs";
-import {reserveRefund,completeRefund} from './gatewayRefunds.mjs';
-import {affiliateAdmin,reconcileGrowth} from './growth.mjs';
+import {beginSandboxPayment,finishSandboxPayment,sandboxStatus} from "../cloudflare/sandboxPayments.mjs";
+import {reserveRefund,completeRefund} from '../cloudflare/gatewayRefunds.mjs';
+import {affiliateAdmin,reconcileGrowth} from '../cloudflare/growth.mjs';
 const provider={id:'sp',name:"Safepay",adapterId:'safepay',environment:'sandbox',credentialVault:{},requestedEnabled:true};
 import {setup} from "../cloudflare/qa1113Fixture.mjs";
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-const entry=`import React from "react";import {createRoot} from "react-dom/client";import {Admin} from "./src/Management.jsx";import {themes} from "./src/themes";import "./src/style.css";import "./src/adminTables.css";function Test(){const [s,S]=React.useState(window.initial);window.flip=()=>S({...s,brand:{...s.brand,theme:themes.find(t=>t.id!==s.brand.theme).id}});return <Admin settings={s} refresh={async()=>{}} logout={()=>{}}/>}createRoot(document.getElementById("root")).render(<Test/>);`;const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"owner-test.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const entry=`import React from "react";import {createRoot} from "react-dom/client";import {Admin} from "../cloudflare/src/Management.jsx";import {themes} from "../cloudflare/src/themes";import "./src/style.css";import "./src/adminTables.css";function Test(){const [s,S]=React.useState(window.initial);window.flip=()=>S({...s,brand:{...s.brand,theme:themes.find(t=>t.id!==s.brand.theme).id}});return <Admin settings={s} refresh={async()=>{}} logout={()=>{}}/>}createRoot(document.getElementById("root")).render(<Test/>);`;const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"owner-test.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
 const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
 
 const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
