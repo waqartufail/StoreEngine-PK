@@ -1,0 +1,55 @@
+
+name: Buildzy QA14-A Live Marketplace
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev
+    paths:
+      - "frontend/tests/qa14LiveMarketplace.mjs"
+      - ".github/workflows/qa14a-live-marketplace.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa14a-live-dev
+  cancel-in-progress: false
+
+jobs:
+  marketplace-dev:
+    name: QA14-A Marketplace DEV
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.ref == 'refs/heads/dev'
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout DEV
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Execute QA14-A Marketplace
+        run: node tests/qa14LiveMarketplace.mjs
+
+      - name: Upload execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa14a-marketplace-results
+          path: frontend/qa14-results/
+          retention-days: 7
