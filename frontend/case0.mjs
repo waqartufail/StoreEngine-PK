@@ -1,0 +1,16 @@
+import {setup} from "../cloudflare/qa1113Fixture.mjs";
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+import {chromium} from "playwright-core";
+const entry=`import {ConsentBanner,analyticsAllowed} from "./src/AdvancedStore";import {trackPerformance} from "./src/tempVisit";import React from "react";import {createRoot} from "react-dom/client";import StoreSupport from "./src/StoreSupport";import {Admin} from "./src/Management.jsx";import {themes} from "./src/themes";import "./src/style.css";import "./src/adminTables.css";function Test(){const slug=location.hash.slice(1);window.track=()=>trackPerformance(slug,analyticsAllowed(slug,true),"visit");return <ConsentBanner config={{enabled:true,title:"Preferences",message:"Consent"}} slug={slug}/>;const [s,S]=React.useState(window.initial);window.themeCount=themes.length;window.flip=i=>S({...s,brand:{...s.brand,theme:themes[i].id}});if(location.hash==="#guest")return <StoreSupport path="/stores/qa02-alpha" policy={{title:"Customer support",enabled:true}}/>;return <Admin settings={s} refresh={async()=>S(await (await fetch("/api/admin/settings")).json())} logout={()=>{}}/>}createRoot(document.getElementById("root")).render(<Test/>);`;const bundle=await build({stdin:{contents:entry,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"owner-test.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+
+const js=bundle.outputFiles.find(x=>x.path.endsWith(".js")).text,css=bundle.outputFiles.find(x=>x.path.endsWith(".css")).text;
+
+
+const p=await browser.newPage();p.setDefaultTimeout(4000);let calls=[];
+await p.route("**/*",r=>{let u=new URL(r.request().url());if(u.pathname==="/app.js")return r.fulfill({contentType:"application/javascript",body:js});if(u.pathname.includes("performance-event")){calls.push(r.request().postDataJSON());return r.fulfill({json:{recorded:true}})}return r.fulfill({contentType:"text/html",body:'<div id="root"></div><script src="/app.js"></script>'})});
+const visit=async(slug,medium="")=>{await p.goto("https://example.test/?utm_medium="+medium+"#"+slug);await p.reload();await p.waitForFunction(()=>!!window.track);await p.evaluate(()=>window.track());await p.waitForTimeout(120)};
+await visit("alpha");assert.equal(calls.length,0);await p.getByText("Essential only").click();await visit("alpha");assert.equal(calls.length,0);assert.equal(await p.locator("aside").count(),0);
+for(const [m,source] of Object.entries({cpc:"Paid",email:"Email",social:"Social",organic:"Organic search","":"Direct",xyz:"Other"})){let slug="beta"+m;const n=calls.length;await visit(slug,m);assert.equal(calls.length,n);await p.getByText("Allow analytics").click();await visit(slug,m);assert.equal(calls.length,n+1);assert.equal(calls.at(-1).source,source);assert.ok(calls.at(-1).analyticsConsent);await visit(slug,m);assert.equal(calls.length,n+1);console.log("PASS consent isolation and dedup",source)}
+await browser.close();
