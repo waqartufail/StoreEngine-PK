@@ -1,5 +1,6 @@
 import React from "react";
-import { Field } from "./ui";
+import {readAllPages} from "./pagedRead.js";
+import { Field, api } from "./ui";
 import { link, logo } from "./navigation";
 import { matchesCategory } from "./categories";
 import { ProductPhoto } from "./ProductPage";
@@ -45,6 +46,35 @@ export const sections = {
   ],
   footer: ["Footer", [["footerText", "Footer message"]]],
 };
+function BestSellers({products,update}) {
+  const [busy,setBusy]=React.useState(false);
+  const [message,setMessage]=React.useState("");
+  async function select(){
+    setBusy(true);
+    try {
+      const orders=await readAllPages(api,"/admin/orders");
+      const totals=new Map();
+      for(const order of orders){
+        if(order.status!=="Delivered")continue;
+        for(const [index,item] of (order.items||[]).entries()){
+          const id=item.productId??item.id;
+          const returned=(order.returns||[]).filter(r=>r.line===index&&r.status==="Received").reduce((sum,r)=>sum+r.quantity,0);
+          const qty=item.quantity-returned;
+          if(Number.isSafeInteger(qty)&&qty>0)totals.set(id,(totals.get(id)||0)+qty);
+        }
+      }
+      const top=products.filter(p=>p.published!==false&&p.stock>0&&(!p.publishAt||Date.parse(p.publishAt)<=Date.now())&&totals.has(p.id))
+        .sort((a,b)=>totals.get(b.id)-totals.get(a.id)||a.id-b.id).slice(0,4);
+      if(!top.length){setMessage("No in-stock items with delivered sales yet. Your selection is unchanged.");return;}
+      update("featuredIds",top.map(p=>p.id).join(","));
+      setMessage("Selected "+top.length+" best sellers. Save the section to publish.");
+    } catch(error){setMessage(error.message);}
+    finally{setBusy(false);}
+  }
+  return <><button className="secondary" type="button" disabled={busy} onClick={select}>Select best sellers</button>
+    <small>Up to four published, in-stock products ranked by delivered units after received returns.</small>
+    {message&&<p role="status">{message}</p>}</>;
+}
 export function HomeFields({ tab, home, update, products }) {
   const selected = (home.featuredIds || "").split(",").filter(Boolean);
   return (
@@ -112,6 +142,7 @@ export function HomeFields({ tab, home, update, products }) {
       {tab === "featured" && (
         <fieldset>
           <legend>Products to feature</legend>
+          <BestSellers products={products} update={update}/>
           <p className="muted">
             Leave the selection empty to feature the newest four products.
           </p>

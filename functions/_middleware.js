@@ -5,7 +5,18 @@ import {pageUrl,seoHead,sitemapXml,replaceHead,pageRecord,catalogSitemap,resolve
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
 async function api(env,url,path){const r=await env.API.fetch(new Request(new URL("/api"+path,url.origin)));if(!r.ok){const body=await r.json().catch(()=>null);throw Object.assign(Error(body?.message||"Store unavailable"),{status:r.status,tenantMaintenance:body?.status==="tenant-maintenance"});}return r.json();}
 const maintenancePage=()=>new Response("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Store maintenance</title><main style=\"max-width:32rem;margin:15vh auto;padding:2rem;font:1rem system-ui\"><h1>We’ll be back shortly</h1><p>This store is temporarily under maintenance. Please try again shortly.</p><p><a href=\"./\">Try again</a></p></main></html>",{status:503,headers:{...headers,"Content-Type":"text/html; charset=utf-8","Retry-After":"60","X-Robots-Tag":"noindex"}});
-const missingPage=(u,d)=>{const p=u.searchParams.get("page"),q=u.searchParams.get("policy");return !!(p&&!d.pages?.includes(p)||q&&!d.policies?.includes(q));};
+const missingPage=(u,d)=>{
+ const p=u.searchParams.get("page"),q=u.searchParams.get("policy");
+ if(p&&!d.pages?.includes(p)||q&&!d.policies?.includes(q))return true;
+ for(const kind of ["blog","collection","category"]){
+  const id=u.searchParams.get(kind);
+  if(!id)continue;
+  const single=new URL(u.origin);
+  single.searchParams.set(kind,id);
+  if(!pageRecord(single,d).record)return true;
+ }
+ return false;
+};
 const valid=s=>typeof s==="string"&&/^[a-z0-9-]{1,100}$/.test(s);
 export async function onRequest(ctx){
  const {request,env,next}=ctx,u=new URL(request.url);
