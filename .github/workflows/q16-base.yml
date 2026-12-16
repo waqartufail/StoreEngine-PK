@@ -1,0 +1,22 @@
+name: QA-13 to QA-16 isolated DEV regression
+on:
+  push:
+    branches: [test/q16-base]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git ls-files | grep -Ei '(channel|report|insight|marketplace|domain|analytic|webhook|appmarket|publicapi|developer|staff|support|profile|mobile|traffic|oauth|commerce|aiCenter|consent|payment|gateway|qa14|qa13|qa15|qa16)' | grep -E '\.(jsx?|mjs|ts|yml)$' | sed 's/^/FILE /'
+          node --test --test-reporter=spec $(git ls-files | grep -Ei '(channel|report|insight|marketplace|domain|analytic|webhook|appmarket|publicapi|developer|staff|support|profile|mobile|traffic|oauth|commerce|ai|consent|payment|gateway|qa1113|qaMoney|qa14|qa13|qa15|qa16)' | grep -E '\.test\.mjs$')
+      - if: always()
+        run: node cloudflare/test-worker.mjs
