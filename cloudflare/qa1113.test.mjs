@@ -59,6 +59,13 @@ for(const p of gatewayCatalog)test('gateway '+p.name,async()=>{
  assert.equal(executableProvider(record,env),p.id==='safepay');assert.equal(gatewaySupportsMarket(p.id,'PK','PKR'),p.id==='safepay');assert.equal(executableProvider({...record,environment:'live'},env),false);
  const body={action:"save",adapterId:p.id,name:p.id==='custom'?'Example gateway':p.name,environment:"sandbox",auth:"Bearer Token",requestedEnabled:true,createUrl:"https://gateway.example.com/create",verifyUrl:"https://gateway.example.com/status",refundUrl:"",mapping:{transactionId:"data.id",status:"data.status"}};
  body.credentials={apiKey:'fixture-key',secretKey:'never-return-this'};const z=await req('payment-providers',body);assert.equal(z.code,200,JSON.stringify(z.data).slice(0,115));let rows=await get('payment-providers');assert.equal(rows.length,1);assert.ok(!JSON.stringify(rows).includes('never-return-this'));assert.ok(!JSON.stringify(rows).includes('credentialVault'));assert.ok((await req('payment-providers',{...body,checkoutMode:'bad'})).code>=400);assert.equal(rows[0].adapterId,p.id);assert.equal((await get('payment-providers',undefined,'GET',b)).length,0);assert.equal(rows[0].enabled,false);
+ const old=global.fetch;let mode=401,network=0;
+ try{
+ global.fetch=async (url,opts)=>{network++;assert.equal(url,'https://sandbox.api.getsafepay.com/client/passport/v1/token');if(mode===0)throw new DOMException("timeout","TimeoutError");return Response.json({data:'synthetic-token'},{status:mode})};
+ const check=()=>req('payment-providers/test',{id:rows[0].id},"POST");
+ if(p.id==="safepay"){assert.equal((await check()).code,422);mode=0;assert.equal((await check()).code,502);mode=200;assert.equal((await check()).data.authenticated,true)}
+ else{const result=await check();assert.equal(result.code,400);assert.match(result.data.message,/implemented adapter/);assert.equal(network,0);console.log('BLOCKED',p.name,"no execution adapter")}
+ }finally{global.fetch=old}
  await get('payment-providers',{action:'remove',id:rows[0].id});assert.equal((await get('payment-providers')).length,0)
 });
 
@@ -153,4 +160,23 @@ test("R62 international COD order tax and converted estimate",async()=>{
  const {a}=await setup({plan:'Apex'});let state={...seed(),stores:[a],nextOrder:1};a.products=[{...product,id:1,salePrice:500,published:true,version:1}];
  saveMarket(a,{country:"AE",name:"UAE",enabled:true,shippingEnabled:true,pickup:false,pickupAddress:"",base:100,extraKg:50,includedKg:5,freeShipping:false,freeMinimum:0,taxRate:5,taxShipping:false,maxKg:10,weightTiers:[{upToKg:2,fee:100},{upToKg:5,fee:250}],displayCurrency:"AED",exchangeRate:.013});
  const o=checkout(a,state,order(1,625,{country:"AE",city:"Dubai"}));assert.equal(o.total,625);assert.equal(a.products[0].stock,10)
+});
+import {createBooking,trackPostEx} from './postex.mjs';
+import {preferences} from './marketingWorkflows.mjs';
+import {queueWorkflows} from './marketingAutomation.mjs';
+test("R61 reject retry book and track by identity",async()=>{
+ let n=0;const send=async()=>++n===1?new Response("",{status:503}):Response.json({statusCode:'200',dist:{trackingNumber:'TEST-123',transactionStatus:'Delivered'}});
+ assert.equal(await createBooking('synthetic',{},send),null);const id=await createBooking('synthetic',{},send);assert.equal(id,'TEST-123');assert.equal((await trackPostEx('synthetic',id,send)).status,"Delivered");await assert.rejects(trackPostEx('synthetic','OTHER',send));
+});
+test('R58 trigger once, rerun, opt out and disable',async()=>{
+ const {a,env}=await setup({plan:'Apex'});env.MARKETING_EMAIL_FROM='x@example.test';env.MARKETING_EMAIL_TOKEN="synthetic";const acct={uid:'one',email:'a@example.test'};a.customerAccounts=[acct];
+ const rules=enabled=>marketingAction(env,a,'POST',{action:'workflows',workflows:{welcome:{enabled,subject:'Hello',message:'Welcome'}}});
+ await rules(true);const prefs=email=>preferences(a,acct,{},{operation:"save",email,sms:false,birthday:""});prefs(true);const old=global.fetch;let n=0;global.fetch=async()=>{n++;return Response.json({id:'synthetic'})};
+ try{for(let k=0;k<2;k++){await queueWorkflows(env,a);await runMarketing(env,async()=>a)}assert.equal(n,1);prefs(false);await rules(false);await queueWorkflows(env,a);await runMarketing(env,async()=>a);assert.equal(n,1)}finally{global.fetch=old}
+});
+test("gateway role and tenant separation across configured, disabled and removed",async()=>{
+ const {get,b,req,x}=await init();let body={action:"save",adapterId:"stripe",name:"Stripe",environment:"sandbox",auth:"Bearer Token",requestedEnabled:true,createUrl:"https://gateway.example.com/create",verifyUrl:"https://gateway.example.com/status",refundUrl:"",mapping:{transactionId:"data.id",status:"data.status"}};
+ await get("payment-providers",body);let [row]=await get('payment-providers');
+ for(const token of [x.executive,b,"invalid"]){await req("payment-providers",{action:"remove",id:row.id},"PUT",token);assert.equal((await get("payment-providers")).length,1)}
+ await get('payment-providers',{action:'remove',id:row.id});await get('payment-providers',{action:'remove',id:row.id});assert.equal((await get('payment-providers')).length,0)
 });
