@@ -58,7 +58,11 @@ for(const p of gatewayCatalog)test('gateway '+p.name,async()=>{
  const record={adapterId:p.id,environment:'sandbox',credentialVault:'synthetic',requestedEnabled:true};
  assert.equal(executableProvider(record,env),p.id==='safepay');assert.equal(gatewaySupportsMarket(p.id,'PK','PKR'),p.id==='safepay');assert.equal(executableProvider({...record,environment:'live'},env),false);
  const body={action:"save",adapterId:p.id,name:p.id==='custom'?'Example gateway':p.name,environment:"sandbox",auth:"Bearer Token",requestedEnabled:true,createUrl:"https://gateway.example.com/create",verifyUrl:"https://gateway.example.com/status",refundUrl:"",mapping:{transactionId:"data.id",status:"data.status"}};
- body.credentials={apiKey:'fixture-key',secretKey:'never-return-this'};const z=await req('payment-providers',body);assert.equal(z.code,200,JSON.stringify(z.data).slice(0,115));let rows=await get('payment-providers');assert.equal(rows.length,1);assert.ok(!JSON.stringify(rows).includes('never-return-this'));assert.ok(!JSON.stringify(rows).includes('credentialVault'));assert.ok((await req('payment-providers',{...body,checkoutMode:'bad'})).code>=400);assert.equal(rows[0].adapterId,p.id);assert.equal((await get('payment-providers',undefined,'GET',b)).length,0);assert.equal(rows[0].enabled,false);
+ body.credentials={apiKey:'fixture-key',secretKey:'never-return-this'};const owner=(method,body)=>x.api('/owner/global-markets',method,body,x.executive),read=async()=> (await owner("GET")).data.find(r=>r.country==="PK");
+ const before=await read();let changed=await owner('PUT',{...before,expectedMarket:before,paymentGateways:before.paymentGateways.filter(id=>id!==p.id)});assert.equal(changed.code,200,JSON.stringify(changed.data).slice(0,112));
+ assert.equal((await req('payment-providers',body)).code,409);assert.equal((await owner('PUT',{...before,expectedMarket:before})).code,409);
+ const latest=await read();assert.ok(!latest.paymentGateways.includes(p.id));assert.equal((await owner("PUT",{...before,expectedMarket:latest})).code,200);
+ const z=await req('payment-providers',body);assert.equal(z.code,200,JSON.stringify(z.data).slice(0,115));let rows=await get('payment-providers');assert.equal(rows.length,1);assert.ok(!JSON.stringify(rows).includes('never-return-this'));assert.ok(!JSON.stringify(rows).includes('credentialVault'));assert.ok((await req('payment-providers',{...body,checkoutMode:'bad'})).code>=400);assert.equal(rows[0].adapterId,p.id);assert.equal((await get('payment-providers',undefined,'GET',b)).length,0);assert.equal(rows[0].enabled,false);
  const old=global.fetch;let mode=401,network=0;
  try{
  global.fetch=async (url,opts)=>{network++;assert.equal(url,'https://sandbox.api.getsafepay.com/client/passport/v1/token');if(mode===0)throw new DOMException("timeout","TimeoutError");return Response.json({data:'synthetic-token'},{status:mode})};
@@ -78,12 +82,12 @@ for(const price of [999.99,1000,1000.01])test('R53 R54 R56 campaign '+price,asyn
  const {x,req,get,settings,b}=await init(),p=await get('products',{...product,price},'POST'),data={version:(await settings()).version,coupons:[coupon],popup};
  const post=(path,body)=>x.api('/stores/'+slug+'/'+path,'POST',body);
  await get('marketing',data);assert.equal((await req('marketing',data)).code,409);
- for(let flag of [false,true]){let click=await post('traffic',{analyticsConsent:flag,campaignClick:'SAVE10'});assert.equal(click.data?.recorded,flag,JSON.stringify(click).slice(0,120))}
+ for(let flag of [false,true,true]){let click=await post('traffic',{analyticsConsent:flag,campaignClick:'SAVE10'});assert.equal(click.data?.recorded,flag,JSON.stringify(click).slice(0,120))}
  const body=order(p.id,price+100,{couponCode:'SAVE10'});
  assert.ok((await post('orders',{...body,couponCode:'OLD'})).code>=400);
  let z=await post('orders',body);if(price<1000){assert.ok(z.code>=400);return}
  assert.equal(z.code,200,JSON.stringify(z.data).slice(0,115));assert.ok((await post('orders',{...body,requestId:crypto.randomUUID()})).code>=400);
- let [row]=await get('campaign-report?from=2001-01-01&code=save10');assert.partialDeepStrictEqual(row,{redemptions:1,clicks:1,conversion:100,discount:100,orderValue:price+100});
+ let [row]=await get('campaign-report?from=2001-01-01&code=save10');assert.partialDeepStrictEqual(row,{redemptions:1,clicks:2,conversion:50,discount:100,orderValue:price+100});
  assert.equal((await get('campaign-report?to=2000-01-01'))[0].redemptions,0);
  assert.equal((await req('campaign-report?from=2026-02-31')).code,400);
  assert.equal((await get('campaign-report?code=SAVE10',undefined,'GET',b)).length,0)
