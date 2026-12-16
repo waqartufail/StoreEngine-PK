@@ -294,103 +294,839 @@ return {status:"Passed",detail:"Seven source vectors and five persisted catalog 
        T02 — Region and package eligibility
     ================================================= */
 
-    await qa14Case("T02", async () => {
+    /* =====================================================
+   T02 — Complete Region and Package Eligibility
+   Environment: DEV ONLY
+===================================================== */
+
+await qa14Case("T02", async () => {
+
+    assert.equal(
+        BASE,
+        "https://storeengine-dev-web.pages.dev",
+        "DEV environment required"
+    );
+
+    const channelDefinitions = [
+        { id: "daraz", name: "Daraz" },
+        { id: "meta", name: "Facebook & Instagram" },
+        { id: "google", name: "Google Merchant Center" },
+        { id: "amazon", name: "Amazon" },
+        { id: "tiktok", name: "TikTok Shop" },
+        { id: "ebay", name: "eBay" }
+    ];
+
+    const plans = [
+        { name: "Launch", limit: 1, custom: false },
+        { name: "Momentum", limit: 3, custom: false },
+        { name: "Scale", limit: 6, custom: false },
+        { name: "Apex", limit: 6, custom: true }
+    ];
+
+    const evidence = [];
+    const failures = [];
+    const blockers = [];
+
+    async function verify(label, execute) {
+        try {
+            await execute();
+
+            evidence.push({
+                test: label,
+                status: "Passed"
+            });
+
+            console.log(
+                "QA14_T02_VECTOR " +
+                JSON.stringify(evidence.at(-1))
+            );
+
+        } catch (error) {
+
+            const detail = String(
+                error.message || error
+            ).slice(0, 1000);
+
+            failures.push({
+                test: label,
+                detail
+            });
+
+            console.log(
+                "QA14_T02_VECTOR " +
+                JSON.stringify({
+                    test: label,
+                    status: "Failed",
+                    detail
+                })
+            );
+        }
+    }
+
+    async function createTenant(plan, country) {
+
+        const tenantSlug =
+            "qa14t02-" +
+            plan.toLowerCase() + "-" +
+            country.toLowerCase() + "-" +
+            randomBytes(5).toString("hex");
+
+        const tenantEmail =
+            tenantSlug + "@example.com";
+
+        const tenantPassword =
+            "Q!a9" + randomBytes(24).toString("hex");
+
+        const context = await browser.newContext({
+            viewport: {
+                width: 1280,
+                height: 900
+            },
+            acceptDownloads: true,
+            reducedMotion: "reduce"
+        });
+
+        const p = await context.newPage();
+
+        p.setDefaultTimeout(30000);
+
+        try {
+
+            // Never initiate a subscription payment.
+            await p.route(
+                "**/api/admin/subscription-payments",
+                route => {
+                    if (
+                        route.request().method() !== "GET"
+                    ) {
+                        return route.abort();
+                    }
+
+                    return route.continue();
+                }
+            );
+
+            await p.goto(BASE + "/admin.html");
+
+            await p.getByRole("button", {
+                name: /New here\? Create your store/
+            }).click();
+
+            const countrySelector = p.locator(
+                'select[name="businessCountry"]'
+            );
+
+            await countrySelector.selectOption(country);
+
+            const fields = {
+                adminName: "QA14 T02 CI",
+                name: tenantSlug,
+                slug: tenantSlug,
+                email: tenantEmail,
+                password: tenantPassword
+            };
+
+            for (
+                const [key, value]
+                of Object.entries(fields)
+            ) {
+                await p.locator(
+                    `input[name="${key}"]`
+                ).fill(value);
+            }
+
+            const signupPromise = p.waitForResponse(r =>
+                new URL(r.url()).pathname ===
+                    "/api/auth/signup" &&
+                r.request().method() === "POST",
+                { timeout: 45000 }
+            );
+
+            await p.locator("form button.cta").click();
+
+            const signup = await signupPromise;
+
+            assert.equal(
+                signup.status(),
+                200,
+                `${plan}/${country}: signup failed`
+            );
+
+            await p.goto(BASE + "/admin.html");
+
+            await p.locator(
+                'input[name="email"]'
+            ).fill(tenantEmail);
+
+            await p.locator(
+                'input[name="password"]'
+            ).fill(tenantPassword);
+
+            const loginPromise = p.waitForResponse(r =>
+                new URL(r.url()).pathname ===
+                    "/api/auth/admin/login" &&
+                r.request().method() === "POST",
+                { timeout: 45000 }
+            );
+
+            await p.getByRole("button", {
+                name: "Sign in",
+                exact: true
+            }).click();
+
+            const login = await loginPromise;
+
+            assert.equal(login.status(), 200);
+
+            const tenantToken =
+                (await login.json()).token;
+
+            assert.ok(
+                tenantToken,
+                "Tenant authentication token missing"
+            );
+
+            await p.getByRole("heading", {
+                name: "Choose your Buildzy plan"
+            }).waitFor({
+                timeout: 60000
+            });
+
+            const activation = await qa14Request(
+                tenantToken,
+                "/admin/start-tier-trial",
+                "POST",
+                { name: plan }
+            );
+
+            const activationBody =
+                await activation.text();
+
+            if (activation.status !== 200) {
+
+                throw Object.assign(
+                    new Error(
+                        `${plan}/${country}: ` +
+                        `DEV activation HTTP ` +
+                        `${activation.status}: ` +
+                        activationBody.slice(0, 500)
+                    ),
+                    {
+                        fixtureUnavailable: true
+                    }
+                );
+            }
+
+            await p.reload();
+
+            await p.getByRole("heading", {
+                name: "Admin dashboard",
+                exact: true
+            }).waitFor({
+                timeout: 60000
+            });
+
+            const settings = await qa14Read(
+                tenantToken,
+                "/admin/settings"
+            );
+
+            assert.equal(
+                settings.brand.slug,
+                tenantSlug,
+                "Incorrect tenant session"
+            );
+
+            return {
+                page: p,
+                context,
+                token: tenantToken,
+                slug: tenantSlug,
+                settings,
+                plan,
+                country
+            };
+
+        } catch (error) {
+
+            await context.close();
+            throw error;
+        }
+    }
+
+    async function checkTenant(fixture, definition) {
+
+        const {
+            page: p,
+            token: tenantToken,
+            settings,
+            plan,
+            country
+        } = fixture;
+
+        const label = `${plan}/${country}`;
+
+        const expectedChannels =
+            channelDefinitions.slice(
+                0,
+                definition.limit
+            );
+
+        const expectedIds =
+            expectedChannels.map(c => c.id);
 
         const access = await qa14Read(
-            token, "/admin/package-access"
+            tenantToken,
+            "/admin/package-access"
         );
 
         assert.ok(
-            access && typeof access === "object",
-            "Package access unavailable"
+            access && typeof access === "object"
         );
 
-        const oauth = await qa14Read(
-            token, "/admin/marketplace-oauth"
+        await verify(
+            `${label}: package channel limits`,
+            async () => {
+
+                const granted = channelDefinitions
+                    .filter(channel =>
+                        access[
+                            "navigation.channel-" +
+                            channel.id
+                        ] !== false
+                    )
+                    .map(channel => channel.id);
+
+                assert.equal(
+                    granted.length,
+                    definition.limit,
+                    `${label}: incorrect channel count`
+                );
+
+                assert.deepEqual(
+                    [...granted].sort(),
+                    [...expectedIds].sort(),
+                    `${label}: incorrect channel grants`
+                );
+            }
         );
 
-        assert.ok(Array.isArray(oauth.providers));
+        await verify(
+            `${label}: custom channel API permission`,
+            async () => {
 
-        const directory = page.locator(".bzChannelDirectory");
+                const response = await qa14Request(
+                    tenantToken,
+                    "/admin/channel-requests"
+                );
+
+                assert.equal(
+                    response.status,
+                    definition.custom ? 200 : 403
+                );
+            }
+        );
+
+        await verify(
+            `${label}: custom channel write permission`,
+            async () => {
+
+                const name =
+                    "QA14 T02 Manual " +
+                    randomBytes(4).toString("hex");
+
+                const payload = {
+                    action: "add",
+                    name,
+                    website: "https://example.com",
+                    mode: "manual",
+                    capabilities: ["product feed"]
+                };
+
+                const response = await qa14Request(
+                    tenantToken,
+                    "/admin/channel-requests",
+                    "PUT",
+                    payload
+                );
+
+                if (!definition.custom) {
+
+                    assert.equal(
+                        response.status,
+                        403,
+                        "Restricted plan created custom channel"
+                    );
+
+                    return;
+                }
+
+                assert.ok(
+                    [200, 201].includes(response.status),
+                    `APEX custom channel HTTP ${response.status}`
+                );
+
+                const persisted = await qa14Read(
+                    tenantToken,
+                    "/admin/channel-requests"
+                );
+
+                const created = persisted.rows.find(
+                    row => row.name === name
+                );
+
+                assert.ok(
+                    created,
+                    "Custom channel not persisted"
+                );
+
+                try {
+
+                    await p.reload();
+
+                    const afterReload = await qa14Read(
+                        tenantToken,
+                        "/admin/channel-requests"
+                    );
+
+                    assert.ok(
+                        afterReload.rows.some(
+                            row => row.id === created.id
+                        ),
+                        "Custom channel lost after reload"
+                    );
+
+                } finally {
+
+                    const cleanup = await qa14Request(
+                        tenantToken,
+                        "/admin/channel-requests",
+                        "PUT",
+                        {
+                            action: "withdraw",
+                            id: created.id
+                        }
+                    );
+
+                    assert.equal(
+                        cleanup.status,
+                        200,
+                        "Custom fixture cleanup failed"
+                    );
+                }
+            }
+        );
+
+        await qa14OpenWorkspace(p);
+
+        const directory = p.locator(
+            ".bzChannelDirectory"
+        );
 
         await directory.waitFor({
             state: "visible"
         });
 
-        const expectedChannels = [
-            "Google Merchant Center",
-            "Facebook & Instagram",
-            "eBay",
-            "Amazon",
-            "TikTok Shop",
-            "Daraz"
-        ];
+        await verify(
+            `${label}: sidebar eligibility`,
+            async () => {
 
-        for (const channel of expectedChannels) {
-            const card = directory
-                .locator(".bzChannelCard")
-                .filter({ hasText: channel });
+                const sidebar = p.locator(
+                    ".merchantSubmenu"
+                );
 
-            assert.equal(
-                await card.count(), 1,
-                `Missing or duplicate channel: ${channel}`
+                for (
+                    const channel
+                    of channelDefinitions
+                ) {
+
+                    const menu = sidebar.getByRole(
+                        "button",
+                        {
+                            name: channel.name,
+                            exact: true
+                        }
+                    );
+
+                    const allowed =
+                        expectedIds.includes(channel.id);
+
+                    assert.equal(
+                        await menu.count(),
+                        allowed ? 1 : 0,
+                        `${channel.name}: sidebar eligibility`
+                    );
+                }
+            }
+        );
+
+        await verify(
+            `${label}: channel card eligibility`,
+            async () => {
+
+                const cards = directory.locator(
+                    ".bzChannelCard"
+                );
+
+                assert.equal(
+                    await cards.count(),
+                    definition.limit,
+                    "Incorrect number of eligible cards"
+                );
+
+                for (
+                    const channel
+                    of channelDefinitions
+                ) {
+
+                    const card = cards.filter({
+                        hasText: channel.name
+                    });
+
+                    assert.equal(
+                        await card.count(),
+                        expectedIds.includes(channel.id)
+                            ? 1
+                            : 0,
+                        `${channel.name}: card eligibility`
+                    );
+                }
+            }
+        );
+
+        const addChannel = directory.getByRole(
+            "button",
+            {
+                name: "Add Channel",
+                exact: true
+            }
+        );
+
+        await addChannel.click();
+
+        try {
+
+            const selector = directory
+                .locator("select")
+                .first();
+
+            await selector.waitFor({
+                state: "visible"
+            });
+
+            await verify(
+                `${label}: eligible channel dropdown`,
+                async () => {
+
+                    const options = await selector
+                        .locator("option")
+                        .evaluateAll(items =>
+                            items.map(item => item.value)
+                        );
+
+                    assert.equal(
+                        new Set(options).size,
+                        options.length,
+                        "Duplicate channel options"
+                    );
+
+                    assert.deepEqual(
+                        [...options].sort(),
+                        [...expectedIds].sort(),
+                        "Ineligible channel dropdown options"
+                    );
+                }
             );
 
-            assert.ok(await card.isVisible());
+            await verify(
+                `${label}: custom channel UI entitlement`,
+                async () => {
+
+                    const customButton =
+                        directory.getByRole("button", {
+                            name: "Other / custom channel",
+                            exact: true
+                        });
+
+                    const actionable =
+                        await customButton.count() > 0 &&
+                        await customButton.isVisible() &&
+                        await customButton.isEnabled();
+
+                    assert.equal(
+                        actionable,
+                        definition.custom,
+                        "Incorrect custom channel UI access"
+                    );
+                }
+            );
+
+        } finally {
+
+            await addChannel.click();
         }
 
-        const ids = oauth.providers.map(p => p.channel);
+        await verify(
+            `${label}: regional finance restrictions`,
+            async () => {
 
-        assert.equal(
-            new Set(ids).size,
-            ids.length,
-            "Duplicate OAuth providers"
+                const allowedMarketplaces =
+                    settings.region?.allowedMarketplaces;
+
+                assert.ok(
+                    Array.isArray(allowedMarketplaces),
+                    "Regional marketplace configuration missing"
+                );
+
+                const regionalChannels = [
+                    "amazon",
+                    "ebay",
+                    "tiktok",
+                    "daraz"
+                ];
+
+                for (
+                    const channel
+                    of expectedChannels
+                ) {
+
+                    if (
+                        !regionalChannels.includes(
+                            channel.id
+                        )
+                    ) {
+                        continue;
+                    }
+
+                    const card = directory
+                        .locator(".bzChannelCard")
+                        .filter({
+                            hasText: channel.name
+                        });
+
+                    assert.equal(
+                        await card.count(),
+                        1
+                    );
+
+                    const disabledLabel =
+                        card.getByText(
+                            "Regional finance disabled",
+                            { exact: true }
+                        );
+
+                    const expectedDisabled =
+                        !allowedMarketplaces.includes(
+                            channel.id
+                        );
+
+                    assert.equal(
+                        await disabledLabel.count(),
+                        expectedDisabled ? 1 : 0,
+                        `${channel.name}: regional restriction`
+                    );
+                }
+            }
         );
 
-        const addChannel = directory.getByRole("button", {
-            name: "Add Channel",
-            exact: true
+        await verify(
+            `${label}: persisted grants after reload`,
+            async () => {
+
+                await p.reload();
+                await qa14OpenWorkspace(p);
+
+                const after = await qa14Read(
+                    tenantToken,
+                    "/admin/package-access"
+                );
+
+                assert.deepEqual(
+                    after,
+                    access,
+                    "Package grants changed after reload"
+                );
+            }
+        );
+
+        await p.screenshot({
+            path:
+                `qa14-results/T02-${plan}-${country}.png`,
+            fullPage: true
         });
+    }
 
-        await addChannel.click();
+    // Discover actual supported signup regions.
+    const discoveryContext =
+        await browser.newContext();
 
-        const selector = directory.locator("select").first();
+    let supportedCountries;
 
-        await selector.waitFor({
-        state: "visible",
-        timeout: 30000
-        });
-        // const selector = directory.getByLabel(
-        //     "Choose channel",
-        //     { exact: true }
-        // );
+    try {
 
-        await selector.waitFor({ state: "visible" });
+        const discoveryPage =
+            await discoveryContext.newPage();
 
-        const options = await selector
-            .locator("option")
-            .evaluateAll(items =>
-                items.map(item => item.value)
+        await discoveryPage.goto(
+            BASE + "/admin.html"
+        );
+
+        await discoveryPage.getByRole("button", {
+            name: /New here\? Create your store/
+        }).click();
+
+        supportedCountries = await discoveryPage
+            .locator(
+                'select[name="businessCountry"] option'
+            )
+            .evaluateAll(options =>
+                options
+                    .filter(o => o.value && !o.disabled)
+                    .map(o => o.value)
             );
 
-        assert.equal(new Set(options).size, options.length);
+    } finally {
 
-        assert.deepEqual(
-            [...options].sort(),
-            ["google", "meta", "ebay", "amazon", "tiktok", "daraz"].sort()
-        );
+        await discoveryContext.close();
+    }
 
-        await addChannel.click();
+    assert.ok(
+        supportedCountries.includes("PK"),
+        "Pakistan signup region missing"
+    );
+
+    const countries = [
+        ...new Set(
+            ["PK", "AE", "US"].filter(
+                country =>
+                    supportedCountries.includes(country)
+            )
+        )
+    ];
+
+    assert.ok(
+        countries.length >= 2,
+        "Multiple supported regions required"
+    );
+
+    // Every plan × selected supported regions.
+    for (const definition of plans) {
+
+        for (const country of countries) {
+
+            let fixture;
+
+            try {
+
+                fixture = await createTenant(
+                    definition.name,
+                    country
+                );
+
+                await checkTenant(
+                    fixture,
+                    definition
+                );
+
+            } catch (error) {
+
+                const record = {
+                    plan: definition.name,
+                    country,
+                    detail: String(
+                        error.message || error
+                    ).slice(0, 1000)
+                };
+
+                if (error.fixtureUnavailable) {
+                    blockers.push(record);
+                } else {
+                    failures.push(record);
+                }
+
+                console.log(
+                    "QA14_T02_FIXTURE " +
+                    JSON.stringify(record)
+                );
+
+            } finally {
+
+                if (fixture) {
+                    await fixture.context.close();
+                }
+            }
+        }
+    }
+
+    const summary = {
+        environment: "DEV",
+        case: "ADM-R009-T02",
+        plans: plans.map(p => p.name),
+        countries,
+        expectedTenants:
+            plans.length * countries.length,
+        passedAssertions: evidence.length,
+        failedAssertions: failures.length,
+        blockedFixtures: blockers.length,
+        evidence,
+        failures,
+        blockers
+    };
+
+    await mkdir("qa14-results", {
+        recursive: true
+    });
+
+    await writeFile(
+        "qa14-results/T02-evidence.json",
+        JSON.stringify(summary, null, 2)
+    );
+
+    console.log(
+        "QA14_T02_SUMMARY " +
+        JSON.stringify(summary)
+    );
+
+    if (failures.length > 0) {
 
         return {
-            status: "Partial",
+            status: "Failed",
             detail:
-                "Scale package access and six channel options " +
-                "verified. Launch, Momentum, APEX and multiple " +
-                "region entitlement enforcement still require " +
-                "independent live tenant fixtures."
+                `${failures.length} eligibility assertions ` +
+                `or fixtures failed; ` +
+                `${blockers.length} fixtures blocked. ` +
+                "See T02-evidence.json."
         };
-    });
+    }
+
+    if (blockers.length > 0) {
+
+        return {
+            status: "Blocked",
+            detail:
+                `${blockers.length} DEV plan fixtures ` +
+                "could not be activated. " +
+                "See T02-evidence.json."
+        };
+    }
+
+    assert.equal(
+        evidence.length,
+        plans.length * countries.length * 9,
+        "Not all expected T02 assertions executed"
+    );
+
+    return {
+        status: "Passed",
+        detail:
+            `All four plans across ${countries.length} ` +
+            `regions verified using independent DEV tenants. ` +
+            `${evidence.length} acceptance checks passed. ` +
+            "Package limits, sidebar, cards, dropdown, " +
+            "custom channel permissions, regional restrictions " +
+            "and persisted grants verified."
+    };
+});
 
     /* =================================================
        T03 — OAuth authorization and revocation
@@ -835,104 +1571,103 @@ async function runCommonCases(page, token) {
 
     await qa14Case("C01", async () => {
 
-        const errors = [];
-        const onError = error => errors.push(error.message);
+    const { themes } = await import(
+        "../src/themes.js"
+    );
 
-        page.on("pageerror", onError);
+    assert.equal(themes.length, 25);
 
-        try {
+    const errors = [];
+    const evidence = [];
 
-            await qa14OpenWorkspace(page);
+    const onError = error =>
+        errors.push(error.message);
 
-            const widths = [360, 768, 1280, 1920];
+    page.on("pageerror", onError);
 
-            for (const width of widths) {
-                await qa14CheckLayout(page, width);
+    const widths = [360, 768, 1280, 1920];
+
+    const operationsPath =
+        "/admin/marketplace-operations-review";
+
+    const original = await qa14Read(
+        token,
+        operationsPath
+    );
+
+    const reference =
+        "QA14-C01-" +
+        randomBytes(4).toString("hex");
+
+    const populated = {
+        ...structuredClone(original),
+        executionHistory: [
+            {
+                channel: "amazon",
+                type: "Order synchronization",
+                status: "Review",
+                reference,
+                at: new Date().toISOString(),
+                error: "QA14 controlled rendering fixture",
+                verified: false
             }
+        ]
+    };
 
-            await page.setViewportSize({
-                width: 1280,
-                height: 900
-            });
+    const pattern =
+        "**/api/admin/marketplace-operations-review*";
 
-            const directory = page.locator(
-                ".bzChannelDirectory"
-            );
+    let fixtureHits = 0;
 
-            assert.equal(
-                await directory.locator(
-                    ".bzChannelCard"
-                ).count(),
-                6
-            );
+    const handler = async route => {
 
-            for (const name of [
-                "Add Channel",
-                "Refresh"
-            ]) {
-                assert.ok(
-                    await directory.getByRole("button", {
-                        name,
-                        exact: true
-                    }).isVisible()
-                );
-            }
-
-            await qa14CheckKeyboard(page);
-
-            assert.deepEqual(
-                errors, [],
-                "Marketplace JavaScript errors"
-            );
-
-            await page.screenshot({
-                path: "qa14-results/C01-desktop.png",
-                fullPage: true
-            });
-
-
-const { themes } = await import("../src/themes.js");
-
-assert.equal(themes.length, 25);
-
-for (const theme of themes) {
-
-    await page.evaluate(vars => {
-
-        for (const [key, value] of Object.entries(vars)) {
-            document.documentElement.style.setProperty(
-                "--" + key,
-                value
-            );
+        if (route.request().method() !== "GET") {
+            return route.continue();
         }
 
-    }, theme.vars);
+        fixtureHits++;
 
-    for (const width of [360, 768, 1280, 1920]) {
+        await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify(populated)
+        });
+    };
 
-        await qa14CheckLayout(page, width);
+    async function checkTables(requirePopulated) {
 
-        const tableIssues = await page.evaluate(() => {
+        const result = await page.evaluate(() => {
 
             const issues = [];
+            let tables = 0;
+            let populatedRows = 0;
 
-            const tables = document.querySelectorAll(
+            for (const table of document.querySelectorAll(
                 ".bzCommerceWorkspace table"
-            );
-
-            for (const table of tables) {
+            )) {
 
                 if (!table.getClientRects().length) {
                     continue;
                 }
 
+                tables++;
+
                 const headers = [
                     ...table.querySelectorAll("thead th")
                 ];
 
+                if (!headers.length) {
+                    issues.push("Missing table headers");
+                    continue;
+                }
+
                 for (const row of table.querySelectorAll(
                     "tbody tr"
                 )) {
+
+                    if (!row.getClientRects().length) {
+                        continue;
+                    }
 
                     const cells = [...row.cells];
 
@@ -943,14 +1678,18 @@ for (const theme of themes) {
                         continue;
                     }
 
+                    populatedRows++;
+
                     if (cells.length !== headers.length) {
-                        issues.push("Column count mismatch");
+                        issues.push(
+                            "Table column count mismatch"
+                        );
                         continue;
                     }
 
-                    cells.forEach((cell, i) => {
+                    cells.forEach((cell, index) => {
 
-                        const h = headers[i]
+                        const h = headers[index]
                             .getBoundingClientRect();
 
                         const c = cell
@@ -961,50 +1700,313 @@ for (const theme of themes) {
                             Math.abs(h.width - c.width) > 3
                         ) {
                             issues.push(
-                                "Misaligned column " + i
+                                `Misaligned column ${index}`
                             );
                         }
                     });
                 }
             }
 
-            return issues;
+            return {
+                issues,
+                tables,
+                populatedRows
+            };
+        });
+
+        assert.ok(
+            result.tables > 0,
+            "No visible tables were tested"
+        );
+
+        assert.deepEqual(
+            result.issues,
+            [],
+            "Table alignment failure"
+        );
+
+        if (requirePopulated) {
+
+            assert.ok(
+                result.populatedRows > 0,
+                "Populated table fixture was not rendered"
+            );
+        }
+
+        return result;
+    }
+
+    async function checkAccessibleControls() {
+
+        const invalid = await page.evaluate(() => {
+
+            const root = document.querySelector(
+                ".bzCommerceWorkspace"
+            );
+
+            return [
+                ...root.querySelectorAll(
+                    "button,input,select,textarea"
+                )
+            ].filter(el => {
+
+                if (!el.getClientRects().length) {
+                    return false;
+                }
+
+                const name =
+                    el.getAttribute("aria-label") ||
+                    el.getAttribute("aria-labelledby") ||
+                    el.textContent?.trim() ||
+                    [...(el.labels || [])]
+                        .map(label => label.textContent)
+                        .join(" ") ||
+                    el.getAttribute("title");
+
+                return !String(name || "").trim();
+
+            }).map(el => ({
+                tag: el.tagName,
+                type: el.getAttribute("type")
+            }));
         });
 
         assert.deepEqual(
-            tableIssues,
+            invalid,
             [],
-            `${theme.name}: ${width}px alignment failure`
-        );
-
-        console.log(
-            `QA14_C01 ${theme.id} ${width}px verified`
+            "Visible controls missing accessible labels"
         );
     }
-}
 
-await page.reload();
-await qa14OpenWorkspace(page);
+    async function openOperations() {
 
+        await qa14OpenWorkspace(page);
 
-            return {
-                status: "Partial",
-                detail:
-                    "Four responsive widths, six channel cards, " +
-                    "controls, keyboard focus and page errors checked. " +
-                    "Full theme and populated table alignment audit pending."
-            };
+        await page.getByRole("button", {
+            name: "Operations & recovery",
+            exact: true
+        }).click();
+
+        await page.getByRole("heading", {
+            name: "Marketplace operations & recovery",
+            exact: true
+        }).waitFor({
+            timeout: 30000
+        });
+    }
+
+    try {
+
+        await qa14OpenWorkspace(page);
+
+        await openOperations();
+
+        // Actual empty-state layout.
+        await checkTables(false);
+
+        // Controlled populated-state rendering.
+        await page.route(pattern, handler);
+
+        const refresh = page.waitForResponse(r =>
+            new URL(r.url()).pathname ===
+                "/api/admin/marketplace-operations-review" &&
+            r.request().method() === "GET"
+        );
+
+        await page.getByRole("button", {
+            name: "Refresh operations",
+            exact: true
+        }).click();
+
+        assert.equal((await refresh).status(), 200);
+
+        await page.getByText(
+            "QA14 controlled rendering fixture",
+            { exact: true }
+        ).first().waitFor({
+            timeout: 30000
+        });
+
+        assert.ok(fixtureHits > 0);
+
+        await checkTables(true);
+
+        // Discover the actual theme selector by its options.
+        const themeIds = themes.map(t => t.id);
+
+        const selects = page.locator("select");
+
+        let themeSelector = null;
+
+        for (
+            let index = 0;
+            index < await selects.count();
+            index++
+        ) {
+
+            const candidate = selects.nth(index);
+
+            const values = await candidate
+                .locator("option")
+                .evaluateAll(options =>
+                    options.map(o => o.value)
+                );
+
+            if (
+                themeIds.every(id => values.includes(id))
+            ) {
+                themeSelector = candidate;
+                break;
+            }
+        }
+
+        assert.ok(
+            themeSelector,
+            "Actual application theme selector not found"
+        );
+
+        const initialTheme =
+            await themeSelector.inputValue();
+
+        try {
+
+            for (const theme of themes) {
+
+                await page.setViewportSize({
+                    width: 1280,
+                    height: 900
+                });
+
+                await themeSelector.selectOption(
+                    theme.id
+                );
+
+                assert.equal(
+                    await themeSelector.inputValue(),
+                    theme.id
+                );
+
+                await page.waitForFunction(
+                    vars => Object.entries(vars).every(
+                        ([key, value]) =>
+                            getComputedStyle(
+                                document.documentElement
+                            ).getPropertyValue(
+                                "--" + key
+                            ).trim() === String(value).trim()
+                    ),
+                    theme.vars,
+                    { timeout: 10000 }
+                );
+
+                for (const width of widths) {
+
+                    await qa14CheckLayout(
+                        page,
+                        width
+                    );
+
+                    const tables =
+                        await checkTables(true);
+
+                    await checkAccessibleControls();
+
+                    evidence.push({
+                        theme: theme.id,
+                        width,
+                        tables: tables.tables,
+                        rows: tables.populatedRows
+                    });
+
+                    console.log(
+                        "QA14_C01_VECTOR " +
+                        JSON.stringify(evidence.at(-1))
+                    );
+                }
+            }
 
         } finally {
-
-            page.off("pageerror", onError);
 
             await page.setViewportSize({
                 width: 1280,
                 height: 900
             });
+
+            await themeSelector.selectOption(
+                initialTheme
+            );
         }
-    });
+
+        assert.equal(
+            evidence.length,
+            themes.length * widths.length
+        );
+
+        await qa14CheckKeyboard(page);
+
+        const feedButton = page.getByRole("button", {
+            name: "Download product feed",
+            exact: true
+        });
+
+        await feedButton.focus();
+
+        const download =
+            page.waitForEvent("download");
+
+        await page.keyboard.press("Enter");
+
+        const exported = await download;
+
+        assert.match(
+            exported.suggestedFilename(),
+            /product-feed\.tsv$/
+        );
+
+        assert.deepEqual(errors, []);
+
+        await page.screenshot({
+            path: "qa14-results/C01-complete.png",
+            fullPage: true
+        });
+
+        await writeFile(
+            "qa14-results/C01-evidence.json",
+            JSON.stringify(evidence, null, 2)
+        );
+
+        assert.deepEqual(
+            await qa14Read(token, operationsPath),
+            original,
+            "Rendering fixture changed persisted records"
+        );
+
+        return {
+            status: "Passed",
+            detail:
+                "100 actual theme/viewport combinations, " +
+                "controlled populated-table rendering, " +
+                "column alignment, accessible controls, " +
+                "keyboard export and JavaScript error checks passed."
+        };
+
+    } finally {
+
+        await page.unroute(pattern, handler);
+
+        page.off("pageerror", onError);
+
+        await page.setViewportSize({
+            width: 1280,
+            height: 900
+        });
+
+        await page.reload();
+        await qa14OpenWorkspace(page);
+    }
+});
+
+
 
     /* =================================================
        C02 — Authentication and access control
@@ -1012,85 +2014,319 @@ await qa14OpenWorkspace(page);
 
     await qa14Case("C02", async () => {
 
-        const paths = [
-            "/admin/package-access",
+    const paths = [
+        "/admin/marketplaces",
+        "/admin/marketplace-oauth",
+        "/admin/marketplace-read",
+        "/admin/channel-orders",
+        "/admin/google-merchant"
+    ];
+
+    const ownerSettings = await qa14Read(
+        token,
+        "/admin/settings"
+    );
+
+    const ownerSlug = ownerSettings.brand.slug;
+
+    const snapshots = {};
+
+    for (const path of paths) {
+
+        snapshots[path] =
+            await qa14Read(token, path);
+
+        for (const invalidToken of [
+            "",
+            "qa14-invalid-token"
+        ]) {
+
+            const denied = await qa14Request(
+                invalidToken,
+                path
+            );
+
+            assert.ok(
+                [401, 403].includes(denied.status),
+                `${path}: unauthorized read accepted`
+            );
+        }
+    }
+
+    // Scale cannot create custom channels.
+    await qa14RequireStatus(
+        token,
+        "/admin/channel-requests",
+        "GET",
+        undefined,
+        [403]
+    );
+
+    const forbiddenMutation = {
+        action: "add",
+        name: "QA14 Unauthorized Channel",
+        website: "https://example.com",
+        mode: "manual",
+        capabilities: ["product feed"]
+    };
+
+    for (const invalidToken of [
+        "",
+        "qa14-invalid-token",
+        token
+    ]) {
+
+        await qa14RequireStatus(
+            invalidToken,
             "/admin/channel-requests",
-            "/admin/marketplaces",
-            "/admin/marketplace-oauth",
-            "/admin/marketplace-read",
-            "/admin/channel-orders"
-        ];
+            "PUT",
+            forbiddenMutation,
+            [401, 403]
+        );
+    }
+
+    let other;
+    let staff;
+
+    try {
+
+        other = await qa14IndependentTenant(
+            "Scale",
+            "PK"
+        );
+
+        assert.notEqual(
+            other.slug,
+            ownerSlug
+        );
+
+        const otherSettings = await qa14Read(
+            other.token,
+            "/admin/settings"
+        );
+
+        assert.equal(
+            otherSettings.brand.slug,
+            other.slug
+        );
+
+        // Persist a unique tenant-specific product.
+        const uniqueName =
+            "QA14-C02-Isolation-" +
+            randomBytes(5).toString("hex");
+
+        const product = await qa14CreateProduct(
+            other.token,
+            {
+                name: uniqueName,
+                description: "Tenant isolation fixture",
+                stock: 1,
+                price: 100,
+                published: true
+            }
+        );
+
+        assert.ok(product.id);
+
+        const ownProducts = await qa14Read(
+            token,
+            "/admin/products"
+        );
+
+        assert.ok(
+            !ownProducts.some(
+                p => p.name === uniqueName
+            ),
+            "Cross-tenant product disclosure"
+        );
+
+        const spoofedProducts = await qa14Read(
+            token,
+            "/admin/products?store=" +
+                encodeURIComponent(other.slug)
+        );
+
+        assert.ok(
+            !spoofedProducts.some(
+                p => p.name === uniqueName
+            ),
+            "Cross-tenant query parameter bypass"
+        );
+
+        const spoofedSettings = await qa14Read(
+            token,
+            "/admin/settings?store=" +
+                encodeURIComponent(other.slug)
+        );
+
+        assert.equal(
+            spoofedSettings.brand.slug,
+            ownerSlug
+        );
 
         for (const path of paths) {
 
-            const authorized = await qa14Request(
-                token, path
+            const spoofed = await qa14Read(
+                token,
+                path + "?store=" +
+                    encodeURIComponent(other.slug)
             );
 
-            assert.equal(
-                authorized.status, path === "/admin/channel-requests" ? 403 : 200,
-                `Authorized access failed: ${path}\n` +
-                `Response: ${authorized.status !== 200
-                ? await authorized.text()
-                : "OK"}`
+            assert.deepEqual(
+                spoofed,
+                snapshots[path],
+                `${path}: tenant scope changed`
             );
+        }
 
-            for (const invalidToken of [
+        staff = await qa14CreateRestrictedStaff(
+            token
+        );
+
+        const staffInfo = await qa14Read(
+            staff.token,
+            "/admin/settings"
+        );
+
+        assert.equal(
+            staffInfo.brand.slug,
+            ownerSlug
+        );
+
+        assert.deepEqual(
+            staffInfo.principal.permissions,
+            ["catalog.read"]
+        );
+
+        // Restricted staff must not read commerce data.
+        for (const path of paths) {
+
+            await qa14RequireStatus(
+                staff.token,
+                path,
+                "GET",
+                undefined,
+                [403]
+            );
+        }
+
+        const restrictedWrites = [
+            {
+                path: "/admin/channel-requests",
+                method: "PUT",
+                body: forbiddenMutation
+            },
+            {
+                path: "/admin/marketplace-oauth",
+                method: "POST",
+                body: {
+                    action: "disconnect",
+                    channel: "ebay",
+                    confirm: true
+                }
+            },
+            {
+                path: "/admin/marketplaces",
+                method: "PUT",
+                body: {
+                    channel: "ebay",
+                    clear: true
+                }
+            },
+            {
+                path: "/admin/marketplace-read",
+                method: "PUT",
+                body: {
+                    channel: "amazon",
+                    clear: true
+                }
+            }
+        ];
+
+        for (const vector of restrictedWrites) {
+
+            for (const deniedToken of [
                 "",
-                "qa14-invalid-token"
+                "qa14-invalid-token",
+                staff.token
             ]) {
 
-                const denied = await qa14Request(
-                    invalidToken, path
-                );
-
-                assert.ok(
-                    [401, 403].includes(denied.status),
-                    `Unauthorized access: ${path}, ` +
-                    `HTTP ${denied.status}`
+                await qa14RequireStatus(
+                    deniedToken,
+                    vector.path,
+                    vector.method,
+                    vector.body,
+                    [401, 403]
                 );
             }
         }
 
-        const before = await qa14Read(
-            token, "/admin/channel-orders"
-        );
+        // Verify revocation against the real staff token.
+        await staff.revoke();
 
-        const deniedMutation = await qa14Request(
-            "",
-            "/admin/channel-requests",
-            "PUT",
-            {
-                action: "add",
-                name: "QA14 Unauthorized Channel",
-                website: "https://example.com",
-                mode: "manual",
-                capabilities: ["product feed"]
-            }
+        for (const path of [
+            "/admin/settings",
+            ...paths
+        ]) {
+
+            await qa14RequireStatus(
+                staff.token,
+                path,
+                "GET",
+                undefined,
+                [401, 403]
+            );
+        }
+
+        for (const path of paths) {
+
+            assert.deepEqual(
+                await qa14Read(token, path),
+                snapshots[path],
+                `${path}: unauthorized operation changed state`
+            );
+        }
+
+        const otherProducts = await qa14Read(
+            other.token,
+            "/admin/products"
         );
 
         assert.ok(
-            [401, 403].includes(deniedMutation.status)
-        );
-
-        const after = await qa14Read(
-            token, "/admin/channel-orders"
+            otherProducts.some(
+                p => p.id === product.id
+            ),
+            "Independent tenant fixture disappeared"
         );
 
         assert.deepEqual(
-            after.orders,
-            before.orders,
-            "Unauthorized mutation changed channel records"
+            await qa14Read(token, "/admin/products"),
+            ownProducts,
+            "Owner catalog changed during access testing"
         );
 
         return {
-            status: "Partial",
+            status: "Passed",
             detail:
-                "Six authorized and unauthorized API routes " +
-                "checked; unauthorized mutation rejected. " +
-                "Restricted staff and cross-tenant fixtures pending."
+                "Authorized owner, anonymous and invalid tokens, " +
+                "real restricted staff, revoked staff session, " +
+                "independent tenant isolation, query spoofing " +
+                "and unauthorized mutations verified."
         };
-    });
+
+    } finally {
+
+        if (staff) {
+
+            await staff.revoke();
+            await staff.context.close();
+        }
+
+        if (other) {
+            await other.context.close();
+        }
+    }
+});
 
     /* =================================================
        C03 — Empty state, reload and failed-read recovery
@@ -1197,16 +2433,9 @@ await qa14OpenWorkspace(page);
             "Read recovery changed persisted channel records"
         );
 
-        return {
-            status: "Partial",
-            detail:
-                "Empty fixture, reload, controlled HTTP 503, " +
-                "successful retry and persisted state checked. " +
-                "Failed-write and explicit error-message audit pending."
-        };
+        return {status: "Partial", detail: "Empty state and read recovery verified; failed-write and duplicate mutation coverage pending."};
     });
 }
-
 
 /* =====================================================
    QA14-A — Extended Test Cases
@@ -1674,14 +2903,312 @@ for (const invalidToken of invalidTokens) {
     );
 }
 
-        return {
-            status: "Partial",
-            detail:
-                "Stock 0/1/10, invalid price boundaries, empty " +
-                "catalog, future publication and HTTPS enforcement " +
-                "verified against source. Live package channel limits " +
-                "and expired/revoked token boundaries pending."
-        };
+        const livePlans = [
+    {
+        name: "Launch",
+        limit: 1,
+        custom: false
+    },
+    {
+        name: "Momentum",
+        limit: 3,
+        custom: false
+    },
+    {
+        name: "Scale",
+        limit: 6,
+        custom: false
+    },
+    {
+        name: "Apex",
+        limit: 6,
+        custom: true
+    }
+];
+
+const liveEvidence = [];
+
+const blockedFixtures = [];
+
+for (const definition of livePlans) {
+
+    let fixture;
+
+    try {
+
+        fixture = await qa14IndependentTenant(
+            definition.name,
+            "PK"
+        );
+
+    } catch (error) {
+
+        blockedFixtures.push({
+            plan: definition.name,
+            detail: String(error.message)
+        });
+
+        continue;
+    }
+
+    try {
+
+        const access = await qa14Read(
+            fixture.token,
+            "/admin/package-access"
+        );
+
+        const enabled = builtinChannels.filter(
+            channel =>
+                access[
+                    "navigation.channel-" + channel
+                ] === true
+        );
+
+        assert.equal(
+            enabled.length,
+            definition.limit,
+            `${definition.name}: live channel limit`
+        );
+
+        await qa14RequireStatus(
+            fixture.token,
+            "/admin/channel-requests",
+            "GET",
+            undefined,
+            [definition.custom ? 200 : 403]
+        );
+
+        for (const requested of new Set([
+            0,
+            1,
+            definition.limit,
+            definition.limit + 1
+        ])) {
+
+            const grantRows = builtinChannels.map(
+                (channel, index) => ({
+                    plan: definition.name,
+                    feature:
+                        "navigation.channel-" + channel,
+                    enabled: index < requested ? 1 : 0
+                })
+            );
+
+            const grants = packageGrants(
+                grantRows,
+                definition.name
+            );
+
+            const count = builtinChannels.filter(
+                channel =>
+                    grants[
+                        "navigation.channel-" + channel
+                    ] === true
+            ).length;
+
+            assert.equal(
+                count,
+                Math.min(
+                    requested,
+                    definition.limit,
+                    builtinChannels.length
+                )
+            );
+
+            liveEvidence.push({
+                plan: definition.name,
+                requested,
+                actual: count,
+                liveDefaultLimit: enabled.length
+            });
+        }
+
+    } finally {
+
+        await fixture.context.close();
+    }
+}
+
+// Actual persisted stock boundaries.
+const stockFixtures = [];
+
+for (const stock of [0, 1, 10]) {
+
+    const product = await qa14CreateProduct(
+        token,
+        {
+            name:
+                "QA14-X03-Stock-" +
+                stock + "-" +
+                randomBytes(4).toString("hex"),
+            description: "Stock boundary fixture",
+            price: 100,
+            stock,
+            published: true,
+            variants: []
+        }
+    );
+
+    assert.equal(
+        product.stock,
+        stock
+    );
+
+    stockFixtures.push({
+        id: String(product.id),
+        stock
+    });
+}
+
+await page.reload();
+await qa14OpenWorkspace(page);
+
+const stockFeed =
+    await qa14DownloadFeed(page);
+
+const stockRows = stockFeed
+    .trimEnd()
+    .split(/\r?\n/)
+    .slice(1)
+    .map(line => line.split("\t"));
+
+for (const fixture of stockFixtures) {
+
+    const row = stockRows.find(
+        fields => fields[0] === fixture.id
+    );
+
+    assert.ok(
+        row,
+        `Stock fixture ${fixture.id} missing from feed`
+    );
+
+    assert.equal(
+        row[5],
+        fixture.stock === 0
+            ? "out_of_stock"
+            : "in_stock"
+    );
+}
+
+// Real staff session revocation.
+const restricted = await qa14CreateRestrictedStaff(
+    token
+);
+
+try {
+
+    const validSession = await qa14Request(
+        restricted.token,
+        "/admin/settings"
+    );
+
+    assert.equal(validSession.status, 200);
+
+    await restricted.revoke();
+
+    for (const path of [
+        "/admin/settings",
+        "/admin/marketplace-oauth",
+        "/admin/marketplaces"
+    ]) {
+
+        await qa14RequireStatus(
+            restricted.token,
+            path,
+            "GET",
+            undefined,
+            [401, 403]
+        );
+    }
+
+} finally {
+
+    await restricted.revoke();
+    await restricted.context.close();
+}
+
+// Genuine expired token supplied by an approved
+// DEV authentication fixture.
+const expiredToken =
+    process.env.QA14_DEV_EXPIRED_TOKEN;
+
+if (expiredToken) {
+
+    const parts = expiredToken.split(".");
+
+    assert.equal(
+        parts.length,
+        3,
+        "Expired token must be a JWT"
+    );
+
+    const claims = JSON.parse(
+        Buffer.from(
+            parts[1],
+            "base64url"
+        ).toString("utf8")
+    );
+
+    assert.ok(
+        Number.isFinite(claims.exp) &&
+        claims.exp < Math.floor(Date.now() / 1000),
+        "Supplied token has not expired"
+    );
+
+    await qa14RequireStatus(
+        expiredToken,
+        "/admin/settings",
+        "GET",
+        undefined,
+        [401, 403]
+    );
+
+    await qa14RequireStatus(
+        expiredToken,
+        "/admin/marketplace-oauth",
+        "GET",
+        undefined,
+        [401, 403]
+    );
+}
+
+await writeFile(
+    "qa14-results/X03-evidence.json",
+    JSON.stringify({
+        liveEvidence,
+        blockedFixtures,
+        stockFixtures,
+        revokedStaffVerified: true,
+        expiredTokenVerified: Boolean(expiredToken)
+    }, null, 2)
+);
+
+if (
+    blockedFixtures.length > 0 ||
+    !expiredToken
+) {
+
+    return {
+        status: "Blocked",
+        detail:
+            `${blockedFixtures.length} plan fixtures unavailable. ` +
+            (
+                expiredToken
+                    ? ""
+                    : "Genuine expired DEV token fixture required."
+            )
+    };
+}
+
+return {
+    status: "Passed",
+    detail:
+        "Source boundary vectors, live plan defaults, " +
+        "persisted stock 0/1/10, feed availability, " +
+        "real staff revocation and expired token rejection verified."
+};
     });
 
     /* =================================================
@@ -1942,14 +3469,445 @@ for (const invalidToken of invalidTokens) {
             "Failure recovery changed channel records"
         );
 
-        return {
-            status: "Partial",
-            detail:
-                "HTTP 409/429/503, delayed response, simulated " +
-                "network disconnect and successful retries checked. " +
-                "Actual timeout, failed-write recovery and duplicate " +
-                "mutation protection pending."
+        // =================================================
+// X05 — Timeout and failed-write recovery
+// =================================================
+
+const timeoutPattern =
+    "**/api/admin/marketplaces*";
+
+const refreshButton = page.locator(
+    ".bzChannelDirectory"
+).getByRole("button", {
+    name: "Refresh",
+    exact: true
+});
+
+let timeoutHits = 0;
+
+const timeoutHandler = async route => {
+
+    if (route.request().method() !== "GET") {
+        return route.continue();
+    }
+
+    timeoutHits++;
+
+    await route.abort("timedout");
+};
+
+await page.route(
+    timeoutPattern,
+    timeoutHandler
+);
+
+try {
+
+    const failedRequest = page.waitForEvent(
+        "requestfailed",
+        {
+            predicate: request =>
+                new URL(request.url()).pathname ===
+                    "/api/admin/marketplaces",
+            timeout: 30000
+        }
+    );
+
+    await refreshButton.click();
+
+    const failed = await failedRequest;
+
+    assert.match(
+        failed.failure()?.errorText || "",
+        /TIMED_OUT|TIMEOUT/i
+    );
+
+    assert.ok(timeoutHits > 0);
+
+    await waitUntilEnabled();
+
+} finally {
+
+    await page.unroute(
+        timeoutPattern,
+        timeoutHandler
+    );
+}
+
+const timeoutRecovery =
+    await qa14RefreshDirectory(page);
+
+assert.equal(
+    timeoutRecovery.status(),
+    200
+);
+
+await waitUntilEnabled();
+
+// Independent APEX tenant required for actual writes.
+let writeFixture;
+
+try {
+
+    writeFixture = await qa14IndependentTenant(
+        "Apex",
+        "PK"
+    );
+
+} catch (error) {
+
+    return {
+        status: "Blocked",
+        detail:
+            "Read recovery verified; APEX DEV write fixture " +
+            "unavailable: " + String(error.message)
+    };
+}
+
+try {
+
+    const p = writeFixture.page;
+
+    const writeToken = writeFixture.token;
+
+    const path = "/admin/channel-requests";
+
+    const writePattern =
+        "**/api/admin/channel-requests*";
+
+    await qa14OpenWorkspace(p);
+
+    const directory = p.locator(
+        ".bzChannelDirectory"
+    );
+
+    const initial = await qa14Read(
+        writeToken,
+        path
+    );
+
+    const writeEvidence = [];
+
+    for (const failureMode of [
+        409,
+        429,
+        503,
+        "timedout",
+        "internetdisconnected"
+    ]) {
+
+        const channelName =
+            "QA14-X05-" +
+            failureMode + "-" +
+            randomBytes(4).toString("hex");
+
+        await directory.getByRole("button", {
+            name: "Add Channel",
+            exact: true
+        }).click();
+
+        await directory.getByRole("button", {
+            name: "Other / custom channel",
+            exact: true
+        }).click();
+
+        await directory.getByLabel(
+            "Channel name"
+        ).fill(channelName);
+
+        await directory.getByLabel(
+            "Official website"
+        ).fill("https://example.com");
+
+        await directory.getByLabel(
+            "Setup type"
+        ).selectOption("manual");
+
+        const submit = directory.getByRole(
+            "button",
+            {
+                name: "Add manual channel",
+                exact: true
+            }
+        );
+
+        let hits = 0;
+
+        const beforeWrite = await qa14Read(
+            writeToken,
+            path
+        );
+
+        const handler = async route => {
+
+            if (route.request().method() !== "PUT") {
+                return route.continue();
+            }
+
+            hits++;
+
+            if (typeof failureMode === "number") {
+
+                return route.fulfill({
+                    status: failureMode,
+                    contentType: "application/json",
+                    body: JSON.stringify({
+                        error:
+                            "QA14 controlled write failure " +
+                            failureMode
+                    })
+                });
+            }
+
+            return route.abort(failureMode);
         };
+
+        await p.route(
+            writePattern,
+            handler
+        );
+
+        try {
+
+            const failed =
+                typeof failureMode === "number"
+
+                    ? p.waitForResponse(r =>
+                        new URL(r.url()).pathname ===
+                            "/api" + path &&
+                        r.request().method() === "PUT"
+                    )
+
+                    : p.waitForEvent(
+                        "requestfailed",
+                        {
+                            predicate: r =>
+                                new URL(r.url()).pathname ===
+                                    "/api" + path &&
+                                r.method() === "PUT"
+                        }
+                    );
+
+            await submit.click();
+
+            const result = await failed;
+
+            if (typeof failureMode === "number") {
+
+                assert.equal(
+                    result.status(),
+                    failureMode
+                );
+            }
+
+            assert.equal(
+                hits,
+                1,
+                "Unexpected duplicate failed write"
+            );
+
+            await p.waitForFunction(() => {
+
+                const root = document.querySelector(
+                    ".bzChannelDirectory"
+                );
+
+                return [...root.querySelectorAll("button")]
+                    .some(button =>
+                        button.textContent.trim() ===
+                            "Add manual channel" &&
+                        !button.disabled
+                    );
+            }, undefined, {
+                timeout: 45000
+            });
+
+            assert.equal(
+                await directory.getByText(
+                    "Manual channel added.",
+                    { exact: true }
+                ).count(),
+                0,
+                "Failed write displayed false success"
+            );
+
+            assert.deepEqual(
+                await qa14Read(writeToken, path),
+                beforeWrite,
+                "Failed write changed persisted records"
+            );
+
+        } finally {
+
+            await p.unroute(
+                writePattern,
+                handler
+            );
+        }
+
+        // Retry against the real DEV API.
+        let successfulWrites = 0;
+
+        const observe = request => {
+
+            if (
+                new URL(request.url()).pathname ===
+                    "/api" + path &&
+                request.method() === "PUT"
+            ) {
+                successfulWrites++;
+            }
+        };
+
+        p.on("request", observe);
+
+        try {
+
+            const success = p.waitForResponse(r =>
+                new URL(r.url()).pathname ===
+                    "/api" + path &&
+                r.request().method() === "PUT"
+            );
+
+            // Rapid repeated click stress.
+            await submit.evaluate(button => {
+
+                button.click();
+                button.click();
+                button.click();
+            });
+
+            const response = await success;
+
+            assert.ok(
+                [200, 201].includes(response.status())
+            );
+
+            await directory.getByText(
+                "Manual channel added.",
+                { exact: true }
+            ).waitFor({
+                timeout: 30000
+            });
+
+            const persisted = await qa14Read(
+                writeToken,
+                path
+            );
+
+            const matching = persisted.rows.filter(
+                row =>
+                    row.name === channelName &&
+                    row.status !== "Withdrawn"
+            );
+
+            assert.equal(
+                matching.length,
+                1,
+                "Retry created duplicate records"
+            );
+
+            assert.equal(
+                successfulWrites,
+                1,
+                "Rapid clicks produced duplicate requests"
+            );
+
+            const created = matching[0];
+
+            await p.reload();
+            await qa14OpenWorkspace(p);
+
+            const reloaded = await qa14Read(
+                writeToken,
+                path
+            );
+
+            assert.equal(
+                reloaded.rows.filter(
+                    row => row.id === created.id
+                ).length,
+                1
+            );
+
+            // Remove only the isolated test record.
+            await qa14RequireStatus(
+                writeToken,
+                path,
+                "PUT",
+                {
+                    action: "withdraw",
+                    id: created.id
+                },
+                [200]
+            );
+
+            const cleaned = await qa14Read(
+                writeToken,
+                path
+            );
+
+            assert.ok(
+                !cleaned.rows.some(
+                    row =>
+                        row.id === created.id &&
+                        row.status !== "Withdrawn"
+                ),
+                "Test record cleanup failed"
+            );
+
+            writeEvidence.push({
+                failureMode,
+                failedRequests: hits,
+                successfulWrites,
+                persistedRecords: matching.length,
+                recovered: true
+            });
+
+        } finally {
+
+            p.off("request", observe);
+        }
+    }
+
+    const finalState = await qa14Read(
+        writeToken,
+        path
+    );
+
+    const active = data => data.rows.filter(
+        row => row.status !== "Withdrawn"
+    );
+
+    assert.deepEqual(
+        active(finalState),
+        active(initial),
+        "Active records changed after cleanup"
+    );
+
+    assert.equal(
+        writeEvidence.length,
+        5
+    );
+
+    await writeFile(
+        "qa14-results/X05-write-evidence.json",
+        JSON.stringify(writeEvidence, null, 2)
+    );
+
+    return {
+        status: "Passed",
+        detail:
+            "HTTP 409/429/503, delayed read, simulated " +
+            "network timeout, offline recovery, five " +
+            "failed-write vectors, successful real DEV retries, " +
+            "rapid-click duplicate prevention and persistence verified."
+    };
+
+} finally {
+
+    await writeFixture.context.close();
+}
     });
 
     /* =================================================
@@ -2124,6 +4082,350 @@ function qa14ParseTSV(tsv) {
     const keys=header.split("\t");
     assert.deepEqual(keys,["id","title","description","link","image_link","availability","price"]);
     return lines.map(line=>{const fields=line.split("\t");assert.equal(fields.length,keys.length);return Object.fromEntries(keys.map((k,i)=>[k,fields[i]]));});
+}
+
+async function qa14RequireStatus(
+    token, path, method, body, expected
+) {
+    const response = await qa14Request(
+        token, path, method, body
+    );
+
+    const text = await response.text();
+
+    assert.ok(
+        expected.includes(response.status),
+        `${method} ${path}: expected ${expected.join("/")}, ` +
+        `received ${response.status}: ${text.slice(0, 500)}`
+    );
+
+    return text ? JSON.parse(text) : null;
+}
+
+async function qa14IndependentTenant(
+    plan = "Scale",
+    country = "PK"
+) {
+    assert.equal(
+        BASE,
+        "https://storeengine-dev-web.pages.dev"
+    );
+
+    const tenantSlug =
+        "qa14-extra-" +
+        randomBytes(8).toString("hex");
+
+    const tenantEmail =
+        tenantSlug + "@example.com";
+
+    const tenantPassword =
+        "Q!a9" + randomBytes(24).toString("hex");
+
+    const context = await browser.newContext({
+        viewport: {
+            width: 1280,
+            height: 900
+        },
+        acceptDownloads: true,
+        reducedMotion: "reduce"
+    });
+
+    const p = await context.newPage();
+
+    try {
+
+        await p.route(
+            "**/api/admin/subscription-payments",
+            route =>
+                route.request().method() === "GET"
+                    ? route.continue()
+                    : route.abort()
+        );
+
+        await p.goto(BASE + "/admin.html");
+
+        await p.getByRole("button", {
+            name: /New here\? Create your store/
+        }).click();
+
+        await p.locator(
+            'select[name="businessCountry"]'
+        ).selectOption(country);
+
+        const fields = {
+            adminName: "QA14 Acceptance CI",
+            name: tenantSlug,
+            slug: tenantSlug,
+            email: tenantEmail,
+            password: tenantPassword
+        };
+
+        for (const [key, value] of Object.entries(fields)) {
+            await p.locator(
+                `input[name="${key}"]`
+            ).fill(value);
+        }
+
+        const signup = p.waitForResponse(r =>
+            new URL(r.url()).pathname ===
+                "/api/auth/signup" &&
+            r.request().method() === "POST"
+        );
+
+        await p.locator("form button.cta").click();
+
+        assert.equal((await signup).status(), 200);
+
+        await p.goto(BASE + "/admin.html");
+
+        await p.locator(
+            'input[name="email"]'
+        ).fill(tenantEmail);
+
+        await p.locator(
+            'input[name="password"]'
+        ).fill(tenantPassword);
+
+        const login = p.waitForResponse(r =>
+            new URL(r.url()).pathname ===
+                "/api/auth/admin/login" &&
+            r.request().method() === "POST"
+        );
+
+        await p.getByRole("button", {
+            name: "Sign in",
+            exact: true
+        }).click();
+
+        const response = await login;
+
+        assert.equal(response.status(), 200);
+
+        const tenantToken =
+            (await response.json()).token;
+
+        assert.ok(tenantToken);
+
+        await p.getByRole("heading", {
+            name: "Choose your Buildzy plan"
+        }).waitFor({ timeout: 60000 });
+
+        await qa14RequireStatus(
+            tenantToken,
+            "/admin/start-tier-trial",
+            "POST",
+            { name: plan },
+            [200]
+        );
+
+        await p.reload();
+
+        await p.getByRole("heading", {
+            name: "Admin dashboard",
+            exact: true
+        }).waitFor({ timeout: 60000 });
+
+        const settings = await qa14Read(
+            tenantToken,
+            "/admin/settings"
+        );
+
+        assert.equal(
+            settings.brand.slug,
+            tenantSlug
+        );
+
+        return {
+            page: p,
+            context,
+            token: tenantToken,
+            slug: tenantSlug,
+            email: tenantEmail,
+            password: tenantPassword,
+            plan,
+            country
+        };
+
+    } catch (error) {
+        await context.close();
+        throw error;
+    }
+}
+
+async function qa14CreateRestrictedStaff(ownerToken) {
+
+    const suffix =
+        randomBytes(5).toString("hex");
+
+    const roleName =
+        "QA14 Catalog Only " + suffix;
+
+    const staffEmail =
+        `qa14-staff-${suffix}@example.com`;
+
+    const staffPassword =
+        "Q!a9" + randomBytes(24).toString("hex");
+
+    const access = await qa14Read(
+        ownerToken,
+        "/admin/staff-access"
+    );
+
+    const role = await qa14RequireStatus(
+        ownerToken,
+        "/admin/staff-access",
+        "PUT",
+        {
+            action: "SaveRole",
+            revision: access.revision,
+            confirm: true,
+            name: roleName,
+            permissions: ["catalog.read"]
+        },
+        [200]
+    );
+
+    const roleId = role.roles.find(
+        r => r.name === roleName
+    )?.id;
+
+    assert.ok(roleId);
+
+    const invite = await qa14RequireStatus(
+        ownerToken,
+        "/admin/staff-access",
+        "PUT",
+        {
+            action: "Invite",
+            revision: role.revision,
+            confirm: true,
+            roleId,
+            name: "QA14 Restricted Staff",
+            email: staffEmail
+        },
+        [200]
+    );
+
+    const staffId = invite.staff.find(
+        s => s.email === staffEmail
+    )?.id;
+
+    const code = invite.invitation?.code;
+
+    assert.ok(staffId && code);
+
+    const context = await browser.newContext({
+        viewport: {
+            width: 1280,
+            height: 900
+        }
+    });
+
+    const p = await context.newPage();
+
+    async function revoke() {
+
+        const current = await qa14Read(
+            ownerToken,
+            "/admin/staff-access"
+        );
+
+        const staff = current.staff.find(
+            s => s.id === staffId
+        );
+
+        if (staff && staff.status !== "Revoked") {
+
+            await qa14RequireStatus(
+                ownerToken,
+                "/admin/staff-access",
+                "PUT",
+                {
+                    action: "Revoke",
+                    revision: current.revision,
+                    confirm: true,
+                    staffId
+                },
+                [200]
+            );
+        }
+    }
+
+    try {
+
+        await p.goto(BASE + "/admin.html");
+
+        await p.locator(
+            'input[name="email"]'
+        ).fill(staffEmail);
+
+        await p.locator(
+            'input[name="password"]'
+        ).fill(staffPassword);
+
+        await p.locator(
+            'input[name="inviteCode"]'
+        ).fill(code);
+
+        await p.getByRole("button", {
+            name: "Create invited staff sign-in",
+            exact: true
+        }).click();
+
+        await p.getByText(
+            "Staff sign-in created. Sign in with your invitation code.",
+            { exact: true }
+        ).first().waitFor({
+            timeout: 45000
+        });
+
+        const login = p.waitForResponse(r =>
+            new URL(r.url()).pathname ===
+                "/api/auth/admin/login" &&
+            r.request().method() === "POST"
+        );
+
+        await p.getByRole("button", {
+            name: "Sign in",
+            exact: true
+        }).click();
+
+        const response = await login;
+
+        assert.equal(response.status(), 200);
+
+        const staffToken =
+            (await response.json()).token;
+
+        assert.ok(staffToken);
+
+        const info = await qa14Read(
+            staffToken,
+            "/admin/settings"
+        );
+
+        assert.equal(info.staff, true);
+
+        assert.deepEqual(
+            info.principal.permissions,
+            ["catalog.read"]
+        );
+
+        return {
+            page: p,
+            context,
+            token: staffToken,
+            staffId,
+            revoke
+        };
+
+    } catch (error) {
+
+        await revoke();
+        await context.close();
+
+        throw error;
+    }
 }
 
 async function main() {
