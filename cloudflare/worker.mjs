@@ -145,7 +145,7 @@ const maxWorkspaceChunks = 40;
 const maxWorkspaceChars = maxChunkChars * maxWorkspaceChunks;
 const maxBodyBytes = 32 * 1024 * 1024;
 const adminRoutes = {
-  GET: /^\/admin\/(?:campaign-report|market-rules|abandoned|gift-cards(?:\/[a-f0-9-]{36})?|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
+  GET: /^\/admin\/(?:campaign-report|market-rules|market-commerce|abandoned|gift-cards(?:\/[a-f0-9-]{36})?|draft-orders|customers|warehouses|custom-domains|templates|plans|overview|traffic|settings|products|orders(?:\/\d+)?|subscribers|access)$/,
   PUT: /^\/admin\/(?:seo\/(?:store|\d+)|market-rules|customers\/(?:tags|contact)|draft-orders\/[a-f0-9-]{36}|warehouses|custom-domains|templates|plans|slug|brand|settings|newsletter-rule|marketing|products\/\d+)$/,
   POST: /^\/admin\/(?:gift-cards|draft-orders(?:\/[a-f0-9-]{36}\/finalize)?|orders(?:\/bulk)?|products(?:\/bulk)?|orders\/\d+\/(?:tracking|verify-payment|returns|refunds))$/,
   DELETE: /^\/admin\/(?:products\/\d+|draft-orders\/[a-f0-9-]{36})$/,
@@ -1239,7 +1239,10 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     });
   }
   if (action === "traffic" && method === "POST")
-    return publicApi(api, method, { id: b.id,analyticsConsent:b.analyticsConsent===true });
+    {
+      if(b.campaignClick!==undefined)await throttle(db,"campaign-click:"+slug,120);
+      return publicApi(api, method, {id:b.id,campaignClick:b.campaignClick,analyticsConsent:b.analyticsConsent===true});
+    }
   if (action === "events" && method === "GET")
     return { sse: true };
   if(action==="coupon"&&method==="POST"){
