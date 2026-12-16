@@ -20,7 +20,7 @@ concurrency:
 jobs:
   marketplace-dev:
     name: QA14-A Marketplace DEV
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     if: github.ref == 'refs/heads/dev'
 
