@@ -296,6 +296,16 @@ export function Admin({ settings, refresh, logout }) {
               <>
                 <section className="panel storeSettingsActions">
                   <h2>Store actions</h2>
+                  <p>Storefront · {settings.storefrontPublished===false?"Unpublished":"Published"}</p>
+                  <button className="secondary" type="button" disabled={a.busy} onClick={()=>{
+                    const published=settings.storefrontPublished===false;
+                    if(!published&&!window.confirm("Hide this storefront from the directory and stop new orders? Existing payments and order tracking will remain available."))return;
+                    a.run(async()=>{
+                      await api("/admin/storefront-visibility","PUT",{published,version:settings.version});
+                      await refresh();
+                      a.setMessage(published?"Store published.":"Store unpublished.");
+                    });
+                  }}>{settings.storefrontPublished===false?"Publish store":"Unpublish store"}</button>
                   <div className="storeActionGrid">
                     <a className="secondary" href={customStoreUrl || publisher.storeUrl || link("/store/" + settings.brand.slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={18}/> Open Store</a>
                     <button className="secondary" disabled={a.busy} onClick={()=>{if(window.confirm("Export private store data, including customer orders and configuration? Keep the JSON file secure."))a.run(download);}}>Export Data</button>
