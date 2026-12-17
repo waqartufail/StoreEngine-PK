@@ -176,6 +176,8 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
  const frontColors=paletteTokens(config.appearance,{fill:config.appearance?"var(--surface)":config.background,ink:config.appearance?"var(--ink)":config.color});
  const backColors=paletteTokens(config.backAppearance,{fill:config.backAppearance?"var(--surface)":config.backBackground,ink:config.backAppearance?"var(--ink)":config.backColor});
  const picture=product.imageUrl||product.gallery?.[0];
+ const [failedVideo,markFailed]=useState("");
+ const video=back&&product.cardVideo&&product.cardVideo!==failedVideo?canvasPromo(product.cardVideo):null;
  const rear=config.backImageMode==="custom"?config.backImage:config.backImageMode==="alternate"?(product.gallery||[]).find(x=>x&&x!==picture):"";
  const shareOnFront=config.sharePlacement==="inside"||config.sharePlacement==="front"||config.sharePlacement==="back"&&!hasBack;
  const shareOnBack=config.sharePlacement==="inside"||config.sharePlacement==="back";
@@ -208,6 +210,7 @@ export function CanvasProductCard({config,product,url,price,add,variantControl,w
        style={rear&&config.backLayout==="cover"?canvasBackground("",rear):undefined} data-photo={!!rear}>
        <div className="bzCanvasCardBackViewport bzCanvasCardFrame">
          <div className="bzCanvasCardFaceScroll"><div className="bzCanvasCardBackContent">
+           {video?.type==="video"&&<video key={video.url} src={video.url} muted loop playsInline autoPlay aria-label="Product video" style={{width:"100%",maxHeight:150,objectFit:"contain"}} onError={()=>markFailed(product.cardVideo)}/>}
            {(backInfo||rear&&config.backLayout!=="cover")&&<div className="bzCanvasCardBackHeader">
              {rear&&config.backLayout!=="cover"&&<img src={rear} alt="" loading="lazy"/>}
              {backInfo&&<div className="bzCanvasCardBackInfo">

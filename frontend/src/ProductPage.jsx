@@ -58,7 +58,7 @@ export default function ProductPage({
   const selectedQuantity = variant ? (bag[p.id + ':' + variant.id] || 0) : quantity;
   const suggested = suggest(products, p, recent, bag);
   const photos = [
-    ...new Set([p.imageUrl, ...(p.gallery || [])].filter(Boolean)),
+    ...new Set([p.imageUrl, ...(p.gallery || []),...(p.variants||[]).map(v=>v.imageUrl)].filter(Boolean)),
   ];
   const index = Math.min(selected, Math.max(0, photos.length - 1));
   return (
@@ -104,7 +104,7 @@ export default function ProductPage({
             </p>
           )}
           <h2>{fmt(p.salePrice)}</h2>
-          {p.variants?.length > 0 && <VariantSelector product={p} mode={variantMode==="detail"?"select":variantMode} value={variant?.id||""} onChange={setVariantId} t={t}/>}
+          {p.variants?.length > 0 && <VariantSelector product={p} mode={variantMode==="detail"?"select":variantMode} value={variant?.id||""} onChange={id=>{setVariantId(id);const image=p.variants.find(v=>v.id===id)?.imageUrl;choose(Math.max(0,photos.indexOf(image)));}} t={t}/>}
           <p>{p.variants?.length && !variant ? (p.variantPlaceholder?.trim() || (p.variantOptionName?.trim() ? "Select "+p.variantOptionName.trim() : "Choose an option")) : available ? available + " " + t("available") : t("Out of stock")}</p>
           <button className="cta" disabled={available <= selectedQuantity || (p.variants?.length > 0 && !variant)} onClick={()=>add(variant?.id)}>
             {t("Add to bag")}

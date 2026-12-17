@@ -6,7 +6,7 @@ import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
 import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
-import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
+import {cleanBuildzyCanvas,canvasUrl} from "./buildzyCanvas.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
@@ -2310,12 +2310,20 @@ function product(s, state, id, b, method, query) {
   const otherSkus = new Set(s.products.filter(row => row.id !== id).flatMap(row => [row.sku, ...(row.variants || []).map(v=>v.sku)]).filter(Boolean).map(x=>x.trim().toUpperCase()));
   if (normalizedSku && otherSkus.has(normalizedSku)) fail("SKU already exists.",409);
   if (normalizedSku) skus.add(normalizedSku);
+  const mediaUrl=(value,video=false)=>{
+    if(value==null||value==="")return "";
+    const url=canvasUrl(value);
+    if(!url||url.length>800||video&&!/\.(mp4|webm)$/i.test(new URL(url).pathname))fail(video?"Use a secure MP4 or WebM product video URL.":"Use a secure variant image URL.");
+    return url;
+  };
+  if(Object.hasOwn(b,"cardVideo"))b={...b,cardVideo:mediaUrl(b.cardVideo,true)};
   const cleanVariants = variants.map(v => {
     if (!v || typeof v.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.id) || ids.has(v.id) || !text(v.label,120) || labels.has(v.label.trim().toLowerCase()) || typeof v.sku !== "string" || v.sku.length > 80 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 10000000) fail("Check variant label, SKU and stock.");
     const sku = v.sku.trim().toUpperCase();
     if (!sku || skus.has(sku) || otherSkus.has(sku)) fail("Each variant needs a unique SKU.",409);
     ids.add(v.id); labels.add(v.label.trim().toLowerCase()); skus.add(sku);
-    return {id:v.id,label:v.label.trim(),sku,stock:v.stock};
+    const image=mediaUrl(v.imageUrl===undefined?previous?.variants?.find(old=>old.id===v.id)?.imageUrl:v.imageUrl);
+    return {id:v.id,label:v.label.trim(),sku,stock:v.stock,...(image?{imageUrl:image}:{})};
   });
   if ((previous?.variants || []).some(v => !ids.has(v.id) && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=> (i.productId ?? i.id) === id && i.variantId === v.id)))) fail("Cannot remove a variant referenced by an existing order.",409);
   if (!previous?.variants?.length && cleanVariants.length && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=>(i.productId ?? i.id)===id && !i.variantId))) fail("Cannot convert a product with existing non-cancelled orders to variants.",409);
