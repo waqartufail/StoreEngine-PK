@@ -1,0 +1,25 @@
+import {staff} from "../cloudflare/qaStaffFixture.mjs";import assert from "node:assert/strict";import {build} from "esbuild";import {chromium} from "playwright-core";
+const b=await build({stdin:{contents:`import React from "react";import {createRoot} from "react-dom/client";import Staff from "./src/StaffWorkspace";import Store,{Directory} from "./src/Store";import "./src/style.css";import "./src/adminTables.css";const m=location.pathname.split("/");createRoot(document.getElementById("root")).render(m[1]==="admin"?<Staff session={window.user} logout={()=>{}}/>:m[1]==="store"?<Store slug={m[2]} productId={m[4]}/>:<Directory/>);`,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"qa.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const browser=await chromium.launch({args:["--no-sandbox"]}),origin="https://fixture.example",root="/store/qa02-alpha";let failures=0;
+for(const empty of [false]){
+const {x,p:product,member,admin,ok}=await staff(empty);
+const p=await browser.newPage({hasTouch:true});p.setDefaultTimeout(4000);let errors=[],bad=0,hits=0,requests=[];p.on("pageerror",e=>errors.push(e.message.slice(0,105)));
+await p.addInitScript(user=>window.user=user,await ok(x.api("/admin/settings","GET",undefined,member)));
+await p.route("**/*",async route=>{const r=route.request(),u=new URL(r.url()),path=u.pathname;if(u.origin!==origin)return route.abort();
+ if(path==="/qa.js"||path==="/qa.css")return route.fulfill({contentType:path.endsWith("js")?"application/javascript":"text/css",body:b.outputFiles.find(z=>z.path.endsWith(path)).text});
+ if(path.startsWith("/api/")){if(bad&&r.method()==="GET"){hits++;await new Promise(res=>setTimeout(res,70));return bad===1?route.abort():route.fulfill({status:bad,json:{message:"Temporary request error"}})}
+ const out=await x.api(path.slice(4)+u.search,r.method(),r.postData()?r.postDataJSON():undefined,path.startsWith("/api/admin/")?member:undefined);requests.push(path+" "+out.code);return route.fulfill({status:out.code,json:out.data??{}})}
+ return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/qa.css"><div id="root"></div><script src="/qa.js"></script>'})});
+const check=async(name,fn)=>{try{await fn();assert.deepEqual(errors,[]);console.log("OK",name,empty)}catch(e){console.log("FAIL",name,empty,e.message.slice(0,134),errors.slice(-1),requests.slice(-2));failures++}errors=[];bad=0};
+const widths=async()=>{for(const width of [320,360,390,768,1280,1920]){await p.setViewportSize({width,height:840});await p.waitForTimeout(70);await p.keyboard.press("Tab");const delta=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);assert.ok(delta<=2,width+" overflow "+delta)}await p.setViewportSize({width:1280,height:840})};
+
+const policy={kind:"policy",published:true,id:"privacy",label:"Privacy policy",title:"Privacy policy",body:"Privacy statement for store customers"};
+const go=async url=>{await p.goto(origin+url);await p.waitForTimeout(610)};
+for(const columns of ["2","3","4"]){
+const s=await admin("settings"),h=s.brand.homepage||{};
+await admin("brand",{...s.brand,version:s.version,homepage:{...h,advancedStore:{...h.advancedStore,header:{layout:columns==="2"?"inline":"two-row",sticky:columns==="3"},categories:{enabled:true,columns,items:[{category:"Tea",title:"Tea آزمائش 企業"+"A".repeat(32)}]},collections:[{title:"Tea shelf",ids:[1],columns}],announcement:{enabled:true,motion:columns==="4"?"scroll":"static",messages:[{text:"Announcement A"},{text:"Announcement B",url:"javascript:void(0)"}]},footer:{enabled:true,columns,heading:"Shop with us",copyright:"Buildzy test",address:"Karachi ".repeat(30),links:[policy,{label:"unsafe",url:"javascript:void(0)"}]}}}},"PUT");
+await check("Publish "+columns,async()=>{await go(root);await p.getByText("Shop with us",{exact:true}).first().waitFor();await p.getByText("Tea shelf",{exact:true}).first().waitFor();assert.equal(await p.locator('a[href^="javascript:"]').count(),0);await widths();await p.getByText("Privacy policy",{exact:true}).first().click();await p.getByText(/Privacy statement/).first().waitFor();assert.ok(!await p.locator("script[src*=evil]").count())});
+}
+await check("Unknown page",async()=>{await go(root+"?page=unknown-page");console.log("NOTFOUND",(await p.locator('body').innerText()).slice(0,180));assert.ok(!await p.locator('#catalog').count())});
+await check("Language",async()=>{await go(root);const sel=p.locator("select").filter({has:p.locator("option[value=ar]")}).first();await sel.selectOption("ar");await p.waitForTimeout(710);assert.equal(await sel.inputValue(),"ar");await widths();await go(root+"?lang=unknown");assert.notEqual(await sel.inputValue(),"unknown")});
+await p.close()}await browser.close();process.exitCode=failures?1:0;

@@ -1,0 +1,25 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-pages20]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          for name in qa20.mjs tests/lazy12.mjs tests/q20rich.mjs tests/qa20Invoice.mjs tests/canvasProductsLazy.mjs tests/canvasLookbook.mjs tests/canvasCardSelection.mjs tests/canvasRoutine.mjs tests/buildzyCanvas.mjs tests/mobileApp.mjs; do
+            node "$name" && echo "OK $name" || { echo "FAIL $name"; failed=1; }
+          done
+          exit ${failed:-0}
