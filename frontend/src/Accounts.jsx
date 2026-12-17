@@ -38,11 +38,12 @@ export function LoginPage({ role, onLogin, reason , theme}) {
   const a = useAction();
   const admin = role === "admin";
   const [register,setRegister]=useState(false),[challenge,setChallenge]=useState(null),[code,setCode]=useState(""),[recover,setRecover]=useState(null),[inviteCode,setInviteCode]=useState("");
+  const [marketAttempt,retryMarkets]=useState(0);
   const [registrationMarkets,setRegistrationMarkets]=useState(null),[marketError,setMarketError]=useState("");
   const mode=admin?(register?"register":"merchant"):"executive";
   const demo = local && role === "owner" && !window.NW_LOCAL.checkoutOrigin;
   const firebase = local && Boolean(window.NW_LOCAL.checkoutOrigin) && window.NATUR_WALA_AUTH_MODE === "firebase";
-  useEffect(()=>{if(!admin||!register||!firebase)return;let live=true;setRegistrationMarkets(null);setMarketError("");api("/registration-markets").then(rows=>{if(live)setRegistrationMarkets(rows);}).catch(()=>{if(live)setMarketError("Unable to load available business countries. Refresh before registering.");});return()=>{live=false;};},[admin,register,firebase]);
+  useEffect(()=>{if(!admin||!register||!firebase)return;let live=true;setRegistrationMarkets(null);setMarketError("");api("/registration-markets").then(rows=>{if(live)setRegistrationMarkets(rows);}).catch(()=>{if(live)setMarketError("Unable to load available business countries. Check your connection and try again.");});return()=>{live=false;};},[admin,register,firebase,marketAttempt]);
   async function resetPassword(e) {
     const form = e.currentTarget.closest("form");
     const email = form?.elements.namedItem("email")?.value?.trim();
@@ -139,7 +140,7 @@ export function LoginPage({ role, onLogin, reason , theme}) {
                 {firebase?(requiresEmailVerification()?"Verify your email, then sign in to choose your Buildzy plan.":"Create your store, sign in and choose your Buildzy plan. Eligible tiers offer a free trial."):"The Executive reviews registrations before your store opens."}
               </p>
               <form className="form" onSubmit={(e) => submit(e, true)}>
-                {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/></>}
+                {firebase&&<><label>Business country<select name="businessCountry" required disabled={!registrationMarkets?.length}>{(registrationMarkets||[]).map(m=><option key={m.country} value={m.country}>{m.name} — {m.currency}</option>)}</select></label><Message text={marketError||(!registrationMarkets?"Loading business countries…":!registrationMarkets.length?"New registrations are temporarily closed.":"")}/>{marketError&&<button type="button" className="secondary" onClick={()=>retryMarkets(n=>n+1)}>Retry loading countries</button>}</>}
                 <Field
                   label="Admin name"
                   name="adminName"
