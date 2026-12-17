@@ -1,0 +1,32 @@
+name: Buildzy QA-06 sandbox readiness
+on:
+  push:
+    branches: [test/q20-spreadqa]
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa06-live-qa
+  cancel-in-progress: false
+jobs:
+  configure-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - id: browser
+        run: npx playwright-core install chromium
+      - name: Inspect QA-local sandbox readiness
+        env:
+          QA_EXPECTED_RELEASE: 'ca2fc98ba5bac8a038165eb3f024595316bd0e0d'
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/spinspect.mjs
