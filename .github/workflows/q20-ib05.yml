@@ -1,0 +1,31 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-ib05]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          ONLY=EXE-R006-T05,LIVE-R034-T03,LIVE-R035-T06,E2E-R019-C01,E2E-R022-C01,E2E-R023-X05 node qaIndividual.mjs > $RUNNER_TEMP/out0 2>&1 & p0=$!
+          ONLY=LIVE-R005-T02,LIVE-R035-T02,LIVE-R038-T02,E2E-R019-X05,E2E-R022-X06,E2E-R023-X06 node qaIndividual.mjs > $RUNNER_TEMP/out1 2>&1 & p1=$!
+          ONLY=LIVE-R005-T05,LIVE-R035-T03,LIVE-R038-T06,E2E-R019-X06,E2E-R023-C01 node qaIndividual.mjs > $RUNNER_TEMP/out2 2>&1 & p2=$!
+          wait $p0 || failed=1
+          cat $RUNNER_TEMP/out0
+          wait $p1 || failed=1
+          cat $RUNNER_TEMP/out1
+          wait $p2 || failed=1
+          cat $RUNNER_TEMP/out2
+          exit ${failed:-0}
