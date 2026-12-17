@@ -34,7 +34,7 @@ class TestD1 {
   }
 }
 
-const origin="https://waqartufail.github.io",schema=await readFile(new URL("./schema.sql",import.meta.url),"utf8");
+const origin="https://storeengine-dev-web.pages.dev",schema=await readFile(new URL("./schema.sql",import.meta.url),"utf8");
 const identity=await hash("fixture-password-12345");
 const realFetch=globalThis.fetch;
 let authUid=null;
@@ -43,13 +43,13 @@ globalThis.fetch=async url=>{
  if(!String(url).includes("identitytoolkit.googleapis.com"))throw Error("External network disabled in QA-02 fixture");
  const u=users.get(authUid);return u?Response.json({users:[{localId:authUid,...u}]}):Response.json({error:{message:"INVALID_ID_TOKEN"}},{status:401});
 };
-function token(uid){const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");return [b({alg:"RS256"}),b({aud:"storeengine-test",iss:"https://securetoken.google.com/storeengine-test",exp:Math.floor(Date.now()/1000)+3000,sub:uid,firebase:{sign_in_provider:"password"}}),"test-signature".repeat(12)].join(".");}
+function token(uid){const b=x=>Buffer.from(JSON.stringify(x)).toString("base64url");return [b({alg:"RS256"}),b({aud:"buildzy-dev",iss:"https://securetoken.google.com/buildzy-dev",exp:Math.floor(Date.now()/1000)+3000,sub:uid,firebase:{sign_in_provider:"password"}}),"test-signature".repeat(12)].join(".");}
 const expiry="2099-01-01T00:00:00.000Z";
 const paid={id:"historic-payment",plan:"Launch",fee:12000,amount:1200000,currency:"PKR",environment:"sandbox",status:"paid",transactionId:"historical-fixture",createdAt:"2026-01-01T00:00:00Z",verifiedAt:"2026-01-01T00:00:00Z"};
 const fixture=(id,name,email,slug,overrides={})=>Object.assign(store(id,name,name+" Admin",email,identity,slug),{status:"Active",plan:"Launch",expiresAt:expiry,tierOnboarding:true,tierTrialUsed:true,planSelectionRequired:false},overrides);
 async function setup(overrides={},partitioned=false){
  const db=new TestD1();db.db.exec(schema);
- const env={PAYMENT_ENCRYPTION_SECRET:crypto.randomUUID(),DB:db,PAGES_ORIGIN:origin,BOOTSTRAP_TOKEN:"test-secret",FIREBASE_PROJECT_ID:"storeengine-test",FIREBASE_API_KEY:"public-test-key"};
+ const env={PAYMENT_ENCRYPTION_SECRET:crypto.randomUUID(),DB:db,PAGES_ORIGIN:origin,BOOTSTRAP_TOKEN:"test-secret",FIREBASE_PROJECT_ID:"buildzy-dev",FIREBASE_API_KEY:"public-test-key"};
  const a=fixture(1,"QA02 Alpha","alpha@example.com","qa02-alpha",overrides),b=fixture(2,"QA02 Beta","beta@example.com","qa02-beta");
  const initial={...seed(),globalMarkets:[{country:"PK",paymentGateways:["safepay","stripe","paypal","adyen","jazzcash","easypaisa","razorpay","paytabs","payu","cashfree","telr","hyperpay","moyasar","custom"]}],origin,executive:{email:"executive@example.com",identity},executives:[{email:"limited@example.com",status:"Active",permissions:[]}],stores:[a,b],nextStore:3,nextProduct:1,nextOrder:1};
  const boot=await worker.fetch(new Request("https://storeengine-api.test/internal/bootstrap",{method:"POST",headers:{Authorization:"Bearer test-secret","Content-Type":"application/json"},body:JSON.stringify(initial)}),env);assert.equal(boot.status,200);
