@@ -6,7 +6,7 @@ import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
 import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
-import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
+import {cleanBuildzyCanvas,canvasUrl} from "./buildzyCanvas.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
@@ -555,6 +555,19 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   const revision = JSON.stringify(deliveryMarketOptions(state,s))+"."+Math.floor(Date.now()/60000)+"."+String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
   if (action === "revision" && method === "GET") return revision;
   if (action || method !== "GET") fail("Page unavailable.", 404);
+  // Expose only ordinal placement when the published storefront requests it.
+  const ranks=new Map();
+  if(s.brand.homepage?.layout?.includes?.('"bestSellers"')&&readDesign(s.brand.homepage.layout).canvas?.pages?.home?.blocks?.some(b=>b.shelf?.source==="bestSellers")){
+    const visible=new Set(s.products.filter(visibleProduct).map(p=>p.id)),units=new Map();
+    for(const order of s.orders){
+      if(order.status!=="Delivered"||order.sandbox||order.sandboxPayment||order.gatewayPayment?.environment==="sandbox"||order.refunds?.length)continue;
+      for(const line of order.items||[]){
+        const id=line.productId??line.id;
+        if(visible.has(id)&&Number.isSafeInteger(line.quantity)&&line.quantity>0)units.set(id,(units.get(id)||0)+line.quantity);
+      }
+    }
+    [...units].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).forEach(([id],i)=>ranks.set(id,i+1));
+  }
   return {
     revision,
     brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
@@ -565,7 +578,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     shipping: s.config.shipping,
     mobileApp:publicMobile(s),wholesaleAvailable:s.wholesaleSettings?.enabled===true&&businessCountry(s)==="PK",support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock,bestSellerRank:ignoredRank, ...publicProduct }) => ({...publicProduct,...(ranks.has(publicProduct.id)?{bestSellerRank:ranks.get(publicProduct.id)}:{}),tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -2310,12 +2323,20 @@ function product(s, state, id, b, method, query) {
   const otherSkus = new Set(s.products.filter(row => row.id !== id).flatMap(row => [row.sku, ...(row.variants || []).map(v=>v.sku)]).filter(Boolean).map(x=>x.trim().toUpperCase()));
   if (normalizedSku && otherSkus.has(normalizedSku)) fail("SKU already exists.",409);
   if (normalizedSku) skus.add(normalizedSku);
+  const mediaUrl=(value,video=false)=>{
+    if(value==null||value==="")return "";
+    const url=canvasUrl(value);
+    if(!url||url.length>800||video&&!/\.(mp4|webm)$/i.test(new URL(url).pathname))fail(video?"Use a secure MP4 or WebM product video URL.":"Use a secure variant image URL.");
+    return url;
+  };
+  if(Object.hasOwn(b,"cardVideo"))b={...b,cardVideo:mediaUrl(b.cardVideo,true)};
   const cleanVariants = variants.map(v => {
     if (!v || typeof v.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.id) || ids.has(v.id) || !text(v.label,120) || labels.has(v.label.trim().toLowerCase()) || typeof v.sku !== "string" || v.sku.length > 80 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 10000000) fail("Check variant label, SKU and stock.");
     const sku = v.sku.trim().toUpperCase();
     if (!sku || skus.has(sku) || otherSkus.has(sku)) fail("Each variant needs a unique SKU.",409);
     ids.add(v.id); labels.add(v.label.trim().toLowerCase()); skus.add(sku);
-    return {id:v.id,label:v.label.trim(),sku,stock:v.stock};
+    const image=mediaUrl(v.imageUrl===undefined?previous?.variants?.find(old=>old.id===v.id)?.imageUrl:v.imageUrl);
+    return {id:v.id,label:v.label.trim(),sku,stock:v.stock,...(image?{imageUrl:image}:{})};
   });
   if ((previous?.variants || []).some(v => !ids.has(v.id) && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=> (i.productId ?? i.id) === id && i.variantId === v.id)))) fail("Cannot remove a variant referenced by an existing order.",409);
   if (!previous?.variants?.length && cleanVariants.length && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=>(i.productId ?? i.id)===id && !i.variantId))) fail("Cannot convert a product with existing non-cancelled orders to variants.",409);
