@@ -4,7 +4,7 @@ import {mkdir,writeFile,mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {chromium} from "playwright-core";
-const base="https://storeengine-dev-web.pages.dev",expected=process.env.QA_EXPECTED_RELEASE;
+const base="https://storeengine-qa-web.pages.dev",expected=process.env.QA_EXPECTED_RELEASE;
 const results=[],fixtures=[];let browser,paid=0;
 const run=process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
 function report(id,status,detail){results.push({id,status,detail});console.log("QA07_AI "+JSON.stringify(results.at(-1)));}
@@ -77,7 +77,7 @@ async function populatedNativeZoom(a){
   await cards.filter({hasText:name}).waitFor();await cards.filter({hasText:"QA07 Green Tea"}).waitFor();
   assert.equal(await cards.filter({hasText:"QA07 Unpublished"}).count(),0);
   const originalDpr=await q.evaluate(()=>devicePixelRatio);
-  const setZoom=async value=>sw.evaluate(async ({origin,value})=>{const tabs=await chrome.tabs.query({});const tab=tabs.find(t=>t.url?.startsWith(origin));if(!tab)throw Error("DEV tab unavailable");await chrome.tabs.setZoom(tab.id,value);return chrome.tabs.getZoom(tab.id);},{origin:base,value});
+  const setZoom=async value=>sw.evaluate(async ({origin,value})=>{const tabs=await chrome.tabs.query({});const tab=tabs.find(t=>t.url?.startsWith(origin));if(!tab)throw Error("QA tab unavailable");await chrome.tabs.setZoom(tab.id,value);return chrome.tabs.getZoom(tab.id);},{origin:base,value});
   for(const zoom of [1,2]){
    assert.equal(await setZoom(zoom),zoom);
    await q.waitForFunction(({dpr,zoom})=>Math.abs(devicePixelRatio-dpr*zoom)<0.05,{dpr:originalDpr,zoom});
@@ -116,7 +116,7 @@ async function staffModelGuard(){
 try{
  assert.match(expected||"",/^[a-f0-9]{40}$/);let ready=false;const deadline=Date.now()+600000;
  while(Date.now()<deadline){try{const r=await fetch(base+"/buildzy-release.json",{cache:"no-store",signal:AbortSignal.timeout(12000)});if(r.ok&&(await r.json()).commit===expected){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,15000));}
- assert.ok(ready,"Exact DEV deployment not ready; no fixture created");report("DEV-RELEASE","Passed",expected);
+ assert.ok(ready,"Exact QA deployment not ready; no fixture created");report("QA-RELEASE","Passed",expected);
  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
  const a=await fixture("scale");await activate(a,"Scale");const p=a.p;
  await p.route("**/api/admin/brand",r=>{if(r.request().method()!=="GET"){blockedWrites++;return r.abort();}return r.continue();});
@@ -158,7 +158,7 @@ try{
    await sp.getByRole("button",{name:"Create invited staff sign-in",exact:true}).click();
    await sp.getByText("Staff sign-in created. Sign in with your invitation code.",{exact:true}).first().waitFor({timeout:45000});
    const login=response(sp,"/auth/admin/login");await sp.getByRole("button",{name:"Sign in",exact:true}).click();
-   const rr=await login;assert.equal(rr.status(),200,"Actual DEV Firebase staff sign-in");staffToken=(await rr.json()).token;assert.ok(staffToken);
+   const rr=await login;assert.equal(rr.status(),200,"Actual QA Firebase staff sign-in");staffToken=(await rr.json()).token;assert.ok(staffToken);
    const info=await api("/admin/settings",staffToken);assert.equal(info.staff,true);assert.equal(info.brand.slug,a.slug);assert.deepEqual(info.principal.permissions,["catalog.read"]);
    assert.equal((await read("/admin/workspace-help",staffToken)).status,403);
    assert.equal((await raw("/admin/workspace-help",staffToken,payload)).status,403);
@@ -170,7 +170,7 @@ try{
    await api("/admin/staff-access",a.token,"PUT",{action:"Revoke",revision:current.revision,confirm:true,staffId});
    const revoked=await read("/admin/settings",staffToken);assert.ok([401,403].includes(revoked.status),"Revoked staff session must be denied");
    isolatedStaffVerified=true;
-   return "Real DEV Firebase identity and catalog-only staff login; anonymous, Launch and staff AI/Canvas denial; tenant scope and draft unchanged; revoked staff session denied; staff model cross-tenant guard verified";
+   return "Real QA Firebase identity and catalog-only staff login; anonymous, Launch and staff AI/Canvas denial; tenant scope and draft unchanged; revoked staff session denied; staff model cross-tenant guard verified";
   }finally{
    if(staffToken)await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+staffToken},signal:AbortSignal.timeout(10000)}).catch(()=>{});
    const current=await api("/admin/staff-access",a.token).catch(()=>null);
@@ -179,7 +179,7 @@ try{
   }
  });
  let live=false,liveProposal=null;
- if((status.designAvailable??status.aiAvailable)!==true)note("T01","Blocked","No actual design provider available in DEV");
+ if((status.designAvailable??status.aiAvailable)!==true||!status.designProviders?.every(x=>/workers.?ai|cloudflare/i.test(JSON.stringify(x)))||!status.designProviders?.length)note("T01","Blocked","No confirmed free QA design provider");
  else live=await runCase("T01",async()=>{await input.fill(brief);const pending=response(p,"/admin/workspace-help");await generate.click();const r=await pending;const data=await r.json().catch(()=>null);if(!r.ok()||data?.status!=="design-proposed"){return {status:"Blocked",detail:"Actual provider did not return design: HTTP "+r.status()+" / "+String(data?.status||"unknown").slice(0,100)};}liveProposal=validateAICanvasDraft(data.proposal);assert.ok(liveProposal);await p.getByText("Preview ready. Nothing was saved or published.",{exact:true}).waitFor();await p.getByText(/AI-generated design|AI-generated ·/).waitFor();assert.equal(await snapshot(a),initial);return "Actual AI proposal validated and rendered; persisted brand unchanged";});
  // Explicit handoff of the actual provider result. Only this disposable merchant's draft may be saved.
  if(liveProposal){
@@ -256,5 +256,5 @@ try{
  mode="success";await input.fill(brief);await generate.click();await p.getByText("Preview ready. Nothing was saved or published.",{exact:true}).waitFor();
  if(!results.some(r=>r.id===id+"X01"))await runCase("X01",async()=>{assert.equal(await snapshot(a),initial);assert.equal(await p.getByText(/AI-generated design/).count(),1);return {status:"Partial",detail:"Controlled proposal renders; actual provider draft persistence unavailable"};});
  if(!results.some(r=>r.id===id+"T03"))await runCase("T03",async()=>{assert.equal(await snapshot(a),initial);await p.getByRole("button",{name:"Open in Canvas"}).click();await p.getByRole("button",{name:/Exit Studio/}).waitFor({timeout:45000});assert.equal(await snapshot(a),initial);return {status:"Partial",detail:"Explicit Open in Canvas action opens editor; no auto-publish or persisted brand mutation. Generated fixture not live provider result"};});
-}catch(e){report("DEV-SETUP","Failed",String(e.message).split("\n")[0].slice(0,250));}
-finally{for(const k of all)if(!results.some(r=>r.id===id+k))note(k,"Blocked","Prerequisite failed");for(const f of fixtures){if(f.token)await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+f.token},signal:AbortSignal.timeout(10000)}).catch(()=>{});}await browser?.close();if(paid||blockedWrites)report("DEV-SAFETY","Failed","Unexpected payment or brand mutation request blocked");await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa07-a-live-dev.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if(results.some(r=>["Failed","Blocked"].includes(r.status)))process.exitCode=1;}
+}catch(e){report("QA-SETUP","Failed",String(e.message).split("\n")[0].slice(0,250));}
+finally{for(const k of all)if(!results.some(r=>r.id===id+k))note(k,"Blocked","Prerequisite failed");for(const f of fixtures){if(f.token)await fetch(base+"/api/auth/admin/logout",{method:"POST",headers:{Origin:base,"X-NW-Request":"portal",Authorization:"Bearer "+f.token},signal:AbortSignal.timeout(10000)}).catch(()=>{});}await browser?.close();if(paid||blockedWrites)report("QA-SAFETY","Failed","Unexpected payment or brand mutation request blocked");await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa07-a-live-qa.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if(results.some(r=>["Failed","Blocked"].includes(r.status)))process.exitCode=1;}
