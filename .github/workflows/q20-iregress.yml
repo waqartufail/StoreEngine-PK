@@ -1,0 +1,38 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-iregress]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          failed=0
+          node ind0.mjs > $RUNNER_TEMP/log0 2>&1 & p0=$!
+          node ind3.mjs > $RUNNER_TEMP/log3 2>&1 & p3=$!
+          wait $p0 || failed=1
+          cat $RUNNER_TEMP/log0
+          wait $p3 || failed=1
+          cat $RUNNER_TEMP/log3
+          node ind1.mjs > $RUNNER_TEMP/log1 2>&1 & p1=$!
+          node ind2.mjs > $RUNNER_TEMP/log2 2>&1 & p2=$!
+          node ind4.mjs > $RUNNER_TEMP/log4 2>&1 & p4=$!
+          wait $p1 || failed=1
+          cat $RUNNER_TEMP/log1
+          wait $p2 || failed=1
+          cat $RUNNER_TEMP/log2
+          wait $p4 || failed=1
+          cat $RUNNER_TEMP/log4
+          exit $failed
