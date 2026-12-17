@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
-const BASE = "https://storeengine-dev-web.pages.dev";
+const BASE = "https://storeengine-qa-web.pages.dev";
 const run = process.env.GITHUB_RUN_ID || Date.now();
 const slug = `qa14a-${run}-${randomBytes(3).toString("hex")}`;
 const email = `${slug}@example.com`;
@@ -24,7 +24,7 @@ function report(id, status, detail) {
 /* =====================================================
    QA14-A — Marketplace Functional Test Cases
    ADM-R009-T01 to ADM-R009-T04
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 async function qa14Request(
@@ -209,7 +209,7 @@ async function runFunctionalCases(page, token) {
 
         assert.ok(!feed.tsv.includes("costPrice"));
 
-        // Actual live DEV browser download.
+        // Actual live QA browser download.
         const expectedHeader = [
             "id",
             "title",
@@ -296,15 +296,15 @@ return {status:"Passed",detail:"Seven source vectors and five persisted catalog 
 
     /* =====================================================
    T02 — Complete Region and Package Eligibility
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 await qa14Case("T02", async () => {
 
     assert.equal(
         BASE,
-        "https://storeengine-dev-web.pages.dev",
-        "DEV environment required"
+        "https://storeengine-qa-web.pages.dev",
+        "QA environment required"
     );
 
     const channelDefinitions = [
@@ -507,7 +507,7 @@ await qa14Case("T02", async () => {
                 throw Object.assign(
                     new Error(
                         `${plan}/${country}: ` +
-                        `DEV activation HTTP ` +
+                        `QA activation HTTP ` +
                         `${activation.status}: ` +
                         activationBody.slice(0, 500)
                     ),
@@ -1059,7 +1059,7 @@ await qa14Case("T02", async () => {
     }
 
     const summary = {
-        environment: "DEV",
+        environment: "QA",
         case: "ADM-R009-T02",
         plans: plans.map(p => p.name),
         countries,
@@ -1104,7 +1104,7 @@ await qa14Case("T02", async () => {
         return {
             status: "Blocked",
             detail:
-                `${blockers.length} DEV plan fixtures ` +
+                `${blockers.length} QA plan fixtures ` +
                 "could not be activated. " +
                 "See T02-evidence.json."
         };
@@ -1120,7 +1120,7 @@ await qa14Case("T02", async () => {
         status: "Passed",
         detail:
             `All four plans across ${countries.length} ` +
-            `regions verified using independent DEV tenants. ` +
+            `regions verified using independent QA tenants. ` +
             `${evidence.length} acceptance checks passed. ` +
             "Package limits, sidebar, cards, dropdown, " +
             "custom channel permissions, regional restrictions " +
@@ -1426,7 +1426,7 @@ if (!failedRecords.length) return {status:"Blocked",detail:"No persisted failed-
 /* =====================================================
    QA14-A — Common Test Cases
    ADM-R009-C01 to ADM-R009-C03
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 async function qa14OpenWorkspace(page) {
@@ -2440,7 +2440,7 @@ async function runCommonCases(page, token) {
 /* =====================================================
    QA14-A — Extended Test Cases
    ADM-R009-X01 to ADM-R009-X06
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 async function runExtendedCases(page, token) {
@@ -3130,7 +3130,7 @@ try {
 }
 
 // Genuine expired token supplied by an approved
-// DEV authentication fixture.
+// QA authentication fixture.
 const expiredToken =
     process.env.QA14_DEV_EXPIRED_TOKEN;
 
@@ -3197,7 +3197,7 @@ if (
             (
                 expiredToken
                     ? ""
-                    : "Genuine expired DEV token fixture required."
+                    : "Genuine expired QA token fixture required."
             )
     };
 }
@@ -3559,7 +3559,7 @@ try {
     return {
         status: "Blocked",
         detail:
-            "Read recovery verified; APEX DEV write fixture " +
+            "Read recovery verified; APEX QA write fixture " +
             "unavailable: " + String(error.message)
     };
 }
@@ -3745,7 +3745,7 @@ try {
             );
         }
 
-        // Retry against the real DEV API.
+        // Retry against the real QA API.
         let successfulWrites = 0;
 
         const observe = request => {
@@ -3900,7 +3900,7 @@ try {
         detail:
             "HTTP 409/429/503, delayed read, simulated " +
             "network timeout, offline recovery, five " +
-            "failed-write vectors, successful real DEV retries, " +
+            "failed-write vectors, successful real QA retries, " +
             "rapid-click duplicate prevention and persistence verified."
     };
 
@@ -4065,9 +4065,9 @@ try {
 }
 
 async function qa14CreateProduct(token, overrides={}) {
-    assert.equal(BASE,"https://storeengine-dev-web.pages.dev");
+    assert.equal(BASE,"https://storeengine-qa-web.pages.dev");
     const suffix=randomBytes(5).toString("hex");
-    const payload={name:"QA14-"+suffix,description:"QA14 isolated DEV fixture",category:"QA14 Testing",sku:"QA14-"+suffix,price:1250,stock:10,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"https://example.com/qa14-product.png",published:true,...overrides};
+    const payload={name:"QA14-"+suffix,description:"QA14 isolated QA fixture",category:"QA14 Testing",sku:"QA14-"+suffix,price:1250,stock:10,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"https://example.com/qa14-product.png",published:true,...overrides};
     const response=await qa14Request(token,"/admin/products","POST",payload);
     const body=await response.text();
     assert.ok([200,201].includes(response.status),`Product creation HTTP ${response.status}: ${body.slice(0,500)}`);
@@ -4108,7 +4108,7 @@ async function qa14IndependentTenant(
 ) {
     assert.equal(
         BASE,
-        "https://storeengine-dev-web.pages.dev"
+        "https://storeengine-qa-web.pages.dev"
     );
 
     const tenantSlug =
@@ -4453,7 +4453,7 @@ async function main() {
         }
     );
 
-    // Register an isolated DEV test store.
+    // Register an isolated QA test store.
     await page.goto(BASE + "/admin.html");
 
     await page.getByRole("button", {
@@ -4513,7 +4513,7 @@ async function main() {
         name: "Choose your Buildzy plan"
     }).waitFor({ timeout: 60000 });
 
-    // Activate DEV trial.
+    // Activate QA trial.
     const activation = await fetch(
         BASE + "/api/admin/start-tier-trial",
         {
@@ -4531,7 +4531,7 @@ async function main() {
 
     assert.equal(
         activation.status, 200,
-        "DEV trial activation failed"
+        "QA trial activation failed"
     );
 
     await page.reload();
@@ -4542,7 +4542,7 @@ async function main() {
     }).waitFor({ timeout: 60000 });
 
     report("QA14-SETUP", "Passed",
-        "Isolated DEV store authenticated");
+        "Isolated QA store authenticated");
 
     // Record API routes without credentials or payloads.
     page.on("response", response => {
@@ -4658,7 +4658,7 @@ const actualCases = results.filter(result =>
 );
 
 const summary = {
-    environment: "DEV",
+    environment: "QA",
     phase: "QA-14-A",
     total: expectedCases.length,
     passed: actualCases.filter(
