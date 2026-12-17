@@ -22,6 +22,37 @@ async function fixture(letter){const slug="qa06-qa-ci-"+run+"-"+letter,email=slu
 async function activate(f){await api("/admin/start-tier-trial",f.token,"POST",{name:"Launch"});await f.p.reload();await f.p.getByRole("heading",{name:"Admin dashboard",exact:true}).waitFor({timeout:60000});}
 async function raw(path,token,method="GET",body){const r=await fetch(base+"/api"+path,{method,headers:{Origin:base,"X-NW-Request":"portal",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});return {status:r.status,data:await r.json().catch(()=>null)};}
 function blocked(id,detail){report(id,"Blocked",detail);}
+async function executiveSession(){
+ if(ownerToken)return;
+ const {QA_EXEC_EMAIL:email,QA_EXEC_PASSWORD:password}=process.env;
+ assert.ok(email&&password,"QA fixture credentials missing");
+ const owner=await browser.newPage({viewport:{width:1280,height:900}});try{await owner.goto(base+"/executive.html");await owner.locator('input[name="email"]').fill(email);await owner.locator('input[name="password"]').fill(password);const pending=response(owner,"/auth/owner/login");await owner.getByRole("button",{name:"Sign in",exact:true}).click();const login=await pending;assert.equal(login.status(),200,"Executive browser login");const o=await login.json();assert.ok(!o.mfaRequired,"Executive fixture requires MFA; authorized test session needed");ownerToken=o.token;assert.ok(ownerToken,"Executive session not returned");}finally{await owner.close();}
+}
+async function cleanupDraft(f,id){
+ const history=()=>api("/admin/subscription-payments",f.token);
+ const read=async()=>{
+  const rows=await history();
+  const draft=rows.find(x=>x.id===id);
+  assert.ok(draft&&draft.environment==="sandbox"&&draft.adapterId==="safepay"&&draft.checkoutMode==="embedded","Unexpected checkout");
+  assert.ok(!draft.embeddedSubmitted&&!draft.captureId&&!draft.capturePresent,"Payment submission detected");
+  return draft;
+ };
+ const before=await read();
+ if(before.status==="pending"){
+  await executiveSession();
+  const stores=await api("/owner/stores",ownerToken);
+  const shop=stores.find(s=>s.slug===f.slug&&s.email===f.email);
+  assert.ok(shop,"Exact synthetic payment fixture missing");
+  const result=await api("/owner/subscription-payments",ownerToken,"POST",{
+   action:"clearQaFixture",confirm:true,storeId:shop.id,slug:f.slug,id
+  });
+  assert.equal(result.id,id);
+ }
+ const saved=await read();
+ assert.ok(["closed_unpaid","discarded_sandbox"].includes(saved.status),"Sandbox draft still open");
+ assert.ok(saved.transactionId&&saved.transactionId===before.transactionId,"Tracker history changed");
+ return "Verified "+saved.status+" after reload, tracker retained without capture";
+}
 async function relog(f){await f.p.close();f.p=await browser.newPage({viewport:{width:1280,height:900}});await f.p.route("**/api/admin/subscription-payments",r=>{if(r.request().method()!=="GET"){paid++;return r.abort();}return r.continue();});await f.p.goto(base+"/admin.html");await f.p.locator('input[name="email"]').fill(f.email);await f.p.locator('input[name="password"]').fill(f.password);const pending=response(f.p,"/auth/admin/login");await f.p.getByRole("button",{name:"Sign in",exact:true}).click();const r=await pending;assert.equal(r.status(),200);f.token=(await r.json()).token;await f.p.getByRole("heading",{name:"Admin dashboard",exact:true}).waitFor({timeout:60000});}
 try{
  assert.match(expected||"",/^[a-f0-9]{40}$/);let ready=false;const deadline=Date.now()+600000;
@@ -39,13 +70,16 @@ try{
  const resumed=await api("/admin/subscription-payments",a.token,"POST",{action:"resume",id:row.id});assert.equal(resumed.id,row.id);assert.ok(resumed.embedded);assert.equal(resumed.embeddedSubmitted,false);
  const verify=await api("/admin/subscription-payments",a.token,"POST",{action:"verify",id:row.id});assert.equal(verify.status,"pending");assert.equal(verify.embeddedSubmitted,false);assert.ok(!verify.captureId);
  return "Actual Safepay sandbox descriptor, amount, pending duplicate rejection, resume and verification; no card submission or capture";
- }finally{if(row?.id&&row.environment==="sandbox"&&!row.embeddedSubmitted){const current=(await api("/admin/subscription-payments",a.token)).find(x=>x.id===row.id);assert.ok(current&&!current.embeddedSubmitted&&!current.captureId,"Unexpected payment submission");if(["closed_unpaid","discarded_sandbox"].includes(current.status))report("QA-07-CLEANUP","Passed","Sandbox draft terminal without capture");else report("QA-07-CLEANUP","Blocked","QA draft discard is DEV-only; isolated unsubmitted sandbox draft retained for authorized provider expiry: "+a.slug+" / "+row.id);}}});
+ }finally{
+  if(row?.id)await check("QA-07-CLEANUP",()=>cleanupDraft(a,row.id));
+  else blocked("QA-07-CLEANUP","No draft identifier returned for verification");
+ }});
  const before=await api("/admin/settings",a.token);
  await check("QA-10",async()=>{const initial=await api("/admin/subscription-renewal",a.token);assert.equal(initial.requested,false);assert.equal(initial.contract,null);try{const on=await api("/admin/subscription-renewal",a.token,"PUT",{requested:true});assert.equal(on.requested,true);assert.equal(on.contract,null);assert.equal((await api("/admin/subscription-renewal",a.token)).requested,true);assert.equal(on.automaticChargeAvailable,false);const after=await api("/admin/settings",a.token);assert.equal(after.expiresAt,before.expiresAt);assert.equal(after.plan,before.plan);}finally{const off=await api("/admin/subscription-renewal",a.token,"PUT",{requested:false});assert.equal(off.requested,false);assert.equal(off.contract,null);}return "Live renewal preference persisted and reset; no mandate, charge or expiry change. Current-tier recurring authorization unavailable";});
  const paidFixture=planName?await fixture("paid"):null;const email=process.env.QA_EXEC_EMAIL,password=process.env.QA_EXEC_PASSWORD;
  if(!paidFixture){blocked("QA-08","No current tier available for assignment");blocked("QA-09","No current tier available for expiry test");}else if(!email||!password){blocked("QA-08","Executive fixture credentials missing");blocked("QA-09","Paid-term setup requires authorized Executive");}
  else{
- const ready=await check("QA-PAID-FIXTURE",async()=>{const owner=await browser.newPage({viewport:{width:1280,height:900}});try{await owner.goto(base+"/executive.html");await owner.locator('input[name="email"]').fill(email);await owner.locator('input[name="password"]').fill(password);const pending=response(owner,"/auth/owner/login");await owner.getByRole("button",{name:"Sign in",exact:true}).click();const login=await pending;assert.equal(login.status(),200,"Executive browser login");const o=await login.json();assert.ok(!o.mfaRequired,"Executive fixture requires MFA; authorized test session needed");ownerToken=o.token;assert.ok(ownerToken,"Executive session not returned");}finally{await owner.close();}const access=await api("/owner/access",ownerToken);assert.ok(access.primary===true||access.permissions?.includes("stores.lifecycle"),"Executive lifecycle permission required");const list=await api("/owner/stores",ownerToken);const store=list.find(s=>s.slug===paidFixture.slug&&s.email===paidFixture.email);assert.ok(store,"Exact synthetic fixture not found");const r=await raw("/owner/stores/"+store.id,ownerToken,"PUT",{action:"Activate",plan:planName});assert.equal(r.status,204,"Executive activation");await relog(paidFixture);return "Exact synthetic store assigned "+planName+" by authorized Executive, no payment";});
+ const ready=await check("QA-PAID-FIXTURE",async()=>{await executiveSession();const access=await api("/owner/access",ownerToken);assert.ok(access.primary===true||access.permissions?.includes("stores.lifecycle"),"Executive lifecycle permission required");const list=await api("/owner/stores",ownerToken);const store=list.find(s=>s.slug===paidFixture.slug&&s.email===paidFixture.email);assert.ok(store,"Exact synthetic fixture not found");const r=await raw("/owner/stores/"+store.id,ownerToken,"PUT",{action:"Activate",plan:planName});assert.equal(r.status,204,"Executive activation");await relog(paidFixture);return "Exact synthetic store assigned "+planName+" by authorized Executive, no payment";});
  if(!ready){blocked("QA-08","Paid fixture unavailable");blocked("QA-09","Paid fixture unavailable");}else{
  if(!plan)blocked("QA-08","No positive configured fee; cannot test valid priced repeat purchase");else await check("QA-08",async()=>{const d=await api("/admin/plans",paidFixture.token),p=d.plans.find(p=>p.name===planName);assert.equal(d.currentPlan.name,planName);assert.equal(d.currentPlan.trialActive,false);assert.equal(p.repeatPaymentBlocked,true);const method=d.paymentMethods.find(m=>m.type==="api");if(method){const r=await raw("/admin/subscription-payments",paidFixture.token,"POST",{action:"create",name:p.name,fee:p.fee,paymentMethod:method.kind,expectedCheckoutMode:method.checkoutMode});assert.ok([400,409].includes(r.status));assert.match(r.data?.message||"",/already active/i);}else{const r=await raw("/admin/plans",paidFixture.token,"PUT",{name:p.name,fee:p.fee,paymentMethod:"bank",paymentReference:"qa06-duplicate-denied"});assert.ok([400,409].includes(r.status));assert.match(r.data?.message||"",/already active/i);}await paidFixture.p.goto(base+"/admin.html#/admin#plans");await paidFixture.p.getByRole("button",{name:"View "+planName+" plan details",exact:true}).click();await paidFixture.p.getByText(/Already active\. Payment available after/).waitFor();assert.ok(await paidFixture.p.getByRole("button",{name:"Already active",exact:true}).isDisabled());return "Active "+planName+" paid-term duplicate rejected by real API and UI";});
  await check("QA-09",async()=>{const s=await api("/admin/settings",paidFixture.token),d=await api("/admin/plans",paidFixture.token);assert.ok(Date.parse(s.expiresAt)>Date.now());assert.equal(s.expiresAt,d.currentPlan.expiresAt);await paidFixture.p.reload();const after=await api("/admin/settings",paidFixture.token);assert.equal(after.expiresAt,s.expiresAt);assert.equal(d.currentPlan.name,planName);assert.equal(d.currentPlan.trialActive,false);return "Actual Executive-assigned "+planName+" non-trial term expiry persists across reload; elapsed-expiry boundary covered by core automated tests, not by live time manipulation";});
