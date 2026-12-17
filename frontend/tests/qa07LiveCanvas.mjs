@@ -17,7 +17,7 @@ import {
 import {
     chromium
 } from "playwright-core";
-const base = "https://storeengine-dev-web.pages.dev",
+const base = "https://storeengine-qa-web.pages.dev",
     expected = process.env.QA_EXPECTED_RELEASE;
 const results = [],
     fixtures = [];
@@ -262,8 +262,8 @@ try {
         } catch {}
         await new Promise(r => setTimeout(r, 15000));
     }
-    assert.ok(ready, "Exact DEV deployment not ready");
-    report("DEV-RELEASE", "Passed", expected);
+    assert.ok(ready, "Exact QA deployment not ready");
+    report("QA-RELEASE", "Passed", expected);
     browser = await chromium.launch({
         headless: true,
         args: ["--no-sandbox"]
@@ -276,7 +276,7 @@ try {
     const productNames = ["QA07B Tea Long " + ("Organic harvest ".repeat(5)).trim(), "QA07B Green Tea", "QA07B Black Tea"];
     for (const name of productNames) await api("/admin/products", a.token, "POST", {
         name,
-        description: "Synthetic DEV Canvas fixture",
+        description: "Synthetic QA Canvas fixture",
         category: "Tea",
         price: 250,
         stock: 5,
@@ -530,7 +530,7 @@ try {
                 exact: true
             }).click();
             const rr = await login;
-            assert.equal(rr.status(), 200, "Actual DEV Firebase staff sign-in");
+            assert.equal(rr.status(), 200, "Actual QA Firebase staff sign-in");
             staffToken = (await rr.json()).token;
             assert.ok(staffToken);
             const info = await api("/admin/settings", staffToken);
@@ -556,7 +556,7 @@ try {
             });
             const revoked = await read("/admin/settings", staffToken);
             assert.ok([401, 403].includes(revoked.status), "Revoked staff session must be denied");
-            return "Real DEV catalog-only staff login; anonymous, Launch and staff Canvas read/write denied; separate Momentum draft and product isolation including query spoof; revoked staff session denied";
+            return "Real QA catalog-only staff login; anonymous, Launch and staff Canvas read/write denied; separate Momentum draft and product isolation including query spoof; revoked staff session denied";
         } finally {
             if (staffToken) await fetch(base + "/api/auth/admin/logout", {
                 method: "POST",
@@ -1197,7 +1197,7 @@ try {
         assert.deepEqual(await api("/admin/products", a.token), initialProducts);
         return "Actual UI PNG and browser-generated WebM upload; invalid extension and 15 MiB+1 rejected; served video byte equality and saved image/video references verified";
     });
-    // Publish and restore are permitted only on a new, isolated synthetic DEV tenant.
+    // Publish and restore are permitted only on a new, isolated synthetic QA tenant.
     let publisherFixture, publishedTitle = "QA07B published layout A",
         secondTitle = "QA07B published layout B",
         publishedInventory, publishedOrders;
@@ -1305,7 +1305,7 @@ try {
         await verifyPublic(f, publishedTitle);
         assert.deepEqual(await api("/admin/products", f.token), publishedInventory);
         assert.deepEqual(await api("/admin/orders", f.token), publishedOrders);
-        return "Confirmed actual Canvas publish on isolated DEV store; published API and independent storefront render agree; stock/orders unchanged";
+        return "Confirmed actual Canvas publish on isolated QA store; published API and independent storefront render agree; stock/orders unchanged";
     });
     await runCase("T10", async () => {
         const f = await publishFixture();
@@ -1576,7 +1576,7 @@ try {
             }) => {
                 const tabs = await chrome.tabs.query({});
                 const tab = tabs.find(t => t.url?.startsWith(origin));
-                if (!tab) throw Error("DEV tab unavailable");
+                if (!tab) throw Error("QA tab unavailable");
                 await chrome.tabs.setZoom(tab.id, value);
                 return chrome.tabs.getZoom(tab.id);
             }, {
@@ -1703,7 +1703,7 @@ try {
         }, c = async () => {
             e("T09", "T10");
             let a = await publishFixture();
-            return assert.equal(base, "https://storeengine-dev-web.pages.dev"), assert.equal(a.slug, "qa07b-ci-" + run + "-publish"), assert.equal((await settings(a)).brand.slug, a.slug), a
+            return assert.equal(base, "https://storeengine-qa-web.pages.dev"), assert.equal(a.slug, "qa07b-ci-" + run + "-publish"), assert.equal((await settings(a)).brand.slug, a.slug), a
         };
         for (let y of (await t("T01", async () => {
                 let a = s = await c(),
@@ -2402,18 +2402,18 @@ await t("X05", async () => {
     }
     assert.deepEqual(await api("/admin/products", a.token), initialProducts);
 } catch (e) {
-    report("DEV-SETUP", "Failed", String(e.message).split("\n").slice(0, 4).join(" | ").slice(0, 900));
+    report("QA-SETUP", "Failed", String(e.message).split("\n").slice(0, 4).join(" | ").slice(0, 900));
 } finally {
     for (const k of all)
         if (!results.some(r => r.id === id + k)) report(id + k, "Not Run", "Next Canvas coverage batch; not marked passed");
     for (const f of fixtures)
         if (f.token) await request("/auth/admin/logout", f.token, "POST").catch(() => {});
     await browser?.close();
-    if (paid || blockedWrites) report("DEV-SAFETY", "Failed", "Unexpected payment or live brand mutation blocked");
+    if (paid || blockedWrites) report("QA-SAFETY", "Failed", "Unexpected payment or live brand mutation blocked");
     await mkdir("qa-evidence", {
         recursive: true
     });
-    await writeFile("qa-evidence/qa07-b-live-dev.json", JSON.stringify({
+    await writeFile("qa-evidence/qa07-b-live-qa.json", JSON.stringify({
         release: expected,
         fixtures: fixtures.map(f => f.slug),
         results
