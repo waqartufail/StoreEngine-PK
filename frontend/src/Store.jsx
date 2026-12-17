@@ -733,7 +733,7 @@ export default function Store({ slug, productId: requestedProduct }) {
       </Header></div>
       {searchOpen&&<SearchModal onClose={()=>setSearchOpen(false)}>{renderSearch()}</SearchModal>}{wishOpen&&<WishlistModal products={products} slug={slug} wish={wish} fmt={fmt} renderCard={renderTemplateCard} cardGridStyle={templateCardGridStyle} onClose={()=>setWishOpen(false)}/>}
       <StudioBanner design={design} target="header" position="below"/>
-      {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
+      {receipt&&journey.confirmation.mode!=="page"&&<div className={journey.confirmation.mode==="popup"?"bzReceiptOverlay":"wrap"}><JourneyReceipt storeName={data.brand.name} slug={slug} receipt={receipt} config={journey.confirmation} fmt={fmt} t={t} customerAccount={customerAccount} onAccount={()=>setCustomerMode(customerAccount?"tracking":"account")} onClose={dismissReceipt}/></div>}
       <div className="storeMenuFrame" data-placement={storeMenu.enabled && storeMenu.placement === "left" ? "left" : "none"}>
         {storeMenu.enabled && storeMenu.placement === "left" && <StoreMenu canvasHeader={canvasHeader} pages={design.pages} customPage={!!customPage||!!policyId||wishPage} menu={storeMenu} slug={slug} productId={productId}
           categoryUrl={categoryUrl} onCategory={value => { find(""); pickCategory(value); }} t={t}/>}
