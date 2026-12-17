@@ -1,0 +1,26 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-design159]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          npm run build:local
+          for name in buildzyCanvas canvasCardSelection canvasLookbook canvasRoutine qa20Invoice; do
+            node tests/$name.mjs && echo "OK $name" || { echo "FAIL $name"; failed=1; }
+          done
+          exit ${failed:-0}
