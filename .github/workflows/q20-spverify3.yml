@@ -1,0 +1,60 @@
+name: Buildzy QA-06 sandbox activation and live regression
+on:
+  push:
+    branches: [test/q20-spverify3]
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa06-live-qa
+  cancel-in-progress: false
+jobs:
+  configure-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Require both QA-only sandbox secrets
+        env:
+          READY: ${{ secrets.BUILDZY_QA_SAFEPAY_API_KEY != '' && secrets.BUILDZY_QA_SAFEPAY_SECRET_KEY != '' }}
+        run: |
+          if [ "$READY" != true ]; then echo "QA sandbox secrets not yet available"; exit 1; fi
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - id: browser
+        run: npx playwright-core install chromium
+      - id: activation
+        name: Enable authenticated QA-only embedded sandbox
+        env:
+          QA_EXPECTED_RELEASE: 'ca2fc98ba5bac8a038165eb3f024595316bd0e0d'
+          QA_KEY: ${{ secrets.BUILDZY_QA_SAFEPAY_API_KEY }}
+          QA_SECRET: ${{ secrets.BUILDZY_QA_SAFEPAY_SECRET_KEY }}
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/spenable.mjs
+      - name: QA-01 through QA-05 dashboard and plans
+        env:
+          QA_EXPECTED_RELEASE: 'ca2fc98ba5bac8a038165eb3f024595316bd0e0d'
+        run: node tests/qa06LiveQa.mjs
+      - name: QA-06 through QA-10 payment and renewal
+        if: ${{ !cancelled() && steps.activation.outcome == 'success' }}
+        env:
+          QA_EXPECTED_RELEASE: 'ca2fc98ba5bac8a038165eb3f024595316bd0e0d'
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa06LiveQaPayments.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa06-live-qa-evidence
+          path: frontend/qa-evidence/qa06-live-qa*.json
+          retention-days: 7
+          if-no-files-found: warn
+
