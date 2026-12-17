@@ -1,0 +1,15 @@
+name: QA Safepay prerequisites
+on:
+  push:
+    branches: [test/q20-spready]
+permissions: {}
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check QA-only sandbox configuration
+        env:
+          CONFIGURED: ${{ secrets.BUILDZY_QA_SAFEPAY_API_KEY != '' && secrets.BUILDZY_QA_SAFEPAY_SECRET_KEY != '' }}
+        run: |
+          if [ "$CONFIGURED" = true ]; then echo "OK QA sandbox inputs configured"; else echo "FAIL QA sandbox inputs missing"; exit 1; fi
