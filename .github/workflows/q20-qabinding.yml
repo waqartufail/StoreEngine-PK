@@ -1,0 +1,28 @@
+name: QA Worker payment prerequisites
+on:
+  push:
+    branches: [test/q20-qabinding]
+permissions: {}
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Inspect QA runtime readiness without printing configuration
+        env:
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AUTH: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          const response=await fetch("https://storeengine-qa-web.pages.dev/api/stores/nonexistent-qa-check-1847",{redirect:"error"});
+          console.log("QA API",response.status,"quota",response.headers.get("x-buildzy-d1-quota"),"retry",response.headers.get("retry-after"));
+          if(!process.env.ACCOUNT||!process.env.AUTH){console.log("QA Worker metadata access not configured");process.exit(1)}
+          const res=await fetch("https://api.cloudflare.com/client/v4/accounts/"+encodeURIComponent(process.env.ACCOUNT)+"/workers/scripts/storeengine-api-qa/secrets",{headers:{Authorization:"Bearer "+process.env.AUTH},redirect:"error"});
+          console.log("QA Worker binding lookup HTTP",res.status);
+          if(!res.ok)process.exit(1);
+          const j=await res.json();
+          if(j.success&&Array.isArray(j.result))console.log("QA encryption binding present",j.result.some(x=>x.name==="PAYMENT_ENCRYPTION_SECRET"));
+          JS
