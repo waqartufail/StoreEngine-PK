@@ -1,0 +1,18 @@
+name: QA deployment configuration review
+on:
+  push:
+    branches: [test/q20-qaconfigreview]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git ls-files '.github/workflows/*' | grep -E 'deploy|storeengine|cloudflare|promot|release|qa-|ci\.'
+          git grep -ohE 'secrets\.[A-Za-z0-9_]*(CLOUDFLARE|CF_|PAYMENT_ENCRYPTION)[A-Za-z0-9_]*' -- .github/workflows | sort -u || true
+          git grep -il 'PAYMENT_ENCRYPTION_SECRET' -- '*.md' '.github/workflows/*' | head -25 || true
