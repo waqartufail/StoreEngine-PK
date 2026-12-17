@@ -1,0 +1,38 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-parity]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/checkout@v4
+        with:
+          ref: 3cb60896ff6bd33718ea667812702835c2df64a3
+          path: qa-ref
+          persist-credentials: false
+      - run: |
+          test "$(git -C qa-ref rev-parse HEAD)" = "3cb60896ff6bd33718ea667812702835c2df64a3"
+          node --input-type=module <<'JS'
+          import fs from "node:fs";import assert from "node:assert/strict";import {DatabaseSync} from "node:sqlite";
+          let read=f=>fs.readFileSync(f,"utf8"),conf=(p,n)=>JSON.parse(read(p+"cloudflare/wrangler."+n+".jsonc"));
+          const a=conf("","dev"),b=conf("qa-ref/","qa");
+          for(const field of ["database_id","database_name"])assert.notEqual(a.d1_databases[0][field],b.d1_databases[0][field]);
+          for(const k of ["FIREBASE_PROJECT_ID","PAGES_ORIGIN"])assert.notEqual(a.vars[k],b.vars[k]);
+          const schema=p=>{const db=new DatabaseSync(":memory:");db.exec(read(p+"cloudflare/schema.sql"));return db.prepare("select name,sql from sqlite_master order by name").all()};
+          assert.deepEqual(schema(""),schema("qa-ref/"));console.log("PASS independent SQLite and QA configuration",b.vars.FIREBASE_PROJECT_ID);
+          JS
+      - run: |
+          for src in . qa-ref; do
+            (cd "$src" && node --test --test-reporter=spec cloudflare/globalMarkets.test.mjs cloudflare/regionalDomains.test.mjs cloudflare/portalSecurity.test.mjs cloudflare/tenantMaintenance.test.mjs) || failed=1
+          done
+          exit ${failed:-0}
