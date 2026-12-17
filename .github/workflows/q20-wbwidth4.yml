@@ -1,0 +1,40 @@
+name: Buildzy QA workbook wbwidth4
+on:
+  push:
+    branches: [test/q20-wbwidth4]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      QA_EXPECTED_RELEASE: 640b73088cc094df215ae820094225d71d8d84b7
+      QA_TARGET: qa
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          for i in {1..40}; do if curl -fsS https://storeengine-qa-web.pages.dev/buildzy-release.json | jq -e --arg sha "$QA_EXPECTED_RELEASE" '.commit==$sha'; then ready=1; break; fi; sleep 15; done
+          test "${ready:-0}" = 1
+          npm ci
+          npx playwright-core install chromium
+      - name: Verify workbook on QA
+        run: |
+          failed=0
+          node layout.mjs || failed=1
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-workbook-wbwidth4
+          path: frontend/qa-evidence/*.json
+          retention-days: 7
+          if-no-files-found: ignore
