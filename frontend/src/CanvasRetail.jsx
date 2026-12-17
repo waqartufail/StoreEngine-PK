@@ -8,6 +8,7 @@ import {paletteTokens} from "../../checkout-service/canvasAppearance.mjs";
 import "./canvasRetail.css";
 
 export function canvasShelfProducts(products,config){
+ if(config.source==="bestSellers")return products.filter(p=>Number.isSafeInteger(p.bestSellerRank)&&p.bestSellerRank>0).sort((a,b)=>a.bestSellerRank-b.bestSellerRank).slice(0,config.limit);
  if(config.source==="manual"){
    const byId=new Map(products.map(p=>[p.id,p]));
    return config.products.map(id=>byId.get(id)).filter(Boolean).slice(0,config.limit);

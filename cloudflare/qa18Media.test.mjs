@@ -21,3 +21,18 @@ await admin("marketing",{version:(await admin("settings")).version,coupons:[{cod
 const send=()=>x.api(path+"orders","POST",order({couponCode:"SAVE10",expectedTotal:695}));const o=await ok(send());assert.equal(o.tax,45);assert.equal(o.total,695);
 await admin("market-rules",{...rule,shippingEnabled:false},"PUT");assert.equal((await send()).code,409);
 });
+import {setup} from "./qa1113Fixture.mjs";
+import {cleanCanvasShelf} from "../checkout-service/buildzyCanvas.mjs";
+test("LIVE-R009 delivered units only, deterministic ties, opt-in public rank and tenant scope",async()=>{
+ const products=[1,2,3,4].map(id=>({id,name:"Tea "+id,category:"Tea",sku:"T"+id,stock:2,weightKg:1,salePrice:500,price:500,published:true,variants:[],gallery:[],description:"tea",imageUrl:""}));
+ const rows=[[1,2],[2,3],[3,2],[4,10,{status:"Cancelled"}],[4,7,{gatewayPayment:{environment:"sandbox"}}],[4,4,{refunds:[{amount:500}]}]];
+ const orders=rows.map(([productId,quantity,extra],i)=>({id:i+1,requestId:crypto.randomUUID(),createdAt:new Date().toISOString(),status:"Delivered",items:[{productId,quantity,unitPrice:500}],total:quantity*500,...extra}));
+ const x=await setup({plan:"Apex",products,orders}),owner=(await x.login("a")).data.token;
+ const get=async base=>(await x.api(base.slice(0,-1),"GET")).data.products;
+ assert.ok((await get(path)).every(p=>!p.bestSellerRank));
+ const s=(await x.api("/admin/settings","GET",undefined,owner)).data;
+ const shelf=cleanCanvasShelf({source:"bestSellers"});assert.equal(shelf.source,"bestSellers");
+ const layout=JSON.stringify({canvas:{version:1,pages:{home:{blocks:[{id:"control-selling",type:"shelf",shelf}]}}}});
+ const save=await x.api("/admin/brand","PUT",{...s.brand,version:s.version,homepage:{...s.brand.homepage,layout}},owner);assert.equal(save.code,200,save.data?.message);
+ const publicRows=await get(path);assert.deepEqual(publicRows.sort((a,b)=>a.id-b.id).map(p=>p.bestSellerRank),[2,1,3,undefined]);assert.ok((await get(beta)).every(p=>!p.bestSellerRank));
+});

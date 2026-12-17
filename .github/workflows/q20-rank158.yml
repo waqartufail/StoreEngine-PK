@@ -1,0 +1,33 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-rank158]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git ls-files 'frontend/tests/*.mjs'
+          node --test --test-reporter=spec --test-concurrency=3 $(git ls-files '*.test.mjs' | grep -v '^frontend/') || failed=1
+          node cloudflare/test-worker.mjs || failed=1
+          node cloudflare/test-client.mjs || failed=1
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          npm run build:local || failed=1
+          node --test --test-reporter=spec src/*.test.mjs local/*.test.mjs || failed=1
+          for name in qaCheckout158 qaPayment158 canvasCardSelection canvasInlineCopy canvasWelcome qa20Invoice; do
+            node tests/$name.mjs && echo "OK $name" || { echo "FAIL $name"; failed=1; }
+          done
+          node qa20.mjs || failed=1
+          node stale.mjs || failed=1
+          exit ${failed:-0}

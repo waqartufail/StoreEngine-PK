@@ -223,7 +223,7 @@ export function canvasCardForEditor(config,scope,index){
   return {...config,...(scope==="row"?config.rules[index%2?"odd":"even"]:null),...config.rules[canvasRuleKey(scope,index)]};
 }
 export const canvasRetailIcons={...canvasHeaderActionIcons};
-export const canvasShelfSources={all:"All products",new:"New arrivals",offers:"On sale",category:"Product category",tag:"Product tag",manual:"Hand-picked products"};
+export const canvasShelfSources={bestSellers:"Best sellers (delivered units)",all:"All products",new:"New arrivals",offers:"On sale",category:"Product category",tag:"Product tag",manual:"Hand-picked products"};
 export const canvasShelfSorts={new:"Newest first",old:"Oldest first","price-low":"Lowest price first","price-high":"Highest price first"};
 export const canvasShelfPromoStyles={none:"No section badge",ribbon:"Ribbon",pill:"Pill",badge:"Badge",corner:"Corner flag",strip:"Full-width strip",outline:"Outlined label",ticket:"Ticket",...extraCanvasBadgeStyles};
 export const canvasShelfPromoPositions={"top-start":"Top left","top-end":"Top right","top-center":"Top center","bottom-start":"Bottom left","bottom-end":"Bottom right",below:"Below each card"};

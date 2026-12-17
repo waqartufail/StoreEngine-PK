@@ -555,6 +555,19 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   const revision = JSON.stringify(deliveryMarketOptions(state,s))+"."+Math.floor(Date.now()/60000)+"."+String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
   if (action === "revision" && method === "GET") return revision;
   if (action || method !== "GET") fail("Page unavailable.", 404);
+  // Expose only ordinal placement when the published storefront requests it.
+  const ranks=new Map();
+  if(s.brand.homepage?.layout?.includes?.('"bestSellers"')&&readDesign(s.brand.homepage.layout).canvas?.pages?.home?.blocks?.some(b=>b.shelf?.source==="bestSellers")){
+    const visible=new Set(s.products.filter(visibleProduct).map(p=>p.id)),units=new Map();
+    for(const order of s.orders){
+      if(order.status!=="Delivered"||order.sandbox||order.sandboxPayment||order.gatewayPayment?.environment==="sandbox"||order.refunds?.length)continue;
+      for(const line of order.items||[]){
+        const id=line.productId??line.id;
+        if(visible.has(id)&&Number.isSafeInteger(line.quantity)&&line.quantity>0)units.set(id,(units.get(id)||0)+line.quantity);
+      }
+    }
+    [...units].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).forEach(([id],i)=>ranks.set(id,i+1));
+  }
   return {
     revision,
     brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
@@ -565,7 +578,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     shipping: s.config.shipping,
     mobileApp:publicMobile(s),wholesaleAvailable:s.wholesaleSettings?.enabled===true&&businessCountry(s)==="PK",support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock,bestSellerRank:ignoredRank, ...publicProduct }) => ({...publicProduct,...(ranks.has(publicProduct.id)?{bestSellerRank:ranks.get(publicProduct.id)}:{}),tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
