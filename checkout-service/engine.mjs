@@ -297,6 +297,11 @@ function checkout(s, state, b, wholesale=null, internalPreview=false) {
   if (receipt) return receipt;
   if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
     fail("Complete your delivery details.");
+  if(!internalPreview&&!wholesale?.preview){
+    const phone=b.phone.trim();
+    if(!/^\+?[0-9 ()-]+$/.test(phone)||phone.replace(/\D/g,"").length<7)fail("Enter a valid delivery phone number.");
+    b={...b,phone,customerName:b.customerName.trim(),city:b.city.trim(),address:b.address.trim()};
+  }
   const country=b.country||"PK",fulfillment=b.fulfillment||"delivery",rule=markets(s).find(r=>r.country===country&&r.enabled),commerce=marketCommerce(rule),priceAt=Date.now();
   if(!deliveryMarketAllowed(state,s,country,{existing:true}))fail("Delivery market is not enabled by Executive.",409);
   const payment = s.config.payments.find(
