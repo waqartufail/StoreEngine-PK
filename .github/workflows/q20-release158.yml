@@ -1,0 +1,35 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-release158]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node qa20.mjs || failed=1
+          node --test --test-reporter=spec ../cloudflare/events158.mjs || failed=1
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict"
+          import {cleanCanvasCard,canvasCardForSlot,removeCanvasControl} from "../checkout-service/buildzyCanvas.mjs";
+          let card=cleanCanvasCard({hover:"flip",rules:{"column:1":{hover:"none"}}});assert.equal(canvasCardForSlot(card,0,3).hover,"none");delete card.rules;assert.equal(canvasCardForSlot(card,0,3).hover,"flip");
+          assert.deepEqual(removeCanvasControl([{id:"story"}],"story"),[]);
+          console.log("OK LIVE-R010 T05 and LIVE-R014 T06");
+          const expected="3cb60896ff6bd33718ea667812702835c2df64a3";
+          const verify=async fetcher=>{const response=await fetcher();if(!response.ok)throw Error("Unavailable");assert.equal((await response.json()).commit,expected)};
+          for(const code of [0,409,429,503]){await assert.rejects(verify(async()=>{if(!code)throw Error("Offline");return Response.json({},{status:code})}));await verify(async()=>Response.json({commit:expected}))}
+          await verify(()=>fetch("https://storeengine-qa-web.pages.dev/buildzy-release.json",{redirect:"error",signal:AbortSignal.timeout(10000)}));console.log("OK QA release",expected);
+          JS
+          exit ${failed:-0}
