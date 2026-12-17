@@ -21,7 +21,7 @@ import {hostedTokenDeadline,subscriptionPendingDiagnostic} from "./subscriptionP
 test("hosted token deadline is one hour, not a transaction cancellation",()=>{assert.equal(hostedTokenDeadline(Date.parse("2026-12-12T00:00:00Z")),"2026-12-12T01:00:00.000Z");});
 test("unstarted status requires matching gateway evidence",()=>{const row={id:"sub",transactionId:"track_test",environment:"sandbox",amount:1500000,currency:"PKR",status:"pending",checkoutMode:"hosted"};const t={token:row.transactionId,environment:"sandbox",client:"merchant",mode:"payment",state:"TRACKER_STARTED",intent:"CYBERSOURCE",next_actions:{CYBERSOURCE:{kind:"PAYER_AUTH_SETUP"}},metadata:{order_id:"sub"},purchase_totals:{quote_amount:{amount:row.amount,currency:"PKR"}}};assert.equal(subscriptionPendingDiagnostic(row,t,"merchant").unstarted,true);assert.equal(subscriptionPendingDiagnostic(row,{...t,state:"TRACKER_ENROLLED"},"merchant").unstarted,false);assert.equal(subscriptionPendingDiagnostic(row,{...t,metadata:{order_id:"wrong"}},"merchant").unstarted,false);});
 
-import {canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
+import {canDiscardSandboxSubscription,discardSandboxSubscription,clearQaDraft,qaDraftEligible} from "./subscriptionPayments.mjs";
 test("Executive can release only verified unstarted DEV sandbox sessions, preserving tracker history",()=>{const row={id:"sub",transactionId:"track_test",environment:"sandbox",status:"pending",checkoutMode:"hosted",amount:1500000,currency:"PKR"};const proof={status:"pending",transactionId:row.transactionId,unstarted:true,capturePresent:false,providerState:"TRACKER_STARTED",nextAction:"PAYER_AUTH_SETUP"};assert.equal(canDiscardSandboxSubscription(row,dev),true);for(const env of [qa,prod])assert.throws(()=>discardSandboxSubscription({...row},proof,env,"owner"));for(const x of [{...proof,unstarted:false},{...proof,capturePresent:true},{...proof,transactionId:"other"},{...proof,status:"paid"},{...proof,nextAction:"PAYER_AUTH_ENROLLMENT"}])assert.throws(()=>discardSandboxSubscription({...row},x,dev,"owner"));assert.throws(()=>discardSandboxSubscription({...row,embeddedSubmitted:true},proof,dev,"owner"));const result=discardSandboxSubscription(row,proof,dev,"owner");assert.equal(result.status,"discarded_sandbox");assert.equal(row.transactionId,"track_test");assert.equal(row.discardedBy,"owner");assert.equal(canDiscardSandboxSubscription(row,dev),false);});
 
 import {samePlanActive,assertPlanPurchaseAllowed} from "../checkout-service/planPurchaseEligibility.mjs";
@@ -37,3 +37,23 @@ import {pricePresentation} from "../checkout-service/planPresentation.mjs";
 test("promotional pricing keeps regular price and changes purchase fee",()=>{const s={stores:[],planFees:[{name:"Launch",fee:15000}]};executiveRoute(s,["owner","plans"],"PUT",{action:"Edit",name:"Launch",fee:15000,promotion:{enabled:true,fee:12000,label:"Launch offer"}});const offer=pricePresentation(s.planFees[0]);assert.equal(offer.fee,12000);assert.equal(offer.regularFee,15000);assert.equal(offer.promotionEnabled,true);assert.throws(()=>executiveRoute(s,["owner","plans"],"PUT",{action:"Edit",name:"Launch",promotion:{enabled:true,fee:15000,label:"bad"}}));s.stores=[{requestedPlan:"Launch"}];assert.throws(()=>executiveRoute(s,["owner","plans"],"PUT",{action:"Edit",name:"Launch",promotion:{enabled:false}}),/pending payments/);s.stores=[];executiveRoute(s,["owner","plans"],"PUT",{action:"Edit",name:"Launch",promotion:{enabled:false}});assert.equal(pricePresentation(s.planFees[0]).fee,15000);});
 
 test("retired packages are not purchasable even by existing legacy merchants",()=>{const s=state();s.planFees=[{name:"Monthly",fee:15000},{name:"Launch",fee:15000}];s.planPaymentMethods=[{...planPaymentMethods(s).find(x=>x.kind===kind),enabled:true}];const shop={status:"Active",plan:"Monthly",expiresAt:"2027-01-01"};assert.throws(()=>reserveSubscription(s,shop,{name:"Monthly",fee:15000,paymentMethod:kind},dev));assert.equal(shop.subscriptionPayments,undefined);assert.deepEqual(route(s,["admin","plans"],new URLSearchParams(),"GET",{},shop).plans.map(p=>p.name),["Launch","Momentum","Scale","Apex"]);assert.equal(shop.plan,"Monthly");assert.equal(shop.expiresAt,"2027-01-01");});
+
+test("QA fixture cleanup rejects ordinary stores, other environments and submitted payments",()=>{
+ const slug="qa06-qa-ci-1234-5-payments",shop={slug,email:slug+"@example.com"};
+ const row={id:"sub",status:"pending",checkoutMode:"embedded",environment:"sandbox",transactionId:"track_test",providerId:id,providerRevision:"rev",adapterId:"safepay"};
+ const evidence={status:"pending",transactionId:row.transactionId,unstarted:true,capturePresent:false,providerState:"TRACKER_STARTED",nextAction:"PAYER_AUTH_SETUP"};
+ for(const env of [dev,prod,{...qa,FIREBASE_PROJECT_ID:dev.FIREBASE_PROJECT_ID},{...qa,PAYMENT_ENCRYPTION_SECRET:""}])
+  assert.equal(qaDraftEligible(shop,row,env,slug),false);
+ for(const s of [{slug:"real",email:"real@example.com"},{...shop,email:"other@example.com"},{...shop,slug:slug+"x"}])
+  assert.throws(()=>clearQaDraft(s,{...row},qa,slug,evidence,"fixture"));
+ for(const delta of [{status:"paid"},{capturePresent:true},{captureId:"charge"},{embeddedSubmitted:true},{environment:"live"},{adapterId:"other"},{checkoutMode:"hosted"}])
+  assert.throws(()=>clearQaDraft(shop,{...row,...delta},qa,slug,evidence,"fixture"));
+ for(const delta of [{transactionId:"different"},{unstarted:false},{capturePresent:true},{status:"paid"},{providerState:"TRACKER_ENROLLED"}])
+  assert.throws(()=>clearQaDraft(shop,row,qa,slug,{...evidence,...delta},"fixture"));
+ assert.equal(row.status,"pending");
+ const saved=clearQaDraft(shop,row,qa,slug,evidence,"fixture");
+ assert.equal(saved.status,"discarded_sandbox");
+ assert.equal(saved.transactionId,"track_test");
+ assert.equal(row.discardedBy,"fixture");
+ assert.throws(()=>clearQaDraft(shop,row,qa,slug,evidence,"fixture"));
+});

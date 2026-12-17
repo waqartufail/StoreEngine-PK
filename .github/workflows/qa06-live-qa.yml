@@ -2,7 +2,7 @@ name: Buildzy QA-06 live QA
 on:
   workflow_dispatch:
   push:
-    branches: [dev, qa]
+    branches: [qa]
     paths:
       - '.github/workflows/qa06-live-qa.yml'
       - 'frontend/tests/qa06LiveQa.mjs'
@@ -20,8 +20,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      QA_EXPECTED_RELEASE: ${{ github.ref == 'refs/heads/qa' && github.sha || '3cb60896ff6bd33718ea667812702835c2df64a3' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +27,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Pin checks to the QA release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release="$GITHUB_SHA"
+          if [ "$GITHUB_REF" != refs/heads/qa ]; then
+            release=$(gh api "repos/$GITHUB_REPOSITORY/commits/qa" --jq .sha)
+          fi
+          echo "QA_EXPECTED_RELEASE=$release" >> "$GITHUB_ENV"
       - run: npm ci
       - id: browser
         run: npx playwright-core install chromium
