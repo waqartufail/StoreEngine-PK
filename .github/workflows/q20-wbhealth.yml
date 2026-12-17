@@ -1,0 +1,25 @@
+name: Manual QA environment check
+on:
+  push:
+    branches: [test/q20-wbhealth]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          node --input-type=module <<'JS'
+          for(const path of ["/buildzy-release.json","/api/connection-health","/api/auth/owner/google","/api/stores/qa-missing-ci-20261218"]){
+           const r=await fetch("https://storeengine-qa-web.pages.dev"+path,{signal:AbortSignal.timeout(25000)});
+           const d=await r.json().catch(()=>({}));
+           console.log("CHECK",path,r.status,d.commit||d.environment||"",d.code||"",r.headers.get("retry-after"),r.headers.get("x-buildzy-d1-quota"),r.status>=500?String(d.message).slice(0,130):"")
+          }
+          JS
