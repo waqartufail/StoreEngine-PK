@@ -1,0 +1,42 @@
+name: Isolated QA workbook wbiso158
+on:
+  push:
+    branches: [test/q20-wbiso158]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      QA_EXPECTED_RELEASE: 884d362df034b1e9b5f25163495033bcdadff27c
+      QA_TARGET: qa
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          npm ci
+          npx playwright-core install chromium
+      - name: Isolated QA code and synthetic fixtures
+        run: |
+          failed=0
+          node ind0.mjs || failed=1
+          node ind1.mjs || failed=1
+          node ind2.mjs || failed=1
+          node ind3.mjs || failed=1
+          node ind4.mjs || failed=1
+          exit $failed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-workbook-wbiso158
+          path: frontend/qa-evidence/*.json
+          retention-days: 7
+          if-no-files-found: ignore
