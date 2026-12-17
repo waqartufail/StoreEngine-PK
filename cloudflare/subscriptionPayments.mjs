@@ -27,6 +27,27 @@ export function activateSubscription(state,shop,row,evidence,env,now=new Date())
 export function canDiscardSandboxSubscription(row,env){return sandboxRuntime(env)&&row?.environment==="sandbox"&&row.status==="pending"&&!!row.transactionId&&!row.embeddedSubmitted&&!row.captureId;}
 export function discardSandboxSubscription(row,evidence,env,actor,now=new Date()){
  if(!canDiscardSandboxSubscription(row,env)||evidence?.transactionId!==row.transactionId)fail("Only an unsubmitted DEV sandbox payment can be cleared.");
+ return recordDiscard(row,evidence,actor,now,"Executive cleared unsubmitted DEV sandbox session");
+}
+
+// Restrict the separate QA action to the GitHub fixture, never ordinary tenants.
+export function qaDraftEligible(shop,row,env,slug){
+ return env?.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev" &&
+  env.FIREBASE_PROJECT_ID==="buildzy-qa" && subscriptionRuntime(env) &&
+  typeof slug==="string" && /^qa06-qa-ci-[1-9]\d*-[1-9]\d*-payments$/.test(slug) &&
+  shop?.slug===slug && shop.email===slug+"@example.com" &&
+  row?.environment==="sandbox" && row.adapterId==="safepay" &&
+  !!row.transactionId && !!row.providerId && !!row.providerRevision &&
+  isUnsubmittedEmbedded(row);
+}
+export function clearQaDraft(shop,row,env,slug,evidence,actor,now=new Date()){
+ if(!qaDraftEligible(shop,row,env,slug)||evidence?.transactionId!==row.transactionId)
+  fail("QA fixture or payment changed.");
+ return recordDiscard(row,evidence,actor,now,"Executive cleared unsubmitted QA fixture locally");
+}
+
+// Keep provider identifiers and evidence. A local discard is not a gateway cancellation.
+function recordDiscard(row,evidence,actor,now,reason){
  if(evidence.status==="closed_unpaid"){row.status="closed_unpaid";}else if(evidence.status==="pending"&&evidence.unstarted===true&&evidence.capturePresent===false&&evidence.providerState==="TRACKER_STARTED"&&["PAYER_AUTH_SETUP","GENERATE_CAPTURE_CONTEXT"].includes(evidence.nextAction)){row.status="discarded_sandbox";}else fail("Safepay did not confirm an untouched payment. Do not clear or retry; verify the existing payment.");
- row.discardedAt=now.toISOString();row.discardedBy=actor;row.lastCheckedAt=row.discardedAt;row.providerState=evidence.providerState||null;row.nextAction=evidence.nextAction||null;row.discardReason="Executive cleared unsubmitted DEV sandbox session";return subscriptionView(row);
+ row.discardedAt=now.toISOString();row.discardedBy=actor;row.lastCheckedAt=row.discardedAt;row.providerState=evidence.providerState||null;row.nextAction=evidence.nextAction||null;row.discardReason=reason;return subscriptionView(row);
 }

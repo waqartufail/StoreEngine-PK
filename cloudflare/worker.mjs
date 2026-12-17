@@ -8,7 +8,7 @@ import {portalPasswordReset,resetInput} from "./passwordReset.mjs";
 import {executiveAccess,executiveAllowed,setExecutiveGrants} from "../checkout-service/executivePermissions.mjs";
 import {domainIncluded,domainEntitled} from "../checkout-service/tierLimits.mjs";
 import {renewalView,setRenewalPreference,renewalConfig,reviewRenewalMapping,saveRenewalMapping,reserveRenewal,contractAdapter,renewalStoreId,applyRenewalEvent} from "./subscriptionRenewal.mjs";
-import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,isUnsubmittedEmbedded,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription} from "./subscriptionPayments.mjs";
+import {subscriptionRuntime,subscriptionView,reserveSubscription,createSubscriptionCheckout,subscriptionDescriptor,subscriptionEvidence,activateSubscription,subscriptionEmbeddedReady,subscriptionResumeModeMatches,isUnsubmittedEmbedded,hostedTokenDeadline,canDiscardSandboxSubscription,discardSandboxSubscription,qaDraftEligible,clearQaDraft} from "./subscriptionPayments.mjs";
 import {customerGoogleHandoff,handoffOrigin} from "./customerGoogleHandoff.mjs";
 import {staffPresence} from "./staffPresence.mjs";
 import {packageFeatures,routeFeature,routeAllowed,packageGrants,featureAllowed,staffModuleFeature,mediaAllowed} from "../checkout-service/packageFeatures.mjs";
@@ -689,6 +689,32 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
     if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status==="discarded_sandbox"?"Cleared sandbox session":isUnsubmittedEmbedded(p)?"Ready to pay — not submitted":p.status,reference:p.transactionId||"",createdAt:p.createdAt,storeId:s.id,subscription:true,canClear:session.session_version===state.executive.email&&canDiscardSandboxSubscription(p,env)})))];
+    if(api==="/owner/subscription-payments"&&method==="POST"&&b.action==="clearQaFixture"){
+      requireExecutive("payments.manage");
+      requireExecutive("stores.lifecycle");
+      if(request.headers.has("X-Buildzy-Offline-Id"))fail("Live connection required.",409);
+      if(b.confirm!==true||!Number.isSafeInteger(b.storeId)||typeof b.id!=="string"||typeof b.slug!=="string")
+        fail("Confirm the QA fixture and payment.",400);
+      await throttle(db,"subscription-clear:"+b.storeId,10);
+      return withTenantOperation(db,b.storeId,"executive",async()=>{
+        const shop=state.stores.find(s=>s.id===b.storeId);
+        const row=shop?.subscriptionPayments?.find(p=>p.id===b.id);
+        if(!qaDraftEligible(shop,row,env,b.slug)||!subscriptionResumeModeMatches(state,row))
+          fail("Only untouched QA fixture drafts can be cleared.",409);
+        const snapshot=JSON.stringify(row);
+        const evidence=await subscriptionEvidence(state,row,env);
+        return txn(true,d=>{
+          for(const key of ["payments.manage","stores.lifecycle"])
+            if(!executiveAllowed(d,session.session_version,key))fail("Executive permission changed.",403);
+          const current=d.stores.find(s=>s.id===b.storeId);
+          const draft=current?.subscriptionPayments?.find(p=>p.id===b.id);
+          if(JSON.stringify(draft)!==snapshot||!subscriptionResumeModeMatches(d,draft)||
+             !d.paymentProviders?.some(p=>p.id===draft.providerId&&p.updatedAt===draft.providerRevision&&p.environment==="sandbox"&&p.adapterId==="safepay"))
+            fail("Payment or provider changed. Refresh.",409);
+          return clearQaDraft(current,draft,env,b.slug,evidence,session.session_version);
+        });
+      });
+    }
     if(api==="/owner/subscription-payments"&&method==="POST"){
       if(session.session_version!==state.executive.email)fail("Primary Executive required.",403);
       if(request.headers.get("X-Buildzy-Offline-Id"))fail("Live connection required.",409);
