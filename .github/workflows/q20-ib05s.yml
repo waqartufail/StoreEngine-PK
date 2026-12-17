@@ -1,0 +1,22 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-ib05s]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          ONLY=E2E-R023-C01,E2E-R023-X05,E2E-R023-X06 node qaIndividual.mjs
