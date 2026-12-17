@@ -1,0 +1,31 @@
+name: Exact QA baseline regression
+on:
+  push:
+    branches: [test/q20-wbreg20]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git ls-files '*test.mjs' | grep -Ei '(backup|restore|tenant|recovery|auth|password|gateway|payment)' 
+          node --test --test-reporter=spec --test-concurrency=3 $(git ls-files '*.test.mjs' | grep -v '^frontend/') || failed=1
+          node cloudflare/test-worker.mjs || failed=1
+          node cloudflare/test-client.mjs || failed=1
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          npm run build:local || failed=1
+          node --test --test-reporter=spec src/*.test.mjs local/*.test.mjs || failed=1
+          for name in customerSessionExpiry designerCanvasPreview canvasWorkspace canvasIcons canvasInlineCopy canvasWelcome subscriptionEmbeddedFlow qaStaffStore20; do
+            node tests/$name.mjs && echo "OK $name" || { echo "FAIL $name"; failed=1; }
+          done
+          exit ${failed:-0}
