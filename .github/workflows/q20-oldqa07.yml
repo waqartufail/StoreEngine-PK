@@ -1,0 +1,32 @@
+name: Buildzy QA-06 previous draft reconciliation
+on:
+  push:
+    branches: [test/q20-oldqa07]
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-old-draft-only
+  cancel-in-progress: false
+jobs:
+  configure-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - id: browser
+        run: npx playwright-core install chromium
+      - name: Verify and close only the original synthetic draft
+        env:
+          QA_EXPECTED_RELEASE: '884d362df034b1e9b5f25163495033bcdadff27c'
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/spinspect.mjs
