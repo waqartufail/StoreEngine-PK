@@ -1,0 +1,19 @@
+name: QA navigation mapping
+on:
+  push:
+    branches: [test/q20-routemap]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git ls-files 'frontend/src/*' | grep -Ei '(admin|workspace|executive|sidebar|layout|access|manual|staff|menu|portal|nav)' 
+          git grep -l 'Product Addition' -- frontend/src/ | head -30
+          git grep -l 'Stores & approvals' -- frontend/src/
+          git ls-files 'frontend/src/*' | grep -Ei '(app|main|auth)'
