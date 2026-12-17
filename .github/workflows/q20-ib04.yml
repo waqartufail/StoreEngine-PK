@@ -1,0 +1,31 @@
+name: Isolated QA 17-20
+on:
+  push:
+    branches: [test/q20-ib04]
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          ONLY=LIVE-R022-T02,LIVE-R022-T05,LIVE-R023-T04,LIVE-R026-T05,LIVE-R027-T02,LIVE-R028-T02,LIVE-R028-T06,LIVE-R043-T06,LIVE-R047-T05,WEB-R005-C02,WEB-R008-X05,WEB-R018-X05,WEB-R020-C02,WEB-R020-X04 node qaIndividual.mjs > $RUNNER_TEMP/out0 2>&1 & p0=$!
+          ONLY=LIVE-R022-T03,LIVE-R023-T01,LIVE-R023-T05,LIVE-R026-T06,LIVE-R027-T03,LIVE-R028-T04,LIVE-R033-T04,LIVE-R047-T02,WEB-R004-T02,WEB-R005-X04,WEB-R009-X05,WEB-R019-X04,WEB-R020-X02,WEB-R020-X05 node qaIndividual.mjs > $RUNNER_TEMP/out1 2>&1 & p1=$!
+          ONLY=LIVE-R022-T04,LIVE-R023-T02,LIVE-R026-T04,LIVE-R027-T01,LIVE-R027-T04,LIVE-R028-T05,LIVE-R034-T05,LIVE-R047-T03,WEB-R004-X04,WEB-R007-X05,WEB-R018-X04,WEB-R019-X05,WEB-R020-X03,WEB-R021-X04 node qaIndividual.mjs > $RUNNER_TEMP/out2 2>&1 & p2=$!
+          wait $p0 || failed=1
+          cat $RUNNER_TEMP/out0
+          wait $p1 || failed=1
+          cat $RUNNER_TEMP/out1
+          wait $p2 || failed=1
+          cat $RUNNER_TEMP/out2
+          exit ${failed:-0}
