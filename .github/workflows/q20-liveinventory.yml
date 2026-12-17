@@ -1,0 +1,19 @@
+name: QA release and coverage inventory
+on:
+  push:
+    branches: [test/q20-liveinventory]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          curl -fsS https://storeengine-qa-web.pages.dev/buildzy-release.json | jq -e '.commit=="884d362df034b1e9b5f25163495033bcdadff27c"'
+          git ls-files 'frontend/tests/*mjs' | grep -iE '(qa|live|release|smoke)'
+          git grep -hoE '(ADM|EXE|WEB|LIVE|E2E)-R[0-9]{3}-[A-Z][0-9]{2}' -- '*.mjs' | sort -u | wc -l
+          git ls-files .github/workflows/
