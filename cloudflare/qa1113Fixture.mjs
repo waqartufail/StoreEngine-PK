@@ -72,7 +72,7 @@ async function setup(overrides={},partitioned=false){
   const response=await worker.fetch(new Request("https://storeengine-api.test/api"+path,{method,headers,body:body?JSON.stringify(body):undefined}),env);
   return {code:response.status,data:response.status===204?null:await response.json()};
  };
- const login=async(uid,role="admin")=>{authUid=uid;try{return await api("/auth/"+role+"/login","POST",{firebaseIdToken:token(uid)});}finally{authUid=null;}};
+ users.set("member",{email:"member@example.com",emailVerified:true});const login=async(uid,role="admin",inviteCode="")=>{authUid=uid;try{return await api("/auth/"+role+"/login","POST",{firebaseIdToken:token(uid),inviteCode});}finally{authUid=null;}};
  users.set("limited",{email:"limited@example.com",emailVerified:true});const owner=await login("exec","owner");assert.equal(owner.code,200);const executive=owner.data.token;assert.equal((await api("/owner/access","GET",undefined,executive)).data.primary,true);
  const rows=async()=>{const x=await api("/owner/stores","GET",undefined,executive);assert.equal(x.code,200);return x.data;};
  const current=async()=> (await rows()).find(x=>x.id===1);
