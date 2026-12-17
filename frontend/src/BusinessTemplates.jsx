@@ -368,7 +368,7 @@ export function ExecutiveBusinessTemplates() {
         e.preventDefault();
         const fee = Number(draft[item.id]||0);
         if (!Number.isFinite(fee) || fee < 0) { a.setMessage("Enter a non-negative PKR amount."); return; }
-        update({ action: "Price", id: item.id, fee }, item.name + " price published.");
+        update({ action: "Price", id: item.id, fee, expectedFee:data?.fees?.[item.id]??null }, item.name + " price published.");
       }}>
         <label><strong>{item.name}</strong><small>{item.industry} · {item.free?"Free":price(data?.fees?.[item.id])}</small>
           <input aria-label={item.name + " price in PKR"} type="number" min="0" step="0.01" max="10000000" placeholder="0 = Free"

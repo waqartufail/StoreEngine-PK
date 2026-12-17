@@ -7,7 +7,6 @@ assert.equal(promotionAmount({kind:"Fixed",value:500,scope:"product",targetProdu
 assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,buyQty:2,getQty:1},35000,lines),10000);
 assert.equal(promotionAmount({kind:"Percent",value:10,minimumQty:5},35000,lines),null);
 assert.equal(validPromotion({kind:"BOGO",scope:"all",buyQty:1,getQty:1}),false);
-console.log("Promotion rule tests passed");
 
 assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,giftProduct:2,buyQty:2,getQty:1},35000,lines),5000);
 assert.equal(promotionAmount({kind:"BOGO",scope:"product",targetProduct:1,giftProduct:999,buyQty:2,getQty:1},35000,lines),null);
@@ -17,4 +16,5 @@ assert.equal(segmentEligible("returning",history,"u1"),true);
 assert.equal(segmentEligible("loyal",history,"u1"),false);
 assert.equal(segmentEligible("new",history,null),false);
 assert.equal(segmentEligible("new",history,"u2"),true);
-assert.deepEqual(campaignReport(history,[]),[{code:"GIFT",enabled:false,redemptions:2,cancelled:1,orderValue:200,discount:50}]);
+assert.deepEqual(campaignReport(history,[]),[{code:"GIFT",couponCode:"GIFT",enabled:false,redemptions:2,cancelled:1,orderValue:200,discount:50}]);
+console.log("Promotion rule tests passed");

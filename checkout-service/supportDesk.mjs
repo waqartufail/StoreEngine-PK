@@ -11,7 +11,7 @@ const hash=async v=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-25
 const defaults={enabled:false,title:"Customer support",availability:"Messages accepted 24/7. Our team replies during its working hours.",firstReplyHours:24,resolutionHours:72,faqs:[],templates:[],revision:0};
 export const supportPolicy=s=>({...defaults,...s.supportPolicy});
 const rows=s=>s.supportTickets||[];
-const agents=s=>(s.staffAccess?.staff||[]).filter(x=>x.status==="Active"&&(s.staffAccess?.roles||[]).some(r=>r.id===x.roleId&&r.permissions.includes("support.read")&&r.permissions.includes("support.reply"))).map(({id,name})=>({id,name}));
+const agents=s=>s.platformSupport?(s.platformAgents||[]):(s.staffAccess?.staff||[]).filter(x=>x.status==="Active"&&(s.staffAccess?.roles||[]).some(r=>r.id===x.roleId&&r.permissions.includes("support.read")&&r.permissions.includes("support.reply"))).map(({id,name})=>({id,name}));
 const limited=(v,n)=>Array.isArray(v)&&v.length<=n;
 export function supportPublic(s){const p=supportPolicy(s);return {enabled:p.enabled,available:p.enabled||p.revision>0,title:p.title,availability:p.availability,firstReplyHours:p.firstReplyHours,faqs:p.faqs};}
 export function configureSupport(s,b){
@@ -24,10 +24,21 @@ function projection(t,internal=false,now=Date.now()){
  const missedFirst=!t.firstReplyAt&&now>firstReplyDue&&!["Closed","Resolved"].includes(t.status),missedResolution=!["Resolved","Closed"].includes(t.status)&&now>resolutionDue;
  const sla={firstReplyDue,resolutionDue,firstReplyOverdue:missedFirst,resolutionOverdue:missedResolution,firstReplyMissed:!!t.firstReplyAt&&Date.parse(t.firstReplyAt)>firstReplyDue};
  if(internal)return {...rest,messages,history,sla};
- return {id:t.id,subject:t.subject,category:t.category,status:t.status,orderId:t.orderId,createdAt:t.createdAt,updatedAt:t.updatedAt,revision:t.revision,...(t.platform?{ticketType:t.ticketType||"New",priority:t.priority,history:history.filter(h=>!h.internal&&h.action!=="note").map(({action,actor,at,from,to})=>({action,actor,at,from,to}))}:{}),messages:messages.filter(m=>!m.internal).map(({id,side,text,at,richText,screenshots,references})=>({id,side,text,at,...(t.platform?{richText,screenshots,references}:{})}))};
+ return {id:t.id,subject:t.subject,category:t.category,status:t.status,orderId:t.orderId,createdAt:t.createdAt,updatedAt:t.updatedAt,revision:t.revision,...(t.platform?{ticketType:t.ticketType||"New",priority:t.priority,history:history.filter(h=>!h.internal&&h.action!=="note"&&h.action!=="assign").map(({action,actor,at,from,to})=>({action,actor,at,from,to}))}:{}),messages:messages.filter(m=>!m.internal).map(({id,side,text,at,richText,screenshots,references})=>({id,side,text,at,...(t.platform?{richText,screenshots,references}:screenshots?.length?{screenshots}:{})}))};
 }
 const audit=(t,action,actor,now,change={})=>{t.history.push({action,actor,at:new Date(now).toISOString(),...change});if(!t.platform&&t.history.length>200)t.history.splice(0,t.history.length-200);};
-function platformMessage(s,t,b,internal){if(!s.platformSupport)return {};const richText=b.richText===undefined||b.richText===""?undefined:clean(b.richText,16000);if(richText&&!richText.startsWith("<!--buildzy-rich-v1-->"))fail("Invalid formatted message.");const screenshots=b.screenshots??[],references=b.references??[];if(!limited(screenshots,2)||!limited(references,8))fail("Maximum two screenshots and eight ticket references per message.");const pics=screenshots.map(x=>{if(typeof x!=="string"||x.length>100000||!x.startsWith("data:image/jpeg;base64,/9j/")||!(/^[A-Za-z0-9+/]+={0,2}$/).test(x.slice("data:image/jpeg;base64,".length)))fail("Use compressed JPEG screenshots, maximum 100 KB each.");return x;});if(new Set(references).size!==references.length||references.some(id=>!uuid(id)||id===t.id||!rows(s).some(r=>r.id===id)))fail("Choose existing ticket references from this merchant.");return {richText,screenshots:pics,references};}
+function platformMessage(s,t,b,internal){if(!s.platformSupport){
+  if(b.richText||b.references?.length)fail("Ticket references and formatted text are unavailable.");
+  if(b.screenshots===undefined)return {};
+  if(!limited(b.screenshots,2))fail("Maximum two screenshots per message.");
+  for(const src of b.screenshots){
+    if(typeof src!=="string"||src.length>100000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(src))fail("Choose a compressed JPEG screenshot.");
+    let bytes;
+    try{bytes=atob(src.slice(23));}catch{fail("Invalid screenshot encoding.");}
+    if(bytes.length<16||!bytes.endsWith("\xff\xd9"))fail("Incomplete JPEG screenshot.");
+  }
+  return {screenshots:b.screenshots};
+ }const richText=b.richText===undefined||b.richText===""?undefined:clean(b.richText,16000);if(richText&&!richText.startsWith("<!--buildzy-rich-v1-->"))fail("Invalid formatted message.");const screenshots=b.screenshots??[],references=b.references??[];if(!limited(screenshots,2)||!limited(references,8))fail("Maximum two screenshots and eight ticket references per message.");const pics=screenshots.map(x=>{if(typeof x!=="string"||x.length>100000||!x.startsWith("data:image/jpeg;base64,/9j/")||!(/^[A-Za-z0-9+/]+={0,2}$/).test(x.slice("data:image/jpeg;base64,".length)))fail("Use compressed JPEG screenshots, maximum 100 KB each.");return x;});if(new Set(references).size!==references.length||references.some(id=>!uuid(id)||id===t.id||!rows(s).some(r=>r.id===id)))fail("Choose existing ticket references from this merchant.");return {richText,screenshots:pics,references};}
 function append(t,side,text,internal,actor,id,now,extra={}){
  if(t.messages.some(m=>m.id===id))fail("Message already submitted. Refresh the ticket.",409);
  if(t.messages.length>=100)fail("Ticket conversation is full. Open a follow-up ticket.",409);
@@ -65,22 +76,32 @@ export async function customerSupport(s,b,user=null,now=Date.now()){
  else{if(t.status!=="Resolved")fail("Only resolved tickets can be closed.",409);t.status="Closed";}
  audit(t,op,s.platformSupport?"Admin":"Customer",now,previous!==t.status?{from:previous,to:t.status}:{});bump(t,now);checkCapacity(s);return projection(t);
 }
+function ticketForAgent(s,t){
+ if(!s.platformSupport)return t;
+ const row={...t,platform:true,ticketType:t.ticketType??"New"};
+ if(!s.platformAgents){
+  row.assignee=t.assignee?"assigned":null;
+  row.history=t.history.filter(h=>h.action!=="assign");
+ }
+ return row;
+}
 export function supportAdminView(s,q,principal=null,now=Date.now()){
  const type=q.get("ticketType")||"All";if(!["All",...ticketTypes].includes(type))fail("Invalid ticket type filter.");
  const page=Number(q.get("page")||1),status=q.get("status")||"All",priority=q.get("priority")||"All",search=(q.get("search")||"").trim().toLowerCase().slice(0,160),assigned=q.get("assigned")||"All";
  if(!Number.isSafeInteger(page)||page<1||!["All",...statuses].includes(status)||!["All",...priorities].includes(priority)||!["All","Mine","Unassigned"].includes(assigned))fail("Invalid support filters.");
- const all=rows(s);if(s.platformSupport)for(const t of all){t.platform=true;t.ticketType??="New";}const counts={};for(const t of all)counts[t.status]=(counts[t.status]||0)+1;
+ const all=s.platformSupport?rows(s).map(t=>ticketForAgent(s,t)):rows(s);
+ const counts={};for(const t of all)counts[t.status]=(counts[t.status]||0)+1;
  const filtered=all.filter(t=>(type==="All"||(t.ticketType||"New")===type)&&(status==="All"||t.status===status)&&(priority==="All"||t.priority===priority)&&(assigned==="All"||assigned==="Mine"&&t.assignee===principal?.id||assigned==="Unassigned"&&!t.assignee)&&(!search||[t.id,t.subject,t.email,t.name,String(t.orderId||"")].some(x=>x.toLowerCase().includes(search))));
  const sort=(a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt);filtered.sort(sort);
  const id=q.get("id"),detail=id?all.find(t=>t.id===id):null;if(id&&!detail)fail("Ticket unavailable.",404);
- return {policy:principal?{templates:supportPolicy(s).templates}:supportPolicy(s),agents:agents(s),counts,overdue:all.filter(t=>{const x=projection(t,true,now).sla;return x.firstReplyOverdue||x.resolutionOverdue;}).length,total:filtered.length,page,rows:filtered.slice((page-1)*30,page*30).map(t=>{const {messages,history,...summary}=projection(t,true,now);return summary;}),detail:detail?projection(detail,true,now):null,canReply:!principal||principal.permissions.includes("support.reply"),canAssign:!principal};
+ return {policy:principal?{templates:supportPolicy(s).templates}:supportPolicy(s),agents:agents(s),counts,overdue:all.filter(t=>{const x=projection(t,true,now).sla;return x.firstReplyOverdue||x.resolutionOverdue;}).length,total:filtered.length,page,rows:filtered.slice((page-1)*30,page*30).map(t=>{const {messages,history,...summary}=projection(t,true,now);return summary;}),detail:detail?projection(detail,true,now):null,canReply:!principal||principal.permissions.includes("support.reply"),canAssign:!principal&&(!s.platformSupport||s.platformAgents!==undefined)};
 }
 export function supportAdminAction(s,b,principal=null,now=Date.now()){
  const t=rows(s).find(t=>t.id===b.id);if(!t||t.revision!==b.revision)fail("Ticket unavailable or changed. Refresh.",409);
  if(s.platformSupport){t.platform=true;t.ticketType??="New";}const before={status:t.status,priority:t.priority,ticketType:t.ticketType,assignee:t.assignee};
  const actor=principal?principal.name+" ("+principal.id+")":s.platformSupport?"Executive":"Primary Admin",op=b.operation;
  if(principal&&!principal.permissions.includes("support.reply"))fail("Support reply permission required.",403);
- if(op==="assign"){if(principal)fail("Primary Admin required.",403);if(b.assignee!==null&&!agents(s).some(a=>a.id===b.assignee))fail("Choose an active support agent.");t.assignee=b.assignee;}
+ if(op==="assign"){if(s.platformSupport&&!s.platformAgents)fail("Primary Executive required.",403);if(principal)fail("Primary Admin required.",403);if(b.assignee!==null&&!agents(s).some(a=>a.id===b.assignee))fail("Choose an active support agent.");t.assignee=b.assignee;}
  else if(op==="ticketType"&&s.platformSupport){if(!ticketTypes.includes(b.ticketType))fail("Invalid ticket type.");t.ticketType=b.ticketType;}
  else if(op==="priority"){if(!priorities.includes(b.priority))fail("Invalid priority.");t.priority=b.priority;}
  else if(op==="reply"||op==="note"){
@@ -92,11 +113,18 @@ export function supportAdminAction(s,b,principal=null,now=Date.now()){
   if(!allowed[t.status]?.includes(b.status))fail("Invalid ticket status transition.",409);
   t.status=b.status;if(b.status==="Resolved")t.resolvedAt=new Date(now).toISOString();else if(b.status==="Waiting staff"&&t.resolvedAt){t.resolvedAt=null;t.resolutionDue=now+supportPolicy(s).resolutionHours*3600000;}
  }else fail("Unknown support action.");
- const field=op==="assign"?"assignee":op==="priority"?"priority":op==="ticketType"?"ticketType":"status";audit(t,op==="status"?"Status: "+b.status:op,actor,now,{...(op==="note"?{internal:true}:{}),...(before[field]!==t[field]?{from:before[field],to:t[field]}:{})});bump(t,now);checkCapacity(s);return projection(t,true,now);
+ const field=op==="assign"?"assignee":op==="priority"?"priority":op==="ticketType"?"ticketType":"status";audit(t,op==="status"?"Status: "+b.status:op,actor,now,{...(op==="note"||(s.platformSupport&&op==="assign")?{internal:true}:{}),...(before[field]!==t[field]?{from:before[field],to:t[field]}:{})});bump(t,now);checkCapacity(s);return projection(ticketForAgent(s,t),true,now);
 }
 
 // A separate ticket namespace for merchant-to-platform requests. No access to
 // merchant customer tickets or orders is transferred to the Executive inbox.
-export function platformSupportModel(s){return {id:s.id,platformSupport:true,orders:[],supportTickets:(s.platformSupportTickets||[]).map(t=>({...t,platform:true,ticketType:t.ticketType||"New"})),supportPolicy:{...defaults,enabled:true,title:"Buildzy platform support",availability:"Technical and account requests are accepted 24/7. A team member replies as available.",...(s.platformSupportPolicy||{})},version:0};}
+export function platformSupportModel(s,state,actor){
+ // Only the primary Executive may see the assignment directory. Never commit it into a tenant.
+ const primary=state?.executive?.email;
+ const platformAgents=primary&&actor===primary
+   ? [state.executive,...(state.executives||[]).filter(a=>a.status==="Active"&&Array.isArray(a.permissions)&&a.permissions.includes("support.manage"))]
+       .map(a=>({id:a.email,name:state.executiveProfiles?.[a.email]?.name||a.email}))
+   : undefined;
+ return {platformAgents,id:s.id,platformSupport:true,orders:[],supportTickets:(s.platformSupportTickets||[]).map(t=>({...t,platform:true,ticketType:t.ticketType||"New"})),supportPolicy:{...defaults,enabled:true,title:"Buildzy platform support",availability:"Technical and account requests are accepted 24/7. A team member replies as available.",...(s.platformSupportPolicy||{})},version:0};}
 export function commitPlatformSupport(s,model){s.platformSupportTickets=model.supportTickets;s.platformSupportPolicy=model.supportPolicy;}
 export function platformMerchantIdentity(s){return {uid:"merchant:"+s.id,email:s.email};}

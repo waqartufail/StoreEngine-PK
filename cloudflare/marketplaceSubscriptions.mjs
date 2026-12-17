@@ -1,3 +1,4 @@
+import {ensureSchema} from "./staticCache.mjs";
 // Safepay hosted recurring checkout, DEV sandbox only. Test receipts never enter real settlement accounting.
 import {sandboxRuntime} from "./paymentAdapters.mjs";
 import {safepayClient} from "./safepayCheckout.mjs";
@@ -19,8 +20,7 @@ const schema=[
 "CREATE TABLE IF NOT EXISTS app_market_provider_subscriptions(id TEXT PRIMARY KEY,store_id INTEGER NOT NULL,listing_id TEXT NOT NULL,install_id TEXT NOT NULL UNIQUE,reference TEXT NOT NULL UNIQUE,plan_id TEXT NOT NULL,amount INTEGER NOT NULL,term_days INTEGER NOT NULL,provider_id TEXT UNIQUE,status TEXT NOT NULL,cycle INTEGER NOT NULL DEFAULT 0,expires_at INTEGER NOT NULL DEFAULT 0,last_event INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL,UNIQUE(store_id,listing_id))",
 "CREATE TABLE IF NOT EXISTS app_market_subscription_events(event_id TEXT PRIMARY KEY,subscription_id TEXT NOT NULL,store_id INTEGER NOT NULL,transaction_id TEXT UNIQUE,type TEXT NOT NULL,cycle INTEGER NOT NULL,event_at INTEGER NOT NULL,status TEXT NOT NULL)",
 "CREATE INDEX IF NOT EXISTS app_market_subscription_store ON app_market_provider_subscriptions(store_id,updated_at)"];
-const initialized=new WeakSet();
-async function init(db){if(initialized.has(db))return;await initMarketplace(db);await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+async function init(db){return ensureSchema(db,"marketplaceSubscriptions",async()=>{await initMarketplace(db);await db.batch(schema.map(s=>db.prepare(s)));});}
 const listing=(db,id)=>db.prepare("SELECT l.id,l.name,l.status,l.price,l.revision,b.term_days FROM app_market_listings l JOIN app_market_billing b ON b.listing_id=l.id WHERE l.id=?").bind(id).first();
 const projectRow=s=>({id:s.id,listingId:s.listing_id,installId:s.install_id,status:s.status,cycle:s.cycle,expiresAt:s.expires_at,termDays:s.term_days,amount:s.amount/100,providerId:s.provider_id||null});
 export async function marketplaceSubscriptionOwner(env,method,b={},now=Date.now()){

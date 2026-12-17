@@ -107,3 +107,32 @@
 .merchantMain .bzAnalyticsWorkspace .chartFilters label{min-width:0}
 .merchantMain .bzAnalyticsWorkspace details>summary{margin-bottom:12px}
 @media(max-width:600px){.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics>article.panel{padding:10px}.merchantMain .bzAnalyticsWorkspace .bzAnalyticsMetrics h3{font-size:1rem}}
+
+@media (max-width: 520px) {
+  /* Let the nested payment and presence panels shrink. Keep wide tables
+     scrollable inside their own wrappers. */
+  .executiveShell .panel.form:has(.paymentHistoryTable, .executivePresence),
+  .executiveShell .panel.form:has(.paymentHistoryTable, .executivePresence) :is(.panel, .form, div, label, fieldset, select, input, button) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .executiveShell .panel.form:has(.paymentHistoryTable, .executivePresence) .form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .executiveShell :is(.bzGrowthTableScroll, .warehouseTableScroll) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+/* Product labels can exceed the mobile grid's available inline size. */
+.productDetailEditor > label,
+.productDetailEditor > label > select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.productDetailEditor > label > select { text-overflow: ellipsis; }

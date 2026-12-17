@@ -1,17 +1,20 @@
 name: Buildzy QA-01-C hosted reset UI
 on:
-  push:
-    branches: [dev]
-    paths:
-      - 'frontend/tests/qa01cHostedReset.mjs'
-      - 'frontend/tests/qa01cResetConfirmationUI.mjs'
-      - 'frontend/public/password-reset.html'
-      - '.github/workflows/qa01c-hosted-reset.yml'
   workflow_dispatch:
+    inputs:
+      use_live_quota:
+        description: "Run against deployed services and consume shared D1 quota"
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: buildzy-manual-live-qa
+  cancel-in-progress: false
 jobs:
   hosted-reset:
+    if: github.ref == 'refs/heads/dev' && inputs.use_live_quota
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:

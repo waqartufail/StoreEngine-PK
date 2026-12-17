@@ -1,6 +1,6 @@
 export async function requestPasswordReset(email,{apiKey,fetcher=fetch}={}){
  const address=typeof email==="string"?email.trim():"";
- if(!address||address.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(address))throw Error("Enter your registered email address.");
+ if(!address||address.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))throw Error("Enter your registered email address.");
  if(typeof apiKey!=="string"||!apiKey.trim())throw Error("Firebase email/password login is not configured.");
  let response;
  try{response=await fetcher("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},cache:"no-store",body:JSON.stringify({requestType:"PASSWORD_RESET",email:address}),signal:AbortSignal.timeout(15000)});}catch{throw Error("Authentication service is unreachable. Try again.");}

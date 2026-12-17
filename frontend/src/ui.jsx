@@ -1,3 +1,4 @@
+import {observeRequest} from "../local/polling.mjs";
 import {shouldLoseAccess} from "./sessionAccess.mjs";
 import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import { link, engineFavicon, local } from "./navigation";
@@ -15,7 +16,10 @@ export const statuses = [
   "Delivered",
   "Cancelled",
 ];
-export async function api(path, method = "GET", body) {
+export function api(path, method = "GET", body) {
+  return observeRequest(sendApi(path,method,body));
+}
+async function sendApi(path, method, body) {
   if (local) {
     try {
       const result = await window.NW_LOCAL.request(path, method, body);
@@ -58,7 +62,7 @@ export async function api(path, method = "GET", body) {
         }[res.status] ||
         "The request failed. Please try again.",
     );
-    err.status = res.status;err.code=result?.code;err.tenantMaintenance=result?.status==="tenant-maintenance";
+    err.status = res.status;err.retryAfter=Number(res.headers.get("Retry-After"))||0;err.code=result?.code;err.tenantMaintenance=result?.status==="tenant-maintenance";
     if (shouldLoseAccess(path,err))
       window.dispatchEvent(
         new CustomEvent("access-lost", { detail: err.message }),

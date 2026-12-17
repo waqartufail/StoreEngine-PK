@@ -166,6 +166,7 @@ export default function Products({ products, reload }) {
               {(p.variants || []).map((v,i)=><div key={v.id} className="panel form productVariantRow">
                 <div className="productVariantColumns">
                 {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?(p.variantOptionName.trim()||"Variant")+" value":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
+                <Field label="Variant image URL (optional)" type="url" maxLength={800} value={v.imageUrl||""} onChange={e=>{const imageUrl=e.target.value;set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,imageUrl}:row)}))}}/>
                 <button type="button" className="secondary variantRemoveAligned" onClick={()=>set(old=>({...old,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
                 </div>
               </div>)}
@@ -180,6 +181,7 @@ export default function Products({ products, reload }) {
                 set((current) => ({ ...current, imageUrl }))
               }
             />
+            <Field label="Flip card video URL (optional HTTPS MP4 or WebM)" type="url" maxLength={800} value={p.cardVideo||""} onChange={e=>set({...p,cardVideo:e.target.value})}/>
             </div>
             <div className="productAdditionWide pair productSaveActions">
             <button className="cta" disabled={a.busy || mediaBusy}>

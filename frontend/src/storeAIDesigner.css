@@ -33,8 +33,15 @@
 .bzAIPreviewFrame[data-device=mobile] .bzCanvasHeroCopy{padding-inline:1rem}
 .bzAIPreviewStore{padding:.7rem;background:#fff;color:#242036;font-size:.85rem}
 .bzAIPreviewStore img{width:2rem;height:2rem;object-fit:contain}
-.bzAIPreviewProduct{display:grid;gap:.3rem;min-width:0;padding:.6rem;background:#fff;color:#292238;border-radius:.65rem;font-size:.8rem;overflow-wrap:anywhere}
-.bzAIPreviewProduct :is(img,div){width:100%;aspect-ratio:1;background:#f1ebfb;object-fit:cover;border-radius:.4rem}
+.bzAIPreviewProduct{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;min-width:0;max-width:100%;padding:.6rem;box-sizing:border-box;background:#fff;color:#292238;border-radius:.65rem;font-size:.8rem;overflow-wrap:anywhere}
+.bzAIPreviewProduct>*{min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+.bzAIPreviewProduct>:is(strong,small){display:block;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.bzAIPreviewProduct>:is(img,div){display:block;width:100%;min-width:0;max-width:100%;height:auto;aspect-ratio:1;background:#f1ebfb;object-fit:cover;border-radius:.4rem}
+/* At high zoom the preview may have less space than the viewport suggests.
+   Keep the configured column count when cards fit; reflow only when necessary. */
+.bzAIPreviewFrame{container-type:inline-size}
+@container (max-width:340px){.bzAIPreviewFrame .bzCanvasRetail{--bz-retail-columns:2}}
+@container (max-width:200px){.bzAIPreviewFrame .bzCanvasRetail{--bz-retail-columns:1}.bzAIPreviewProduct{padding:.3rem}}
 .bzAIEmpty{display:grid;place-items:center;text-align:center;align-content:center;min-height:21rem;padding:1rem;color:var(--ai-sub);background:radial-gradient(ellipse at 52% 90%,#f8efff,transparent 74%),#fbf9ff;border-radius:0 0 1rem 1rem}
 .bzAIEmpty h4{margin:1rem 0 .25rem;color:var(--ai-ink)}
 .bzAIEmpty p{margin:.4rem 0;max-width:31ch}
@@ -125,4 +132,49 @@
  .bzAIComposer .bzAIExamples{flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding-bottom:.14rem}
  .bzAIComposer .bzAIExamples button{flex:none;white-space:nowrap}
  .bzAIComposerBar .bzAIComposerOptions .bzAIBack{font-size:.69rem;padding-inline:.4rem}
+}
+
+/* AI workspace reflow: allow actual available inline space, including CSS zoom.
+   Keep other Admin screens and storefront layout unchanged. */
+body:has(.merchantShell[data-studio-view="ai"]:not([hidden])){min-width:0;container-type:inline-size}
+.merchantShell[data-studio-view="ai"],.merchantShell[data-studio-view="ai"] .merchantMain{min-width:0;max-width:100%}
+.bzAIStudio,.bzAIStudioGrid,.bzAIChatDock,.bzAIComposer,.bzAIPromptField{min-inline-size:0;max-inline-size:100%}
+.bzAIStudio{overflow-wrap:anywhere}
+.bzAIComposer{grid-template-columns:minmax(0,1fr)}
+.bzAIComposer textarea,.bzAIComposerBar,.bzAIComposerTools,.bzAIComposerSend,.bzAIComposerOptions,.bzAIComposerOptions summary{min-inline-size:0;max-inline-size:100%}
+.bzAIStudio button,.bzAIStudio summary{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.bzAIStudio button svg,.bzAIStudio summary svg{flex-shrink:0}
+.bzAIPrivacy span{white-space:normal}
+@container (max-width:850px){
+ .merchantShell[data-studio-view="ai"]{display:block}
+ .merchantShell[data-studio-view="ai"] .merchantRail{position:sticky;top:0;height:auto;min-width:0;max-width:100%;padding:7px 10px;gap:5px}
+ .merchantShell[data-studio-view="ai"] .merchantNav:not([data-open=true]){display:none}
+ .merchantShell[data-studio-view="ai"] .merchantNav[data-open=true]{display:grid;position:absolute;top:100%;inset-inline-start:0;width:min(330px,100%);max-height:65dvh;overflow-y:auto;background:var(--paper);z-index:20}
+ .merchantShell[data-studio-view="ai"] .bzMenuToggle{display:grid;place-items:center}
+ .merchantShell[data-studio-view="ai"] .portalThemePicker .portalThemeTrigger{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .merchantShell[data-studio-view="ai"] .portalAccountActions,.merchantShell[data-studio-view="ai"] .portalThemePicker{min-width:0;max-width:100%}
+}
+@container (max-width:300px){
+ .merchantShell[data-studio-view="ai"] .merchantMain{padding-inline:4px}
+ .merchantShell[data-studio-view="ai"] .merchantRail{padding-inline:4px}
+ .merchantShell[data-studio-view="ai"] :is(.bzPortalBrand,.bzMerchantIdentity,.portalHeaderRow,.portalAccountActions,.bzManualHeadingRow){min-width:0;max-width:100%;flex-wrap:wrap;overflow-wrap:anywhere;gap:4px}
+ .merchantShell[data-studio-view="ai"] .portalThemePicker{width:100%}
+ .merchantShell[data-studio-view="ai"] .portalThemePicker .portalThemeTrigger{width:100%;flex-wrap:wrap;padding:4px;gap:4px}
+ .merchantShell[data-studio-view="ai"] .portalThemeOptions{width:100%;max-width:100%}
+ .merchantShell[data-studio-view="ai"] .bzMobileControl>button{white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .merchantShell[data-studio-view="ai"] .bzPortalBrand .buildzyLogo{flex-wrap:wrap;gap:4px}
+ .merchantShell[data-studio-view="ai"] .bzMerchantIdentity strong{overflow-wrap:anywhere}
+ .merchantShell[data-studio-view="ai"] .bzManualHeadingRow h1{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .bzAIStudioGrid{height:auto;grid-template-rows:minmax(9rem,auto) auto}
+ .bzAIViewport{max-height:45dvh}
+ .bzAIStudioHead,.bzAIPreview>header,.bzAIChatDock,.bzAIComposer{padding:4px;gap:4px}
+ .bzAIStudioHead h2{font-size:1rem}
+ .bzAIComposer .bzAIExamples{flex-wrap:wrap;overflow:visible}
+ .bzAIComposer .bzAIExamples button{white-space:normal;flex:1 1 100%;max-width:100%}
+ .bzAIComposerBar,.bzAIComposerTools,.bzAIComposerSend{display:grid;grid-template-columns:minmax(0,1fr);width:100%;margin:0}
+ .bzAIComposerBar :is(.bzAIBack,.bzAIGenerate){width:100%;padding:4px;flex-wrap:wrap}
+ .bzAIComposerOptions{width:100%}
+ .bzAIComposerPopover{position:static;width:100%;max-width:100%}
+ .bzAIHistory summary{flex-wrap:wrap}
+ .bzAIHistorySnippet{white-space:normal}
 }

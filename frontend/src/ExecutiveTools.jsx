@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import {executivePermissions} from "../../checkout-service/executivePermissions.mjs";
 import PaymentIdentity from "./PaymentIdentity";
 import PlanFeatureDetails from "./PlanFeatureDetails";
@@ -105,8 +106,8 @@ export function MerchantPlans({settings,catalogMode=false,onActivated}) {
   useEffect(()=>{if(!pending?.id||pending.status!=="pending"||pending.displayStatus==="ready_to_pay"||embedded)return;const now=Date.now();setMonitorUntil(now+600000);setNextCheck(now+30000);},[pending?.id,pending?.status,!!embedded]);
   useEffect(()=>{if(!pending?.id||pending.status!=="pending"||pending.displayStatus==="ready_to_pay"||embedded||a.busy||!nextCheck||clock<nextCheck||clock>=monitorUntil)return;setNextCheck(clock+30000);a.run(()=>verify(pending.id));},[clock,pending?.id,pending?.status,!!embedded,a.busy,nextCheck,monitorUntil]);
   useEffect(()=>{let live=true;async function load(){try{const d=await api("/admin/plans");if(live)setData(d);}catch(e){if(live)a.setMessage(e.message);}}
-    load();const t=setInterval(()=>{load();readPayments().catch(()=>{});},8000);const refresh=()=>{load();readPayments().catch(()=>{});};window.addEventListener("focus",refresh);
-    return ()=>{live=false;clearInterval(t);window.removeEventListener("focus",refresh);};
+    load();const t=visiblePoll(()=>Promise.all([load(),readPayments()]),8000,{focus:true});
+    return ()=>{live=false;t();};
   },[]);
   return <section className="panel"><h2>{catalogMode?"Find the right plan for your business":currentPlan.name || "Your plan"}</h2>
     <p>{settings.brand.name}{!settings.planSelectionRequired&&currentPlan.name?" · Current subscription: "+(["Launch","Momentum","Scale","Apex"].includes(currentPlan.name)?currentPlan.name:"Previous subscription"):""}{settings.planSelectionRequired?" · Choose a package to activate your workspace":currentPlan.trialActive?" · Free trial":""}{!settings.planSelectionRequired&&currentPlan.expiresAt && " · "+(Date.parse(currentPlan.expiresAt)<=clock?"Expired ":"Expires ")+new Date(currentPlan.expiresAt).toLocaleDateString()}</p>

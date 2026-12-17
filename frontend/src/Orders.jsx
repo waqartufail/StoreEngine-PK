@@ -1,3 +1,4 @@
+import {visiblePoll} from "../local/polling.mjs";
 import {fraudHeld} from "../../checkout-service/fraudRisk.mjs";
 import {orderSourceLabel,socialOrderTotals} from "../../checkout-service/socialAttribution.mjs";
 import NetSize from "./NetSize";
@@ -135,11 +136,11 @@ export function Detail({ id, settings }) {
   }, [id]);
   useEffect(() => {
     if (!["Queued", "Sending"].includes(o?.booking)) return;
-    const timer = setInterval(
+    const timer = visiblePoll(
       () => load().catch((e) => a.setMessage(e.message)),
       4000,
     );
-    return () => clearInterval(timer);
+    return () => timer();
   }, [o?.booking, id]);
   const action = (url, body, method = "POST") =>
     a.run(async () => {

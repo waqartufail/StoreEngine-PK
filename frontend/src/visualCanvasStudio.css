@@ -327,7 +327,7 @@
 
 .bzVisualHeaderIconShortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .bzVisualHeaderIconShortcuts button{display:flex;align-items:center;justify-content:flex-start;gap:6px;font-size:.8rem;overflow-wrap:anywhere}
-@media(max-width:760px){
+@media(max-width:900px){
   .bzVisualStudio>.bzCanvasToolbar{gap:5px;padding-block:6px}
   .bzVisualToolbarRow{display:grid;gap:5px}
   .bzVisualToolbarEditor{
@@ -355,3 +355,9 @@
   .bzVisualStudio .bzCanvasToolbar button{min-width:0;padding:3px 5px;font-size:.74rem;line-height:1.15;white-space:normal}
   .bzVisualStudio .bzCanvasToolbar button>svg{width:14px}
 }
+
+/* Tablet toolbars must reflow before their intrinsic button widths overflow. */
+.bzVisualStudio>.bzCanvasToolbar,.bzVisualStudio .bzVisualToolbarRow,.bzVisualStudio .bzVisualToolbarRow>*{min-width:0;max-width:100%}
+.bzVisualStudio .bzVisualToolbarRow{flex-wrap:wrap}
+.bzVisualStudio .bzCanvasToolbar button{overflow-wrap:anywhere}
+@media(max-width:900px){.bzVisualStudio .bzCanvasStatus{white-space:normal;overflow-wrap:anywhere}.bzVisualStudio .bzVisualControlsBar{min-width:0;max-width:100%}}

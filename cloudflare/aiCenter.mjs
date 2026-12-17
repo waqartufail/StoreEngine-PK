@@ -1,3 +1,4 @@
+import {ensureSchema} from "./staticCache.mjs";
 import {designPoolSelected,designPoolStatus,routeDesign} from "./designProviderPool.mjs";
 import {openAIDesignSelected,openAIDesignConfig,generateOpenAIDesign,researchOpenAIDesign,probeOpenAIDesign} from "./openAIDesign.mjs";
 // DEV-101: tenant-scoped decision support and opt-in AI drafting. No automatic mutations.
@@ -12,8 +13,7 @@ const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});}
 const DAY=86400000;
 const schema=["CREATE TABLE IF NOT EXISTS ai_support_policy(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL,revision INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS ai_shopper_policy(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL,revision INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS ai_center_policy(store_id INTEGER PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 0,revision INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS ai_center_usage(store_id INTEGER NOT NULL,day TEXT NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(store_id,day))"];
 schema.push("CREATE TABLE IF NOT EXISTS ai_design_usage(store_id INTEGER NOT NULL,day TEXT NOT NULL,count INTEGER NOT NULL,reservation TEXT NOT NULL,PRIMARY KEY(store_id,day))");
-const initialized=new WeakSet();
-async function init(db){if(initialized.has(db))return;await db.batch(schema.map(s=>db.prepare(s)));initialized.add(db);}
+async function init(db){return ensureSchema(db,"aiCenter",async()=>{await db.batch(schema.map(s=>db.prepare(s)));});}
 const provider=env=>env.AI_CENTER_ENABLED==="true"&&typeof env.AI?.run==="function"&&typeof env.AI_CENTER_MODEL==="string"&&/^@cf\/[a-zA-Z0-9_./-]{1,160}$/.test(env.AI_CENTER_MODEL);
 const cap=env=>{const n=Number(env.AI_CENTER_DAILY_LIMIT||10);return Number.isSafeInteger(n)&&n>=1&&n<=50?n:10;};
 const dateKey=n=>new Date(n).toISOString().slice(0,10);

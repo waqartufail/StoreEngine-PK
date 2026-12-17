@@ -1,0 +1,53 @@
+name: Buildzy QA-06 configure missing QA prerequisites
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/qa06-qa-provision.yml'
+      - 'frontend/tests/qa06QaProvision.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa06-live-qa
+  cancel-in-progress: false
+jobs:
+  configure-qa:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - id: browser
+        run: npx playwright-core install chromium
+      - name: Configure missing QA pricing and local verified sandbox method
+        env:
+          QA_EXPECTED_RELEASE: '3cb60896ff6bd33718ea667812702835c2df64a3'
+          DEV_EXEC_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
+          DEV_EXEC_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa06QaProvision.mjs
+      - name: Retest QA-06 through QA-10
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        env:
+          QA_EXPECTED_RELEASE: '3cb60896ff6bd33718ea667812702835c2df64a3'
+          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa06LiveQaPayments.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa06-live-qa-provision-retest
+          path: frontend/qa-evidence/qa06-live-qa-payments.json
+          retention-days: 7
+          if-no-files-found: warn

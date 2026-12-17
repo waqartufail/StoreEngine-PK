@@ -97,7 +97,7 @@ try{
  });
  const email=process.env.QA_EXEC_EMAIL,password=process.env.QA_EXEC_PASSWORD;
  if(!email||!password){
-  for(const id of ["T02-QA-EXEC-ACTIVATION","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK","T05-QA-EXEC-DELETE-GUARD","C01-X06-EXEC-WORKSPACE","C03-X05-EXEC-RECOVERY"])report(id,"Blocked","Dedicated QA Executive repository secrets not configured; no privilege bypass");
+  for(const id of ["DEV-EXEC-008","T02-QA-EXEC-ACTIVATION","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK","T05-QA-EXEC-DELETE-GUARD","C01-X06-EXEC-WORKSPACE","C03-X05-EXEC-RECOVERY"])report(id,"Blocked","Dedicated QA Executive repository secrets not configured; no privilege bypass");
   await check("T02-QA-SELF-SERVICE",async()=>{
    const plans=await api("/admin/plans","GET",undefined,adminToken);assert.equal(plans.status,200);assert.equal(plans.data.trialEligible,true,"Free trial unavailable");
    const trial=await api("/admin/start-tier-trial","POST",{name:"Launch"},adminToken);assert.equal(trial.status,200,"Free trial status");
@@ -116,6 +116,20 @@ try{
    await owner.setViewportSize({width:1280,height:900});await owner.getByLabel("Search stores").focus();await owner.keyboard.press("Tab");assert.ok(await owner.getByLabel("Store status").evaluate(e=>document.activeElement===e));return "Authenticated filters and exact synthetic card across five widths and keyboard traversal";
   });
   await owner.getByLabel("Search stores").fill(fixture.slug);await owner.locator(".executiveStoreCard").filter({hasText:fixture.slug}).click();
+  await check("FC-01-WORKSPACE",async()=>{
+   await openExactFixture();await owner.getByRole("button",{name:"Back to stores"}).click();const search=owner.getByLabel("Search stores");await search.fill(fixture.slug);const card=owner.locator(".executiveStoreCard").filter({hasText:fixture.slug});await card.waitFor();
+   for(const width of [320,390,768,1280,1920]){await owner.setViewportSize({width,height:900});assert.ok(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+2));assert.ok(await search.isVisible());}
+   await owner.setViewportSize({width:1280,height:900});await owner.evaluate(()=>document.body.style.zoom="2");try{assert.ok(await search.isVisible());await card.click();await openExactFixture();}finally{await owner.evaluate(()=>document.body.style.zoom="1");}return "Authenticated workspace five widths and 200% zoom navigation; theme and touch coverage separate";
+  });
+  await check("FC-02-INVALID-SEARCH",async()=>{
+   await openExactFixture();await owner.getByRole("button",{name:"Back to stores"}).click();const search=owner.getByLabel("Search stores");await search.fill("no-match-"+fixture.slug);assert.equal(await owner.locator(".executiveStoreCard").count(),0);await search.fill(fixture.slug);await openExactFixture();return "Unknown search returns no cards; valid exact fixture retry succeeds";
+  });
+  await check("FC-03-X01-INDEPENDENT-EXEC",async()=>{
+   const p=await page();let token;try{token=await login(p,"owner",email,password);await p.getByLabel("Search stores").fill(fixture.slug);await p.locator(".executiveStoreCard").filter({hasText:fixture.slug}).click();await p.locator(".executiveStoreDetail").waitFor();const list=await api("/owner/stores","GET",undefined,token);assert.equal(list.status,200);const actual=list.data.find(x=>x.slug===fixture.slug),original=await row();assert.equal(actual.id,original.id);assert.equal(actual.status,original.status);assert.equal(actual.plan,original.plan);await p.reload();await p.locator(".executiveStoreDetail").waitFor();assert.ok((await p.locator(".executiveStoreDetail").textContent()).includes(fixture.slug));return "Independent Executive login, exact fixture API comparison and detail reload";}finally{if(token)await api("/auth/owner/logout","POST",undefined,token).catch(()=>{});await p.close();}
+  });
+  await check("FC-06-SEARCH-BOUNDARIES",async()=>{
+   await openExactFixture();await owner.getByRole("button",{name:"Back to stores"}).click();const search=owner.getByLabel("Search stores");for(const value of ["",fixture.slug.slice(0,1),fixture.slug,"x".repeat(1024)]){await search.fill(value);assert.equal(await search.inputValue(),value);if(value===fixture.slug)await owner.locator(".executiveStoreCard").filter({hasText:fixture.slug}).waitFor();if(value.length===1024)assert.equal(await owner.locator(".executiveStoreCard").count(),0);}await search.fill(fixture.slug);await openExactFixture();return "Empty, one-character, exact and 1024-character search vectors; no documented maximum asserted";
+  });
   const recover=async()=>{
    const refresh=owner.locator(".bzManualHeadingRefresh"),alert=owner.locator(".bzExecutiveStoreError"),url=base+"/api/owner/stores";
    const original=await row();
@@ -135,7 +149,7 @@ try{
   };
   if(!canLifecycle){
    await check("C03-X05-EXEC-RECOVERY",recover);
-   for(const id of ["T02-QA-EXEC-ACTIVATION","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK"])report(id,"Blocked","Executive lacks stores.lifecycle; no permission change or bypass");
+   for(const id of ["DEV-EXEC-008","T02-QA-EXEC-ACTIVATION","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK"])report(id,"Blocked","Executive lacks stores.lifecycle; no permission change or bypass");
    await check("T05-QA-EXEC-DELETE-GUARD",async()=>{assert.ok(await owner.getByRole("button",{name:"Delete permanently"}).isDisabled());return "Active tenant deletion disabled";});
   }else{
   // Run independent lifecycle cases before transport/reload fault injection.
@@ -166,14 +180,36 @@ try{
    const old=await row();const d=await decide("Set plan","Assign subscription plan?","Confirm plan assignment","Momentum");await d.dialog.getByRole("button",{name:"Cancel",exact:true}).click();assert.equal((await row()).plan,old.plan);assert.equal((await row()).expiresAt,old.expiresAt);
    const after=await mutate("Set plan","Assign subscription plan?","Confirm plan assignment","Momentum");assert.equal(after.plan,"Momentum");assert.ok(Date.parse(after.expiresAt)>Date.now());await openExactFixture(true,true);assert.ok((await owner.locator(".executiveStoreDetail").textContent()).includes("Momentum"));assert.equal((await row()).expiresAt,after.expiresAt);return "Plan cancellation, assignment and expiry persist after reload; no charge";
   });
+  await check("FC-07-CONCURRENT-EXEC",async()=>{
+   const p=await page();let token;try{token=await login(p,"owner",email,password);await p.getByLabel("Search stores").fill(fixture.slug);await p.locator(".executiveStoreCard").filter({hasText:fixture.slug}).click();await p.locator(".executiveStoreDetail").waitFor();const old=await row();
+   await openExactFixture();const changed=await mutate("Set plan","Assign subscription plan?","Confirm plan assignment","Launch");assert.equal(changed.plan,"Launch");
+   const refresh=p.locator(".bzManualHeadingRefresh");await enabled(refresh,"second Executive refresh");const pending=response(p,"/owner/stores","GET");await refresh.click();assert.equal((await pending).status(),200);await p.waitForFunction(()=>document.querySelector(".executiveStoreDetail")?.textContent.includes("Launch"));const read=await api("/owner/stores","GET",undefined,token);assert.equal(read.status,200);assert.equal(read.data.find(x=>x.id===fixtureId).plan,changed.plan);
+   await mutate("Set plan","Assign subscription plan?","Confirm plan assignment",old.plan);await p.reload();await p.locator(".executiveStoreDetail").waitFor();assert.ok((await p.locator(".executiveStoreDetail").textContent()).includes(old.plan));return "Two Executive sessions converge after authorized plan changes and refresh; concurrent write conflict not asserted";
+   }finally{if(token)await api("/auth/owner/logout","POST",undefined,token).catch(()=>{});await p.close();}
+  });
+  await check("FC-03-EMPTY-DATASET",async()=>{
+   const p=await page();let token;try{await p.route(base+"/api/owner/stores",route=>route.request().method()==="GET"?route.fulfill({status:200,contentType:"application/json",body:"[]"}):route.continue());token=await login(p,"owner",email,password);await p.getByText("No stores have registered yet.",{exact:true}).waitFor();assert.equal(await p.locator(".executiveStoreCard").count(),0);await p.unroute(base+"/api/owner/stores");await p.reload();await p.getByLabel("Search stores").fill(fixture.slug);await p.locator(".executiveStoreCard").filter({hasText:fixture.slug}).waitFor();return "Injected empty directory renders explicit empty state; real directory restored after reload";}finally{if(token)await api("/auth/owner/logout","POST",undefined,token).catch(()=>{});await p.close();}
+  });
+  await check("FC-03-FAILED-WRITE",async()=>{
+   await openExactFixture();const old=await row(),url=base+"/api/owner/stores/"+fixtureId;let intercepted=0;const handler=route=>{if(route.request().method()!=="PUT")return route.continue();intercepted++;return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({message:"Controlled write rejection"})});};await owner.route(url,handler);
+   try{const d=await decide("Suspend","Suspend store?","Confirm suspension");const pending=owner.waitForResponse(r=>r.url()===url&&r.request().method()==="PUT"&&r.status()===503);await d.confirm();await pending;assert.equal(intercepted,1);assert.equal((await row()).status,old.status);assert.equal((await api("/stores/"+fixture.slug)).status,200);}finally{await owner.unroute(url,handler);}await openExactFixture(true,true);assert.equal((await row()).plan,old.plan);return "Injected failed suspension write, exactly one intercepted request, persisted status and plan unchanged";
+  });
   await check("T05-QA-EXEC-DELETE-GUARD",async()=>{await openExactFixture();assert.ok(await owner.getByRole("button",{name:"Delete permanently"}).isDisabled());return "Active tenant deletion disabled; no deletion attempted";});
+  await check("DEV-EXEC-008",async()=>{
+   await openExactFixture();await freshAdminLogin();const old=await row();assert.equal(old.status,"Active");
+   let writes=0;const watch=req=>{if(req.method()==="PUT"&&new URL(req.url()).pathname.endsWith("/owner/stores/"+fixtureId))writes++;};
+   owner.on("request",watch);
+   try{const d=await decide("Suspend","Suspend store?","Confirm suspension");await d.dialog.getByRole("button",{name:"Cancel",exact:true}).click();await d.dialog.waitFor({state:"detached"});await openExactFixture(true,true);const after=await row();assert.equal(after.status,old.status);assert.equal(after.plan,old.plan);assert.equal(after.expiresAt,old.expiresAt);assert.equal(writes,0);assert.equal((await api("/stores/"+fixture.slug)).status,200);assert.equal((await api("/admin/products","GET",undefined,adminToken)).status,200);await enabled(owner.locator(".executiveStoreDetail").getByRole("button",{name:"Suspend",exact:true}),"Suspend remains available after cancellation");}
+   finally{owner.off("request",watch);}
+   return "Exact synthetic store suspension dialog cancelled; zero lifecycle PUT requests; status, plan, expiry, catalog and Admin session unchanged after reload";
+  });
   await check("T03-QA-SESSION-LOCK",async()=>{
    await openExactFixture();await freshAdminLogin();const old=await row();
    try{const locked=await mutate("Suspend","Suspend store?","Confirm suspension");suspended=true;assert.equal(locked.status,"Inactive");if(!access.data.primary){assert.ok(await owner.getByRole("button",{name:"Delete permanently"}).isDisabled());report("T05-QA-DELEGATED-SUSPENDED-GUARD","Passed","Delegated Executive deletion disabled even for suspended disposable fixture");}assert.equal((await api("/stores/"+fixture.slug)).status,404);assert.equal((await api("/admin/products","GET",undefined,adminToken)).status,401);}
    finally{const current=await row();if(current.status==="Inactive"){await mutate("Resume","Resume store?","Confirm resume");suspended=false;}}
    const restored=await row();assert.equal(restored.status,"Active");assert.equal(restored.plan,old.plan);assert.equal(restored.expiresAt,old.expiresAt);assert.equal((await api("/stores/"+fixture.slug)).status,200);assert.equal((await api("/admin/products","GET",undefined,adminToken)).status,401);await admin.reload();await admin.getByRole("button",{name:"Sign in",exact:true}).waitFor({timeout:60000});await freshAdminLogin();assert.equal((await api("/admin/products","GET",undefined,adminToken)).status,200);return "Actual suspend/restore, stale merchant token and browser session invalid, fresh login succeeds";
   });
-  }else{for(const id of ["T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK","T05-QA-EXEC-DELETE-GUARD"])report(id,"Blocked","Exact fixture not active after authorized preparation");}
+  }else{for(const id of ["DEV-EXEC-008","T04-QA-PLAN-ASSIGNMENT","T03-QA-SESSION-LOCK","T05-QA-EXEC-DELETE-GUARD"])report(id,"Blocked","Exact fixture not active after authorized preparation");}
   await check("C03-X05-EXEC-RECOVERY",async()=>{await openExactFixture();return recover();});
   }
  }
@@ -204,5 +240,5 @@ finally{
  if(adminToken)await api("/auth/admin/logout","POST",undefined,adminToken).catch(()=>{});
  if(execToken)await api("/auth/owner/logout","POST",undefined,execToken).catch(()=>{});
  await browser?.close();await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa02-live-qa.json",JSON.stringify({environment:environment.toUpperCase(),release:expected,fixture:fixture.slug,created,results},null,2));
- if(failed)process.exitCode=1;
+ if(failed||results.some(r=>r.status==="Blocked"))process.exitCode=1;
 }

@@ -24,7 +24,17 @@ test('C03 authenticated fixture detail survives reload', async ({browser}) => {
   const {context,page}=await session(browser);
   try {
     const search=page.getByPlaceholder('Store, Admin, email, ID or plan');
+    const refresh=page.getByRole('button',{name:'Refresh',exact:true});
+    const deadline=Date.now()+90000;
+    while(await refresh.getAttribute('aria-busy')===null){
+      if(Date.now()>=deadline)throw Error('DEPLOYMENT NOT READY: Refresh contract missing');
+      await page.waitForTimeout(5000);
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(refresh).toBeVisible({timeout:20000});
+    }
     await search.fill('qa-auth');
+    const saved=()=>page.evaluate(()=>sessionStorage.getItem('buildzy.executive.storeQuery'));
+    await expect.poll(saved,{timeout:10000,message:'Search persisted before navigation'}).toBe('qa-auth');
     const slug=target==='dev'?'qa-auth-49133473804-1':'qa-auth-49156666730-1-qa-verify';
     const fixture=page.getByText(slug,{exact:false}).first();
     await expect(fixture).toBeVisible();
@@ -35,6 +45,7 @@ test('C03 authenticated fixture detail survives reload', async ({browser}) => {
     await page.reload({waitUntil:'domcontentloaded'});
     await expect(page.getByText(/Back to stores/i)).toBeVisible({timeout:45000});
     await expect(page.getByText(before,{exact:true}).first()).toBeVisible();
+    await expect.poll(saved,{timeout:10000,message:'Search persisted after reload'}).toBe('qa-auth');
     await page.getByText(/Back to stores/i).click();
     await expect(search).toHaveValue('qa-auth');
   } finally {await context.close();}

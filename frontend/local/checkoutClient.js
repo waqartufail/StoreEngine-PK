@@ -1,3 +1,4 @@
+import {coalesceReads,visiblePoll} from "./polling.mjs";
 import {exchangeGoogleToken} from "./googleAuthentication.mjs";
 import {requestPasswordReset} from "./passwordRecovery.mjs";
 import {createOfflineSync,offlineEdit} from "./offlineSync.js";
@@ -40,6 +41,9 @@ function firebaseMode() {
   return globalThis.NATUR_WALA_AUTH_MODE === "firebase";
 }
 export async function firebasePassword(action, email, password) {
+  return (await passwordIdentity(action, email, password)).idToken;
+}
+async function passwordIdentity(action, email, password) {
   const apiKey = firebaseSettings().apiKey;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");
@@ -71,7 +75,7 @@ export async function firebasePassword(action, email, password) {
       "Check your email and password in Firebase Authentication.";
     throw Error(message);
   }
-  return data.idToken;
+  return { idToken: data.idToken, localId: data.localId };
 }
 export async function firebaseGoogle(accessToken) {return exchangeGoogleToken(accessToken,{apiKey:firebaseSettings().apiKey,origin:location.origin});}
 export async function sendVerificationEmail(idToken) {
@@ -94,7 +98,7 @@ export async function sendPasswordReset(email) {
   const host=globalThis.location?.hostname;
   if(["storeengine-dev-web.pages.dev","storeengine-qa-web.pages.dev"].includes(host)){
     const address=typeof email==="string"?email.trim():"";
-    if(!address||address.length>254||!/^\S+@[^\s@]+\.[^\s@]+$/.test(address))throw Error("Enter your registered email address.");
+    if(!address||address.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))throw Error("Enter your registered email address.");
     let response;try{response=await fetch("/api/auth/password-reset",{method:"POST",headers:{"Content-Type":"application/json","X-NW-Request":"portal"},cache:"no-store",credentials:"omit",body:JSON.stringify({email:address}),signal:AbortSignal.timeout(25000)});}catch{throw Error("Authentication service is unreachable. Try again.");}
     const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.message||"Password reset could not be requested. Try again.");return data;
   }
@@ -111,7 +115,25 @@ export function serviceClient(origin, merchant = false) {
   const endpoint=requestOrigin(origin);
   const directory=new URL(".",location.href).pathname;
   const roleKey=role=>"storeengine.session."+directory+"."+origin+"."+role;
-  const request=async (path, method = "GET", body, offlineId, expectedToken) => {
+  // Keep only the last unfinished identity per creation form in this client.
+  // A manual resubmission must authenticate again. Never cache credentials or
+  // automatically replay a portal mutation after a lost response.
+  const unfinished = new Map();
+  async function creationIdentity(path, body) {
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const previous = unfinished.get(path);
+    if (previous && previous.email === email) {
+      const identity = await passwordIdentity("signInWithPassword", body.email, body.password);
+      if (identity.localId !== previous.localId)
+        throw Error("Account changed. Please restart registration.");
+      return { token: identity.idToken, pending: previous };
+    }
+    const identity = await passwordIdentity("signUp", body?.email, body?.password);
+    const pending = { email, localId: identity.localId };
+    if (identity.localId) unfinished.set(path, pending);
+    return { token: identity.idToken, pending };
+  }
+  const sendRequest=async (path, method = "GET", body, offlineId, expectedToken) => {
     if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
       return sendPasswordReset(body?.email);
     // Hosted DEV/QA store uploads are externalized before business mutations.
@@ -128,16 +150,16 @@ export function serviceClient(origin, merchant = false) {
       };
       body=await convert(body);
     }
-    let verificationToken, loginIdToken;
+    let verificationToken, loginIdToken, pending;
     if (firebaseMode() && method === "POST") {
       if (["/auth/admin/login", "/auth/owner/login"].includes(path)) {
         loginIdToken = typeof body?.firebaseIdToken==="string"&&body.firebaseIdToken ? body.firebaseIdToken : await firebasePassword("signInWithPassword", body?.email, body?.password);
         body = { firebaseIdToken: loginIdToken,...(path==="/auth/admin/login"?{inviteCode:body?.inviteCode||""}:{}) };
       } else if (path === "/auth/signup") {
-        verificationToken = await firebasePassword("signUp", body?.email, body?.password);
+        ({ token: verificationToken, pending } = await creationIdentity(path, body));
         body = { name: body.name, adminName: body.adminName, email: body.email, slug: body.slug, businessCountry:body.businessCountry, firebaseIdToken: verificationToken };
       } else if (path === "/owner/executives") {
-        verificationToken = await firebasePassword("signUp", body?.email, body?.password);
+        ({ token: verificationToken, pending } = await creationIdentity(path, body));
         body = { email: body.email, firebaseIdToken: verificationToken };
       }
     }
@@ -178,8 +200,9 @@ export function serviceClient(origin, merchant = false) {
     if (!res.ok || (!result && res.status !== 204))
       throw Object.assign(
         Error(result?.message || (endpoint!==origin ? "Buildzy API returned an invalid response (HTTP "+res.status+"). Check /api/connection-health." : "The checkout service is unavailable.")),
-        { status: res.status, tenantMaintenance:result?.status==="tenant-maintenance", network: !!offlineId && res.ok && !result },
+        { status: res.status, code:result?.code, retryAfter:Number(res.headers?.get?.("Retry-After"))||0, tenantMaintenance:result?.status==="tenant-maintenance", network: !!offlineId && res.ok && !result },
       );
+    if (pending && unfinished.get(path) === pending) unfinished.delete(path);
     if (verificationToken) await sendVerificationEmail(verificationToken);
     if (merchant && method==="POST" && ["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa"].includes(path)&&result?.token)
       {sessionStorage.setItem(key, result.token);if(result.trustedDevice)try{localStorage.setItem(key+".trusted",result.trustedDevice);}catch{}}
@@ -187,13 +210,18 @@ export function serviceClient(origin, merchant = false) {
       sessionStorage.removeItem(key);
     return result;
   };
+  const request=coalesceReads(sendRequest,path=>merchant?sessionStorage.getItem(roleKey(/^\/owner(?:\/|$)/.test(path)?"owner":"admin")):null);
   // Only enable on DEV/QA hosted admin sessions with IndexedDB support.
   if(!merchant||endpoint===origin||typeof indexedDB==="undefined"||typeof window==="undefined")return request;
   const sync=createOfflineSync({endpoint,getToken:()=>sessionStorage.getItem(roleKey("admin")),send:request,notify:(state)=>window.dispatchEvent(new CustomEvent("buildzy-offline-sync",{detail:state}))});
   const flush=()=>sync.flush().catch(()=>{});
   window.addEventListener("online",flush);
-  window.addEventListener("focus",flush);
-  setInterval(flush,15000);
+  const stop=visiblePoll(()=>sync.flush(),15000,{focus:true});
+  const dispose=()=>{stop();window.removeEventListener("online",flush);window.removeEventListener("pagehide",leave);};
+  const leave=e=>{if(!e.persisted)dispose();};
+  window.addEventListener("pagehide",leave);
+  window.NW_OFFLINE_SYNC?.dispose?.();
+  sync.dispose=dispose;
   window.NW_OFFLINE_SYNC=sync;
   flush();
   return async(path,method="GET",body)=>{

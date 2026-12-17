@@ -1,25 +1,32 @@
 name: Buildzy QA-02 live DEV and QA (Playwright)
 on:
   workflow_dispatch:
-  push:
-    branches: [dev]
-    paths:
-      - 'frontend/tests/qa02LiveQA.mjs'
-      - '.github/workflows/qa02-live-qa.yml'
+    inputs:
+      use_live_quota:
+        description: "Run against deployed services and consume shared D1 quota"
+        type: boolean
+        required: true
+        default: false
+      target:
+        description: "Run one environment"
+        type: choice
+        required: true
+        options: [dev, qa]
 permissions:
   contents: read
 concurrency:
-  group: buildzy-qa02-live-qa
+  group: buildzy-manual-live-qa
   cancel-in-progress: false
 jobs:
   live:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' && inputs.use_live_quota
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
+      max-parallel: 1
       fail-fast: false
       matrix:
-        target: [dev, qa]
+        target: ['${{ inputs.target }}']
     defaults:
       run:
         working-directory: frontend
@@ -35,17 +42,10 @@ jobs:
       - name: Execute actual deployed QA tests
         env:
           QA_TARGET: ${{ matrix.target }}
-          QA_EXPECTED_RELEASE: ${{ matrix.target == 'dev' && github.sha || 'b9408c0fa1d4b4fa239b035cdfe39bb0af203279' }}
-          DEV_EXEC_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
-          DEV_EXEC_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
-          QA_EXEC_EMAIL: ${{ secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
-          QA_EXEC_PASSWORD: ${{ secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
-        run: |
-          if [ "$QA_TARGET" = dev ]; then
-            export QA_EXEC_EMAIL="$DEV_EXEC_EMAIL" QA_EXEC_PASSWORD="$DEV_EXEC_PASSWORD"
-          fi
-          unset DEV_EXEC_EMAIL DEV_EXEC_PASSWORD
-          node tests/qa02LiveQA.mjs
+          QA_EXPECTED_RELEASE: ${{ matrix.target == 'dev' && github.sha || '3cb60896ff6bd33718ea667812702835c2df64a3' }}
+          QA_EXEC_EMAIL: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL || matrix.target == 'qa' && secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD || matrix.target == 'qa' && secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa02LiveQA.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

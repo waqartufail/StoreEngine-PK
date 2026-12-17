@@ -9,7 +9,30 @@ test("SQLite cutover freezes traffic, stages, clears restored sessions, routes a
 function awaitableState(r){return {phase:r.phase,revision:r.revision,recovery_id:r.recoveryId,environment:r.environment};}
 test("operator authentication, wrong binding and pre-release rollback",async()=>{const env=setup();await authorizeCutover(env,env.CUTOVER_CONTROL_SECRET);await assert.rejects(()=>authorizeCutover(env,"wrong"));await assert.rejects(()=>executeCutover({...env,RECOVERY_DB:env.DB},{action:"freeze",revision:0,recoveryId:id,confirmation:"FREEZE-"+id},read),/Separate/);await executeCutover(env,{action:"freeze",revision:0,recoveryId:id,confirmation:"FREEZE-"+id},read);const r=await executeCutover(env,{action:"rollback",revision:1,recoveryId:id,confirmation:"ROLLBACK-"+id},read);assert.equal(r.phase,"Original");});
 
-test("unconfigured cutover does not issue SQL against absent control table",async()=>{const queries=[];const db={prepare(sql){queries.push(sql);return {first:async()=>{if(sql.includes("sqlite_master"))return null;throw Error("unexpected absent table query");}};}};assert.equal((await readCutover(db)).phase,"Original");assert.equal(queries.length,1);});
+test("one fresh control lookup detects activation after an absent table",async()=>{
+ const db=new D1(),queries=[],prepare=db.prepare.bind(db);
+ db.prepare=sql=>{queries.push(sql);return prepare(sql);};
+ assert.equal((await readCutover(db)).phase,"Original");
+ assert.equal(queries.length,1);
+ db.db.exec("CREATE TABLE buildzy_cutover_control(id INTEGER PRIMARY KEY,phase TEXT);INSERT INTO buildzy_cutover_control VALUES(1,'Maintenance')");
+ assert.equal(isFrozen(await readCutover(db)),true);
+ assert.equal(queries.length,2);
+ await assert.rejects(()=>readCutover({prepare(){throw Error("no such table: buildzy_cutover_control_other");}}),/no such table/);
+});
+
+test("request metrics preserve recovery isolation, marker checks and query counts",async()=>{
+ const {instrumentBindings}=await import("./d1Metrics.mjs");
+ const env=setup(),metrics={queries:0,rowsRead:0,rowsWritten:0,sqlMs:0,measured:0};
+ const state={phase:"RecoveryActive",recovery_id:id,environment:"dev"};
+ const same=instrumentBindings({...env,RECOVERY_DB:env.DB},metrics);
+ await assert.rejects(()=>routedEnvironment(same,state),/Separate/);
+ assert.equal(metrics.queries,0);
+ const wrapped=instrumentBindings(env,metrics);
+ assert.equal((await routedEnvironment(wrapped,state)).DB,wrapped.RECOVERY_DB);
+ assert.equal(metrics.queries,2);
+ env.RECOVERY_DB.db.exec("DELETE FROM buildzy_recovery_marker");
+ await assert.rejects(()=>routedEnvironment(wrapped,state),/mismatch/);
+});
 test("existing incomplete cutover table and database failures fail closed",async()=>{const db={prepare(sql){return {first:async()=>sql.includes("sqlite_master")?{present:1}:null};}};await assert.rejects(()=>readCutover(db),/incomplete/);await assert.rejects(()=>readCutover({prepare(){throw Error("database unavailable");}}),/database unavailable/);});
 
 test("pre-cutover archive must have independently verified digest and post-drain creation",async()=>{const env=setup(),state={frozen_at:Date.now()-21*60000},b={archiveId:8,archiveDigest:digest},a={id:8,digest,workflowStatus:"completed",workflowConclusion:"success",verification:"Encrypted SQL authenticated by protected verification workflow",verificationRunUrl:"https://github.com/waqartufail/StoreEngine-PK/actions/runs/1",createdAt:new Date().toISOString(),verifiedAt:new Date().toISOString()};assert.equal(await verifyPreCutoverArchive(env,state,b,async()=>a),"artifact:8");for(const bad of [{...a,digest:"sha256:"+"b".repeat(64)},{...a,createdAt:new Date(state.frozen_at).toISOString()},{...a,verification:"Metadata checked"},{...a,expired:true}])await assert.rejects(()=>verifyPreCutoverArchive(env,state,b,async()=>bad));});

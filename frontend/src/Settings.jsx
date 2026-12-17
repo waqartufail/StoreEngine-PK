@@ -134,6 +134,13 @@ export default function Settings({ tab, settings, reload, products = [], guided=
         <div className="bzContentForm">
 
           <form className={"form "+(tab==="hero"?"adminHeroGrid":"")} onSubmit={(e) => save(e, "brand", brand)}>
+            {tab==="story"&&<div className="bzStudioWide bzBrandMediaRow">
+              <ImageUrlField label="Story image URL" value={brand.homepage?.templatePhoto?.story?.startsWith("data:")?"":brand.homepage?.templatePhoto?.story||""}
+                onBusy={setSlideBusy} disabled={slideBusy} onError={a.setMessage}
+                onChange={story=>setBrand(old=>({...old,homepage:{...old.homepage,templatePhoto:{...old.homepage?.templatePhoto,story}}}))}/>
+              {brand.homepage?.templatePhoto?.story&&<><img className="mediaPreview" src={brand.homepage.templatePhoto.story} alt="Story image preview"/>
+                <button type="button" className="secondary" disabled={slideBusy} onClick={()=>setBrand(old=>({...old,homepage:{...old.homepage,templatePhoto:{...old.homepage.templatePhoto,story:""}}}))}>Remove story image</button></>}
+            </div>}
             <HomeFields
               tab={tab}
               home={brand.homepage || {}}

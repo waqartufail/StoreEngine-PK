@@ -1,19 +1,20 @@
 name: Buildzy QA-01-A closure
 on:
   workflow_dispatch:
-  push:
-    branches: [dev]
-    paths:
-      - 'frontend/tests/qa01aClosure.mjs'
-      - '.github/workflows/qa01a-closure.yml'
+    inputs:
+      use_live_quota:
+        description: "Run against deployed services and consume shared D1 quota"
+        type: boolean
+        required: true
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: buildzy-qa01a-closure
+  group: buildzy-manual-live-qa
   cancel-in-progress: false
 jobs:
   registration:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' && inputs.use_live_quota
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     defaults:

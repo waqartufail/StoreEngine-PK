@@ -6,7 +6,7 @@ import {normalizeProductTags,productTagKey} from "./productTags.mjs";
 import {publicMobile} from "./mobileApp.mjs";
 import {supportPublic} from "./supportDesk.mjs";
 import {assessOrderRisk,requireFraudRelease,rescreenOrder} from "./fraudRisk.mjs";
-import {cleanBuildzyCanvas} from "./buildzyCanvas.mjs";
+import {cleanBuildzyCanvas,canvasUrl} from "./buildzyCanvas.mjs";
 import {sanitizeDesignRich} from "./designRichText.mjs";
 import {snapshotCost} from "./financialReports.mjs";
 import {normalizeSocialAttribution,metaCheckoutSettings} from "./socialAttribution.mjs";
@@ -297,6 +297,11 @@ function checkout(s, state, b, wholesale=null, internalPreview=false) {
   if (receipt) return receipt;
   if (!text(b.requestId, 80) || !text(b.customerName) || !text(b.phone, 32) || !text(b.city) || !text(b.address, 600) || !Array.isArray(b.items) || !b.items.length)
     fail("Complete your delivery details.");
+  if(!internalPreview&&!wholesale?.preview){
+    const phone=b.phone.trim();
+    if(!/^\+?[0-9 ()-]+$/.test(phone)||phone.replace(/\D/g,"").length<7)fail("Enter a valid delivery phone number.");
+    b={...b,phone,customerName:b.customerName.trim(),city:b.city.trim(),address:b.address.trim()};
+  }
   const country=b.country||"PK",fulfillment=b.fulfillment||"delivery",rule=markets(s).find(r=>r.country===country&&r.enabled),commerce=marketCommerce(rule),priceAt=Date.now();
   if(!deliveryMarketAllowed(state,s,country,{existing:true}))fail("Delivery market is not enabled by Executive.",409);
   const payment = s.config.payments.find(
@@ -385,7 +390,7 @@ function checkout(s, state, b, wholesale=null, internalPreview=false) {
   const gross=subtotal-discount-couponCents-redemption.cents+shipping+tax;
   if(b.giftCardCode){
     giftCard=(s.giftCards||[]).find(c=>c.enabled&&c.code===String(b.giftCardCode).replace(/\s/g,"").toUpperCase());
-    if(!giftCard||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
+    if(!giftCard||(giftCard.expires&&giftCard.expires<dateKey(priceAt))||cents(giftCard.balance)<gross||gross<=0)fail("Gift card must cover the full order total.",409);
     giftCardCents=gross;giftCard.balance=(cents(giftCard.balance)-gross)/100;
   }
   if (!internalPreview && !wholesale?.preview && cents(b.expectedTotal) !== gross-giftCardCents) stale();
@@ -453,10 +458,23 @@ function flowSteps(journeyFlow){return (journeyFlow.mode==="custom"?journeyFlow.
 function publicRoute(state, parts, method, body, verifiedClient = null) {
   const [area, slug, action] = parts;
   if (area === "directory" && method === "GET")
-    return state.stores.filter(active).map((s2) => ({ slug: s2.slug, name: s2.name }));
+    return state.stores.filter(shop=>active(shop)&&shop.storefrontPublished!==false).map((s2) => ({ slug: s2.slug, name: s2.name }));
   const s = findStoreBySlug(state, slug);
-  if (area !== "stores" || !active(s)) fail("This store is unavailable.", 404);
+  if (area !== "stores" || !active(s) || (s.storefrontPublished===false&&!["tracking","payment-status","payment-webhook"].includes(action))) fail("This store is unavailable.", 404);
   if(action==="seo"&&method==="GET")return {mobileApp:publicMobile(s),brand:{name:s.brand.name,logo:s.brand.logo,browserTitle:s.brand.browserTitle,languages:s.brand.languages,seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}},pages:Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id])=>id),content:{blog:Object.fromEntries((s.brand.seo?.blog||[]).filter(x=>x.published).map(x=>[x.slug,{title:x.title,description:x.body.slice(0,320),seo:x.seo}])),category:Object.fromEntries([...new Set(s.products.filter(visibleProduct).flatMap(p=>categories(p.category)))].map(name=>[name,{title:name,seo:s.brand.seo?.contentSeo?.category?.[name]}])),collection:Object.fromEntries(cleanAdvancedStore(s.brand.homepage?.advancedStore).collections.filter(x=>x.enabled).map(x=>[x.title,{title:x.title,description:x.description,seo:s.brand.seo?.contentSeo?.collection?.[x.title]}])),page:Object.fromEntries(Object.entries(readDesign(s.brand.homepage?.layout||"{}").pages||{}).filter(([,p])=>p.published).map(([id,p])=>[id,{title:p.title,seo:p.seo}])),policy:Object.fromEntries((s.brand.homepage?.advancedStore?.footer?.enabled?s.brand.homepage.advancedStore.footer.links||[]:[]).filter(p=>p.kind==="policy"&&p.published).map(p=>[p.id,{title:p.title||p.label,seo:p.seo,description:p.body?.slice(0,320)}]))},policies:s.brand.homepage?.advancedStore?.footer?.enabled?(s.brand.homepage.advancedStore.footer.links||[]).filter(x=>x.kind==="policy"&&x.published).map(x=>x.id):[],products:s.products.filter(visibleProduct).map(p=>({id:p.id,name:p.name,description:p.description,seo:p.seo,salePrice:p.salePrice,stock:availableStock(s,p),sku:p.sku,imageUrl:p.imageUrl}))};
+  if(action==="traffic"&&method==="POST"&&body.campaignClick!==undefined){
+    const popup=s.brand.homepage?.marketingPopup;
+    if(body.analyticsConsent!==true||!popup?.enabled||!popup.coupon||popup.coupon!==body.campaignClick)return {recorded:false};
+    const today=dateKey(Date.now()),cutoff=dateKey(Date.now()-365*86400000);
+    const days=s.campaignClicks??={};
+    for(const day of Object.keys(days))if(day<cutoff)delete days[day];
+    const counts=days[today]??={};
+    if(Object.hasOwn(counts,popup.coupon)||Object.keys(counts).length<200){
+      counts[popup.coupon]=(Object.hasOwn(counts,popup.coupon)?counts[popup.coupon]:0)+1;
+      return {recorded:true};
+    }
+    return {recorded:false};
+  }
   if (action === "traffic" && method === "POST") return s.brand.homepage?.advancedStore?.consent?.enabled&&body.analyticsConsent!==true?{recorded:false}:recordVisit(s, body.id);
   if (action === "newsletter" && method === "POST") {
     const rule = effectiveNewsletter(state, s, defaultOffer);
@@ -537,6 +555,19 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
   const revision = JSON.stringify(deliveryMarketOptions(state,s))+"."+Math.floor(Date.now()/60000)+"."+String(s.version ?? 0) + "." + s.products.map((p) => p.id + ":" + p.version + ":" + Number(visibleProduct(p))).join(",");
   if (action === "revision" && method === "GET") return revision;
   if (action || method !== "GET") fail("Page unavailable.", 404);
+  // Expose only ordinal placement when the published storefront requests it.
+  const ranks=new Map();
+  if(s.brand.homepage?.layout?.includes?.('"bestSellers"')&&readDesign(s.brand.homepage.layout).canvas?.pages?.home?.blocks?.some(b=>b.shelf?.source==="bestSellers")){
+    const visible=new Set(s.products.filter(visibleProduct).map(p=>p.id)),units=new Map();
+    for(const order of s.orders){
+      if(order.status!=="Delivered"||order.sandbox||order.sandboxPayment||order.gatewayPayment?.environment==="sandbox"||order.refunds?.length)continue;
+      for(const line of order.items||[]){
+        const id=line.productId??line.id;
+        if(visible.has(id)&&Number.isSafeInteger(line.quantity)&&line.quantity>0)units.set(id,(units.get(id)||0)+line.quantity);
+      }
+    }
+    [...units].sort((a,b)=>b[1]-a[1]||a[0]-b[0]).forEach(([id],i)=>ranks.set(id,i+1));
+  }
   return {
     revision,
     brand: { ...s.brand, seo:{...s.brand.seo,blog:(s.brand.seo?.blog||[]).filter(x=>x.published)}, slug, customerGoogleClientId:cleanCustomerAuth(s.brand.homepage?.customerAuth).googleEnabled?(folderGoogleClient()||state.googleClientId||""):"" },
@@ -547,7 +578,7 @@ function publicRoute(state, parts, method, body, verifiedClient = null) {
     shipping: s.config.shipping,
     mobileApp:publicMobile(s),wholesaleAvailable:s.wholesaleSettings?.enabled===true&&businessCountry(s)==="PK",support:supportPublic(s),marketRules:markets(s).map(r=>({...r,enabled:r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true}),commerce:{...marketCommerce(r),warehouseIds:[]}})),allowedDeliveryCountries:deliveryMarketOptions(state,s),businessCountry:businessCountry(s),
     payments: s.config.payments.filter((x) => x.enabled),
-    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock, ...publicProduct }) => ({...publicProduct,tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
+    products: s.products.filter(visibleProduct).map(({ costPrice, inventoryHistory, lowStockThreshold, warehouseStock,bestSellerRank:ignoredRank, ...publicProduct }) => ({...publicProduct,...(ranks.has(publicProduct.id)?{bestSellerRank:ranks.get(publicProduct.id)}:{}),tags:publicProduct.tags || [],variants:(publicProduct.variants||[]).map(({warehouseStock,...v})=>({...v,stock:availableStock(s,publicProduct,v)})),stock:availableStock(s,publicProduct),marketStock:Object.fromEntries(markets(s).filter(r=>r.enabled&&deliveryMarketAllowed(state,s,r.country,{existing:true})).map(r=>{const p=s.products.find(x=>x.id===publicProduct.id);return [r.country,{stock:availableMarketStock(s,r,p),variants:Object.fromEntries((p.variants||[]).map(v=>[v.id,availableMarketStock(s,r,p,v)]))}];}))}))
   };
 }
 var publicRequest = (transaction2) => async (path, method = "GET", body = {}) => {
@@ -1739,6 +1770,8 @@ function executiveTemplates(state, method, b) {
       else (state.templateOverrides ??= {})[item.id] = updated;
     } else if (b.action === "Price") {
       const item = templateFor(state, b.id);
+      if (b.expectedFee !== undefined && b.expectedFee !== (state.templateLaunchPrices?.[item.id] ?? null))
+        fail("Template price changed. Refresh before saving.", 409);
       if (typeof b.fee !== "number" || !(b.fee >= 0 && b.fee <= 1e7) || Number(b.fee.toFixed(2)) !== b.fee)
         fail("Enter a PKR price from zero with up to two decimal places.");
       if(b.fee===0)delete (state.templateLaunchPrices??={})[item.id];else { (state.templateLaunchPrices??={})[item.id]=b.fee;if(item.collection==="essential"){const next={...item,collection:"professional"};if((state.customTemplates||[]).some(t=>t.id===item.id))state.customTemplates=state.customTemplates.map(t=>t.id===item.id?next:t);else (state.templateOverrides??={})[item.id]=next;}}
@@ -2238,7 +2271,7 @@ function product(s, state, id, b, method, query) {
     s.products.splice(index, 1);
     return;
   }
-  if (!text(b.name, 160) || !text(b.category, 1e3) || !categories(b.category).length || !amount(b.price) || b.price <= 0 || !Number.isInteger(b.stock) || b.stock < 0 || !(b.weightKg > 0) || !amount(b.shippingCharge))
+  if (!text(b.name, 160) || !text(b.category, 1e3) || !categories(b.category).length || !amount(b.price) || b.price <= 0 || !Number.isSafeInteger(b.stock) || b.stock < 0 || !Number.isFinite(b.weightKg) || b.weightKg <= 0 || !amount(b.shippingCharge))
     fail("Check product details.");
   if (!["None", "Percent", "Fixed"].includes(b.promoKind) || !amount(b.promoValue) || b.promoKind !== "None" && (!text(b.promoLabel, 100) || b.promoValue <= 0) || b.promoKind === "Percent" && b.promoValue > 100 || b.promoKind === "Fixed" && b.promoValue > b.price)
     fail("Check the promotion amount.");
@@ -2290,12 +2323,20 @@ function product(s, state, id, b, method, query) {
   const otherSkus = new Set(s.products.filter(row => row.id !== id).flatMap(row => [row.sku, ...(row.variants || []).map(v=>v.sku)]).filter(Boolean).map(x=>x.trim().toUpperCase()));
   if (normalizedSku && otherSkus.has(normalizedSku)) fail("SKU already exists.",409);
   if (normalizedSku) skus.add(normalizedSku);
+  const mediaUrl=(value,video=false)=>{
+    if(value==null||value==="")return "";
+    const url=canvasUrl(value);
+    if(!url||url.length>800||video&&!/\.(mp4|webm)$/i.test(new URL(url).pathname))fail(video?"Use a secure MP4 or WebM product video URL.":"Use a secure variant image URL.");
+    return url;
+  };
+  if(Object.hasOwn(b,"cardVideo"))b={...b,cardVideo:mediaUrl(b.cardVideo,true)};
   const cleanVariants = variants.map(v => {
     if (!v || typeof v.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.id) || ids.has(v.id) || !text(v.label,120) || labels.has(v.label.trim().toLowerCase()) || typeof v.sku !== "string" || v.sku.length > 80 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 10000000) fail("Check variant label, SKU and stock.");
     const sku = v.sku.trim().toUpperCase();
     if (!sku || skus.has(sku) || otherSkus.has(sku)) fail("Each variant needs a unique SKU.",409);
     ids.add(v.id); labels.add(v.label.trim().toLowerCase()); skus.add(sku);
-    return {id:v.id,label:v.label.trim(),sku,stock:v.stock};
+    const image=mediaUrl(v.imageUrl===undefined?previous?.variants?.find(old=>old.id===v.id)?.imageUrl:v.imageUrl);
+    return {id:v.id,label:v.label.trim(),sku,stock:v.stock,...(image?{imageUrl:image}:{})};
   });
   if ((previous?.variants || []).some(v => !ids.has(v.id) && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=> (i.productId ?? i.id) === id && i.variantId === v.id)))) fail("Cannot remove a variant referenced by an existing order.",409);
   if (!previous?.variants?.length && cleanVariants.length && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=>(i.productId ?? i.id)===id && !i.variantId))) fail("Cannot convert a product with existing non-cancelled orders to variants.",409);
@@ -2336,6 +2377,14 @@ function executiveRoute(state, [, section, arg], method, b) {
     if (method === "PUT") state.planPaymentMethods = validatePlanPaymentMethods(b.methods,state);
     return planPaymentMethods(state);
   }
+  // Compare the editor's original values inside the same mutation as the save.
+  // Older clients that do not send a snapshot keep their existing API contract.
+  if (method === "PUT" && ["fees","plans"].includes(section) && b.expectedTier !== undefined) {
+    const current = planPrices(state).find(p => p.name === b.name);
+    const fields = ["name","days","freeDays","description","fee","regularFee","promotionEnabled","promotionFee","promotionLabel"];
+    if (!current || !b.expectedTier || fields.some(k => (current[k] ?? null) !== (b.expectedTier[k] ?? null)))
+      fail("This tier changed. Refresh and review the latest prices before saving.", 409);
+  }
   if (section === "fees") {
     if (method === "PUT") {
       if (!isTier(b.name)||!planPrices(state).some((p) => p.name === b.name && p.name !== "Trial") || !amount(b.fee) || !Number.isSafeInteger(Math.round(b.fee * 100)) || Number(b.fee.toFixed(2)) !== b.fee) fail("Choose a plan and a valid PKR fee.");
@@ -2346,7 +2395,9 @@ function executiveRoute(state, [, section, arg], method, b) {
   if (section === "plans"){if(method==="GET")return [];if(!isTier(b.name))fail("Only current subscription tiers can be configured.");return editPlanCatalog(state,method,b,builtInPlans);}
   if (section === "google") {
     if (method === "PUT") {
-      const value = b.clientId?.trim();
+      if (b.expectedClientId !== undefined && b.expectedClientId !== (state.googleClientId || ""))
+        fail("Google configuration changed. Refresh before saving.", 409);
+      const value = typeof b.clientId === "string" ? b.clientId.trim() : undefined;
       if (typeof value !== "string" || value && !/^[a-zA-Z0-9-]{1,220}\.apps\.googleusercontent\.com$/.test(value)) fail("Enter the Google web client ID.");
       state.googleClientId = value;
       for (const shop of state.stores) shop.version++;
@@ -2381,6 +2432,11 @@ function executiveRoute(state, [, section, arg], method, b) {
     if(s.requestedPlan||s.requestedPayment||(s.sandboxPayments||[]).some(p=>p.status==="pending")||(s.subscriptionPayments||[]).some(p=>["creating","pending","review"].includes(p.status))||s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status))fail("Resolve pending subscription or checkout payments before deleting the store.",409);
     state.stores = state.stores.filter((shop) => shop.id !== s.id);
     return { deletedStoreId: s.id };
+  }
+  if (["Activate","Set plan"].includes(b.action) && b.expectedStore !== undefined) {
+    const fields = ["id","plan","status","expiresAt","requestedPlan","requestedFee"];
+    if (!b.expectedStore || fields.some(k => (s[k] ?? null) !== (b.expectedStore[k] ?? null)))
+      fail("The store subscription changed. Refresh and review the plan before confirming.", 409);
   }
   if(s.subscriptionRenewal?.contract&&!["Cancelled","Ended"].includes(s.subscriptionRenewal.contract.status)&&["Suspend","Deactivate","Activate","Set plan","Reject"].includes(b.action))fail("Cancel the recurring contract before changing store status or plan.",409);
   if(b.action==="Suspend"||b.action==="Deactivate"){
@@ -2428,7 +2484,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     s.designRecovery={...current,revision:current.revision+1,draft,library};return s.designRecovery;
   }
   if(section==="seo"&&method==="PUT"){
-    if(arg==="store"){if(s.version!==b.version)stale();const next=cleanSeo(b.seo);const prior=s.brand.seo||{};next.redirects=prior.redirects||[];if(b.seo.redirects!==undefined){if(!Array.isArray(b.seo.redirects)||b.seo.redirects.length>200)fail("Maximum 200 redirects.");const seen=new Set();next.redirects=b.seo.redirects.map(row=>{const from=row?.from,to=row?.to;if(typeof from!=="string"||typeof to!=="string"||from.length>500||to.length>500||!from.startsWith("/")||!to.startsWith("/")||from.startsWith("//")||to.startsWith("//")||/[\\#\r\n]/.test(from+to)||from===to||seen.has(from))fail("Use unique relative paths for redirects.");const a=new URL(from,"https://store.invalid"),z=new URL(to,"https://store.invalid");if(a.origin!==z.origin||!["/","/index.html","/store.html"].includes(z.pathname)||/^\/(api|admin|owner|executive|assets)(\/|\.|$)/.test(a.pathname))fail("Redirect destination must be a storefront page.");seen.add(from);return {from:a.pathname+a.search,to:z.pathname+z.search};});if(next.redirects.some(row=>next.redirects.some(other=>other.from===row.to)))fail("Redirect chains and loops are not allowed.");}next.robotsRules=prior.robotsRules||"";if(b.seo.robotsRules!==undefined){if(typeof b.seo.robotsRules!=="string"||b.seo.robotsRules.length>4000||b.seo.robotsRules.split("\n").some(line=>line.trim()&&!/^(?:Allow|Disallow):\s*\/[^\r\n]*$/i.test(line.trim())))fail("Use Allow or Disallow rules, one per line.");next.robotsRules=b.seo.robotsRules;}next.searchConsoleClientId=prior.searchConsoleClientId||"";if(b.seo.searchConsoleClientId!==undefined){const id=b.seo.searchConsoleClientId;if(typeof id!=="string"||id.length>250||!/^(?:[A-Za-z0-9_-]+\.apps\.googleusercontent\.com)?$/.test(id))fail("Invalid Google OAuth web client ID.");next.searchConsoleClientId=id;}next.gtmId=prior.gtmId||"";next.gtmMode=prior.gtmMode||"off";if(b.seo.gtmId!==undefined){if(typeof b.seo.gtmId!=="string"||!/^(?:GTM-[A-Z0-9]{4,20})?$/.test(b.seo.gtmId))fail("Invalid Google Tag Manager container ID.");next.gtmId=b.seo.gtmId;}if(b.seo.gtmMode!==undefined){if(!["off","analytics"].includes(b.seo.gtmMode))fail("Invalid Tag Manager mode.");next.gtmMode=b.seo.gtmMode;}if(!next.gtmId)next.gtmMode="off";next.analyticsId=prior.analyticsId||"";if(b.seo.analyticsId!==undefined){if(typeof b.seo.analyticsId!=="string"||!/^(?:G-[A-Z0-9]{4,20})?$/.test(b.seo.analyticsId))fail("Invalid GA4 measurement ID.");next.analyticsId=b.seo.analyticsId;}next.blog=prior.blog||[];if(b.seo.blog!==undefined){if(!Array.isArray(b.seo.blog)||b.seo.blog.length>40)fail("Maximum 40 blog articles.");const seen=new Set();next.blog=b.seo.blog.map(v=>{if(!v||typeof v.slug!=="string"||!/^[a-z0-9-]{1,100}$/.test(v.slug)||seen.has(v.slug)||typeof v.title!=="string"||!v.title.trim()||v.title.length>120||typeof v.body!=="string"||v.body.length>12000)fail("Check article title, unique slug and content.");seen.add(v.slug);return {slug:v.slug,title:v.title.trim(),body:v.body,published:v.published===true,seo:cleanSeo(v.seo)};});}next.contentSeo=prior.contentSeo||{};next.sitemapExcluded=prior.sitemapExcluded||[];if(b.seo.contentSeo!==undefined){const input=b.seo.contentSeo;if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid content SEO.");const out={};for(const kind of ["category","collection"]){const entries=Object.entries(input[kind]||{});if(entries.length>200)fail("Too many SEO records.");const reserved=new Set();out[kind]=Object.fromEntries(entries.map(([id,value])=>{if(!id||id.length>180||["__proto__","constructor","prototype"].includes(id))fail("Invalid content identifier.");const v=cleanSeo(value);const old=prior.contentSeo?.[kind]?.[id];v.slugHistory=[...new Set([...(old?.slugHistory||[]),old?.urlSlug].filter(x=>x&&x!==v.urlSlug))].slice(-30);for(const slug of [v.urlSlug,...v.slugHistory].filter(Boolean)){if(reserved.has(slug))fail("Duplicate content URL slug.",409);reserved.add(slug);}return [id,v];}));}next.contentSeo=out;}if(b.seo.sitemapExcluded!==undefined){if(!Array.isArray(b.seo.sitemapExcluded)||b.seo.sitemapExcluded.length>1000||b.seo.sitemapExcluded.some(x=>typeof x!=="string"||x.length>240))fail("Invalid sitemap exclusions.");next.sitemapExcluded=[...new Set(b.seo.sitemapExcluded)];}s.brand.seo=next;return {version:++s.version};}
+    if(arg==="store"){if(s.version!==b.version)stale();const next=cleanSeo(b.seo);const prior=s.brand.seo||{};next.redirects=prior.redirects||[];if(b.seo.redirects!==undefined){if(!Array.isArray(b.seo.redirects)||b.seo.redirects.length>200)fail("Maximum 200 redirects.");const seen=new Set();next.redirects=b.seo.redirects.map(row=>{const from=row?.from,to=row?.to;if(typeof from!=="string"||typeof to!=="string"||from.length>500||to.length>500||!from.startsWith("/")||!to.startsWith("/")||from.startsWith("//")||to.startsWith("//")||/[\\#\r\n]/.test(from+to)||from===to||seen.has(from))fail("Use unique relative paths for redirects.");const a=new URL(from,"https://store.invalid"),z=new URL(to,"https://store.invalid");if(a.origin!==z.origin||!["/","/index.html","/store.html"].includes(z.pathname)||/^\/(api|admin|owner|executive|assets)(\/|\.|$)/.test(a.pathname))fail("Redirect destination must be a storefront page.");const source=a.pathname+a.search;if(seen.has(source))fail("Use unique relative paths for redirects.");seen.add(source);return {from:source,to:z.pathname+z.search};});if(next.redirects.some(row=>next.redirects.some(other=>other.from===row.to)))fail("Redirect chains and loops are not allowed.");}next.robotsRules=prior.robotsRules||"";if(b.seo.robotsRules!==undefined){if(typeof b.seo.robotsRules!=="string"||b.seo.robotsRules.length>4000||b.seo.robotsRules.split("\n").some(line=>line.trim()&&!/^(?:Allow|Disallow):\s*\/[^\r\n]*$/i.test(line.trim())))fail("Use Allow or Disallow rules, one per line.");next.robotsRules=b.seo.robotsRules;}next.searchConsoleClientId=prior.searchConsoleClientId||"";if(b.seo.searchConsoleClientId!==undefined){const id=b.seo.searchConsoleClientId;if(typeof id!=="string"||id.length>250||!/^(?:[A-Za-z0-9_-]+\.apps\.googleusercontent\.com)?$/.test(id))fail("Invalid Google OAuth web client ID.");next.searchConsoleClientId=id;}next.gtmId=prior.gtmId||"";next.gtmMode=prior.gtmMode||"off";if(b.seo.gtmId!==undefined){if(typeof b.seo.gtmId!=="string"||!/^(?:GTM-[A-Z0-9]{4,20})?$/.test(b.seo.gtmId))fail("Invalid Google Tag Manager container ID.");next.gtmId=b.seo.gtmId;}if(b.seo.gtmMode!==undefined){if(!["off","analytics"].includes(b.seo.gtmMode))fail("Invalid Tag Manager mode.");next.gtmMode=b.seo.gtmMode;}if(!next.gtmId)next.gtmMode="off";next.analyticsId=prior.analyticsId||"";if(b.seo.analyticsId!==undefined){if(typeof b.seo.analyticsId!=="string"||!/^(?:G-[A-Z0-9]{4,20})?$/.test(b.seo.analyticsId))fail("Invalid GA4 measurement ID.");next.analyticsId=b.seo.analyticsId;}next.blog=prior.blog||[];if(b.seo.blog!==undefined){if(!Array.isArray(b.seo.blog)||b.seo.blog.length>40)fail("Maximum 40 blog articles.");const seen=new Set();next.blog=b.seo.blog.map(v=>{if(!v||typeof v.slug!=="string"||!/^[a-z0-9-]{1,100}$/.test(v.slug)||seen.has(v.slug)||typeof v.title!=="string"||!v.title.trim()||v.title.length>120||typeof v.body!=="string"||v.body.length>12000)fail("Check article title, unique slug and content.");seen.add(v.slug);return {slug:v.slug,title:v.title.trim(),body:v.body,published:v.published===true,seo:cleanSeo(v.seo)};});}next.contentSeo=prior.contentSeo||{};next.sitemapExcluded=prior.sitemapExcluded||[];if(b.seo.contentSeo!==undefined){const input=b.seo.contentSeo;if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid content SEO.");const out={};for(const kind of ["category","collection"]){const entries=Object.entries(input[kind]||{});if(entries.length>200)fail("Too many SEO records.");const reserved=new Set();out[kind]=Object.fromEntries(entries.map(([id,value])=>{if(!id||id.length>180||["__proto__","constructor","prototype"].includes(id))fail("Invalid content identifier.");const v=cleanSeo(value);const old=prior.contentSeo?.[kind]?.[id];v.slugHistory=[...new Set([...(old?.slugHistory||[]),old?.urlSlug].filter(x=>x&&x!==v.urlSlug))].slice(-30);for(const slug of [v.urlSlug,...v.slugHistory].filter(Boolean)){if(reserved.has(slug))fail("Duplicate content URL slug.",409);reserved.add(slug);}return [id,v];}));}next.contentSeo=out;}if(b.seo.sitemapExcluded!==undefined){if(!Array.isArray(b.seo.sitemapExcluded)||b.seo.sitemapExcluded.length>1000||b.seo.sitemapExcluded.some(x=>typeof x!=="string"||x.length>240))fail("Invalid sitemap exclusions.");next.sitemapExcluded=[...new Set(b.seo.sitemapExcluded)];}s.brand.seo=next;return {version:++s.version};}
     if(action==="product"||!/^\d+$/.test(arg||""))fail("SEO page unavailable.",404);
     const p=s.products.find(p=>p.id===Number(arg));if(!p)fail("Product unavailable.",404);if(p.version!==b.version)stale();const nextSeo=cleanSeo(b.seo);if(nextSeo.urlSlug&&s.products.some(x=>x.id!==p.id&&(x.seo?.urlSlug===nextSeo.urlSlug||x.seo?.slugHistory?.includes(nextSeo.urlSlug))))fail("Product URL slug already reserved.",409);nextSeo.slugHistory=[...new Set([...(p.seo?.slugHistory||[]),p.seo?.urlSlug].filter(x=>x&&x!==nextSeo.urlSlug))].slice(-30);p.seo=nextSeo;return {version:++p.version};
   }
@@ -2500,7 +2556,21 @@ function route(state, parts, query, method, b, authorizedShop) {
       used,
       joined
     }));
-  if(section==="campaign-report"&&method==="GET")return campaignReport(s.orders,s.config.coupons||[]);
+  if(section==="campaign-report"&&method==="GET"){
+    const from=query.get("from"),to=query.get("to"),code=query.get("code")?.trim().toUpperCase();
+    for(const day of [from,to])if(day&&(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||dateKey(Date.parse(day))!==day))fail("Invalid campaign date.");
+    if(from&&to&&from>to)fail("Start date must precede end date.");
+    const inside=d=>(!from||d>=from)&&(!to||d<=to);
+    const clicks=new Map();
+    for(const [day,counts] of Object.entries(s.campaignClicks||{}))if(inside(day))for(const [key,count] of Object.entries(counts))clicks.set(key,(clicks.get(key)||0)+count);
+    const orders=s.orders.filter(o=>inside(String(o.createdAt||"").slice(0,10)));
+    const coupons=[...(s.config.coupons||[])];
+    for(const key of clicks.keys())if(!coupons.some(c=>c.code===key))coupons.push({code:key,enabled:false});
+    return campaignReport(orders,coupons).filter(r=>!code||r.code===code).map(r=>{
+      const n=clicks.get(r.code)||0;
+      return {...r,clicks:n,conversion:n?Math.round(10000*(r.redemptions-r.cancelled)/n)/100:null};
+    });
+  }
   if (section === "marketing" && method === "PUT") {
     if (b.version !== s.version) stale();
     if (!validCoupons(b.coupons) || !validMarketingPopup(b.popup)) fail("Check coupon and marketing popup settings.");
@@ -2520,6 +2590,7 @@ function route(state, parts, query, method, b, authorizedShop) {
   if (section === "access") return active(s) ? void 0 : { renewalOnly: true };
   if (section === "settings" && method === "GET")
     return {
+      storefrontPublished:s.storefrontPublished!==false,
       brand: s.brand,
       config: s.config,
       version: s.version,
@@ -2593,10 +2664,42 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if(section==="warehouses"){
     const locations=warehouseList(s);
-    if(method==="GET")return {locations,products:s.products.filter(p=>p.productType!=="bundle").map(p=>({id:p.id,name:p.name,version:p.version,rows:p.variants?.length?p.variants.map(v=>({variantId:v.id,label:v.label,stock:v.stock,allocations:allocation(v)})):[{variantId:null,label:"Default",stock:p.stock,allocations:allocation(p)}]}))};
+    if(method==="GET")return {locations,products:s.products.filter(p=>p.productType!=="bundle").map(p=>({id:p.id,name:p.name,version:p.version,history:(p.inventoryHistory||[]).slice(-20),rows:p.variants?.length?p.variants.map(v=>({variantId:v.id,label:v.label,stock:v.stock,allocations:allocation(v)})):[{variantId:null,label:"Default",stock:p.stock,allocations:allocation(p)}]}))};
     if(method==="PUT"&&b.action==="create"){
       if(typeof b.name!=="string"||!b.name.trim()||b.name.length>80||locations.length>=20||locations.some(x=>x.name.toLowerCase()===b.name.trim().toLowerCase()))fail("Choose a unique warehouse name (maximum 20 locations).");
       (s.warehouses??=[]).push({id:crypto.randomUUID(),name:b.name.trim()});return {ok:true};
+    }
+    if(method==="PUT"&&b.action==="allocate"){
+      if(!Array.isArray(b.rows)||!b.rows.length||b.rows.length>500)fail("Import 1–500 stock rows.");
+      const seen=new Set(),changed=new Map();
+      const products=new Map(s.products.map(p=>[p.id,p]));
+      const edits=b.rows.map((entry,i)=>{
+        const p=products.get(entry?.productId),line="CSV row "+(i+2);
+        if(!p||p.productType==="bundle"||entry.version!==p.version)fail(line+" has an unknown product or an outdated version.",409);
+        const row=variantFor(p,entry.variantId)||p;
+        if(seen.has(row))fail(line+" repeats a product or variant.");
+        seen.add(row);
+        const map=entry.allocations;
+        if(!map||typeof map!=="object"||Array.isArray(map)||Object.keys(map).length!==locations.length)fail(line+" must include all warehouse columns.");
+        let sum=0,dirty=false;
+        for(const {id} of locations){
+          if(!Object.hasOwn(map,id)||!Number.isSafeInteger(map[id])||map[id]<0)fail(line+" has an invalid allocation.");
+          sum+=map[id];
+          if(map[id] !== (allocation(row)[id]??0))dirty=true;
+        }
+        if(!Number.isSafeInteger(sum)||sum!==row.stock)fail(line+" must preserve total stock.",409);
+        return {p,row,map,dirty};
+      });
+      for(const {p,row,map,dirty} of edits){
+        if(!dirty)continue;
+        const prior=allocation(row);
+        (p.inventoryHistory??=[]).push({at:new Date().toISOString(),reason:"Warehouse CSV allocation",delta:0,before:p.stock,after:p.stock,reference:row===p?"Default":row.id,from:{...prior},to:{...map}});
+        p.inventoryHistory=p.inventoryHistory.slice(-500);
+        row.warehouseStock={...map};
+        changed.set(p.id,p);
+      }
+      for(const p of changed.values())p.version++;
+      return {updated:changed.size};
     }
     if(method==="PUT"&&b.action==="transfer"){
       const p=s.products.find(x=>x.id===b.productId);
@@ -2643,10 +2746,22 @@ function route(state, parts, query, method, b, authorizedShop) {
   }
   if (section === "products")
     return product(s, state, Number(arg), b, method, query);
+  if(section==="customers"&&method==="PUT"&&arg==="contact"){
+    // CRM overrides are local to this shop. Original orders and login identities stay unchanged.
+    const row=route(state,["admin","customers"],query,"GET",{},s).find(c=>c.id===b.id);
+    if(!row)fail("Customer unavailable.",404);
+    if(b.revision!==row.contactRevision)stale();
+    if(!text(b.name,160)||!text(b.city,160)||!text(b.phone,32)||!/^\+?[0-9 ()-]+$/.test(b.phone.trim())||b.phone.replace(/\D/g,"").length<7)fail("Check contact name, phone and city.");
+    const contact={name:b.name.trim(),phone:b.phone.trim(),city:b.city.trim(),contactRevision:row.contactRevision+1};
+    (s.crmContacts??={})[row.id]=contact;
+    return contact;
+  }
   if(section==="customers"&&method==="PUT"&&arg==="tags"){
     if(typeof b.id!=="string"||!Array.isArray(b.tags)||b.tags.length>12||b.tags.some(t=>!text(t,40)))fail("Enter up to 12 tags.");
     const rows=route(state,["admin","customers"],query,"GET",{},s);
-    if(!rows.some(c=>c.id===b.id))fail("Customer unavailable.",404);
+    const customer=rows.find(c=>c.id===b.id);
+    if(!customer)fail("Customer unavailable.",404);
+    if(Object.hasOwn(b,"expectedTags")&&JSON.stringify(b.expectedTags)!==JSON.stringify(customer.tags))stale();
     s.customerTags??={};s.customerTags[b.id]=[...new Set(b.tags.map(t=>t.trim()))];return {tags:s.customerTags[b.id]};
   }
   if(section==="abandoned"&&method==="GET")return (s.abandonedCheckouts||[]).filter(r=>!s.orders.some(o=>o.requestId===r.id)&&Date.now()-Date.parse(r.updatedAt)>=1800000&&Date.now()-Date.parse(r.updatedAt)<30*86400000);
@@ -2664,7 +2779,9 @@ function route(state, parts, query, method, b, authorizedShop) {
       if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid gift card design.");
       const design={theme:input.theme??"aurora",logoPosition:input.logoPosition??"top-right",customerName:input.customerName??"",securityCode:input.securityCode??""};
       if(!["aurora","emerald","gold","rose","ice","silver","sunset","ocean","mint","violet","black-sleek","white-pearl","red-ruby","blue-sapphire"].includes(design.theme)||!["top-left","top-center","top-right","bottom-left","bottom-right","hidden"].includes(design.logoPosition)||typeof design.customerName!=="string"||design.customerName.length>70||typeof design.securityCode!=="string"||!/^\d{0,4}$/.test(design.securityCode))fail("Invalid gift card design.");
-      const card={id:b.requestId,code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString(),design};
+      const expires=b.expires??"";
+      if(typeof expires!=="string"||expires&&(!/^\d{4}-\d{2}-\d{2}$/.test(expires)||!Number.isFinite(Date.parse(expires))||dateKey(Date.parse(expires))!==expires||expires<dateKey(Date.now())))fail("Choose today or a future expiry date (UTC).");
+      const card={id:b.requestId,...(expires?{expires}:{}),code:freshId().replace(/-/g,"").toUpperCase(),value:b.value,balance:b.value,enabled:true,createdAt:new Date().toISOString(),design};
       s.giftCards.push(card);return card;
     }
     if(method==="PATCH"&&arg){const card=s.giftCards.find(r=>r.id===arg);if(!card||typeof b.enabled!=="boolean")fail("Gift card unavailable.",404);card.enabled=b.enabled;return {enabled:card.enabled};}
@@ -2692,7 +2809,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       else c.nonCancelledOrderValue+=Math.round(Number(o.total||0)*100);
       c.orders.push({id:o.id,createdAt:o.createdAt,status:o.status,total:o.total});
     }
-    return [...customers.values()].map(c=>({...c,tags:s.customerTags?.[c.id]||[],nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
+    return [...customers.values()].map(c=>({...c,contactRevision:0,...s.crmContacts?.[c.id],tags:s.customerTags?.[c.id]||[],nonCancelledOrderValue:c.nonCancelledOrderValue/100,orders:c.orders.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))})).sort((a,b)=>Date.parse(b.lastOrderAt)-Date.parse(a.lastOrderAt));
   }
   if(section==="draft-orders"){
     s.draftOrders??=[];

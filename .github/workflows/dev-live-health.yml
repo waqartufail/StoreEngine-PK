@@ -1,8 +1,7 @@
 name: Buildzy DEV live health
 on:
   workflow_dispatch:
-  push:
-    branches: [dev]
+  # Temporarily manual-only while the shared D1 daily quota is exhausted.
 permissions:
   contents: read
   issues: write
@@ -25,12 +24,7 @@ jobs:
       - name: Verify deployed frontend and backend
         id: smoke
         shell: bash
-        run: |
-          for attempt in 1 2 3 4 5 6; do
-            if node cloudflare/verify-dev-release.mjs; then exit 0; fi
-            sleep 30
-          done
-          exit 1
+        run: node cloudflare/verify-dev-release.mjs
       - name: Open or close DEV health incident
         if: always()
         env:

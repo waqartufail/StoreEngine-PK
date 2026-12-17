@@ -1,3 +1,4 @@
+import {ensureSchema} from "./staticCache.mjs";
 // Public catalog images and short promo clips only. No private attachments.
 import {promoMaxBytes,promoVideoMaxBytes,promoFileTypes} from "../checkout-service/buildzyCanvas.mjs";
 export const mediaSchema="CREATE TABLE IF NOT EXISTS public_media(id TEXT PRIMARY KEY,mime TEXT NOT NULL,content TEXT NOT NULL)";
@@ -83,9 +84,9 @@ export function parseStoredMedia(mime,content){
 export async function saveMedia(db,value,origin,storeId,name="",promo=false){
  const {mime,base64,bytes}=promo?parsePromo(value):parseImage(value);
  const id=await sha256(bytes);
- await db.prepare(mediaSchema).run();
+ await ensureSchema(db,"mediaSchema",()=>db.prepare(mediaSchema).run());
  await db.prepare("INSERT OR IGNORE INTO public_media(id,mime,content) VALUES(?,?,?)").bind(id,mime,base64).run();
- if(storeId!=null){await db.prepare(librarySchema).run();await mediaReference(db,storeId,id,name).run();}
+ if(storeId!=null){await ensureSchema(db,"librarySchema",()=>db.prepare(librarySchema).run());await mediaReference(db,storeId,id,name).run();}
  return {id,url:new URL("/api/media/"+id,origin).href};
 }
 export async function serveMedia(db,id,request){
@@ -124,5 +125,5 @@ function streamVideo(db,id,len,start,end){
 }
 const mediaReference=(db,storeId,id,name)=>db.prepare("INSERT OR IGNORE INTO store_media(store_id,id,name,created_at) VALUES(?,?,?,?)").bind(String(storeId),id,String(name).slice(0,120),new Date().toISOString());
 const librarySchema="CREATE TABLE IF NOT EXISTS store_media(store_id TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(store_id,id))";
-export async function listMedia(db,storeId,origin){await db.prepare(librarySchema).run();await db.prepare(mediaSchema).run();const result=await db.prepare("SELECT s.id,s.name,s.created_at FROM store_media s JOIN public_media p ON p.id=s.id WHERE s.store_id=? AND p.mime IN ('image/png','image/jpeg','image/webp') ORDER BY s.created_at DESC LIMIT 200").bind(String(storeId)).all();return {items:result.results.map(x=>({...x,url:new URL("/api/media/"+x.id,origin).href}))};}
-export async function removeMediaReference(db,storeId,id){if(!/^[a-f0-9]{64}$/.test(id))throw Object.assign(Error("Invalid image ID"),{status:400});await db.prepare(librarySchema).run();await db.prepare("DELETE FROM store_media WHERE store_id=? AND id=?").bind(String(storeId),id).run();return {ok:true};}
+export async function listMedia(db,storeId,origin){await ensureSchema(db,"librarySchema",()=>db.prepare(librarySchema).run());await ensureSchema(db,"mediaSchema",()=>db.prepare(mediaSchema).run());const result=await db.prepare("SELECT s.id,s.name,s.created_at FROM store_media s JOIN public_media p ON p.id=s.id WHERE s.store_id=? AND p.mime IN ('image/png','image/jpeg','image/webp') ORDER BY s.created_at DESC LIMIT 200").bind(String(storeId)).all();return {items:result.results.map(x=>({...x,url:new URL("/api/media/"+x.id,origin).href}))};}
+export async function removeMediaReference(db,storeId,id){if(!/^[a-f0-9]{64}$/.test(id))throw Object.assign(Error("Invalid image ID"),{status:400});await ensureSchema(db,"librarySchema",()=>db.prepare(librarySchema).run());await db.prepare("DELETE FROM store_media WHERE store_id=? AND id=?").bind(String(storeId),id).run();return {ok:true};}

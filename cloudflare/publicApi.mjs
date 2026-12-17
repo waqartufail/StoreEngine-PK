@@ -1,3 +1,4 @@
+import {ensureSchema} from "./staticCache.mjs";
 import {assertDeveloperGrant} from "./developerEcosystem.mjs";
 // Public API v1. API credentials are distinct from portal and supplier sessions.
 // Plaintext tokens are returned once, never persisted or written to logs.
@@ -14,7 +15,7 @@ export const scopes=["store.read","products.read","products.write","inventory.re
 const policySchema="CREATE TABLE IF NOT EXISTS public_api_policy(store_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, rate INTEGER NOT NULL DEFAULT 120)";
 const keySchema="CREATE TABLE IF NOT EXISTS public_api_keys(id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL, scopes TEXT NOT NULL, rate INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER, last_used INTEGER, revision INTEGER NOT NULL DEFAULT 1, window_end INTEGER NOT NULL DEFAULT 0, count INTEGER NOT NULL DEFAULT 0)";
 const auditSchema="CREATE TABLE IF NOT EXISTS public_api_audit(id TEXT PRIMARY KEY, store_id INTEGER NOT NULL, key_id TEXT NOT NULL, method TEXT NOT NULL, resource TEXT NOT NULL, status INTEGER NOT NULL, at INTEGER NOT NULL, duration INTEGER NOT NULL)";
-export async function initPublicApi(db){for(const ddl of [policySchema,keySchema,auditSchema,"CREATE INDEX IF NOT EXISTS public_api_key_store ON public_api_keys(store_id,created_at)","CREATE INDEX IF NOT EXISTS public_api_audit_store ON public_api_audit(store_id,at DESC)"])await db.prepare(ddl).run();}
+export async function initPublicApi(db){return ensureSchema(db,"publicApi",async()=>{for(const ddl of [policySchema,keySchema,auditSchema,"CREATE INDEX IF NOT EXISTS public_api_key_store ON public_api_keys(store_id,created_at)","CREATE INDEX IF NOT EXISTS public_api_audit_store ON public_api_audit(store_id,at DESC)"])await db.prepare(ddl).run();});}
 const getPolicy=async(db,id)=>await db.prepare("SELECT enabled,revision,rate FROM public_api_policy WHERE store_id=?").bind(id).first()||{enabled:0,revision:0,rate:120};
 const publicPolicy=r=>({enabled:r.enabled===1,revision:r.revision,rate:r.rate});
 const keyView=r=>({id:r.id,name:r.name,prefix:r.prefix,scopes:JSON.parse(r.scopes),rate:r.rate,createdAt:r.created_at,expiresAt:r.expires_at,revokedAt:r.revoked_at,lastUsed:r.last_used,revision:r.revision});
