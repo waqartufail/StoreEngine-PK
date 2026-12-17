@@ -685,7 +685,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if(api==="/owner/subscription-renewal"&&["GET","PUT"].includes(method)){
       requireExecutive("payments.manage");
       if(method==="GET")return renewalConfig(state,env);
-      const mapping=await reviewRenewalMapping(state,b,env);return txn(true,d=>{saveRenewalMapping(d,mapping);return renewalConfig(d,env);});
+      const mapping=await reviewRenewalMapping(state,b,env);return txn(true,d=>{saveRenewalMapping(d,mapping,env);return renewalConfig(d,env);});
     }
     if(api==="/owner/payment-gateway"&&["GET","PUT"].includes(method))return txn(method==="PUT",d=>gatewayConfig(d,null,method,b));
     if(api==="/owner/payment-history"&&method==="GET")return [...paymentHistory(state,null),...state.stores.flatMap(s=>(s.subscriptionPayments||[]).map(p=>({id:p.id,store:s.name,purpose:p.plan,method:subscriptionView(p,state).providerName+" ("+p.environment+")",adapterId:subscriptionView(p,state).adapterId,amount:p.fee,status:p.status==="paid"?"Verified capture":p.status==="discarded_sandbox"?"Cleared sandbox session":isUnsubmittedEmbedded(p)?"Ready to pay — not submitted":p.status,reference:p.transactionId||"",createdAt:p.createdAt,storeId:s.id,subscription:true,canClear:session.session_version===state.executive.email&&canDiscardSandboxSubscription(p,env)})))];
