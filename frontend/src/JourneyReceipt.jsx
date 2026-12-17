@@ -1,5 +1,5 @@
 import React from "react";
-function downloadInvoice(order,storeName,slug){
+export function downloadInvoice(order,storeName,slug){
  const line=value=>String(value??"").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g," ").trim();
  const amount=value=>"PKR "+Number(value??0).toFixed(2);
  const rows=[

@@ -78,7 +78,8 @@ async function setup(overrides={},partitioned=false){
  const current=async()=> (await rows()).find(x=>x.id===1);
  const update=async(action,plan)=>api("/owner/stores/1","PUT",{action,...(plan?{plan}:{})},executive);
  const remove=async(body={action:"Delete",confirmationName:a.name,confirmationSlug:a.slug})=>api("/owner/stores/1","DELETE",body,executive);
- return {env,db,api,login,executive,rows,current,update,remove,a,b};
+ const buyer=async(path,body={},uid="buyer")=>{users.set(uid,{email:uid+"@example.com",emailVerified:true});authUid=uid;try{return await api(path,"POST",{...body,firebaseIdToken:token(uid)})}finally{authUid=null}};
+ return {buyer,env,db,api,login,executive,rows,current,update,remove,a,b};
 }
 function report(id,detail){console.log("QA02_RESULT "+JSON.stringify({id,status:"Passed",scope:"isolated Worker/SQLite",detail}));}
 
