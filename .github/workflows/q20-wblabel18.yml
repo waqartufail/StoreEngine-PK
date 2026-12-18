@@ -1,0 +1,17 @@
+name: Inspect designer file inputs
+on:
+  push:
+    branches: [test/q20-wblabel18]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git grep -n 'image/png,image/jpeg,image/webp' -- 'frontend/src/*.jsx' | cut -c1-190
+          git grep -n -i 'signin.*designer' -- 'frontend/src/*.jsx' | cut -c1-150 | head -35
