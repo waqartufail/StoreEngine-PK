@@ -17,7 +17,7 @@ import {
 import {
     chromium
 } from "playwright-core";
-const base = "https://storeengine-dev-web.pages.dev",
+const base = "https://storeengine-qa-web.pages.dev",
     expected = process.env.QA_EXPECTED_RELEASE;
 const results = [],
     fixtures = [];
@@ -128,9 +128,11 @@ async function fixture(letter) {
     return f;
 }
 async function activate(f, name) {
-    await api("/admin/start-tier-trial", f.token, "POST", {
-        name
-    });
+    for(let attempt=0;;attempt++){
+ await f.p.waitForTimeout(1750+attempt*1500);
+ try{await api("/admin/start-tier-trial",f.token,"POST",{name});break}
+ catch(e){if(attempt>=2||!String(e.message).includes("409 Store changed while opening"))throw e}
+}
     await f.p.reload();
     await f.p.getByRole("heading", {
         name: "Admin dashboard",
@@ -318,8 +320,8 @@ try {
         } catch {}
         await new Promise(r => setTimeout(r, 15000));
     }
-    assert.ok(ready, "Exact DEV deployment not ready");
-    report("DEV-RELEASE", "Passed", expected);
+    assert.ok(ready, "Exact QA deployment not ready");
+    report("QA-RELEASE", "Passed", expected);
     browser = await chromium.launch({
         headless: true,
         args: ["--no-sandbox"]
@@ -874,7 +876,7 @@ try {
         }).fill("QA07C isolated store SEO");
         await seo.getByLabel("Meta description", {
             exact: true
-        }).fill("Synthetic DEV journey SEO verification only.");
+        }).fill("Synthetic QA journey SEO verification only.");
         await seo.getByRole("checkbox", {
             name: "Request search engines not to index this page",
             exact: true
@@ -890,7 +892,7 @@ try {
         }).waitFor();
         const live = await settings(a);
         assert.equal(live.brand.seo.title, "QA07C isolated store SEO");
-        assert.equal(live.brand.seo.description, "Synthetic DEV journey SEO verification only.");
+        assert.equal(live.brand.seo.description, "Synthetic QA journey SEO verification only.");
         assert.equal(live.brand.seo.noindex, true);
         const {
             seo: actualSeo,
@@ -902,7 +904,7 @@ try {
         } = initial.brand;
         assert.deepEqual(actualBrand, initialBrand);
         expectedBrand = live.brand;
-        return "Thank-you heading/message/layout saved; optional SEO title/description/noindex saved in real DEV settings; draft brand and other live branding unchanged";
+        return "Thank-you heading/message/layout saved; optional SEO title/description/noindex saved in real QA settings; draft brand and other live branding unchanged";
     });
     await runCase("X01", async () => {
         const f = await fixture("persisted");
@@ -1089,18 +1091,18 @@ try {
     });
 
 } catch (e) {
-    report("DEV-SETUP", "Failed", String(e.stack || e.message));
+    report("QA-SETUP", "Failed", String(e.stack || e.message));
 } finally {
     for (const k of all)
         if (!results.some(r => r.id === id + k)) report(id + k, "Not Run", "Next Journey coverage batch; not marked passed");
     for (const f of fixtures)
         if (f.token) await request("/auth/admin/logout", f.token, "POST").catch(() => {});
     await browser?.close();
-    if (paid || blockedWrites) report("DEV-SAFETY", "Failed", "Unexpected payment or launch request blocked");
+    if (paid || blockedWrites) report("QA-SAFETY", "Failed", "Unexpected payment or launch request blocked");
     await mkdir("qa-evidence", {
         recursive: true
     });
-    await writeFile("qa-evidence/qa07-c-live-dev.json", JSON.stringify({
+    await writeFile("qa-evidence/qa07-c-live-qa.json", JSON.stringify({
         release: expected,
         fixtures: fixtures.map(f => f.slug),
         results
