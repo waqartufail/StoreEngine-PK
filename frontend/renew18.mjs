@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import {randomBytes} from "node:crypto";
+import {mkdir,writeFile} from "node:fs/promises";
+import {chromium} from "playwright-core";
+const base="https://storeengine-qa-web.pages.dev",expected=process.env.QA_EXPECTED_RELEASE;
+const results=[],fixtures=[];let browser,paid=0,ownerToken;
+const run=process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT;
+function report(id,status,detail){results.push({id,status,detail});console.log("QA06_LIVE "+JSON.stringify(results.at(-1)));}
+async function check(id,fn){try{report(id,"Passed",await fn());return true;}catch(e){report(id,"Failed",String(e.message).split("\n")[0].slice(0,200));return false;}}
+async function api(path,token,method="GET",body){const r=await fetch(base+"/api"+path,{method,headers:{Origin:base,"X-NW-Request":"portal",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(25000)});assert.equal(r.status,200,path+" HTTP "+r.status);return r.json();}
+const response=(p,path,method="POST")=>p.waitForResponse(r=>new URL(r.url()).origin===base&&new URL(r.url()).pathname==="/api"+path&&r.request().method()===method,{timeout:45000});
+async function fixture(letter){const slug="qa06-qa-ci-"+run+"-"+letter,email=slug+"@example.com",password="Q!a9"+randomBytes(24).toString("hex");
+ const p=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:"reduce"});p.setDefaultTimeout(30000);
+ const f={slug,p,email,password,token:null};fixtures.push(f);
+ await p.route("**/api/admin/subscription-payments",r=>{if(r.request().method()!=="GET"){const b=r.request().postDataJSON();if(b?.action==="resume"&&b.id===f.sandboxId)return r.continue();paid++;return r.abort();}return r.continue();});
+ await p.goto(base+"/admin.html");await p.getByRole("button",{name:/New here\? Create your store/}).click();await p.locator('select[name="businessCountry"]').selectOption("PK");
+ for(const [k,v] of Object.entries({adminName:"QA06 CI",name:slug,slug,email,password}))await p.locator('input[name="'+k+'"]').fill(v);
+ const signup=response(p,"/auth/signup");await p.locator("form button.cta").click();const registered=await signup;assert.equal(registered.status(),200,"Signup");assert.equal((await registered.json()).slug,slug);
+ await p.goto(base+"/admin.html");await p.locator('input[name="email"]').fill(email);await p.locator('input[name="password"]').fill(password);
+ const login=response(p,"/auth/admin/login");await p.getByRole("button",{name:"Sign in",exact:true}).click();const logged=await login;assert.equal(logged.status(),200,"Admin login");f.token=(await logged.json()).token;assert.ok(f.token);
+ await p.getByRole("heading",{name:"Choose your Buildzy plan"}).waitFor({timeout:60000});assert.equal((await api("/admin/settings",f.token)).brand.slug,slug);return f;}
+async function activate(f){await api("/admin/start-tier-trial",f.token,"POST",{name:"Launch"});await f.p.reload();await f.p.getByRole("heading",{name:"Admin dashboard",exact:true}).waitFor({timeout:60000});}
+async function raw(path,token,method="GET",body){const r=await fetch(base+"/api"+path,{method,headers:{Origin:base,"X-NW-Request":"portal",...(token?{Authorization:"Bearer "+token}:{}),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(30000)});return {status:r.status,data:await r.json().catch(()=>null)};}
+function blocked(id,detail){report(id,"Blocked",detail);}
+async function executiveSession(){
+ if(ownerToken)return;
+ const {QA_EXEC_EMAIL:email,QA_EXEC_PASSWORD:password}=process.env;
+ assert.ok(email&&password,"QA fixture credentials missing");
+ const owner=await browser.newPage({viewport:{width:1280,height:900}});try{await owner.goto(base+"/executive.html");await owner.locator('input[name="email"]').fill(email);await owner.locator('input[name="password"]').fill(password);const pending=response(owner,"/auth/owner/login");await owner.getByRole("button",{name:"Sign in",exact:true}).click();const login=await pending;assert.equal(login.status(),200,"Executive browser login");const o=await login.json();assert.ok(!o.mfaRequired,"Executive fixture requires MFA; authorized test session needed");ownerToken=o.token;assert.ok(ownerToken,"Executive session not returned");}finally{await owner.close();}
+}
+async function cleanupDraft(f,id){
+ const history=()=>api("/admin/subscription-payments",f.token);
+ const read=async()=>{
+  const rows=await history();
+  const draft=rows.find(x=>x.id===id);
+  assert.ok(draft&&draft.environment==="sandbox"&&draft.adapterId==="safepay"&&draft.checkoutMode==="embedded","Unexpected checkout");
+  assert.ok(!draft.embeddedSubmitted&&!draft.captureId&&!draft.capturePresent,"Payment submission detected");
+  return draft;
+ };
+ const before=await read();
+ if(before.status==="pending"){
+  await executiveSession();
+  const stores=await api("/owner/stores",ownerToken);
+  const shop=stores.find(s=>s.slug===f.slug&&s.email===f.email);
+  assert.ok(shop,"Exact synthetic payment fixture missing");
+  const result=await api("/owner/subscription-payments",ownerToken,"POST",{
+   action:"clearQaFixture",confirm:true,storeId:shop.id,slug:f.slug,id
+  });
+  assert.equal(result.id,id);
+ }
+ const saved=await read();
+ assert.ok(["closed_unpaid","discarded_sandbox"].includes(saved.status),"Sandbox draft still open");
+ assert.ok(saved.transactionId&&saved.transactionId===before.transactionId,"Tracker history changed");
+ return "Verified "+saved.status+" after reload, tracker retained without capture";
+}
+async function relog(f){await f.p.close();f.p=await browser.newPage({viewport:{width:1280,height:900}});await f.p.route("**/api/admin/subscription-payments",r=>{if(r.request().method()!=="GET"){paid++;return r.abort();}return r.continue();});await f.p.goto(base+"/admin.html");await f.p.locator('input[name="email"]').fill(f.email);await f.p.locator('input[name="password"]').fill(f.password);const pending=response(f.p,"/auth/admin/login");await f.p.getByRole("button",{name:"Sign in",exact:true}).click();const r=await pending;assert.equal(r.status(),200);f.token=(await r.json()).token;await f.p.getByRole("heading",{name:"Admin dashboard",exact:true}).waitFor({timeout:60000});}
+try{
+ assert.match(expected||"",/^[a-f0-9]{40}$/);let ready=false;const deadline=Date.now()+600000;
+ while(Date.now()<deadline){try{const r=await fetch(base+"/buildzy-release.json",{cache:"no-store",signal:AbortSignal.timeout(12000)});if(r.ok&&(await r.json()).commit===expected){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,15000));}
+ assert.ok(ready,"Exact QA deployment not ready; no fixture created");report("QA-RELEASE","Passed",expected);
+ browser=await chromium.launch({headless:true,args:["--no-sandbox"]});const a=await fixture("payments");const catalog=await api("/admin/plans",a.token);const tiers=["Momentum","Launch","Scale","Apex"];const plan=tiers.map(name=>catalog.plans.find(p=>p.name===name)).find(p=>p&&Number.isFinite(p.fee)&&p.fee>0);const expiryTier=plan||catalog.plans.find(p=>p.name==="Momentum")||catalog.plans.find(p=>tiers.includes(p.name));const planName=expiryTier?.name;console.log("QA06_CATALOG "+JSON.stringify({tiers:catalog.plans.map(p=>({name:p.name,fee:p.fee??null,days:p.days??null,freeDays:p.freeDays??null})),selectedPaidTier:plan?.name||null,expiryTier:planName||null,methods:(catalog.paymentMethods||[]).map(m=>({adapter:m.adapterId||m.kind,type:m.type,checkoutMode:m.checkoutMode,country:m.country||"PK"}))}));
+ const methods=catalog.paymentMethods||[];const embedded=methods.find(m=>m.type==="api"&&m.adapterId==="safepay"&&m.checkoutMode==="embedded");
+ const before=await api("/admin/settings",a.token);
+ await check("QA-10",async()=>{const initial=await api("/admin/subscription-renewal",a.token);assert.equal(initial.requested,false);assert.equal(initial.contract,null);try{const on=await api("/admin/subscription-renewal",a.token,"PUT",{requested:true});assert.equal(on.requested,true);assert.equal(on.contract,null);assert.equal((await api("/admin/subscription-renewal",a.token)).requested,true);assert.equal(on.automaticChargeAvailable,false);const after=await api("/admin/settings",a.token);assert.equal(after.expiresAt,before.expiresAt);assert.equal(after.plan,before.plan);}finally{const off=await api("/admin/subscription-renewal",a.token,"PUT",{requested:false});assert.equal(off.requested,false);assert.equal(off.contract,null);}return "Live renewal preference persisted and reset; no mandate, charge or expiry change. Current-tier recurring authorization unavailable";});
+}catch(e){report("QA-SETUP","Failed",String(e.message).split("\n")[0].slice(0,200));}
+finally{for(const id of ["QA-10"])if(!results.some(r=>r.id===id))blocked(id,"Prerequisite failed");for(const f of fixtures){if(f.token)await raw("/auth/admin/logout",f.token,"POST").catch(()=>{});}if(ownerToken)await raw("/auth/owner/logout",ownerToken,"POST").catch(()=>{});await browser?.close();if(paid)report("QA-SAFETY","Failed","Unexpected browser payment request blocked");await mkdir("qa-evidence",{recursive:true});await writeFile("qa-evidence/qa06-live-qa-payments.json",JSON.stringify({release:expected,fixtures:fixtures.map(f=>f.slug),results},null,2));if(results.some(r=>r.status!=="Passed"))process.exitCode=1;}
