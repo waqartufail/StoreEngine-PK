@@ -136,3 +136,10 @@
   box-sizing: border-box;
 }
 .productDetailEditor > label > select { text-overflow: ellipsis; }
+
+/* Keep marketplace tables inside their scroll containers on narrow screens. */
+.merchantMain .bzCommerceWorkspace :is(.form, .bzAdvancedFields, .bzAnalyticsSection, .bzAnalyticsScroll, fieldset, details) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
