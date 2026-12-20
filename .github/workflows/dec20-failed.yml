@@ -1,0 +1,27 @@
+name: Workbook Dec20 failed
+on:
+  push:
+    branches: [test/dec20-failed]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          failed=0
+          export QA_TARGET=qa QA_EXPECTED_RELEASE=0367463c588bc7df55e6289a5548f35308232d0f
+          for i in {1..40}; do if curl -fsS https://storeengine-qa-web.pages.dev/buildzy-release.json | jq -e --arg sha "$QA_EXPECTED_RELEASE" '.commit==$sha'; then ready=1;break;fi;sleep 15;done
+          test "${ready:-0}" = 1
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          timeout 1100 xvfb-run -a node tests/verifyFeed20.mjs || failed=1
+          exit $failed
