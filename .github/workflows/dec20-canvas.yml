@@ -1,0 +1,28 @@
+name: Workbook Dec20 canvas
+on:
+  push:
+    branches: [test/dec20-canvas]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          failed=0
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          cd ..
+          curl -fsS https://storeengine-qa-web.pages.dev/buildzy-release.json | jq -e '.commit=="f8b7d1f7959f0b8c9184665d46547167858ddc94"'
+          cd frontend
+          export QA_TARGET=qa QA_EXPECTED_RELEASE=f8b7d1f7959f0b8c9184665d46547167858ddc94
+          timeout 720 xvfb-run -a node tests/qa07LiveCanvas.mjs || failed=1
+          exit $failed
