@@ -1,0 +1,22 @@
+name: Workbook Dec20 feedsource
+on:
+  push:
+    branches: [test/dec20-feedsource]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git grep -n 'buildChannelFeed\|Download product feed' -- frontend/src | cut -c 1-240
+          git grep -n 'export default function.*Channel' -- frontend/src | cut -c 1-175
+          git grep -n 'Choose theme' -- frontend/src | cut -c 1-135
+          git ls-files 'frontend/tests/*.mjs' | grep -iE 'channel|marketplace|qa[0-9]'
