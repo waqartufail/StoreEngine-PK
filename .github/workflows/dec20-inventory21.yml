@@ -1,0 +1,20 @@
+name: Workbook Dec20 inventory21
+on:
+  push:
+    branches: [test/dec20-inventory21]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git ls-files | grep -Ei 'qa|specific|workbook|rtm' | grep -E '(mjs|yml|json)$' | head -200
+          git grep -l -E 'LIVE-R0|WEB-R0' -- '*.mjs' || true
