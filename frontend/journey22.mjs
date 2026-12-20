@@ -1,0 +1,754 @@
+async function readyCountries(p){
+ for(let i=0;i<4;i++){
+ await p.locator('select[name="businessCountry"]:enabled option[value="PK"],button:has-text("Retry loading countries")').first().waitFor({state:"attached",timeout:20000});
+ const btn=p.getByRole('button',{name:"Retry loading countries"});
+ if(!await btn.isVisible())return;
+ await p.waitForTimeout(1500*(i+1));if(await btn.isVisible())await btn.click();
+ }
+ await p.locator('select[name="businessCountry"]:enabled option[value="PK"]').waitFor({state:"attached",timeout:20000});
+}
+import assert from "node:assert/strict";
+import {
+    randomBytes
+} from "node:crypto";
+import {
+    mkdir,
+    writeFile,
+    mkdtemp,
+    rm
+} from "node:fs/promises";
+import {
+    tmpdir
+} from "node:os";
+import {
+    join
+} from "node:path";
+import {
+    chromium
+} from "playwright-core";
+const base = "https://fixture.example",
+    expected = "0367463c588bc7df55e6289a5548f35308232d0f";
+const results = [],
+    fixtures = [];
+let browser, paid = 0;
+const run = process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+
+function report(id, status, detail) {
+    results.push({
+        id,
+        status,
+        detail
+    });
+    console.log("QA07_JOURNEY " + JSON.stringify(results.at(-1)));
+}
+async function check(id, fn) {
+    try {
+        report(id, "Passed", await fn());
+        return true;
+    } catch (e) {
+        report(id, "Failed", String(e.message).split("\n")[0].slice(0, 200));
+        return false;
+    }
+}
+import {setup} from "../cloudflare/qa1113Fixture.mjs";import {build} from "esbuild";
+const bundle=await build({stdin:{contents:`import React from "react";import {createRoot} from "react-dom/client";import {Admin,AccountPortal} from "./src/Management";import "./src/style.css";import "./src/adminTables.css";createRoot(document.getElementById("root")).render(<AccountPortal role="admin" Dashboard={Admin}/>);`,loader:"jsx",resolveDir:process.cwd()},bundle:true,write:false,outfile:"app.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl",".woff2":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+
+const x=await setup({plan:"Momentum"});async function request(path,t,m="GET",b){let r=await x.api(path,m,b,t);return Response.json(r.data??{},{status:r.code})}
+async function api(...args){let r=await request(...args);assert.ok(r.ok,args[0]+" HTTP "+r.status);return r.json()}
+async function fixture(letter){
+const token=(await x.login("a")).data.token,p=await browser.newPage({viewport:{width:1280,height:900}});p.setDefaultTimeout(6000);
+const f={p,token,slug:x.a.slug};fixtures.push(f);
+await p.addInitScript(()=>{window.NW_LOCAL={checkoutOrigin:location.origin,request:async(path,method="GET",body)=>{const r=await fetch("/api"+path,{method,body:body?JSON.stringify(body):undefined});const data=await r.json();if(!r.ok)throw Object.assign(Error(data?.message||"Unavailable"),{status:r.status});return data}}});
+await p.route("**/*",async route=>{
+const r=route.request(),u=new URL(r.url());if(u.origin!==base)return route.abort();
+if(u.pathname.startsWith('/api/')){let path=u.pathname.slice(4)+u.search;if(path.includes('subscription-payments')&&r.method()!=="GET"){paid++;return route.abort()}
+let v=await x.api(path,r.method(),r.postData()?r.postDataJSON():undefined,token);return route.fulfill({status:v.code,json:v.data??{}})}
+if(u.pathname==="/app.js"||u.pathname==="/app.css")return route.fulfill({contentType:u.pathname.endsWith("js")?"text/javascript":"text/css",body:bundle.outputFiles.find(f=>f.path.endsWith(u.pathname)).text});
+
+return route.fulfill({contentType:"text/html",body:'<div id="root"></div><link rel="stylesheet" href="/app.css"><script src="/app.js"></script>'})});
+p.on("pageerror",e=>console.log("UI error",e.message.slice(0,95)));return f}
+async function loginAgain(){return fixture("again")}
+const response = (p, path, method = "POST") => p.waitForResponse(r => new URL(r.url()).origin === base && new URL(r.url()).pathname === "/api" + path && r.request().method() === method, {
+    timeout: 45000
+});
+const id = "ADM-R005-",
+    all = ["C01", "C02", "C03", ...Array.from({
+        length: 6
+    }, (_, i) => "T" + String(i + 1).padStart(2, "0")), ...Array.from({
+        length: 6
+    }, (_, i) => "X" + String(i + 1).padStart(2, "0"))];
+const path = "/admin/launch-studio",
+    journey = p => p.locator(".bzLaunch"),
+    panel = p => journey(p).locator(".bzLaunchPanel"),
+    step = (p, label) => journey(p).getByRole("navigation", {
+        name: "Store creation steps"
+    }).getByRole("button", {
+        name: new RegExp(label)
+    });
+async function runCase(k, fn) {
+    try {
+        const d = await fn();
+        report(id + k, d?.status || "Passed", d?.detail || d);
+        return true;
+    } catch (e) {
+        report(id + k, "Failed", String(e.stack || e.message));
+        return false;
+    }
+}
+const state = f => api(path, f.token),
+    settings = f => api("/admin/settings", f.token),
+    products = f => api("/admin/products", f.token);
+async function open(f) {
+    await f.p.goto(base + "/admin.html#/admin#launchStudioJourney");
+    await journey(f.p).waitFor({
+        timeout: 12000
+    });
+}
+
+function actionResponse(p, action, match = () => true) {
+    return p.waitForResponse(r => {
+        if (new URL(r.url()).pathname !== "/api" + path || r.request().method() !== "PUT") return false;
+        try {
+            const b = r.request().postDataJSON();
+            return b?.action === action && match(b);
+        } catch {
+            return false;
+        }
+    }, {
+        timeout: 45000
+    });
+}
+async function accepted(r, label) {
+    const body = await r.json().catch(() => null);
+    assert.equal(r.status(), 200, label + " HTTP " + r.status() + " " + (body?.message || ""));
+    return body;
+}
+async function save(f) {
+    const q = f.p,
+        btn = journey(q).getByRole("button", {
+            name: "Save progress",
+            exact: true
+        });
+    await btn.click();
+    await journey(q).getByText("Progress saved. You can leave and resume later.", {
+        exact: true
+    }).first().waitFor();
+    await btn.isEnabled();
+    return state(f);
+}
+const stepKey = {
+        "Business identity": "business",
+        "Store appearance": "design",
+        "Product builder": "products",
+        "Customer experience": "experience",
+        "Grow & launch": "launch"
+    },
+    subKey = {
+        "Cart & checkout": "cart",
+        "Shipping": "shipping",
+        "Payment": "payment",
+        "Thank you": "receipt",
+        "Sign in / sign up": "auth"
+    };
+async function jump(f, label) {
+    const wait = actionResponse(f.p, "save", b => b.draft?.step === stepKey[label]);
+    await step(f.p, label).click();
+    await accepted(await wait, "Navigate " + label);
+    await f.p.waitForFunction(label => [...document.querySelectorAll(".bzLaunchSteps button[aria-current=step]")].some(e => e.textContent.includes(label)), label);
+}
+async function sub(f, label) {
+    const wait = actionResponse(f.p, "save", b => b.draft?.step === "experience" && b.draft?.substep === subKey[label]);
+    const btn = panel(f.p).locator(".bzLaunchSubtabs").getByRole("button", {
+        name: label,
+        exact: true
+    });
+    await btn.click();
+    await accepted(await wait, "Navigate " + label);
+    await f.p.waitForFunction(label => [...document.querySelectorAll(".bzLaunchSubtabs button[aria-pressed=true]")].some(e => e.textContent.trim() === label), label);
+}
+async function reopen(f) {
+    await f.p.reload();
+    await journey(f.p).waitFor({
+        timeout: 60000
+    });
+}
+async function enterExperience(f, label) {
+    await reopen(f);
+    if ((await state(f)).draft.step !== "experience") await jump(f, "Customer experience");
+    await sub(f, label);
+}
+async function saveApi(f, mutate) {
+    const before = await state(f);
+    return api(path, f.token, "PUT", {
+        action: "save",
+        revision: before.revision,
+        draft: mutate(structuredClone(before.draft))
+    });
+}
+let allowedLaunch = false,
+    blockedWrites = 0;
+try {
+    assert.match(expected || "", /^[a-f0-9]{40}$/);
+    browser = await chromium.launch({
+        headless: true,
+        args: ["--no-sandbox"]
+    });
+    const a = await fixture("momentum");
+    
+    const p = a.p,
+        initial = await settings(a),
+        baseline = await state(a);
+    let expectedBrand = initial.brand;
+    const brandName = "QA07C Journey Tea " + run,
+        browserTitle = "QA07C Tea Store",
+        prodName = "QA07C Draft Tea";
+    await p.route("**/api/admin/launch-studio", r => {
+        if (r.request().method() === "PUT" && r.request().postDataJSON()?.action === "launch" && !allowedLaunch) {
+            blockedWrites++;
+            return r.abort();
+        }
+        return r.fallback();
+    });
+    await open(a);
+    await runCase("T01", async () => {
+        const t = await api("/admin/templates", a.token);
+        const item = t.rows.find(x => x.free && x.industry && (x.collection || "essential") === "essential");
+        assert.ok(item, "Eligible free template unavailable");
+        await panel(p).locator(".bzLaunchChoices button").filter({
+            hasText: item.industry
+        }).first().click();
+        await panel(p).getByLabel("Business name", {
+            exact: true
+        }).fill(brandName);
+        await panel(p).getByLabel("Browser title", {
+            exact: true
+        }).fill(browserTitle);
+        await jump(a, "Store appearance");
+        await panel(p).getByRole("heading", {
+            name: "Find your signature look"
+        }).waitFor();
+        await panel(p).getByLabel("Search designs", {
+            exact: true
+        }).fill(item.name);
+        const card = panel(p).locator(".bzLaunchTemplate").filter({
+            hasText: item.name
+        }).first();
+        await card.getByRole("button", {
+            name: "Select",
+            exact: true
+        }).click();
+        const saved = await save(a);
+        assert.equal(saved.draft.template, item.id);
+        assert.equal(saved.draft.identity.name, brandName);
+        assert.equal(saved.draft.identity.industry, item.industry);
+        assert.deepEqual((await settings(a)).brand, initial.brand);
+        return "Actual industry and free eligible template selected in UI and persisted; live branding unchanged";
+    });
+    await runCase("C03", async () => {
+        const saved = await state(a);
+        await p.reload();
+        await journey(p).waitFor();
+        assert.deepEqual((await state(a)).draft, saved.draft);
+        const fault = async r => r.request().method() === "GET" ? r.fulfill({
+            status: 503,
+            json: {
+                message: "QA Journey read unavailable"
+            }
+        }) : r.fallback();
+        await p.route("**/api/admin/launch-studio", fault);
+        try {
+            await p.reload();
+            await p.getByText("Your launch draft could not be loaded.", {
+                exact: true
+            }).waitFor();
+            assert.ok(await p.getByRole("button", {
+                name: "Reload",
+                exact: true
+            }).isVisible());
+        } finally {
+            await p.unroute("**/api/admin/launch-studio", fault);
+        }
+        await p.getByRole("button", {
+            name: "Reload",
+            exact: true
+        }).click();
+        await journey(p).waitFor();
+        assert.deepEqual((await state(a)).draft, saved.draft);
+        assert.equal(baseline.products.length, 0);
+        return "Fresh empty product state, persisted progress after reload, controlled GET 503 and successful UI retry";
+    });
+    async function readyProductStep() {
+        const current = await state(a);
+        if (!current.draft.identity.industry || !current.draft.template) {
+            await saveApi(a, d => ({
+                ...d,
+                identity: {
+                    ...d.identity,
+                    name: brandName,
+                    title: browserTitle,
+                    industry: "General retail"
+                },
+                template: "current",
+                step: "products"
+            }));
+            await p.reload();
+            await journey(p).waitFor();
+        } else await jump(a, "Product builder");
+    }
+    await runCase("T02", async () => {
+        const variant = await api("/admin/products", a.token, "POST", {
+            name: "QA07C Existing variant tea",
+            description: "Synthetic variant preservation",
+            category: "Tea",
+            price: 300,
+            stock: 7,
+            weightKg: 0.2,
+            shippingCharge: 0,
+            promoKind: "None",
+            promoValue: 0,
+            promoLabel: "",
+            imageUrl: "",
+            published: true,
+            variantOptionName: "Size",
+            variants: [{
+                id: "small",
+                label: "Small",
+                sku: "QA07C-S",
+                stock: 3
+            }, {
+                id: "large",
+                label: "Large",
+                sku: "QA07C-L",
+                stock: 4
+            }]
+        });
+        const variantBefore = (await products(a)).find(x => x.id === variant.id);
+        assert.equal(variantBefore.variants.length, 2);
+        await readyProductStep();
+        const q = panel(p);
+        for (const [label, value] of [
+                ["Product name", prodName],
+                ["Category", "Tea"],
+                ["Sale price (PKR)", "250"],
+                ["Available stock", "7"],
+                ["Shipping weight (kg)", "0.2"],
+                ["SKU (optional)", "QA07C-TEA"]
+            ]) await q.getByLabel(label, {
+            exact: true
+        }).fill(value);
+        await q.getByLabel("Short description", {
+            exact: true
+        }).fill("Synthetic guided product");
+        const variants = q.getByRole("group", {
+            name: "Product variants",
+            exact: true
+        });
+        await variants.getByRole("button", {
+            name: "Add variant",
+            exact: true
+        }).click();
+        await variants.getByLabel("Variant option name", {
+            exact: true
+        }).fill("Size");
+        await variants.getByLabel("Variant placeholder", {
+            exact: true
+        }).fill("Choose size");
+        await variants.getByRole("button", {
+            name: "Add variant",
+            exact: true
+        }).click();
+        for (const [i, label, sku, stock] of [
+                [1, "Small", "QA07C-DRAFT-S", "2"],
+                [2, "Large", "QA07C-DRAFT-L", "5"]
+            ]) {
+            await variants.getByLabel("Variant " + i + " name", {
+                exact: true
+            }).fill(label);
+            await variants.getByLabel("Variant " + i + " SKU", {
+                exact: true
+            }).fill(sku);
+            await variants.getByLabel("Variant " + i + " stock", {
+                exact: true
+            }).fill(stock);
+        }
+        assert.equal(await q.getByLabel("Available stock", {
+            exact: true
+        }).inputValue(), "7");
+        const details = actionResponse(p, "save", b => b.draft?.productStage === "details");
+        await q.getByRole("button", {
+            name: /Continue to product details/
+        }).click();
+        await accepted(await details, "Product details");
+        const create = actionResponse(p, "product");
+        await q.getByRole("button", {
+            name: "Save & Add More",
+            exact: true
+        }).click();
+        const receipt = await accepted(await create, "Create guided product");
+        const record = receipt.products.find(x => x.name === prodName);
+        assert.ok(record, "Product missing from committed Journey response");
+        await q.locator(".bzLaunchTable tbody tr").filter({
+            hasText: prodName
+        }).waitFor();
+        await q.getByText("Product saved. Add another product, or continue when ready.", {
+            exact: true
+        }).first().waitFor();
+        const rows = await products(a),
+            created = rows.find(x => x.id === record.id);
+        assert.ok(created, "Committed product missing from admin catalog");
+        assert.equal(created.stock, 7);
+        assert.equal(created.variantOptionName, "Size");
+        assert.equal(created.variantPlaceholder, "Choose size");
+        assert.deepEqual(created.variants.map(v => [v.label, v.sku, v.stock]), [
+            ["Small", "QA07C-DRAFT-S", 2],
+            ["Large", "QA07C-DRAFT-L", 5]
+        ]);
+        assert.equal(created.price, 250);
+        assert.equal(created.published, false);
+        assert.ok(!(await api("/stores/" + a.slug, null)).products.some(x => x.id === created.id));
+        assert.deepEqual((await products(a)).find(x => x.id === variant.id), variantBefore);
+        const visible = (await api("/stores/" + a.slug, null)).products.find(x => x.id === variant.id);
+        assert.ok(visible);
+        assert.deepEqual(visible.variants.map(v => [v.label, v.stock]), variantBefore.variants.map(v => [v.label, v.stock]));
+        await q.locator(".bzLaunchTable tbody tr").filter({
+            hasText: prodName
+        }).getByRole("button", {
+            name: "Edit",
+            exact: true
+        }).click();
+        await variants.getByLabel("Variant 1 stock", {
+            exact: true
+        }).fill("3");
+        assert.equal(await q.getByLabel("Available stock", {
+            exact: true
+        }).inputValue(), "8");
+        const editDetails = actionResponse(p, "save", b => b.draft?.productStage === "details");
+        await q.getByRole("button", {
+            name: /Continue to product details/
+        }).click();
+        await accepted(await editDetails, "Edit guided product details");
+        const editSave = actionResponse(p, "editProduct");
+        await q.getByRole("button", {
+            name: "Save changes",
+            exact: true
+        }).click();
+        await accepted(await editSave, "Edit guided variants");
+        await q.getByText("Product saved. Add another product, or continue when ready.", {
+            exact: true
+        }).first().waitFor();
+        const updated = (await products(a)).find(x => x.id === created.id);
+        assert.equal(updated.stock, 8);
+        assert.deepEqual(updated.variants.map(v => [v.id, v.label, v.sku, v.stock]), created.variants.map((v, i) => [v.id, v.label, v.sku, i === 0 ? 3 : 5]));
+        assert.equal(updated.published, false);
+        assert.deepEqual((await products(a)).find(x => x.id === variant.id), variantBefore);
+        return "Actual guided variant creation, unique SKUs, computed stock, unpublished product and edit persistence with stable IDs; unrelated variant product unchanged";
+    });
+    await runCase("T03", async () => {
+        await enterExperience(a, "Cart & checkout");
+        const q = panel(p);
+        await q.locator(".bzLaunchChoices button").filter({
+            hasText: "Sequential journey"
+        }).click();
+        await q.getByRole("combobox", {
+            name: "Page layout",
+            exact: true
+        }).selectOption("centered");
+        await q.getByRole("combobox", {
+            name: "Order summary position",
+            exact: true
+        }).selectOption("bottom");
+        await q.getByRole("combobox", {
+            name: "Product layout",
+            exact: true
+        }).selectOption("cards");
+        await sub(a, "Sign in / sign up");
+        await q.locator(":scope > label.check").filter({
+            hasText: "Enable customer accounts"
+        }).locator("input").check();
+        await q.locator(".bzLaunchChoices button").filter({
+            hasText: "Full-screen authentication"
+        }).click();
+        await q.locator(":scope > label.check").filter({
+            hasText: "Allow guest checkout"
+        }).locator("input").check();
+        const saved = await save(a);
+        assert.equal(saved.draft.flow.layout, "centered");
+        assert.equal(saved.draft.flow.summaryPosition, "bottom");
+        assert.equal(saved.draft.flow.itemsStyle, "cards");
+        assert.equal(saved.draft.auth.presentation, "page");
+        assert.equal(saved.draft.auth.allowGuest, true);
+        assert.deepEqual((await settings(a)).brand, initial.brand);
+        return "Actual checkout layout and full-screen sign-in controls persisted in journey draft; live brand unchanged";
+    });
+    await runCase("T04", async () => {
+        await enterExperience(a, "Shipping");
+        const q = panel(p);
+        const charge = q.getByLabel("Default base charge (PKR, legacy mode)", {
+            exact: true
+        });
+        await charge.fill("175");
+        const saveShipping = response(p, "/admin/settings", "PUT");
+        await q.getByRole("button", {
+            name: "Save shipping & couriers",
+            exact: true
+        }).click();
+        await accepted(await saveShipping, "Shipping settings save");
+        await p.waitForFunction(() => document.querySelector(".bzLaunchPanel input[type=number]") && [...document.querySelectorAll(".bzLaunchPanel button")].some(e => e.textContent.includes("Save shipping & couriers") && !e.disabled));
+        const after = await settings(a);
+        assert.equal(after.config.shipping.baseCharge, 175);
+        await enterExperience(a, "Payment");
+        await q.getByRole("button", {
+            name: "Save payment settings",
+            exact: true
+        }).waitFor();
+        const current = await settings(a);
+        assert.ok(current.config.payments.length);
+        const name = "QA07C Manual";
+        await q.getByLabel("Custom payment name", {
+            exact: true
+        }).fill(name);
+        await q.getByRole("button", {
+            name: "Add payment method",
+            exact: true
+        }).click();
+        const method = q.locator("fieldset").filter({
+            has: p.locator("legend").filter({
+                hasText: name
+            })
+        });
+        await method.getByRole("checkbox", {
+            name: "Enable " + name,
+            exact: true
+        }).check();
+        await method.getByLabel("Payment instructions / account details", {
+            exact: true
+        }).fill("Synthetic QA instructions; no real payment");
+        const payWait = response(p, "/admin/settings", "PUT");
+        await q.getByRole("button", {
+            name: "Save payment settings",
+            exact: true
+        }).click();
+        await accepted(await payWait, "Payment settings save");
+        await reopen(a);
+        const verified = await settings(a);
+        assert.equal(verified.config.shipping.baseCharge, 175);
+        const saved = verified.config.payments.find(x => x.name === name);
+        assert.ok(saved?.enabled);
+        assert.equal(saved.kind, "online");
+        assert.equal(saved.details, "Synthetic QA instructions; no real payment");
+        for (const original of current.config.payments) assert.deepEqual(verified.config.payments.find(x => x.name === original.name), original);
+        const catalog = await api("/admin/payment-gateway-catalog", a.token);
+        assert.ok(Array.isArray(catalog.gateways));
+        await q.locator(".bzLaunchChoices button").filter({
+            hasText: "Connect a new gateway"
+        }).click();
+        await q.getByRole("heading", {
+            name: "Add payment gateway",
+            exact: true
+        }).waitFor();
+        const provider = q.getByLabel("Provider name", {
+            exact: true
+        });
+        if (catalog.gateways.length) await provider.waitFor();
+        return "Actual guided shipping charge and changed manual payment method saved and reloaded; region gateway catalog and provider configuration UI verified, no charge or credential submission";
+    });
+    await runCase("T05", async () => {
+        await enterExperience(a, "Thank you");
+        const q = panel(p);
+        await q.getByRole("combobox", {
+            name: "Confirmation type",
+            exact: true
+        }).selectOption("page");
+        await q.getByRole("combobox", {
+            name: "Page layout",
+            exact: true
+        }).selectOption("centered");
+        await q.getByLabel("Heading", {
+            exact: true
+        }).fill("QA07C Thanks");
+        await q.getByLabel("Thank you message", {
+            exact: true
+        }).fill("Your synthetic order is received.");
+        const saved = await save(a);
+        assert.equal(saved.draft.confirmation.heading, "QA07C Thanks");
+        assert.equal(saved.draft.confirmation.layout, "centered");
+        assert.equal(saved.draft.confirmation.message, "Your synthetic order is received.");
+        await jump(a, "Grow & launch");
+        await panel(p).locator(".bzLaunchSubtabs").getByRole("button", {
+            name: "SEO",
+            exact: true
+        }).click();
+        assert.ok(await panel(p).getByText(/Optional · Save settings directly/).isVisible());
+        const seo = panel(p).locator("section").filter({
+            has: p.getByRole("heading", {
+                name: "Store search appearance",
+                exact: true
+            })
+        }).filter({
+            has: p.getByRole("button", {
+                name: "Save SEO",
+                exact: true
+            })
+        }).last();
+        await seo.getByLabel("SEO title (optional)", {
+            exact: true
+        }).fill("QA07C isolated store SEO");
+        await seo.getByLabel("Meta description", {
+            exact: true
+        }).fill("Synthetic QA journey SEO verification only.");
+        await seo.getByRole("checkbox", {
+            name: "Request search engines not to index this page",
+            exact: true
+        }).check();
+        const savedSeo = response(p, "/admin/seo/store", "PUT");
+        await seo.getByRole("button", {
+            name: "Save SEO",
+            exact: true
+        }).click();
+        await accepted(await savedSeo, "SEO save");
+        await seo.getByText("SEO settings saved.", {
+            exact: true
+        }).waitFor();
+        const live = await settings(a);
+        assert.equal(live.brand.seo.title, "QA07C isolated store SEO");
+        assert.equal(live.brand.seo.description, "Synthetic QA journey SEO verification only.");
+        assert.equal(live.brand.seo.noindex, true);
+        const {
+            seo: actualSeo,
+            ...actualBrand
+        } = live.brand;
+        const {
+            seo: initialSeo,
+            ...initialBrand
+        } = initial.brand;
+        assert.deepEqual(actualBrand, initialBrand);
+        expectedBrand = live.brand;
+        return "Thank-you heading/message/layout saved; optional SEO title/description/noindex saved in real QA settings; draft brand and other live branding unchanged";
+    });
+    await runCase("X02", async () => {
+        const saved = await state(a),
+            stock = await products(a);
+        for (const body of [{
+                action: "save",
+                revision: saved.revision,
+                draft: null
+            }, {
+                action: "save",
+                revision: "unknown",
+                draft: saved.draft
+            }, {
+                action: "save",
+                revision: saved.revision,
+                draft: {
+                    ...saved.draft,
+                    identity: {
+                        ...saved.draft.identity,
+                        logo: "javascript:alert(1)"
+                    }
+                }
+            }, {
+                action: "product",
+                revision: saved.revision,
+                requestId: "qa07c-invalid-123456",
+                draft: saved.draft,
+                product: {
+                    name: "Invalid",
+                    category: "Tea",
+                    price: -1,
+                    stock: 0,
+                    weightKg: 1
+                }
+            }, {
+                action: "launch",
+                revision: saved.revision,
+                confirm: false,
+                draft: saved.draft
+            }]) {
+            const r = await request(path, a.token, "PUT", body);
+            assert.ok([400, 409].includes(r.status), "Invalid journey action accepted " + r.status);
+        }
+        assert.deepEqual(await state(a), saved);
+        assert.deepEqual(await products(a), stock);
+        return "Malformed draft/revision, unsafe image URL, negative product price and unconfirmed launch rejected; no mutation";
+    });
+    await runCase("X04", async () => {
+        const before = await state(a);
+        const second = await loginAgain(a);
+        try {
+            const next = await saveApi(a, d => ({
+                ...d,
+                identity: {
+                    ...d.identity,
+                    intro: "Concurrent session saved value"
+                }
+            }));
+            const stale = await request(path, second.token, "PUT", {
+                action: "save",
+                revision: before.revision,
+                draft: before.draft
+            });
+            assert.equal(stale.status, 409);
+            assert.deepEqual(await state(second), next);
+            return "Two independently authenticated sessions; stale revision rejected 409, newest saved draft unchanged";
+        } finally {
+            await request("/auth/admin/logout", second.token, "POST").catch(() => {});
+            await second.p.close();
+            await p.reload();
+            await journey(p).waitFor();
+        }
+    });
+    await runCase("X05", async () => {
+        const saved = await state(a);
+        let fault = "503";
+        const route = async r => {
+            if (r.request().method() !== "PUT") return r.fallback();
+            if (fault === "offline") return r.abort("failed");
+            if (fault === "timeout") return r.abort("timedout");
+            return r.fulfill({
+                status: Number(fault),
+                json: {
+                    message: "QA controlled journey save " + fault
+                }
+            });
+        };
+        await p.route("**/api/admin/launch-studio", route);
+        try {
+            for (const x of ["503", "429", "409", "offline", "timeout"]) {
+                fault = x;
+                const btn = journey(p).getByRole("button", {
+                    name: "Save progress",
+                    exact: true
+                });
+                const attempted = p.waitForRequest(r => r.url().endsWith("/api" + path) && r.method() === "PUT");
+                await btn.click();
+                await attempted;
+                await p.waitForFunction(() => [...document.querySelectorAll(".bzLaunchFooter button")].some(e => e.textContent.includes("Save progress") && !e.disabled));
+                assert.deepEqual(await state(a), saved);
+            }
+        } finally {
+            await p.unroute("**/api/admin/launch-studio", route);
+        }
+        await save(a);
+        assert.ok((await state(a)).revision > saved.revision);
+        return "Controlled save 503/429/409/offline/timeout leaves saved draft unchanged; real retry succeeds";
+    });
+
+} catch (e) {
+    report("QA-SETUP", "Failed", String(e.stack || e.message));
+} finally {
+    for (const k of all)
+        if (!results.some(r => r.id === id + k)) report(id + k, "Not Run", "Next Journey coverage batch; not marked passed");
+    for (const f of fixtures)
+        if (f.token) await request("/auth/admin/logout", f.token, "POST").catch(() => {});
+    await browser?.close();
+    if (paid || blockedWrites) report("QA-SAFETY", "Failed", "Unexpected payment or launch request blocked");
+    await mkdir("qa-evidence", {
+        recursive: true
+    });
+    await writeFile("qa-evidence/qa07-c-live-qa.json", JSON.stringify({
+        release: expected,
+        fixtures: fixtures.map(f => f.slug),
+        results
+    }, null, 2));
+    if (results.some(r => ["Failed", "Blocked"].includes(r.status))) process.exitCode = 1;
+}
