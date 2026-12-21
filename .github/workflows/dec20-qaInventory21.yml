@@ -1,0 +1,21 @@
+name: Workbook Dec20 qaInventory21
+on:
+  push:
+    branches: [test/dec20-qaInventory21]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git ls-files | grep -Ei '(qa[0-9]|[Tt]est|[Ww]orkbook|[Ii]ndividual|[Mm]atrix|workflows/)' | head -2200
+          git grep -lE '(ADM-R0|EXE-R0|E2E-R0|STF-R0)' -- '*.mjs' '*.js' '*.json' || true
+          cat frontend/package.json
