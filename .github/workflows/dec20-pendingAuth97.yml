@@ -1,0 +1,19 @@
+name: Workbook Dec20 pendingAuth97
+on:
+  push:
+    branches: [test/dec20-pendingAuth97]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          npx --yes firebase-tools@14.22.0 emulators:exec --only auth --project demo-buildzy-qa 'node frontend/tests/pendingReset.mjs'
