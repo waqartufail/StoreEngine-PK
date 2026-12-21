@@ -772,12 +772,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
     if (shop.status === "AwaitingVerification") {
       // Work from the committed record so retries or concurrent Executive
       // moderation cannot reset a trial or turn a rejected tenant active.
-      shop=await withTenantOperation(db,shop.id,"request",()=>txn(true,d=>{
+      // A login has no session selector yet. Limit this write to the verified merchant.
+      shop=await withTenantOperation(db,shop.id,"request",()=>transaction(db,true,d=>{
         const fresh=d.stores.find(s=>s.id===shop.id&&s.email===user.email);
         if(!fresh)fail("Check your email and password.",401);
         finishMerchantVerification(d,fresh);
         return fresh;
-      }));
+      },{id:shop.id}));
     }
     if(shop.status==="Pending")fail("Your store is awaiting Executive approval.",403);
     if(shop.status!=="Active")fail("Store inactive or awaiting review.",403);
