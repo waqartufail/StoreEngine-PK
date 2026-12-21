@@ -1,0 +1,26 @@
+name: Workbook Dec20 feedRaceGreen
+on:
+  push:
+    branches: [test/dec20-feedRaceGreen]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          failed=0
+          node tests/feedRace.mjs || failed=1
+          node tests/channelFeedReady.mjs || failed=1
+          npm run build:local || failed=1
+          exit $failed
