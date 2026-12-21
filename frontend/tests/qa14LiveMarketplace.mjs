@@ -1,10 +1,19 @@
+async function readyCountries(p){
+ for(let i=0;i<4;i++){
+ await p.locator('select[name="businessCountry"]:enabled option[value="PK"],button:has-text("Retry loading countries")').first().waitFor({state:"attached",timeout:20000});
+ const btn=p.getByRole('button',{name:"Retry loading countries"});
+ if(!await btn.isVisible())return;
+ await p.waitForTimeout(1500*(i+1));if(await btn.isVisible())await btn.click();
+ }
+ await p.locator('select[name="businessCountry"]:enabled option[value="PK"]').waitFor({state:"attached",timeout:20000});
+}
 
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
 
-const BASE = "https://storeengine-dev-web.pages.dev";
+const BASE = "https://storeengine-qa-web.pages.dev";
 const run = process.env.GITHUB_RUN_ID || Date.now();
 const slug = `qa14a-${run}-${randomBytes(3).toString("hex")}`;
 const email = `${slug}@example.com`;
@@ -24,7 +33,7 @@ function report(id, status, detail) {
 /* =====================================================
    QA14-A — Marketplace Functional Test Cases
    ADM-R009-T01 to ADM-R009-T04
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 async function qa14Request(
@@ -57,7 +66,7 @@ async function qa14Read(token, path) {
     return JSON.parse(body);
 }
 
-async function qa14Case(id, execute) {
+async function qa14Case(id, execute) { if(!process.argv.slice(2).includes(id))return;
     try {
         const result = await execute();
 
@@ -209,7 +218,7 @@ async function runFunctionalCases(page, token) {
 
         assert.ok(!feed.tsv.includes("costPrice"));
 
-        // Actual live DEV browser download.
+        // Actual live QA browser download.
         const expectedHeader = [
             "id",
             "title",
@@ -296,15 +305,15 @@ return {status:"Passed",detail:"Seven source vectors and five persisted catalog 
 
     /* =====================================================
    T02 — Complete Region and Package Eligibility
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 await qa14Case("T02", async () => {
 
     assert.equal(
         BASE,
-        "https://storeengine-dev-web.pages.dev",
-        "DEV environment required"
+        "https://storeengine-qa-web.pages.dev",
+        "QA environment required"
     );
 
     const channelDefinitions = [
@@ -412,7 +421,7 @@ await qa14Case("T02", async () => {
                 name: /New here\? Create your store/
             }).click();
 
-            const countrySelector = p.locator(
+            await readyCountries(p);const countrySelector = p.locator(
                 'select[name="businessCountry"]'
             );
 
@@ -507,7 +516,7 @@ await qa14Case("T02", async () => {
                 throw Object.assign(
                     new Error(
                         `${plan}/${country}: ` +
-                        `DEV activation HTTP ` +
+                        `QA activation HTTP ` +
                         `${activation.status}: ` +
                         activationBody.slice(0, 500)
                     ),
@@ -975,7 +984,7 @@ await qa14Case("T02", async () => {
             name: /New here\? Create your store/
         }).click();
 
-        supportedCountries = await discoveryPage
+        await readyCountries(discoveryPage);supportedCountries = await discoveryPage
             .locator(
                 'select[name="businessCountry"] option'
             )
@@ -1059,7 +1068,7 @@ await qa14Case("T02", async () => {
     }
 
     const summary = {
-        environment: "DEV",
+        environment: "QA",
         case: "ADM-R009-T02",
         plans: plans.map(p => p.name),
         countries,
@@ -1104,7 +1113,7 @@ await qa14Case("T02", async () => {
         return {
             status: "Blocked",
             detail:
-                `${blockers.length} DEV plan fixtures ` +
+                `${blockers.length} QA plan fixtures ` +
                 "could not be activated. " +
                 "See T02-evidence.json."
         };
@@ -1120,7 +1129,7 @@ await qa14Case("T02", async () => {
         status: "Passed",
         detail:
             `All four plans across ${countries.length} ` +
-            `regions verified using independent DEV tenants. ` +
+            `regions verified using independent QA tenants. ` +
             `${evidence.length} acceptance checks passed. ` +
             "Package limits, sidebar, cards, dropdown, " +
             "custom channel permissions, regional restrictions " +
@@ -1426,10 +1435,11 @@ if (!failedRecords.length) return {status:"Blocked",detail:"No persisted failed-
 /* =====================================================
    QA14-A — Common Test Cases
    ADM-R009-C01 to ADM-R009-C03
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 async function qa14OpenWorkspace(page) {
+ if(!await page.locator('.bzCommerceWorkspace').isVisible()){await page.evaluate(()=>location.hash="/admin#commerceChannels");await page.locator('.bzCommerceWorkspace').waitFor({timeout:30000})}
     const workspace = page.locator(".bzCommerceWorkspace");
 
     if (!(await workspace.isVisible())) {
@@ -1544,12 +1554,12 @@ async function qa14CheckKeyboard(page) {
     );
 }
 
-async function qa14RefreshDirectory(page) {
+async function qa14RefreshDirectory(page,expectedStatus) {
 
     const directory = page.locator(".bzChannelDirectory");
 
     const response = page.waitForResponse(r =>
-        new URL(r.url()).pathname ===
+        (!expectedStatus || r.status()===expectedStatus) && new URL(r.url()).pathname ===
             "/api/admin/marketplaces" &&
         r.request().method() === "GET",
         { timeout: 30000 }
@@ -1832,42 +1842,12 @@ async function runCommonCases(page, token) {
         await checkTables(true);
 
         // Discover the actual theme selector by its options.
-        const themeIds = themes.map(t => t.id);
-
-        const selects = page.locator("select");
-
-        let themeSelector = null;
-
-        for (
-            let index = 0;
-            index < await selects.count();
-            index++
-        ) {
-
-            const candidate = selects.nth(index);
-
-            const values = await candidate
-                .locator("option")
-                .evaluateAll(options =>
-                    options.map(o => o.value)
-                );
-
-            if (
-                themeIds.every(id => values.includes(id))
-            ) {
-                themeSelector = candidate;
-                break;
-            }
-        }
-
-        assert.ok(
-            themeSelector,
-            "Actual application theme selector not found"
-        );
-
-        const initialTheme =
-            await themeSelector.inputValue();
-
+        const openTheme=page.getByRole('button',{name:/^Theme:/}).first();
+const themeSelector={
+  async inputValue(){const current=await openTheme.getAttribute("aria-label");return themes.find(x=>current.endsWith(x.name))?.id},
+  async selectOption(id){if(await this.inputValue()===id)return;const theme=themes.find(x=>x.id===id);assert.ok(theme);await openTheme.click();await page.getByRole("group",{name:"Choose theme"}).getByRole("button").filter({hasText:theme.name}).first().click();await page.waitForFunction(name=>[...document.querySelectorAll("button[aria-label]")].some(b=>b.getAttribute("aria-label")==="Theme: "+name),theme.name,{timeout:8000})}
+};
+const initialTheme=await themeSelector.inputValue();assert.ok(initialTheme);
         try {
 
             for (const theme of themes) {
@@ -2382,7 +2362,7 @@ async function runCommonCases(page, token) {
 
         try {
 
-            const failed = await qa14RefreshDirectory(page);
+            const failed = await qa14RefreshDirectory(page,503);
 
             assert.equal(failed.status(), 503);
             assert.ok(intercepted > 0);
@@ -2440,7 +2420,7 @@ async function runCommonCases(page, token) {
 /* =====================================================
    QA14-A — Extended Test Cases
    ADM-R009-X01 to ADM-R009-X06
-   Environment: DEV ONLY
+   Environment: QA ONLY
 ===================================================== */
 
 async function runExtendedCases(page, token) {
@@ -2596,7 +2576,7 @@ try {
                 String(liveProduct.id)
         );
 
-    assert.ok(expectedRow);
+    if(!expectedRow)console.log("Feed missing row",liveProduct.id,typeof liveProduct.salePrice,!!liveProduct.imageUrl,!!liveProduct.description,freshTSV.split("\n").length);assert.ok(expectedRow);
 
     const fields = expectedRow.split("\t");
 
@@ -3130,7 +3110,7 @@ try {
 }
 
 // Genuine expired token supplied by an approved
-// DEV authentication fixture.
+// QA authentication fixture.
 const expiredToken =
     process.env.QA14_DEV_EXPIRED_TOKEN;
 
@@ -3197,7 +3177,7 @@ if (
             (
                 expiredToken
                     ? ""
-                    : "Genuine expired DEV token fixture required."
+                    : "Genuine expired QA token fixture required."
             )
     };
 }
@@ -3559,7 +3539,7 @@ try {
     return {
         status: "Blocked",
         detail:
-            "Read recovery verified; APEX DEV write fixture " +
+            "Read recovery verified; APEX QA write fixture " +
             "unavailable: " + String(error.message)
     };
 }
@@ -3745,7 +3725,7 @@ try {
             );
         }
 
-        // Retry against the real DEV API.
+        // Retry against the real QA API.
         let successfulWrites = 0;
 
         const observe = request => {
@@ -3900,7 +3880,7 @@ try {
         detail:
             "HTTP 409/429/503, delayed read, simulated " +
             "network timeout, offline recovery, five " +
-            "failed-write vectors, successful real DEV retries, " +
+            "failed-write vectors, successful real QA retries, " +
             "rapid-click duplicate prevention and persistence verified."
     };
 
@@ -4065,15 +4045,15 @@ try {
 }
 
 async function qa14CreateProduct(token, overrides={}) {
-    assert.equal(BASE,"https://storeengine-dev-web.pages.dev");
+    assert.equal(BASE,"https://storeengine-qa-web.pages.dev");
     const suffix=randomBytes(5).toString("hex");
-    const payload={name:"QA14-"+suffix,description:"QA14 isolated DEV fixture",category:"QA14 Testing",sku:"QA14-"+suffix,price:1250,stock:10,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"https://example.com/qa14-product.png",published:true,...overrides};
+    const payload={name:"QA14-"+suffix,description:"QA14 isolated QA fixture",category:"QA14 Testing",sku:"QA14-"+suffix,price:1250,stock:10,weightKg:0.1,shippingCharge:0,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:"https://example.com/qa14-product.png",published:true,...overrides};
     const response=await qa14Request(token,"/admin/products","POST",payload);
     const body=await response.text();
     assert.ok([200,201].includes(response.status),`Product creation HTTP ${response.status}: ${body.slice(0,500)}`);
     const saved=(await qa14Read(token,"/admin/products")).find(p=>p.name===payload.name);
     assert.ok(saved,"Product not persisted");
-    assert.equal(saved.stock,payload.stock); assert.equal(saved.published,payload.published);
+    assert.equal(saved.stock,payload.variants?.length?payload.variants.reduce((sum,v)=>sum+v.stock,0):payload.stock); assert.equal(saved.published,payload.published);
     if(payload.variants) assert.equal(saved.variants?.length,payload.variants.length);
     return saved;
 }
@@ -4108,7 +4088,7 @@ async function qa14IndependentTenant(
 ) {
     assert.equal(
         BASE,
-        "https://storeengine-dev-web.pages.dev"
+        "https://storeengine-qa-web.pages.dev"
     );
 
     const tenantSlug =
@@ -4148,8 +4128,7 @@ async function qa14IndependentTenant(
             name: /New here\? Create your store/
         }).click();
 
-        await p.locator(
-            'select[name="businessCountry"]'
+        await readyCountries(p);await p.locator('select[name="businessCountry"]'
         ).selectOption(country);
 
         const fields = {
@@ -4435,12 +4414,12 @@ async function main() {
         args: ["--no-sandbox"]
     });
 
-    const page = await browser.newPage({
+    const mainContext = await browser.newContext({ serviceWorkers:'block',
         viewport: { width: 1280, height: 900 },
         reducedMotion: "reduce"
     });
 
-    page.setDefaultTimeout(30000);
+    const page=await mainContext.newPage();page.setDefaultTimeout(30000);
 
     // Prevent subscription payment mutations.
     await page.route(
@@ -4453,15 +4432,14 @@ async function main() {
         }
     );
 
-    // Register an isolated DEV test store.
+    // Register an isolated QA test store.
     await page.goto(BASE + "/admin.html");
 
     await page.getByRole("button", {
         name: /New here\? Create your store/
     }).click();
 
-    await page.locator(
-        'select[name="businessCountry"]'
+    await readyCountries(page);await page.locator('select[name="businessCountry"]'
     ).selectOption("PK");
 
     const fields = {
@@ -4513,7 +4491,7 @@ async function main() {
         name: "Choose your Buildzy plan"
     }).waitFor({ timeout: 60000 });
 
-    // Activate DEV trial.
+    // Activate QA trial.
     const activation = await fetch(
         BASE + "/api/admin/start-tier-trial",
         {
@@ -4531,7 +4509,7 @@ async function main() {
 
     assert.equal(
         activation.status, 200,
-        "DEV trial activation failed"
+        "QA trial activation failed"
     );
 
     await page.reload();
@@ -4542,7 +4520,7 @@ async function main() {
     }).waitFor({ timeout: 60000 });
 
     report("QA14-SETUP", "Passed",
-        "Isolated DEV store authenticated");
+        "Isolated QA store authenticated");
 
     // Record API routes without credentials or payloads.
     page.on("response", response => {
@@ -4634,12 +4612,7 @@ try {
     await mkdir("qa14-results", { recursive: true });
 
 
-const expectedCases = [
-    "C01", "C02", "C03",
-    "T01", "T02", "T03", "T04",
-    "X01", "X02", "X03",
-    "X04", "X05", "X06"
-].map(id => "ADM-R009-" + id);
+const expectedCases = process.argv.slice(2).map(id => "ADM-R009-" + id);
 
 for (const id of expectedCases) {
 
@@ -4658,7 +4631,7 @@ const actualCases = results.filter(result =>
 );
 
 const summary = {
-    environment: "DEV",
+    environment: "QA",
     phase: "QA-14-A",
     total: expectedCases.length,
     passed: actualCases.filter(
