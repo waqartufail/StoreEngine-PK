@@ -1,0 +1,26 @@
+name: Workbook Dec20 loginRegression22
+on:
+  push:
+    branches: [test/dec20-loginRegression22]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          set -eo pipefail
+          if node --test --test-name-pattern="First verified login" cloudflare/qa02Lifecycle.test.mjs > /tmp/red.log 2>&1; then cat /tmp/red.log; exit 1; fi
+          cat /tmp/red.log
+          grep -q 'Partition write too large' /tmp/red.log
+          cp candidate22.txt cloudflare/worker.mjs
+          node --test --test-reporter=spec cloudflare/qa*.test.mjs > /tmp/green.log || { tail -70 /tmp/green.log; exit 1; }
+          tail -10 /tmp/green.log
+          node cloudflare/check22.mjs
