@@ -550,3 +550,21 @@ test("DB-10 read/write quota responses preserve reset time and prevent retry sto
   assert.equal((await response.json()).code,"D1_DAILY_QUOTA");
  }
 });
+
+test("First verified login updates only the registering merchant in a large partition",async()=>{
+ const x=await setup({status:"AwaitingVerification",trialOnVerification:true,businessCountry:"PK",tierOnboarding:true,tierTrialUsed:false,plan:"",planSelectionRequired:false},true);
+ try{
+  const unrelated=()=>x.db.db.prepare("SELECT scope,chunk_no,content FROM partition_chunks WHERE scope LIKE 'store:%' AND scope <> 'store:1' ORDER BY scope,chunk_no").all();
+  const before=unrelated();
+  assert.ok(before.length>=21);
+  for(let i=0;i<2;i++){
+   const result=await x.login("a");
+   assert.equal(result.code,200,result.data.message);
+   const row=await x.current();
+   assert.equal(row.status,"Active");
+   assert.equal(row.planSelectionRequired,true);
+   assert.equal((await x.api("/stores/qa02-alpha")).code,404);
+   assert.deepEqual(unrelated(),before);
+  }
+ }finally{x.db.db.close();}
+});
