@@ -1,0 +1,22 @@
+name: Workbook Dec20 shop22b200
+on:
+  push:
+    branches: [test/dec20-shop22b200]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node tests/shop22.mjs 200 300
