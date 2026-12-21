@@ -1,0 +1,33 @@
+name: Workbook Dec20 parity22
+on:
+  push:
+    branches: [test/dec20-parity22]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@v4
+        with:
+          path: dev-baseline
+          ref: 67bfcc3aad4088b79b791a145cb529f6fe342035
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          set -eo pipefail
+          test "$(git rev-parse HEAD^)" = c4669892eb42274bdefe4d970f9bb2de6a9d1036
+          test "$(git -C dev-baseline rev-parse HEAD)" = 67bfcc3aad4088b79b791a145cb529f6fe342035
+          for dir in . dev-baseline; do
+           (cd "$dir"; git ls-files cloudflare | grep -Ei 'migration|schema.sql|partition-storage.mjs' | xargs sha256sum) > "$dir/parity-files"
+           (cd "$dir"; node --test cloudflare/qaLarge20.test.mjs cloudflare/qaMoney.test.mjs)
+          done
+          diff parity-files dev-baseline/parity-files
+          node cloudflare/checkParity22.mjs
