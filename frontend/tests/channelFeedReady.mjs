@@ -17,9 +17,20 @@ assert.ok(await button.isDisabled(),"Export must wait for the catalog");await p.
 await p.evaluate(()=>window.fail());await p.getByText("Retry loading products",{exact:true}).click();
 assert.ok(await button.isDisabled());await p.waitForFunction(()=>window.calls===2);
 await p.evaluate(()=>window.deliver([{id:43,name:"Demo",salePrice:129.5,description:"fresh",stock:1,imageUrl:"https://example.test/tea.png"}]));
-const download=p.waitForEvent("download");await button.click();
+let files=0;
+p.on("download",()=>files++);
+await button.click();
+await p.waitForFunction(()=>window.calls===3);
+assert.ok(await button.isDisabled());
+await p.evaluate(()=>window.fail());
+await p.getByText(/Could not refresh products/).first().waitFor();
+assert.equal(files,0);
+const download=p.waitForEvent("download");
+await button.evaluate(el=>{el.click();el.click()});
+await p.waitForFunction(()=>window.calls===4);
+await p.evaluate(()=>window.deliver([{id:43,name:"Updated",salePrice:139.5,description:"fresh",stock:1,imageUrl:"https://example.test/tea.png"}]));
 const chunks=[];for await(const c of await (await download).createReadStream())chunks.push(c);
 const lines=Buffer.concat(chunks).toString("utf8").trim().split("\n");assert.equal(lines.length,2);
-const cols=lines[1].split("\t");assert.equal(cols[0],"43");assert.equal(cols[6],"129.50 PKR");assert.equal(await p.evaluate(()=>window.calls),2);
+const cols=lines[1].split("\t");assert.equal(cols[0],"43");assert.equal(cols[1],"Updated");assert.equal(cols[6],"139.50 PKR");assert.equal(await p.evaluate(()=>window.calls),4);assert.equal(files,1);
 console.log("PASS delayed products, 503, manual retry, complete TSV");
 }finally{await browser.close()}
