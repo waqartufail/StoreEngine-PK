@@ -1,0 +1,23 @@
+name: Workbook Dec20 journeyFix22
+on:
+  push:
+    branches: [test/dec20-journeyFix22]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          npm run build:local
+          xvfb-run -a node tests/canvasIsolated.mjs
