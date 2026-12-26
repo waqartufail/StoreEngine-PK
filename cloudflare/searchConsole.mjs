@@ -23,7 +23,30 @@ export async function searchConsole(env,shop,method,b){
  if(!credentials)fail("Connect Google Search Console first.",409);
  async function access(force=false){if(!force&&credentials.access_token&&credentials.expires>Date.now()+60000)return credentials.access_token;const t=await exchange({grant_type:"refresh_token",refresh_token:credentials.refresh_token});if(!t.ok){if(t.data.error==="invalid_grant"){await db.prepare("DELETE FROM gsc_credentials WHERE store_id=?").bind(id).run();fail("Google authorization revoked or expired. Reconnect.",401);}fail("Google token renewal failed.",502);}credentials={...credentials,access_token:t.data.access_token,refresh_token:t.data.refresh_token||credentials.refresh_token,expires:Date.now()+Number(t.data.expires_in||3600)*1000};await save(credentials);return credentials.access_token;}
  async function request(path,body){const url="https://www.googleapis.com/webmasters/v3/"+path;const send=async token=>google(url,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});let r=await send(await access());if(r.status===401)r=await send(await access(true));if(!r.ok)fail("Google Search Console API returned HTTP "+r.status,r.status===403?403:502);return r.data;}
- if(b.action==="keywordSettings"){await db.prepare("CREATE TABLE IF NOT EXISTS gsc_keywords(store_id TEXT PRIMARY KEY,settings TEXT NOT NULL)").run();if(b.save===true){const keywords=Array.isArray(b.keywords)?[...new Set(b.keywords.map(v=>typeof v==="string"?v.trim().toLowerCase():"").filter(Boolean))]:[];if(keywords.length>50||keywords.some(v=>v.length>120))fail("Maximum 50 keywords of up to 120 characters.");if(typeof b.property!=="string"||b.property.length>512)fail("Invalid property.");const sites=(await request("sites")).siteEntry||[];if(!sites.some(x=>x.siteUrl===b.property&&x.permissionLevel!=="siteUnverifiedUser"))fail("Google property is not authorized.",403);await db.prepare("INSERT INTO gsc_keywords(store_id,settings) VALUES(?,?) ON CONFLICT(store_id) DO UPDATE SET settings=excluded.settings").bind(id,JSON.stringify({keywords,property:b.property})).run();return {keywords,property:b.property};}const saved=await db.prepare("SELECT settings FROM gsc_keywords WHERE store_id=?").bind(id).first();return saved?JSON.parse(saved.settings):{keywords:[],property:""};}
+ if(b.action==="keywordSettings"){
+  await db.prepare("CREATE TABLE IF NOT EXISTS gsc_keywords(store_id TEXT PRIMARY KEY,settings TEXT NOT NULL)").run();
+  const saved=await db.prepare("SELECT settings FROM gsc_keywords WHERE store_id=?").bind(id).first();
+  const current=saved?JSON.parse(saved.settings):{keywords:[],property:""};
+  const revision=saved?(current.revision??"legacy"):"";
+  if(b.save!==true)return {...current,revision};
+
+  const keywords=Array.isArray(b.keywords)?[...new Set(b.keywords.map(v=>typeof v==="string"?v.trim().toLowerCase():"").filter(Boolean))]:[];
+  if(keywords.length>50||keywords.some(v=>v.length>120))fail("Maximum 50 keywords of up to 120 characters.");
+  if(typeof b.property!=="string"||b.property.length>512)fail("Invalid property.");
+  const conflict=()=>fail("Watchlist changed. Refresh connection and review the saved keywords before retrying.",409);
+  if((b.revision??"")!==revision)conflict();
+  const sites=(await request("sites")).siteEntry||[];
+  if(!sites.some(x=>x.siteUrl===b.property&&x.permissionLevel!=="siteUnverifiedUser"))fail("Google property is not authorized.",403);
+
+  // Google verification can overlap another save. Compare the exact snapshot in the write.
+  const next={keywords,property:b.property,revision:crypto.randomUUID()};
+  const json=JSON.stringify(next);
+  const result=saved
+   ?await db.prepare("UPDATE gsc_keywords SET settings=? WHERE store_id=? AND settings=?").bind(json,id,saved.settings).run()
+   :await db.prepare("INSERT INTO gsc_keywords(store_id,settings) VALUES(?,?) ON CONFLICT(store_id) DO NOTHING").bind(id,json).run();
+  if(result.meta?.changes!==1)conflict();
+  return next;
+ }
  if(!["test","report","keywords"].includes(b.action))fail("Unknown Search Console action.");
  const sites=(await request("sites")).siteEntry||[];const properties=sites.filter(x=>x.permissionLevel!=="siteUnverifiedUser");
  if(b.action==="test")return {connected:true,properties,checkedAt:new Date().toISOString(),tokenExpiresAt:new Date(credentials.expires).toISOString(),status:"Google Search Console API connected"};
