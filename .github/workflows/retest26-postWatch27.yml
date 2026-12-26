@@ -1,0 +1,25 @@
+name: QA workbook postWatch27
+on:
+  push:
+    branches: [test/retest26-postWatch27]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          node --test cloudflare/keywordWatchlist.test.mjs
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node tests/isolatedWatch27.mjs
+          QA_SHA=c73834e42bc25f390f5e81741a575e0107f8d0a7 node tests/smoke27.mjs
+          node tests/liveWatch27.mjs
