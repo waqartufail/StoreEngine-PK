@@ -1,0 +1,206 @@
+async function readyCountries(p){
+ for(let i=0;i<4;i++){
+ await p.locator('select[name="businessCountry"]:enabled option[value="PK"],button:has-text("Retry loading countries")').first().waitFor({state:"attached",timeout:20000});
+ const btn=p.getByRole('button',{name:"Retry loading countries"});
+ if(!await btn.isVisible())return;
+ await p.waitForTimeout(1500*(i+1));if(await btn.isVisible())await btn.click();
+ }
+ await p.locator('select[name="businessCountry"]:enabled option[value="PK"]').waitFor({state:"attached",timeout:20000});
+}
+import assert from "node:assert/strict";
+import {
+    randomBytes
+} from "node:crypto";
+import {
+    mkdir,
+    writeFile,
+    mkdtemp,
+    rm
+} from "node:fs/promises";
+import {
+    tmpdir
+} from "node:os";
+import {
+    join
+} from "node:path";
+import {
+    chromium
+} from "playwright-core";
+const base = "https://storeengine-qa-web.pages.dev",
+    expected = "c4669892eb42274bdefe4d970f9bb2de6a9d1036";
+const results = [],
+    fixtures = [];
+let browser, paid = 0;
+const run = process.env.GITHUB_RUN_ID + "-" + process.env.GITHUB_RUN_ATTEMPT;
+
+function report(id, status, detail) {
+    results.push({
+        id,
+        status,
+        detail
+    });
+    console.log("QA07_CANVAS " + JSON.stringify(results.at(-1)));
+}
+async function check(id, fn) {
+    try {
+        report(id, "Passed", await fn());
+        return true;
+    } catch (e) {
+        report(id, "Failed", String(e.message).split("\n")[0].slice(0, 200));
+        return false;
+    }
+}
+async function api(path, token, method = "GET", body, attempt=0) {
+    const r = await fetch(base + "/api" + path, {
+        method,
+        headers: {
+            Origin: base,
+            "X-NW-Request": "portal",
+            ...(token ? {
+                Authorization: "Bearer " + token
+            } : {}),
+            ...(body ? {
+                "Content-Type": "application/json"
+            } : {})
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(25000)
+    });
+    if(method==="GET"&&attempt<2&&[503,409].includes(r.status)){console.log("Read retry",r.status,path.split("?")[0]);await new Promise(r=>setTimeout(r,2000*(attempt+1)));return api(path,token,method,body,attempt+1)}
+    assert.equal(r.status, 200, method + " " + path + " HTTP " + r.status + (r.ok ? "" : " " + String((await r.json().catch(() => null))?.message || "").slice(0, 180)));
+    return r.json();
+}
+const response = (p, path, method = "POST") => p.waitForResponse(r => new URL(r.url()).origin === base && new URL(r.url()).pathname === "/api" + path && r.request().method() === method, {
+    timeout: 11000
+});
+import {themes} from "../src/themes.js";import {setup} from "../../cloudflare/canvasFixture.mjs";
+import worker from "../../cloudflare/worker.mjs";
+import {build} from "esbuild";
+import {readFile} from "node:fs/promises";
+const bundle=await build({entryPoints:["src/main.jsx"],bundle:true,write:false,outfile:"app.js",loader:{".png":"dataurl",".svg":"dataurl",".webp":"dataurl",".jpg":"dataurl",".woff2":"dataurl"},define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"}});
+const dbs=new Map(),bySlug=new Map(),mediaOwner=new Map();
+async function fetch(url,opts={},x){
+ const u=new URL(url);assert.equal(u.origin,base);assert.ok(u.pathname.startsWith("/api/"));
+ const headers=new Headers(opts.headers);headers.set("Origin",base);headers.set("X-NW-Request","portal");
+ const token=(headers.get("Authorization")||"").replace(/^Bearer /,"");
+ const tenant=x||dbs.get(token)||bySlug.get(u.pathname.split('/')[3])||mediaOwner.get(u.pathname)||fixtures[0].x;
+ const r=await worker.fetch(new Request("https://storeengine-api.test"+u.pathname+u.search,{...opts,headers}),tenant.env);
+ if(u.pathname==="/api/admin/media"&&opts.method==="POST"&&r.ok){const obj=await r.clone().json();if(obj.url)mediaOwner.set(new URL(obj.url).pathname,tenant)}
+ return r
+}
+async function wire(p,x,token){
+p.setDefaultTimeout(8800);p.on("pageerror",e=>console.log("Page exception",e.message.slice(0,85)));
+await p.context().route("**/*",async route=>{const r=route.request(),u=new URL(r.url());
+if(u.origin!==base)return route.abort();
+if(u.pathname==="/app.js"||u.pathname==="/app.css")return route.fulfill({contentType:u.pathname.endsWith("js")?"text/javascript":"text/css",body:bundle.outputFiles.find(f=>f.path.endsWith(u.pathname)).text});
+if(u.pathname==="/store-template.html")return route.fulfill({contentType:"text/html",body:await readFile("public/store-template.html")});
+if(u.pathname.startsWith("/api/")){
+ if(u.pathname.includes("subscription-payments")&&r.method()!=="GET"){paid++;return route.abort()}
+ const headers=new Headers(r.headers());if(token)headers.set("Authorization","Bearer "+token);
+ const result=await fetch(u.href,{method:r.method(),headers,body:r.postDataBuffer()||undefined},x);
+ return route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:Buffer.from(await result.arrayBuffer())})}
+if(!r.isNavigationRequest())return route.abort();
+return route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><link rel="stylesheet" href="/app.css"><script src="/app.js"></script>'})})}
+async function sign(x,p){const v=await x.login("a");assert.equal(v.code,200);dbs.set(v.data.token,x);await wire(p,x,v.data.token);return v.data.token}
+async function fixture(letter,plan="Apex"){
+ const slug="qa07b-ci-"+run+"-"+letter,x=await setup({plan,slug});bySlug.set(slug,x);
+ const p=await browser.newPage({viewport:{width:1280,height:900}});const token=await sign(x,p);const f={slug,x,p,token};fixtures.push(f);await p.goto(base+"/admin#dashboard");return f}
+async function loginAgain(f){const p=await browser.newPage();const token=await sign(f.x,p);await p.goto(base+"/admin#dashboard");return {...f,p,token}}
+async function activate(f,plan){assert.equal((await settings(f)).brand.slug,f.slug)}
+
+async function request(path, token, method = "GET", body) {
+    return fetch(base + "/api" + path, {
+        method,
+        headers: {
+            Origin: base,
+            "X-NW-Request": "portal",
+            ...(token ? {
+                Authorization: "Bearer " + token
+            } : {}),
+            ...(body ? {
+                "Content-Type": "application/json"
+            } : {})
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(25000)
+    });
+}
+const recovery = f => api("/admin/design-recovery", f.token);
+const settings = f => api("/admin/settings", f.token);
+
+browser=await chromium.launch();
+
+import {adminTabLabels as labels} from '../../checkout-service/packageNavigation.mjs';
+async function show(f,tab){const p=f.p;await p.waitForTimeout(950);await p.evaluate(t=>location.hash=t,tab);await p.waitForTimeout(490);const title=await p.locator('main h1').first().innerText();console.log("TAB",tab,title);assert.equal(title,tab==="dashboard"?"Admin dashboard":labels[tab]);return p}
+
+import {seoHead} from "../../checkout-service/seoPublic.mjs";
+
+import {catalogSitemap,robotsText,seoRedirect,pageRecord,pageUrl,contentPageUrl} from "../../checkout-service/seoPublic.mjs"
+for(const id of ["ADM-R039-X05","ADM-R041-X05","ADM-R042-T02","ADM-R042-X01","ADM-R042-X05","ADM-R051-T01","ADM-R051-T02","ADM-R051-X01","ADM-R051-X02","ADM-R051-X03","ADM-R051-X04","ADM-R051-X05"]){
+let a,b;try{
+const n=+id.slice(5,8),k=id.slice(-3),tab=["","dashboard","plans","launchStudioAI","launchStudio","launchStudioJourney","products","details","warehouses","commerceChannels","orders","manualOrders","fraud","pos","customers","support","wholesale","headerDesigner","designer","journey","customerAuth","menu","store","businessTemplates","hero","collections","featured","collectionDesigner","wishlistDesigner","productDiscovery","siteAppearance","sectionAnimations","designSchedule","mobileTesting","catalog","story","footer","languages","storeSeo","productSeo","categorySeo","collectionSeo","technicalSeo","redirectSeo","robotsSeo","analyticsSeo","tagManager","keywordTracking","bulkSeo","searchConsole","performanceSeo","healthSeo","blogSeo","promotions","campaigns","newsletter","campaignReport","abandoned","marketingAutomation","growthRewards","giftCards","shipping","markets","payments","salesReports","profitLoss","productPerformance","acquisitionReports","conversionReports","averageOrderValue","trafficSources","abandonedReports","returningCustomers","customReportBuilder","traffic","cookieConsent","domainPayment","domainConfig","appMarketplace","developerCenter","publicApi","webhooks","aiCenter","publish","profile","staffAccess","platformSupport","mobileApp"][n]
+a=await fixture(id.toLowerCase());const {p,x,slug,token}=a,product=n===39,key=n===40?"category":n===41?"collection":n===52?"blog":"",ref=n===40?"Tea":n===41?"Tea shelf":"tea-news",endpoint="/admin/seo/"+(product?"1":"store")
+const get=async(t=token)=>product?(await api("/admin/products",t))[0]:await api("/admin/settings",t)
+const pub=()=>api("/stores/"+slug+"/seo",token)
+await api("/admin/products",token,"POST",{name:"Leaf tea",price:500,category:"Tea",stock:11,sku:"TEA",weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,imageUrl:"",description:"Tea"})
+if(n===41){const q=await get(),h=q.brand.homepage||{};await api("/admin/brand",token,"PUT",{...q.brand,version:q.version,homepage:{...h,advancedStore:{collections:[{enabled:true,title:ref,ids:[1],columns:"2"}]}}})}
+await show(a,tab)
+let detail=[],read=r=>product?r.seo:r.brand.seo
+const apply=async(patch,valid=true,stale=null,t=token)=>{
+const old=await get(),body={version:stale??old.version,seo:{...read(old),...patch}},r=await request(endpoint,t,"PUT",body),after=await get()
+console.log(id,Object.keys(patch)[0],JSON.stringify(patch).length,r.status)
+if(!valid){assert.ok([400,404,409,422].includes(r.status),"unexpected "+r.status);assert.deepEqual(read(after),read(old));return}
+if(!r.ok)throw Error("PUT "+r.status+" "+(await r.text()).slice(0,88));return read(after)}
+const record=seo=>n===52?{blog:[{title:"Tea news",body:"Explore /?category=Tea",slug:ref,published:true,seo}]}:key?{contentSeo:{[key]:{[ref]:seo}}}:seo
+const unpack=seo=>n===52?seo.blog[0].seo:key?seo.contentSeo[key][ref]:seo
+const self=key?contentPageUrl(base,slug,key,ref):pageUrl(base,slug,product?1:null)
+const meta={title:"Spring tea "+n,description:"Fresh tea from Lahore",canonical:self}
+if(k==="X03"){
+const spec=({43:["redirects",200,i=>Array.from({length:i},(_,j)=>({from:"/old"+j,to:"/?category=Tea"}))],44:["robotsRules",4000,i=>i>0?"Allow: /"+"x".repeat(i-8):""],45:["analyticsId",20,i=>i?"G-"+"A".repeat(i):""],46:["gtmId",20,i=>i?"GTM-"+"A".repeat(i):""],49:["searchConsoleClientId",250,i=>i?"a".repeat(i-".apps.googleusercontent.com".length)+".apps.googleusercontent.com":""]})[n]
+if(spec){const [field,max,make]=spec;for(const num of [0,1,max,max+1]){const good=num<=max&&(num!==1||n===43),value=num===1&&n!==43?"x":make(num),r=await apply({[field]:value},good);if(good)assert.deepEqual(r[field],value);detail.push(field+" "+num+" "+(good?"accepted":"rejected"))}}
+else{for(const [field,max] of [["title",120],["description",320]])for(const num of [0,1,max,max+1]){const value="x".repeat(num),r=await apply(record({...meta,[field]:value}),num<=max);if(r)assert.equal(unpack(r)[field],value);detail.push(field+" "+num+" "+(r?"accepted":"rejected"))}}
+for(const canonical of [self,"https://other.example/tea"]){assert.equal(unpack(await apply(record({...meta,canonical}))).canonical,canonical)}
+for(const url of ["/stores/"+slug+"/seo","/stores/"+slug+"-missing/seo"]){const r=await request(url,token);assert.equal(r.status,url.includes("-missing")?404:200)}
+detail.push("Self/external canonicals and 200/404 verified")}
+if(k==="X04"){b=await loginAgain(a);const old=await get();await apply({title:"Fresh B"},true,null,b.token);await Promise.all([1,2].map(()=>apply({title:"Stale"},false,old.version)));assert.equal(read(await get()).title,"Fresh B");detail.push("Two stale saves rejected after session B update")}
+if(k==="X02"||n===42){for(const canonical of ["http://notsecure.example","bad","https://invalid.example/#bad"])await apply(record({...meta,canonical}),false);await apply({title:123},false);const prior=(await get()).version;await apply({title:"changed"});await apply(meta,false,prior);detail.push("Malformed and stale requests left prior state unchanged")}
+if(n===44){await apply({robotsRules:"Disallow: /private\nAllow: /public"});let file=robotsText(base,(await pub()).brand.seo);assert.ok(file.includes("Allow: /public")&&file.includes("Disallow: /api/")&&!file.includes("Disallow: /\n"));detail.push("Rendered robots rules protect API and permit public path")}
+if(n===43){await apply({redirects:[{from:"/old",to:"/?category=Tea"}]});assert.equal(seoRedirect(base+"/old",await pub()),base+"/?category=Tea")}
+
+if(n===51||n===42){
+await show(a,"healthSeo")
+const run=p.getByRole("button",{name:"Run audit",exact:true}),scope=run.locator("xpath=ancestor::section[1]")
+let status=200,broken=true,count=1
+const cat=await pub()
+const hook=async pg=>pg.route("**/*",async r=>{const u=new URL(r.request().url());if(u.pathname.includes("/api/")||!["fetch","xhr"].includes(r.request().resourceType()))return r.fallback()
+const headers={"Access-Control-Allow-Origin":"*"}
+if(u.pathname==="/sitemap.xml")return r.fulfill({headers,contentType:"application/xml",body:"<urlset/>"})
+await pg.waitForTimeout(150)
+if(typeof status==="string")return r.abort(status)
+const head=broken?'<script type="application/ld+json">{bad</script>':seoHead({origin:u.origin,slug,brand:cat.brand,product:cat.products[0],productId:1})
+const links=u.searchParams.has("p")?"":Array.from({length:count},(_,i)=>{const z=new URL(u);z.searchParams.set("p",i);return '<a href="'+z.href+'">Tea</a>'}).join("")
+return r.fulfill({headers,status,contentType:"text/html",body:"<html><head>"+head+"</head><body>"+links+"</body></html>"})})
+await hook(p);const scan=async()=>{await run.click();await scope.getByText(/^Scanned /).first().waitFor({timeout:18000});return scope.innerText()}
+assert.match(await scan(),/Invalid JSON-LD syntax/)
+if(k==="X05"||k==="X02"){for(const code of ["timedout","internetdisconnected",409,429,503]){status=code;const t=await scan();assert.ok(t.includes(typeof code==="number"?String(code):"Unverified"),t.slice(-100))}}
+status=200;broken=false;const good=await scan();assert.match(good,/schema nodes checked/);assert.doesNotMatch(good,/Invalid JSON-LD syntax/);detail.push("Chromium audit diagnosed malformed JSON-LD, fixed published markup passed recheck.")
+if(k==="X03"&&n===51){await scope.locator("select").selectOption({label:"25"});for(const size of [24,25,26]){count=size-1;const msg=await scan();assert.ok(msg.includes("Scanned "+Math.min(size,25)+" URLs"),msg.slice(0,138));console.log(id,size,"limit 25")}}
+if(n===51){b=await loginAgain(a);await show(b,tab);await hook(b.p);await b.p.getByRole("button",{name:"Run audit"}).click();await b.p.getByText(/^Scanned /).first().waitFor();assert.ok(await b.p.getByText(/schema nodes checked/).count());report(id,k==="X04"?"Partial":"Passed",detail.join(" ")+" Second browser repeated clean scan on synthetic fixture.");continue}
+}
+if(k==="X05"&&n!==42){
+const m=p.locator("main").first(),input=m.getByLabel("SEO title (optional)",{exact:true}).first();await input.fill("Recovery tea")
+const button=m.getByRole("button",{name:n===39?"Save SEO":"Save collection SEO",exact:true})
+for(const code of ["timedout","internetdisconnected",409,429,503]){
+const previous=await get()
+await p.route("**/api"+endpoint,async r=>{await p.waitForTimeout(420);return typeof code==="string"?r.abort(code):r.fulfill({status:code,json:{message:"Temporary outage"}})},{times:1})
+await button.click();await p.waitForTimeout(130);assert.ok(await button.isDisabled());await p.waitForTimeout(670);assert.ok(await button.isEnabled());assert.deepEqual(read(await get()),read(previous));assert.ok(await m.locator(".feedback:visible,[role=alert]:visible").count())}
+const result=response(p,endpoint,"PUT");await button.click();assert.ok((await result).ok());assert.equal(unpack(read(await get())).title,"Recovery tea");detail.push("Delay, timeout, offline, 409/429/503 preserved data. Retry saved once.")}
+await apply(record(meta));b??=await loginAgain(a);await show(b,tab);assert.equal(unpack(read(await get(b.token))).title,meta.title)
+const d=await pub(),brand=d.brand,params={brand,slug,origin:base,...(product?{product:d.products[0],productId:1}:key?pageRecord(new URL(self),d):{})}
+const html=seoHead(params);assert.ok(html.includes(meta.title)&&html.includes(meta.description),"missing published metadata");assert.ok(catalogSitemap(base,slug,d).includes(self),"canonical missing in sitemap")
+if(product){const tag=html.match(/<script type="application\/ld\+json">([^]*?)<\/script>/);assert.ok(tag,"structured data missing");const data=JSON.parse(tag[1]);assert.equal(data.name,"Leaf tea");assert.equal(Number(data.offers.price),500);detail.push("Product JSON-LD price and name matched")}
+if(n===42){const head=seoHead({...params,brand:{...brand,seo:{...brand.seo,canonical:""},languages:{packs:{en:{},ur:{}}}}});assert.ok(head.includes('hreflang="ur"'));await apply({noindex:true});assert.equal(catalogSitemap(base,slug,await pub()).length,0);detail.push("Language alternates and noindex sitemap checked")}
+if(n===52){assert.equal(d.content.blog[ref].title,"Tea news");const row=read(await get()).blog[0];assert.ok(row.body.includes("/?category=Tea"));await apply({blog:[{...row,published:false}]});assert.equal((await pub()).content.blog[ref],undefined);assert.ok(!catalogSitemap(base,slug,await pub()).includes(self));detail.push("Published slug and link, then unpublish removed article and sitemap URL")}
+report(id,"Passed",detail.concat(["Fresh login, public head and sitemap checked."]).join(". "))
+}catch(e){report(id,"Partial",e.stack.slice(0,165));process.exitCode=1}finally{await a?.p.close();await b?.p.close()}}
+await browser.close()
