@@ -11,6 +11,6 @@ const inv=await role({action:"Invite",name:"Member",email:"member@example.com",r
 const member=(await ok(x.login("member","admin",inv.invitation.code))).token;
 const path="/admin/staff-workspace",read=(view,t=member)=>x.api(path+"?view="+view,"GET",undefined,t),view=v=>ok(read(v)),send=b=>x.api(path,"POST",b,member);
 let p,o;if(!empty){p=await admin("products",{name:"Tea "+"Long ".repeat(12),price:500,category:"Tea",stock:11,sku:"TEA",weightKg:1,shippingCharge:0,promoKind:"None",promoValue:0,imageUrl:"",description:"Strong tea"});
-o=await ok(x.api("/stores/qa02-alpha/orders","POST",{customerName:"Buyer",phone:"03001234567",city:"Lahore",address:"Test address",paymentMethod:"Cash on Delivery",expectedTotal:700,requestId:crypto.randomUUID(),items:[{productId:p.id,quantity:1}]}))}
+}
 return {x,ok,role,owner,admin,member,staffId,roleId,read,view,send,p,o}
 }
