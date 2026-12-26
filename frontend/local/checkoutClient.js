@@ -67,8 +67,12 @@ async function passwordIdentity(action, email, password) {
     throw Error("Firebase Authentication is unreachable. Try again.");
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.idToken) {
-    const errorCode = data.error?.message || "";
+  if (!response.ok || !data?.idToken) {
+    if (response.status === 429)
+      throw Error("Too many sign-in attempts. Try again later.");
+    if (response.status === 409 || response.status === 408 || response.status >= 500)
+      throw Error("Authentication is temporarily unavailable. Try again later.");
+    const errorCode = typeof data?.error?.message === "string" ? data.error.message : "";
     const message = errorCode.includes("EMAIL_EXISTS") ? "This email already has a Firebase account. Sign in or reset its password." :
       errorCode.includes("OPERATION_NOT_ALLOWED") ? "Enable Email/Password in Firebase Authentication." :
       errorCode.includes("TOO_MANY_ATTEMPTS") ? "Too many sign-in attempts. Try again later." :
