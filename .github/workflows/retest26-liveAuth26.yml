@@ -1,0 +1,37 @@
+name: QA workbook liveAuth26
+on:
+  push:
+    branches: [test/retest26-liveAuth26]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          export QA_SHA=85a7fd8a4106609f558ab9d18be85a0e579a661c
+          node --test --test-reporter=spec cloudflare/qa*.test.mjs > /tmp/result.log || { tail -40 /tmp/result.log; exit 1; }
+          tail -9 /tmp/result.log
+          cd frontend
+          npm ci
+          node --test local/firebasePassword.test.mjs
+          npx playwright-core install chromium
+          node tests/authRetry26.mjs
+          node --input-type=module <<'JS'
+          for(let i=0;i<25;i++){
+          const r=await fetch('https://storeengine-qa-web.pages.dev/buildzy-release.json',{cache:'no-store',signal:AbortSignal.timeout(12000)}).catch(()=>null)
+          const sha=r?.ok?(await r.json().catch(()=>({}))).commit:''
+          console.log('Release',r?.status,String(sha||'').slice(0,40))
+          if(sha===process.env.QA_SHA)break
+          if(i===24)throw Error('QA rollout not confirmed')
+          await new Promise(done=>setTimeout(done,9000))
+          }
+          JS
+          node tests/recheckQA26.mjs
