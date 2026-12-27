@@ -1,4 +1,4 @@
-import {setup} from "./qa1113Fixture.mjs";
+import {setup} from "./canvasFixture.mjs";
 import {permissions} from "../checkout-service/staffAccess.mjs";
 import assert from "node:assert/strict";
 export async function staff(empty=false){
