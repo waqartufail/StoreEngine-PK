@@ -1,0 +1,24 @@
+name: QA workbook imgLive681
+on:
+  push:
+    branches: [test/retest26-imgLive681]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          node --test checkout-service/productImageUrl.test.mjs cloudflare/subscriptionPayments.test.mjs cloudflare/subscriptionRenewal.test.mjs cloudflare/keywordWatchlist.test.mjs
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          QA_SHA=e574d4236da6b8df7f5e3cc69b9768948dee2f2b node tests/liveSmoke27.mjs
+          node tests/consentUi27.mjs

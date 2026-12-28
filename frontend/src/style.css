@@ -1312,7 +1312,8 @@ code {
 .coverHero .heroText {position:relative;z-index:1;text-align:start;align-self:center;padding:clamp(2rem,7vw,7rem) max(5vw,calc((100vw - 1100px)/2));width:100%;color:white;pointer-events:none;overflow-wrap:anywhere}
 .coverHero .heroText :is(.eyebrow,h1,em,p) {color:white}
 .coverHero .heroText h1 {max-width:19ch}.coverHero .heroText p {max-width:44ch}
-.coverHero .heroText .cta {pointer-events:auto}
+.coverHero .heroText .cta,
+.coverHero .heroText .bzCatalogSearch {pointer-events:auto}
 .coverHero .bannerStage .bannerControls {inset:auto 1rem .75rem auto;z-index:3}
 .homeBand {padding-block:clamp(1.7rem,4vw,3.5rem)}
 .homeBand h2 {margin:0 0 1.2rem}
