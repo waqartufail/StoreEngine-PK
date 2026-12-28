@@ -2329,6 +2329,18 @@ function product(s, state, id, b, method, query) {
     if(!url||url.length>800||video&&!/\.(mp4|webm)$/i.test(new URL(url).pathname))fail(video?"Use a secure MP4 or WebM product video URL.":"Use a secure variant image URL.");
     return url;
   };
+  if (b.imageUrl != null && b.imageUrl !== "") {
+    const value = b.imageUrl;
+    const invalid = () => fail("Choose a secure product image URL or upload a PNG, JPEG or WebP image.");
+    if (typeof value !== "string" || value.length > 1400000) invalid();
+    if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)) {
+      if (value.length > 8192 || /[\s"'\\<>\u0000-\u001f\u007f]/.test(value) ||
+          !/^(?:https:\/\/[^/]|\/(?!\/))/i.test(value)) invalid();
+      let url;
+      try { url = new URL(value, "https://store.invalid"); } catch { invalid(); }
+      if (url.protocol !== "https:" || url.username || url.password) invalid();
+    }
+  }
   if(Object.hasOwn(b,"cardVideo"))b={...b,cardVideo:mediaUrl(b.cardVideo,true)};
   const cleanVariants = variants.map(v => {
     if (!v || typeof v.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.id) || ids.has(v.id) || !text(v.label,120) || labels.has(v.label.trim().toLowerCase()) || typeof v.sku !== "string" || v.sku.length > 80 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 10000000) fail("Check variant label, SKU and stock.");
