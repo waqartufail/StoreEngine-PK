@@ -1,0 +1,20 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {saveMarket,markets} from "./marketRules.mjs";
+const input={country:"PK",name:"Pakistan",enabled:true,shippingEnabled:true,pickup:false,pickupAddress:"",base:200,extraKg:50,includedKg:1,freeShipping:false,freeMinimum:500,taxRate:5,taxShipping:false,maxKg:2,weightTiers:[],displayCurrency:"PKR",exchangeRate:1};
+test("Concurrent country creation, edits and legacy upgrades preserve the latest tax and rates",()=>{
+ const shop={version:0,products:[]};
+ const [first]=saveMarket(shop,input);
+ const conflict=fn=>assert.throws(fn,e=>e.status===409);
+ conflict(()=>saveMarket(shop,input));
+ const [current]=saveMarket(shop,{...first,taxRate:9});
+ for(let i=0;i<2;i++)conflict(()=>saveMarket(shop,{...first,taxRate:6}));
+ assert.equal(shop.version,2);
+ assert.equal(markets(shop)[0].taxRate,9);
+ assert.equal(current.ruleRevision,2);
+ const legacy={version:0,products:[],marketRules:[{...input}]};
+ conflict(()=>saveMarket(legacy,input));
+ const [updated]=saveMarket(legacy,{...input,ruleRevision:0,taxRate:7});
+ assert.equal(updated.ruleRevision,1);
+ assert.equal(markets(shop)[0].taxRate,9);
+});

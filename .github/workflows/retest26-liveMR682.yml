@@ -1,0 +1,24 @@
+name: QA workbook liveMR682
+on:
+  push:
+    branches: [test/retest26-liveMR682]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          node --test checkout-service/productImageUrl.test.mjs checkout-service/marketRevision.test.mjs cloudflare/marketAndChannel.test.mjs cloudflare/qa1113.test.mjs cloudflare/qa13Sim.test.mjs cloudflare/subscriptionPayments.test.mjs cloudflare/subscriptionRenewal.test.mjs cloudflare/keywordWatchlist.test.mjs
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          QA_SHA=b25b70491ad7e445e25f0ee2ce25d1eec185ec38 node tests/liveSmoke27.mjs
+          node tests/consentUi27.mjs
