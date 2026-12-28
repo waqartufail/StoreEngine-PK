@@ -1,0 +1,22 @@
+name: QA workbook imgSourceTemplate
+on:
+  push:
+    branches: [test/retest26-imgSourceTemplate]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          node --input-type=module <<'EOF'
+          for(const path of ['/store-template.html','/store-template.html?preview=1','/store-template','/admin','/buildzy-release.json']){const r=await fetch('https://storeengine-qa-web.pages.dev'+path),s=await r.text();console.log('PUBLIC',path,r.url,r.status,s.length,r.headers.get('content-type'),s.slice(0,140),s.match(/.{0,45}(?:catalog-data|connection-data).{0,65}/g)?.slice(0,4))}
+          EOF
+          git grep -n -E 'store-template|build:local|frontend/dist' -- '.github/workflows/*.yml' 'cloudflare/*build*' 'frontend/*.sh' '*.sh' | cut -c1-155 | head -50
