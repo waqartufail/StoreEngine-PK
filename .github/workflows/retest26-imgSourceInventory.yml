@@ -1,0 +1,22 @@
+name: QA workbook imgSourceInventory
+on:
+  push:
+    branches: [test/retest26-imgSourceInventory]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          git ls-files 'cloudflare/*test.mjs' 'checkout-service/*test.mjs' 'frontend/src/*.jsx' | grep -Ei 'channel|amazon|daraz|tiktok|google|facebook|ebay|market|developer|gift|reward|promot|coupon|loyalty|news|pos|fraud|checkout|order|crm' | sed 's/^/INDEX /'
+          curl --retry 2 -fsSL https://storeengine-qa-web.pages.dev/store-template.html -o /tmp/store-template.html
+          wc -c /tmp/store-template.html
+          node -e "const s=require('fs').readFileSync('/tmp/store-template.html','utf8');console.log('template slot',s.includes('id=\"catalog-data\"'),s.includes('id=\"connection-data\"'),s.includes('Shared checkout is required.'))"
