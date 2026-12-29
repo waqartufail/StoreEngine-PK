@@ -1,3 +1,4 @@
+import "./storeHeaderColors.css";
 import {visiblePoll} from "../local/polling.mjs";
 import PaymentIdentity from "./PaymentIdentity";
 import {CanvasLookbook} from "./CanvasLookbook";
