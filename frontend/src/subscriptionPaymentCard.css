@@ -1,0 +1,37 @@
+/* Subscription payment status — scoped to this panel, using the active workspace theme. */
+.bzSubscriptionPayment.panel{display:grid;gap:18px;margin-block:24px 0;padding:clamp(16px,2.5vw,26px);border-radius:20px;min-width:0;box-sizing:border-box;color:var(--ink);background:linear-gradient(135deg,var(--surface),color-mix(in srgb,var(--soft) 48%,var(--surface)));border:1px solid var(--line)}
+.bzSubscriptionPayment :is(h3,h4,p,dl,dd){margin:0}
+.bzSubscriptionPayment .bzSubscriptionHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.bzSubscriptionIdentity{display:flex;align-items:center;gap:12px;min-width:0}
+.bzSubscriptionIcon,.bzSubscriptionStateIcon{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:14px;background:var(--soft);color:var(--accent);border:1px solid var(--line)}
+.bzSubscriptionEyebrow{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:var(--muted)}
+.bzSubscriptionIdentity h3{font-size:clamp(1.2rem,2vw,1.55rem);line-height:1.25}
+.bzSubscriptionSummary{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.bzSubscriptionSummary>strong{font-size:clamp(1.3rem,2.5vw,1.9rem);line-height:1.15;font-variant-numeric:tabular-nums}
+.bzSubscriptionStatus{display:inline-flex;align-items:center;gap:7px;border:1px solid color-mix(in srgb,#d97706 55%,var(--line));background:color-mix(in srgb,#f59e0b 14%,var(--surface));color:var(--ink);border-radius:999px;padding:5px 11px;font-size:.78rem;font-weight:700}
+.bzSubscriptionStatus i{width:8px;height:8px;border-radius:50%;background:#d97706}
+.bzSubscriptionMeta{display:flex;flex-wrap:wrap;gap:8px}
+.bzSubscriptionMeta span{padding:6px 11px;background:var(--soft);border:1px solid var(--line);border-radius:9px;color:var(--ink);font-size:.82rem;font-weight:600;text-transform:capitalize}
+.bzSubscriptionWarning{display:flex;align-items:flex-start;gap:12px;border:1px solid color-mix(in srgb,#d97706 45%,var(--line));border-inline-start:4px solid #d97706;background:color-mix(in srgb,#f59e0b 10%,var(--surface));padding:14px;border-radius:12px;overflow-wrap:anywhere}
+.bzSubscriptionWarning>svg{flex:none;color:#d97706;margin-top:2px}
+.bzSubscriptionWarning p{margin-top:5px;font-size:.88rem;line-height:1.5}
+.bzSubscriptionState{display:grid;gap:16px;padding:clamp(14px,2vw,20px);border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0}
+.bzSubscriptionStateHeading{display:flex;align-items:center;gap:11px}
+.bzSubscriptionStateHeading h4{font-size:1.12rem;line-height:1.35;overflow-wrap:anywhere}
+.bzSubscriptionStateHeading p{font-size:.82rem;color:var(--muted);margin-top:3px}
+.bzSubscriptionDetails,.bzSubscriptionTimers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.bzSubscriptionDetails>div,.bzSubscriptionTimer{min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--soft) 50%,var(--surface))}
+.bzSubscriptionDetails dt,.bzSubscriptionTimer span{display:block;color:var(--muted);font-size:.8rem;font-weight:600;line-height:1.4}
+.bzSubscriptionDetails dd{margin-top:5px;font-size:.9rem;font-weight:650;overflow-wrap:anywhere;line-height:1.45}
+.bzSubscriptionTimer{display:flex;align-items:flex-start;gap:10px;background:linear-gradient(140deg,var(--soft),var(--surface))}
+.bzSubscriptionTimer>svg{flex:none;color:var(--accent);margin-top:2px}
+.bzSubscriptionTimer strong{display:block;margin-top:6px;color:var(--ink);font-size:clamp(1.2rem,2vw,1.7rem);font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}
+.bzSubscriptionProgress{display:block;width:100%;height:7px;appearance:none;border:0;border-radius:999px;background:var(--soft);accent-color:var(--accent);overflow:hidden}
+.bzSubscriptionProgress::-webkit-progress-bar{background:var(--soft);border-radius:999px}
+.bzSubscriptionProgress::-webkit-progress-value{background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:999px}
+.bzSubscriptionProgress::-moz-progress-bar{background:var(--accent);border-radius:999px}
+.bzSubscriptionHelp{font-size:.86rem;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
+.bzSubscriptionPayment .bzSubscriptionActions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px;padding:4px 0 0;margin:0}
+.bzSubscriptionPayment .bzSubscriptionActions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;min-width:0;max-width:100%;white-space:normal;padding:10px 18px;margin:0;border-radius:12px}
+.bzSubscriptionPayment .bzSubscriptionActions svg{flex:none}
+@media(max-width:560px){.bzSubscriptionPayment.panel{gap:16px}.bzSubscriptionSummary{align-items:flex-start}.bzSubscriptionDetails,.bzSubscriptionTimers{grid-template-columns:minmax(0,1fr)}.bzSubscriptionPayment .bzSubscriptionActions{justify-content:stretch}.bzSubscriptionPayment .bzSubscriptionActions button{width:100%}}

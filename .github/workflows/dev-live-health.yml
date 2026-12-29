@@ -1,0 +1,42 @@
+name: Buildzy DEV live health
+on:
+  workflow_dispatch:
+  # Temporarily manual-only while the shared D1 daily quota is exhausted.
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: buildzy-dev-live-health
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify deployed frontend and backend
+        id: smoke
+        shell: bash
+        run: node cloudflare/verify-dev-release.mjs
+      - name: Open or close DEV health incident
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ steps.smoke.outcome }}
+        shell: bash
+        run: |
+          title='Buildzy DEV live health incident'
+          existing=$(gh issue list --state open --search "$title in:title" --json number,title --jq '.[] | select(.title=="Buildzy DEV live health incident") | .number' | head -1)
+          if [[ "$OUTCOME" == success ]]; then
+            if [[ -n "$existing" ]]; then gh issue close "$existing" --comment "Live smoke checks passed."; fi
+          elif [[ "$OUTCOME" == failure ]]; then
+            if [[ -z "$existing" ]]; then gh issue create --title "$title" --body "Live release checks failed. Inspect Actions run $GITHUB_RUN_ID. No database changes or rollback attempted."; fi
+          fi

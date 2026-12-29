@@ -1,6 +1,10 @@
+import {observeRequest} from "../local/polling.mjs";
+import {shouldLoseAccess} from "./sessionAccess.mjs";
+import {headerTokens} from "../../checkout-service/canvasAppearance.mjs";
 import { link, engineFavicon, local } from "./navigation";
 import React, { useEffect, useState } from "react";
 import { themes } from "./themes";
+import {buildzyFavicon} from "./buildzyBrand.js";
 
 export const money = (n) =>
   "PKR " + Number(n).toLocaleString("en-PK", { maximumFractionDigits: 2 });
@@ -12,29 +16,33 @@ export const statuses = [
   "Delivered",
   "Cancelled",
 ];
-export async function api(path, method = "GET", body) {
+export function api(path, method = "GET", body) {
+  return observeRequest(sendApi(path,method,body));
+}
+async function sendApi(path, method, body) {
   if (local) {
     try {
       const result = await window.NW_LOCAL.request(path, method, body);
       if (method !== "GET" && /^\/admin\/(brand|settings|newsletter-rule|products)(?:[/?]|$)/.test(path)) window.dispatchEvent(new Event("nw-catalog-saved"));
       return result;
     } catch (e) {
-      if ([401, 403].includes(e.status) && !path.startsWith("/auth/"))
+      if (shouldLoseAccess(path,e))
         window.dispatchEvent(
           new CustomEvent("access-lost", { detail: e.message }),
         );
       throw e;
     }
   }
+  const binary = body instanceof Blob;
   const res = await fetch("/api" + path, {
     method,
     credentials: "same-origin",
     cache: "no-store",
     headers: {
       "X-NW-Request": "portal",
-      ...(body ? { "Content-Type": "application/json" } : {}),
+      ...(body ? { "Content-Type": binary ? body.type : "application/json" } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: binary ? body : body ? JSON.stringify(body) : undefined,
   });
   const data = await res.text();
   let result;
@@ -54,8 +62,8 @@ export async function api(path, method = "GET", body) {
         }[res.status] ||
         "The request failed. Please try again.",
     );
-    err.status = res.status;
-    if ([401, 403].includes(res.status) && !path.startsWith("/auth/"))
+    err.status = res.status;err.retryAfter=Number(res.headers.get("Retry-After"))||0;err.code=result?.code;err.tenantMaintenance=result?.status==="tenant-maintenance";
+    if (shouldLoseAccess(path,err))
       window.dispatchEvent(
         new CustomEvent("access-lost", { detail: err.message }),
       );
@@ -85,7 +93,7 @@ export function useAction() {
 }
 
 export { engineFavicon };
-export function useTheme(brand) {
+export function useTheme(brand,role) {
   useEffect(() => {
     const t =
       themes.find((t) => t.id === brand?.theme) ||
@@ -94,21 +102,27 @@ export function useTheme(brand) {
     document.documentElement.dataset.storeTheme = t.id;
     for (const [key, value] of Object.entries(t.vars))
       document.documentElement.style.setProperty("--" + key, value);
-    document.title = brand?.browserTitle || brand?.name || (/executive|owner/i.test(location.pathname)?"Store Engine":"E-Com Store Engine");
+    document.title = role==="owner"?"Buildzy · Executive":role==="admin"?(brand?.name?brand.name+" · Buildzy Admin":"Buildzy · Admin"):(brand?.browserTitle || brand?.name || (/executive|owner/i.test(location.pathname)?"Store Engine":"E-Com Store Engine"));
     const favicon = document.querySelector("link[rel=icon]") || document.createElement("link");
     favicon.rel = "icon";
-    favicon.href = brand?.logo || engineFavicon;
+    favicon.href = brand?.logo || (role?buildzyFavicon(t.id):engineFavicon);
     if (!favicon.parentNode) document.head.appendChild(favicon);
-  }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug]);
+  }, [brand?.theme, brand?.browserTitle, brand?.name, brand?.logo, brand?.slug,role]);
 }
-export function Header({ brand, children, design }) {
+export function Header({ brand, children, design, menuRow, canvasSearch, canvasTools }) {
+  const h=design?.canvas?.header,use=!!h?.useCustom;
+  const colors=headerTokens(h);
+  const hideName=use?!h.textOnly&&!h.showName:design?.logoText==="hidden";
   return (
-    <header className="top" data-section={design && "header"} data-logo-align={design?.logoAlign}>
-      <div className="brand" data-logo-text={design?.logoText}>
-        <img className="logo" src={brand?.logo || engineFavicon} data-shape={design?.logoShape} data-size={design?.logoSize} alt={design?.logoText==="hidden" ? brand?.name : ""} />
-        <span>{brand?.name || "E-Com Store Engine"}</span>
+    <header className={"top"+(use?" bzCanvasLogoApplied":"")+(canvasTools?" bzCanvasSearchHeader":"")} data-search-slot={canvasTools&&canvasSearch?design.canvas.search:undefined} data-section={design && "header"}
+      data-canvas-hover={use?h.hover:undefined} data-logo-align={use?undefined:design?.logoAlign} data-desktop={use?h.desktop:undefined} data-mobile={use?h.mobile:undefined}
+      style={use?{"--bz-logo-width":h.desktopWidth+"px","--bz-logo-mobile":h.mobileWidth+"px","--bz-logo-bg":colors.fill,"--bz-logo-color":colors.ink}:undefined}>
+      <div className="brand bzCanvasEffectTarget" data-logo-text={use?(hideName?"hidden":"beside"):design?.logoText}>
+        {!(use&&h.textOnly)&&<img className="logo" src={(use&&h.logo)||brand?.logo||engineFavicon} data-shape={use?h.fit:design?.logoShape} data-size={use?undefined:design?.logoSize} alt={hideName?brand?.name:""}/>}
+        {!hideName&&<span>{brand?.name || "E-Com Store Engine"}</span>}
       </div>
-      <nav className="nav">{children}</nav>
+      {canvasTools&&<div className="bzCanvasHeaderSearch">{canvasTools}</div>}
+      <nav className="nav">{children}</nav>{menuRow}
     </header>
   );
 }

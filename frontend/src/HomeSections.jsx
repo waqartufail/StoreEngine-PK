@@ -1,5 +1,6 @@
 import React from "react";
-import { Field } from "./ui";
+import {readAllPages} from "./pagedRead.js";
+import { Field, api } from "./ui";
 import { link, logo } from "./navigation";
 import { matchesCategory } from "./categories";
 import { ProductPhoto } from "./ProductPage";
@@ -45,6 +46,35 @@ export const sections = {
   ],
   footer: ["Footer", [["footerText", "Footer message"]]],
 };
+function BestSellers({products,update}) {
+  const [busy,setBusy]=React.useState(false);
+  const [message,setMessage]=React.useState("");
+  async function select(){
+    setBusy(true);
+    try {
+      const orders=await readAllPages(api,"/admin/orders");
+      const totals=new Map();
+      for(const order of orders){
+        if(order.status!=="Delivered")continue;
+        for(const [index,item] of (order.items||[]).entries()){
+          const id=item.productId??item.id;
+          const returned=(order.returns||[]).filter(r=>r.line===index&&r.status==="Received").reduce((sum,r)=>sum+r.quantity,0);
+          const qty=item.quantity-returned;
+          if(Number.isSafeInteger(qty)&&qty>0)totals.set(id,(totals.get(id)||0)+qty);
+        }
+      }
+      const top=products.filter(p=>p.published!==false&&p.stock>0&&(!p.publishAt||Date.parse(p.publishAt)<=Date.now())&&totals.has(p.id))
+        .sort((a,b)=>totals.get(b.id)-totals.get(a.id)||a.id-b.id).slice(0,4);
+      if(!top.length){setMessage("No in-stock items with delivered sales yet. Your selection is unchanged.");return;}
+      update("featuredIds",top.map(p=>p.id).join(","));
+      setMessage("Selected "+top.length+" best sellers. Save the section to publish.");
+    } catch(error){setMessage(error.message);}
+    finally{setBusy(false);}
+  }
+  return <><button className="secondary" type="button" disabled={busy} onClick={select}>Select best sellers</button>
+    <small>Up to four published, in-stock products ranked by delivered units after received returns.</small>
+    {message&&<p role="status">{message}</p>}</>;
+}
 export function HomeFields({ tab, home, update, products }) {
   const selected = (home.featuredIds || "").split(",").filter(Boolean);
   return (
@@ -74,7 +104,7 @@ export function HomeFields({ tab, home, update, products }) {
         />
       ))}
       {tab === "footer" && (
-        <fieldset>
+        <fieldset className="bzAdminChoices">
           <legend>Footer sections</legend>
           {[["footerNameVisible","Store name"],["footerMessageVisible","Footer message"],["footerCategoriesVisible","Categories"],["footerSocialVisible","Social profile links"]].map(([key,label]) => (
             <label className="check" key={key}><input type="checkbox" checked={home[key] !== "off"}
@@ -88,14 +118,14 @@ export function HomeFields({ tab, home, update, products }) {
           <label className="check"><input type="checkbox" checked={home.productShareEnabled === "on"}
             onChange={e => update("productShareEnabled", e.target.checked ? "on" : "off")} />Enable product sharing</label>
           <p className="muted">Choose which buttons appear below product cards and on product detail pages. Instagram uses the device share sheet or copy-link fallback.</p>
-          {sharePlatforms.map(({id,label}) => (
+          <div className="bzAdminChoices">{sharePlatforms.map(({id,label}) => (
             <label className="check" key={id}><input type="checkbox" disabled={home.productShareEnabled !== "on"}
               checked={readSharePlatforms(home.productSharePlatforms).includes(id)}
               onChange={e => {
                 const selected = readSharePlatforms(home.productSharePlatforms);
                 update("productSharePlatforms", (e.target.checked ? [...selected,id] : selected.filter(x=>x!==id)).join(","));
               }} />{label}</label>
-          ))}
+          ))}</div>
         </fieldset>
       )}
       {tab === "hero" && (
@@ -112,10 +142,11 @@ export function HomeFields({ tab, home, update, products }) {
       {tab === "featured" && (
         <fieldset>
           <legend>Products to feature</legend>
+          <BestSellers products={products} update={update}/>
           <p className="muted">
             Leave the selection empty to feature the newest four products.
           </p>
-          {products.map((p) => (
+          <div className="bzAdminChoices">{products.map((p) => (
             <label className="check" key={p.id}>
               <input
                 type="checkbox"
@@ -132,7 +163,7 @@ export function HomeFields({ tab, home, update, products }) {
               />
               {p.name}
             </label>
-          ))}
+          ))}</div>
         </fieldset>
       )}
     </>

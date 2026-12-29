@@ -1,0 +1,9 @@
+.bzProductFinder{display:grid;gap:12px;padding:clamp(8px,2vw,20px);min-width:0}
+.bzProductFinder :is(h2,h3,h4,p){margin:0;overflow-wrap:anywhere}
+.bzProductFinder h3{display:flex;align-items:center;gap:8px}
+.bzProductFinder h3 svg{flex:none}
+.bzFinderOptions{display:flex;flex-wrap:wrap;gap:8px}
+.bzFinderOptions button{flex:1 1 10rem;max-width:22rem;min-height:44px;overflow-wrap:anywhere}
+.bzFinderOptions button[aria-pressed=true]{outline:2px solid currentColor}
+.bzFinderResult{display:grid;justify-items:start;gap:9px;padding:12px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:12px}
+.bzFinderHint{font-size:.9rem;opacity:.85}

@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {descriptionSuggestions} from "./src/seoDescription.js";
+const store=descriptionSuggestions({mode:"storeSeo",record:{name:"Example Store"},products:[{category:"Clothing"},{category:"Private",published:false}]});
+assert.equal(store.length,10);
+assert.ok(store.every(s=>s.includes("Example Store")&&s.includes("Clothing")&&!s.includes("Private")&&s.length<=160));
+const product=descriptionSuggestions({mode:"productSeo",record:{name:"Cotton Shirt",description:"<p>Blue cotton fabric</p>",category:"Clothing"},storeName:"Example Store"});
+assert.equal(product.length,10);
+assert.ok(product.every(s=>s.includes("Cotton Shirt")&&!s.includes("<p>")&&s.length<=160));
+assert.ok(descriptionSuggestions({record:{name:"x".repeat(200)}}).every(s=>s.length<=160));
+console.log("SEO description tests passed");

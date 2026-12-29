@@ -1,0 +1,25 @@
+name: Buildzy QA Google provider diagnostic
+on:
+  workflow_dispatch:
+    inputs:
+      use_live_quota:
+        description: "Run against deployed services and consume shared D1 quota"
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-manual-live-qa
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/dev' && inputs.use_live_quota
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node frontend/tests/qaGoogleProviderDiagnostic.mjs

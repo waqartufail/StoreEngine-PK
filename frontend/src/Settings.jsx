@@ -1,22 +1,29 @@
+import PaymentIdentity from "./PaymentIdentity";
+import {readDesign} from "./storeDesign";
+import {ImageUrlField} from "./AdminDesignFields";
+import AdvancedStoreDesigner from "./AdvancedStoreDesigner";
 import StoreDesigner from "./StoreDesigner";
+import {contentGroups} from "./designNavigation.js";
 import StoreMenuEditor from "./StoreMenuEditor";
 import { HomeFields, sections } from "./HomeSections";
 import { GalleryEditor } from "./ProductMedia";
 import StoreLanguages from "./StoreLanguages";
 import StoreBrandFields from "./StoreBrandFields";
 import PostExToken from "./PostExToken";
+import {regionalCourierId} from "../../checkout-service/globalMarkets.mjs";
 import { pagesLocation, pagesStoreUrl } from "./pagesLocation";
 import { link, local } from "./navigation";
 import React, { useState } from "react";
 import { Field, Select, Message, ImageField, useAction, api } from "./ui";
 import { themes } from "./themes";
-export default function Settings({ tab, settings, reload, products = [] }) {
+export default function Settings({ tab, settings, reload, products = [], guided=false }) {
   const [brand, setBrand] = useState(settings.brand),
     [cfg, setCfg] = useState(settings.config),
     [custom, rename] = useState("");
   const [slideBusy, setSlideBusy] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);
   const a = useAction();
+  const allowed=settings.region?.allowedCouriers;const canCourier=name=>!allowed||allowed.some(c=>c.id===regionalCourierId(name));
   const target = local && pagesLocation();
   const patchBrand = (key, value) => setBrand((b) => ({ ...b, [key]: value }));
   const patch = (key, value) => setCfg((c) => ({ ...c, [key]: value }));
@@ -43,6 +50,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
   }
   function add(list) {
     const name = custom.trim();
+    if(list==="couriers"&&!canCourier(name)){a.setMessage("Courier not enabled by Executive for this country.");return;}
     if (
       !name ||
       cfg[list].some((x) => x.name.toLowerCase() === name.toLowerCase())
@@ -61,32 +69,38 @@ export default function Settings({ tab, settings, reload, products = [] }) {
   return (
     <>
       <Message text={a.message} />
-      {tab === "designer" ? (
+      {["designer","journey"].includes(tab) ? (
         <StoreDesigner
+          mode={tab}
           savedLayout={settings.brand.homepage?.layout}
           brand={brand}
           busy={a.busy}
           save={(layout) =>
             save(null, "brand", {
-              ...brand,
-              homepage: { ...brand.homepage, layout: JSON.stringify(layout) },
+              ...settings.brand,
+              homepage: { ...settings.brand.homepage, layout: JSON.stringify(layout) },
             })
           }
         />
       ) : tab === "menu" ? (
         <StoreMenuEditor
           savedMenu={settings.brand.homepage?.menu}
+          pages={readDesign(settings.brand.homepage?.layout).pages}
+          headerLayout={settings.brand.homepage?.advancedStore?.header?.layout}
           products={products}
           busy={a.busy}
-          save={menu => save(null, "brand", {
+          save={(menu,rowLayout) => save(null, "brand", {
             ...brand,
-            homepage: { ...brand.homepage, menu: JSON.stringify(menu) },
+            homepage: { ...brand.homepage, menu: JSON.stringify(menu),advancedStore:{...brand.homepage?.advancedStore,header:{...brand.homepage?.advancedStore?.header,layout:rowLayout}} },
           })}
         />
-      ) : tab === "store" ? (
-        <section className="panel">
-          <h3>Store branding</h3>
-          <form className="form" onSubmit={(e) => save(e, "brand", brand)}>
+      ) : Object.hasOwn(contentGroups,tab) ? (
+        <StoreDesigner extraTabs={tab==="hero"?[["responsiveBanners","Mobile Banners"]]:tab==="collections"?[["categoryDesigner","Category Artwork"]]:tab==="footer"?[["footerDesigner","Footer Designer"]]:[]} renderExtra={mode=><AdvancedStoreDesigner key={mode+settings.brand.slug} embedded mode={mode} settings={settings} products={products} refresh={async()=>{await reload();const fresh=await api("/admin/settings");setBrand(fresh.brand);}}/>} mode={tab} brand={brand} savedLayout={settings.brand.homepage?.layout} busy={a.busy||videoBusy||slideBusy}
+          save={layout=>{const next={...brand,homepage:{...brand.homepage,layout:JSON.stringify(layout)}};setBrand(next);return save(null,"brand",next);}}
+          content={tab === "store" ? (
+        <div className="bzContentForm">
+
+          <form className="form adminBrandGrid" onSubmit={(e) => save(e, "brand", brand)}>
             <Field
               label="Store name"
               value={brand.name}
@@ -101,12 +115,8 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               maxLength={120}
               onChange={(e) => patchBrand("browserTitle", e.target.value)}
             />
-            <ImageField
-              label="Store logo"
-              value={brand.logo}
-              onChange={(v) => patchBrand("logo", v)}
-              error={a.setMessage}
-            />
+
+            <div className="bzStudioWide bzBrandMediaRow"><ImageUrlField label="Store logo URL" value={brand.logo?.startsWith("data:")?"":brand.logo} onChange={v=>patchBrand("logo",v)} onError={a.setMessage} onBusy={setSlideBusy} disabled={slideBusy}/>{brand.logo&&<img className="mediaPreview" src={brand.logo} alt="Store logo preview"/>}</div>
             <a
               href={
                 (target && pagesStoreUrl(target, brand.slug)) ||
@@ -119,11 +129,18 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               Save branding
             </button>
           </form>
-        </section>
-      ) : Object.hasOwn(sections, tab) ? (
-        <section className="panel">
-          <h2>{sections[tab][0]}</h2>
-          <form className="form" onSubmit={(e) => save(e, "brand", brand)}>
+        </div>
+      ) : (
+        <div className="bzContentForm">
+
+          <form className={"form "+(tab==="hero"?"adminHeroGrid":"")} onSubmit={(e) => save(e, "brand", brand)}>
+            {tab==="story"&&<div className="bzStudioWide bzBrandMediaRow">
+              <ImageUrlField label="Story image URL" value={brand.homepage?.templatePhoto?.story?.startsWith("data:")?"":brand.homepage?.templatePhoto?.story||""}
+                onBusy={setSlideBusy} disabled={slideBusy} onError={a.setMessage}
+                onChange={story=>setBrand(old=>({...old,homepage:{...old.homepage,templatePhoto:{...old.homepage?.templatePhoto,story}}}))}/>
+              {brand.homepage?.templatePhoto?.story&&<><img className="mediaPreview" src={brand.homepage.templatePhoto.story} alt="Story image preview"/>
+                <button type="button" className="secondary" disabled={slideBusy} onClick={()=>setBrand(old=>({...old,homepage:{...old.homepage,templatePhoto:{...old.homepage.templatePhoto,story:""}}}))}>Remove story image</button></>}
+            </div>}
             <HomeFields
               tab={tab}
               home={brand.homepage || {}}
@@ -137,12 +154,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
             />
             {tab === "hero" && (
               <>
-                <ImageField
-                  label="Store banner"
-                  value={brand.banner}
-                  onChange={(v) => patchBrand("banner", v)}
-                  error={a.setMessage}
-                />
+                <div className="bzStudioWide bzBrandMediaRow"><ImageUrlField label="Store banner URL" value={brand.banner?.startsWith("data:")?"":brand.banner} onChange={v=>patchBrand("banner",v)} onError={a.setMessage} onBusy={setSlideBusy} disabled={slideBusy}/>{brand.banner&&<img className="mediaPreview" src={brand.banner} alt="Store banner preview"/>}</div>
                 <GalleryEditor
                   banners
                   photos={brand.bannerSlides || []}
@@ -163,7 +175,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               Save section
             </button>
           </form>
-        </section>
+        </div>)}/>
       ) : tab === "languages" ? (
         <StoreLanguages
           brand={brand}
@@ -201,8 +213,8 @@ export default function Settings({ tab, settings, reload, products = [] }) {
         </section>
       ) : tab === "shipping" ? (
         <>
-          <PostExToken settings={settings} />
-          <form onSubmit={(e) => save(e, "config", cfg)} className="form">
+          {!guided&&<PostExToken settings={settings}/>}
+          <form onSubmit={(e) => save(e, "config", cfg)} className="form adminCourierLayout">
             <section className="panel form">
               <h3>Shipping rate rules</h3>
               <p className="muted">
@@ -250,16 +262,16 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               ))}
             </section>
             <section className="panel form">
-              <h3>Courier providers</h3>
+              <h3>Courier providers</h3>{settings.region&&<p>Business region: {settings.region.businessCountryName} · Courier availability managed by Executive.</p>}{allowed?.filter(c=>c.id!=="custom"&&!cfg.couriers.some(x=>regionalCourierId(x.name)===c.id)).map(c=><button key={c.id} type="button" className="secondary" onClick={()=>patch("couriers",[...cfg.couriers,{name:c.name,enabled:false,pickupCode:"",notes:"",apiUrl:""}])}>+ {c.name}</button>)}
               <Select
                 label="Default shipper"
                 values={cfg.couriers
-                  .filter((x) => x.enabled)
+                  .filter((x) => x.enabled&&canCourier(x.name))
                   .map((x) => x.name)}
                 value={cfg.defaultShipper}
                 onChange={(e) => patch("defaultShipper", e.target.value)}
               />
-              {cfg.couriers.map((c, i) => (
+              {cfg.couriers.map((c, i) => canCourier(c.name)&&(
                 <fieldset key={i}>
                   <legend>{c.name}</legend>
                   <label className="check">
@@ -274,16 +286,16 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                           ...cfg,
                           couriers,
                           defaultShipper: couriers.some(
-                            (x) => x.name === cfg.defaultShipper && x.enabled,
+                            (x) => x.name === cfg.defaultShipper && x.enabled&&canCourier(x.name),
                           )
                             ? cfg.defaultShipper
-                            : couriers.find((x) => x.enabled)?.name || "",
+                            : couriers.find((x) => x.enabled&&canCourier(x.name))?.name || "",
                         });
                       }}
                     />
                     Enable {c.name}
                   </label>
-                  <Field
+                  {(!guided||c.enabled)&&<><Field
                     label="Pickup address code"
                     value={c.pickupCode}
                     onChange={(e) =>
@@ -306,10 +318,10 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                     onChange={(e) =>
                       row("couriers", i, "notes", e.target.value)
                     }
-                  />
+                  /></>}
                 </fieldset>
               ))}
-              <div className="actions">
+              {canCourier("custom")&&<div className="actions">
                 <Field
                   label="Custom courier name"
                   value={custom}
@@ -322,7 +334,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                 >
                   Add courier
                 </button>
-              </div>
+              </div>}
             </section>
             <section className="panel form">
               <h3>WhatsApp confirmation</h3>
@@ -358,14 +370,15 @@ export default function Settings({ tab, settings, reload, products = [] }) {
               Save shipping &amp; couriers
             </button>
           </form>
+          {guided&&<PostExToken settings={settings} guided selected={cfg.couriers.filter(c=>c.enabled&&canCourier(c.name)).map(c=>c.name)}/>}
         </>
       ) : (
         <section className="panel">
           <h3>Payment methods</h3>
-          <form className="form" onSubmit={(e) => save(e, "config", cfg)}>
+          <form className="form adminPaymentGrid" onSubmit={(e) => save(e, "config", cfg)}>
             {cfg.payments.map((p, i) => (
               <fieldset key={i}>
-                <legend>{p.name}</legend>
+                <legend><PaymentIdentity adapterId={p.adapterId||p.kind} label={p.name}/></legend>{(!guided||p.enabled)&&<><label>Payment type<select value={p.kind} onChange={e=>row("payments",i,"kind",e.target.value)}><option value="online">Manual / QR / wallet</option><option value="card">Hosted HTTPS checkout</option><option value="cod">Cash on delivery</option></select></label><label>Checkout experience<select value={p.kind==="card"?"hosted":p.kind==="cod"?"cod":"manual"} onChange={e=>row("payments",i,"kind",e.target.value==="hosted"?"card":"online")} disabled={p.kind==="cod"}>{p.kind==="cod"?<option value="cod">Cash on delivery — no online checkout</option>:<><option value="manual">On-store payment instructions / QR</option><option value="hosted">Provider hosted page</option><option value="embedded" disabled>Embedded — configure an API gateway</option></>}</select></label><button type="button" className="remove" disabled={cfg.payments.length<=1} onClick={()=>patch("payments",cfg.payments.filter((_,j)=>i!==j))}>Remove payment method</button></>}
                 <label className="check">
                   <input
                     type="checkbox"
@@ -376,13 +389,13 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                   />
                   Enable {p.name}
                 </label>
-                <Field
+                {(!guided||p.enabled)&&<><Field
                   label="Display name"
                   value={p.name}
                   required
                   onChange={(e) => row("payments", i, "name", e.target.value)}
                 />
-                <Field
+                {(!guided||p.kind!=="cod")&&<><Field
                   label="Payment instructions / account details"
                   value={p.details}
                   onChange={(e) =>
@@ -411,7 +424,7 @@ export default function Settings({ tab, settings, reload, products = [] }) {
                     type="url"
                     onChange={(e) => row("payments", i, "qr", e.target.value)}
                   />
-                )}
+                )}</>}</>}
               </fieldset>
             ))}
             <div className="actions">

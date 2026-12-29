@@ -1,0 +1,6 @@
+// Browser-local recovery snapshots, isolated per environment and store.
+export const recoveryKey=slug=>"buildzy.design.recovery."+location.origin+"."+slug;
+export function readRecovery(slug){try{const x=JSON.parse(localStorage.getItem(recoveryKey(slug))||"{}");return {draft:x.draft||null,versions:Array.isArray(x.versions)?x.versions.slice(0,10):[],library:Array.isArray(x.library)?x.library.slice(0,20):[]};}catch{return {draft:null,versions:[],library:[]};}}
+export function writeRecovery(slug,change){const next=change(readRecovery(slug));localStorage.setItem(recoveryKey(slug),JSON.stringify(next));return next;}
+export function duplicateSection(design,id,newId,page){const old=design.blocks[id];if(!old)return design;const studio={...design.studio};if(studio[id])studio[newId]=structuredClone(studio[id]);const content=(old.content||[]).map(v=>{const nextId="element-"+crypto.randomUUID();if(studio[v.id])studio[nextId]=structuredClone(studio[v.id]);return {...v,id:nextId};});return {...design,studio,blocks:{...design.blocks,[newId]:{...structuredClone(old),title:(old.title+" copy").slice(0,100),page:page??old.page,content}},order:[...design.order,newId]};}
+export function moveSection(order,from,to){if(from===to||!order.includes(from)||!order.includes(to))return order;const next=order.filter(id=>id!==from);next.splice(order.indexOf(to),0,from);return next;}

@@ -1,3 +1,4 @@
+import {optimizeDesignImage} from "./designImage";
 import React, { useEffect, useRef, useState } from "react";
 import { Field, Message } from "./ui";
 
@@ -46,39 +47,8 @@ function loadImage(source) {
     img.src = source;
   });
 }
-async function uploadedPhoto(file) {
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 16 * 1024 * 1024
-  )
-    throw Error("Choose a PNG, JPEG or WebP photo up to 16 MB.");
-  const tmp = URL.createObjectURL(file);
-  try {
-    const img = await loadImage(tmp);
-    // Keep smaller originals intact, and resize larger camera photos for portable store exports.
-    if (file.size <= 1024 * 1024)
-      return await new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(r.result);
-        r.onerror = () => reject(Error("Could not read the image."));
-        r.readAsDataURL(file);
-      });
-    const scale = Math.min(1, 1440 / Math.max(img.width, img.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.width * scale));
-    canvas.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.85, 0.7, 0.55, 0.4]) {
-      const out = canvas.toDataURL("image/webp", quality);
-      if (out.length <= 1398104) return out;
-    }
-    throw Error("Please select a smaller photo.");
-  } finally {
-    URL.revokeObjectURL(tmp);
-  }
-}
-export function CoverPhoto({ value = "", onChange, onBusy }) {
+async function uploadedPhoto(file){return optimizeDesignImage(file);}
+export function CoverPhoto({ value = "", onChange, onBusy, persist }) {
   const [message, say] = useState(""),
     [working, busy] = useState(false);
   const input = useRef(null),
@@ -136,7 +106,8 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
     say("");
     input.current?.setCustomValidity("Reading photo…");
     try {
-      const image = await uploadedPhoto(file);
+      const optimized = await uploadedPhoto(file);
+      const image = persist ? await persist(optimized,file.name) : optimized;
       if (id === job.current) {
         onChange(image);
         input.current?.setCustomValidity("");
@@ -154,8 +125,9 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
     }
   }
   return (
-    <fieldset>
+    <fieldset className="coverPhotoLayout">
       <legend>Cover photo</legend>
+      <style>{`.coverPhotoLayout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;min-width:0}.coverPhotoLayout>*{min-width:0}.coverPhotoLayout .coverPhotoPreview{grid-column:1;grid-row:2;max-width:100%;width:100%;height:160px;object-fit:contain;align-self:start}.coverPhotoLayout .coverPhotoRemove{grid-column:3;grid-row:1;justify-self:end;margin-right:4px;width:auto}.coverPhotoLayout .coverPhotoMessage{grid-column:1/-1}@media(max-width:680px){.coverPhotoLayout{grid-template-columns:minmax(0,1fr)}.coverPhotoLayout .coverPhotoPreview,.coverPhotoLayout .coverPhotoRemove{grid-column:1;grid-row:auto}.coverPhotoLayout .coverPhotoRemove{justify-self:start}}`}</style>
       <label>
         Product image URL (HTTPS)
         <input
@@ -182,7 +154,7 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
       />
       {src && (
         <img
-          className="mediaPreview"
+          className="mediaPreview coverPhotoPreview"
           src={src}
           alt="Cover photo preview"
           referrerPolicy="no-referrer"
@@ -191,7 +163,7 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
       {value && (
         <button
           type="button"
-          className="remove"
+          className="remove coverPhotoRemove"
           onClick={() => {
             job.current++;
             busy(false);
@@ -202,11 +174,11 @@ export function CoverPhoto({ value = "", onChange, onBusy }) {
           Remove cover photo
         </button>
       )}
-      <Message text={working ? "Preparing photo…" : message} />
+      <div className="coverPhotoMessage"><Message text={working ? "Preparing photo…" : message} /></div>
     </fieldset>
   );
 }
-export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
+export function GalleryEditor({ photos, onChange, onBusy, banners = false, persist }) {
   const [url, setUrl] = useState(""),
     [message, say] = useState(""),
     [working, busy] = useState(false);
@@ -241,7 +213,7 @@ export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
         {banners ? "Banner slider images" : "Gallery photos"} ({photos.length}
         /8)
       </legend>
-      <Field
+      <div className={"bzGalleryControls"+(banners?" bzBannerSlideControls":"")}><Field
         label={banners ? "Upload banner slides" : "Upload gallery photos"}
         type="file"
         multiple
@@ -253,7 +225,7 @@ export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
             say("Choose up to eight photos in total.");
             return;
           }
-          if (files.length) add(() => Promise.all(files.map(uploadedPhoto)));
+          if (files.length) add(async()=>{const result=[];for(const file of files){const optimized=await uploadedPhoto(file);result.push(persist?await persist(optimized,file.name):optimized);}return result;});
         }}
       />
       <Field
@@ -275,8 +247,8 @@ export function GalleryEditor({ photos, onChange, onBusy, banners = false }) {
           })
         }
       >
-        {banners ? "Add banner slide URL" : "Add URL to gallery"}
-      </button>
+        {banners ? "Add banner slide" : "Add URL to gallery"}
+      </button></div>
       <Message text={working ? "Preparing gallery…" : message} />
       <div className="galleryEdit">
         {photos.map((src, i) => (

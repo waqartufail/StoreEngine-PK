@@ -1,3 +1,5 @@
+import {editPlanCatalog,availablePlanNames} from "../../checkout-service/planCatalog.mjs";
+import {readDesign} from "../src/storeDesign.js";
 import {merchantDomain,executiveDomain} from "../../checkout-service/domainAddon.mjs";
 import {newExecutive,addExecutive,executiveEmails} from "./executives";
 import {builtInPlans, planExpiry, planPrices} from "../src/planTerms";
@@ -74,10 +76,10 @@ function product(s, state, id, b, method, query) {
       b.netQuantity <= 0 ||
       b.netQuantity > 10000000 ||
       Number(b.netQuantity.toFixed(3)) !== b.netQuantity ||
-      !["g", "ml"].includes(b.netUnit)
+      !["g", "ml", "pcs"].includes(b.netUnit) || (b.netUnit === "pcs" && !Number.isSafeInteger(b.netQuantity))
     )
       fail(
-        "Enter a positive net quantity in grams or millilitres, with up to three decimal places.",
+        "Enter a positive net quantity: grams or millilitres (up to three decimals), or whole pieces.",
       );
   } else if (b.netUnit)
     fail("Enter the net quantity or leave the product size blank.");
@@ -117,18 +119,7 @@ export function executiveRoute(state, [,section,arg], method, b) {
     }
     return planPrices(state);
   }
-  if (section === "plans") {
-    if (method === "PUT") {
-      const name = typeof b.name === "string" ? b.name.trim() : "";
-      if (!name || name.length > 60 || builtInPlans.some(p=>p.toLowerCase()===name.toLowerCase()) || !Number.isInteger(b.days) || b.days < 1 || b.days > 3650)
-        fail("Choose a unique custom name and a duration from 1 to 3650 days.");
-      const rows = state.customPlans ??= [];
-      const existing = rows.find(p=>p.name.toLowerCase()===name.toLowerCase());
-      if (existing) existing.days = b.days;
-      else rows.push({name,days:b.days});
-    }
-    return state.customPlans || [];
-  }
+  if (section === "plans") return editPlanCatalog(state,method,b,builtInPlans);
     if (section === "google") {
       if(method==="PUT"){
         const value=b.clientId?.trim();
@@ -158,6 +149,7 @@ export function executiveRoute(state, [,section,arg], method, b) {
       if (b.action === "Set plan" && s.status !== "Active") fail("Activate this store first.");
       s.status = "Active";
       s.plan = b.plan;
+      if(!availablePlanNames(state).includes(b.plan))fail("Choose an available plan.");
       s.expiresAt = planExpiry(b.plan,state.customPlans);
     } else if (["Deactivate", "Reject"].includes(b.action))
       s.status = b.action === "Deactivate" ? "Inactive" : "Rejected";
@@ -271,6 +263,8 @@ export function route(state, parts, query, method, b, authorizedShop) {
         )
       )
         fail("Enter a name and HTTPS URL for each social link.");
+      const homepage=b.homepage??s.brand.homepage;
+      if(homepage?.layout!==undefined){if(typeof homepage.layout!=="string"||homepage.layout.length>48000)fail("Store layout exceeds 48,000 characters.");let layout;try{layout=JSON.parse(homepage.layout||"{}");}catch{fail("Invalid store layout.");}if(!layout||typeof layout!=="object"||Array.isArray(layout))fail("Invalid store layout.");if(Object.hasOwn(layout,"studio")||Object.hasOwn(layout,"pages")||Object.hasOwn(layout,"journey")){const normalized=readDesign(homepage.layout);layout.pages=normalized.pages;layout.blocks=normalized.blocks;layout.studio=normalized.studio;layout.journey=normalized.journey;homepage.layout=JSON.stringify(layout);}}
       const video = b.promoVideo ?? s.brand.promoVideo ?? "";
       if (
         video &&
@@ -287,7 +281,7 @@ export function route(state, parts, query, method, b, authorizedShop) {
         browserTitle: b.browserTitle,
         slug: s.slug,
         banner: b.banner,
-        homepage: b.homepage ?? s.brand.homepage,
+        homepage,
         bannerSlides: b.bannerSlides ?? s.brand.bannerSlides ?? [],
         languages: b.languages ?? s.brand.languages,
         socialLinks: links,

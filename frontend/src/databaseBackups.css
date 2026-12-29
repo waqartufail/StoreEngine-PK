@@ -1,0 +1,13 @@
+/* Long archive names, action text and native selects must fit narrow devices. */
+.bzBackupWorkspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bzBackupWorkspace :is(section, div, label, fieldset, input, select, textarea, button) {
+  min-width: 0;
+  max-width: 100%;
+}
+.bzBackupWorkspace button { white-space: normal; }
+@media (max-width: 480px) {
+  .bzBackupWorkspace .bzAdvancedFields { grid-template-columns: minmax(0, 1fr); }
+}

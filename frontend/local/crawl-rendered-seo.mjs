@@ -1,0 +1,18 @@
+import {chromium} from "playwright-core";
+import assert from "node:assert/strict";
+import {writeFile} from "node:fs/promises";
+const origin="https://storeengine-dev-web.pages.dev";
+const root=new URL(process.env.BUILDZY_TEST_URL||origin);
+const slug=process.env.BUILDZY_TEST_STORE||"";
+assert(root.protocol==="https:"&&!root.username&&!root.password,"HTTPS storefront required");
+assert(root.origin===origin||root.origin==="https://buildzytest.runs-at.dev","Use the approved DEV storefront");
+if(root.origin===origin){assert(/^[a-z0-9-]{1,100}$/.test(slug),"Set the DEV store slug");root.searchParams.set("store",slug);}
+const limit=Math.min(200,Math.max(1,Number(process.env.BUILDZY_CRAWL_LIMIT)||50));
+const browser=await chromium.launch({headless:true,args:["--no-sandbox"],executablePath:process.env.CHROMIUM_PATH||undefined});
+const queue=[],queued=new Set(),rows=[];const allowedOrigins=new Set([root.origin]);
+if(root.origin===origin)allowedOrigins.add("https://buildzytest.runs-at.dev");
+function add(raw,from=root.href){try{const u=new URL(raw,from);u.hash="";if(!allowedOrigins.has(u.origin)||u.username||u.password||u.protocol!=="https:")return;if(u.origin===origin&&u.searchParams.get("store")!==slug)return;if(/^\/(?:api|admin|owner|executive|assets)(?:[/.]|$)/.test(u.pathname)||["order","wishlist","checkout","account"].some(k=>u.searchParams.has(k)))return;if(!queued.has(u.href)&&queued.size<2000){queued.add(u.href);queue.push(u.href);}}catch{}}
+add(root.href);
+try{const context=await browser.newContext({serviceWorkers:"block",acceptDownloads:false});await context.route("**/*",async route=>{const req=route.request(),u=new URL(req.url());if(req.method()!=="GET"&&req.method()!=="HEAD")return route.abort();if(req.isNavigationRequest()&&!allowedOrigins.has(u.origin))return route.abort();if(["image","media","font"].includes(req.resourceType()))return route.abort();if(!allowedOrigins.has(u.origin)&&!["script","stylesheet"].includes(req.resourceType()))return route.abort();return route.continue();});
+while(queue.length&&rows.length<limit){const url=queue.shift(),page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message.slice(0,300)));let response;try{response=await page.goto(url,{waitUntil:"domcontentloaded",timeout:20000});const status=response?.status()||0;let rendered=false,links=[];if(status>=200&&status<300){try{await page.locator(".bzUniversalStore .top").waitFor({timeout:15000});rendered=true;let prior=-1,stable=0;for(let i=0;i<12&&stable<3;i++){const count=await page.evaluate(()=>{window.scrollTo(0,document.body.scrollHeight);return document.querySelectorAll("a[href]").length;});stable=count===prior?stable+1:0;prior=count;await page.waitForTimeout(350);}links=await page.locator("a[href]").evaluateAll(nodes=>nodes.map(n=>n.href));for(const link of links)add(link,page.url());}catch(e){errors.push("Rendering incomplete: "+e.message.slice(0,180));}}rows.push({url,finalUrl:page.url(),status,rendered,discoveredLinks:links.length,errors});}catch(e){rows.push({url,status:null,rendered:false,discoveredLinks:0,errors:[e.message.slice(0,300)]});}finally{await page.close();}console.log(JSON.stringify(rows.at(-1)));}await context.close();}finally{await browser.close();}
+const report={generatedAt:new Date().toISOString(),root:root.href,scanned:rows.length,remaining:queue.length,rows};await writeFile("rendered-seo-report.json",JSON.stringify(report,null,2));assert(rows[0]?.rendered,"Home page did not render");assert(!rows.some(r=>r.status===null||r.status>=400||!r.rendered),"Some storefront links failed or could not render; inspect report");

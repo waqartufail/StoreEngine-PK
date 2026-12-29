@@ -1,0 +1,87 @@
+name: Buildzy authenticate SQL archive
+run-name: Verify ${{ inputs.environment }} archive ${{ inputs.artifact_id }} ${{ inputs.digest }}
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [dev, qa, production]
+        required: true
+      artifact_id:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && vars.BUILDZY_FULL_BACKUPS_ENABLED == 'true'
+    environment: backup-${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Download and authenticate artifact ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          EXPECTED_DIGEST: ${{ inputs.digest }}
+          BACKUP_ENV: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir verify-archive
+          python3 - <<'PY'
+          import os,re
+          assert re.fullmatch(r"[1-9][0-9]{0,15}", os.environ["ARTIFACT_ID"])
+          assert re.fullmatch(r"sha256:[a-f0-9]{64}", os.environ["EXPECTED_DIGEST"])
+          assert os.environ["BACKUP_ENV"] in ("dev","qa","production")
+          PY
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT_ID" > verify-archive/meta.json
+          python3 - <<'PY'
+          import json,os
+          a=json.load(open("verify-archive/meta.json"))
+          assert str(a["id"])==os.environ["ARTIFACT_ID"] and not a["expired"]
+          assert a["digest"]==os.environ["EXPECTED_DIGEST"]
+          assert a["name"]=="encrypted-d1-"+os.environ["BACKUP_ENV"]+"-"+str(a["workflow_run"]["id"])
+          PY
+          RUN_ID="$(python3 -c 'import json; print(int(json.load(open("verify-archive/meta.json"))["workflow_run"]["id"]))')"
+          gh api "repos/$REPO/actions/runs/$RUN_ID" > verify-archive/run.json
+          python3 - <<'PY'
+          import json,os
+          r=json.load(open("verify-archive/run.json"))
+          assert r["path"]==".github/workflows/d1-encrypted-backups.yml" and r["conclusion"]=="success" and r["repository"]["full_name"]==os.environ["REPO"]
+          PY
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT_ID/zip" > verify-archive/archive.zip
+          python3 - <<'PY'
+          import hashlib,os,zipfile,shutil
+          with open("verify-archive/archive.zip","rb") as f:
+              assert "sha256:"+hashlib.file_digest(f,"sha256").hexdigest()==os.environ["EXPECTED_DIGEST"]
+          with zipfile.ZipFile("verify-archive/archive.zip") as z:
+              files=[x for x in z.infolist() if not x.is_dir()]
+              assert len(files)==1 and files[0].filename.endswith(".enc") and files[0].file_size<=4*1024**3
+              with z.open(files[0]) as src, open("verify-archive/input.enc","xb") as dst:
+                  shutil.copyfileobj(src,dst)
+          PY
+      - name: Authenticate encrypted SQL without restoring
+        env:
+          BACKUP_ENV: ${{ inputs.environment }}
+          D1_ARCHIVE_SECRET: ${{ secrets.D1_ARCHIVE_SECRET }}
+        run: node cloudflare/d1-disaster-recovery.mjs verify "$BACKUP_ENV" verify-archive/input.enc
+      - name: Restore authenticated archive into isolated local database
+        env:
+          BACKUP_ENV: ${{ inputs.environment }}
+          D1_ARCHIVE_SECRET: ${{ secrets.D1_ARCHIVE_SECRET }}
+        run: node cloudflare/d1-disaster-recovery.mjs drill "$BACKUP_ENV" verify-archive/input.enc
+      - name: Clean temporary files
+        if: always()
+        run: rm -rf verify-archive

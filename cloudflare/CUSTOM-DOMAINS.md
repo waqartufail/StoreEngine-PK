@@ -1,23 +1,17 @@
-# Custom Domain add-on (one-time license)
- 
-This release supports one customer subdomain per active store. The entitlement is independent of plan fees and remains after a hostname is disconnected. A normal active store plan is still required. Payments use existing platform methods and Executive manual reconciliation. All environments use configured payment methods; new purchases fail closed until infrastructure configuration exists. Automated tests use an isolated fake backend, not a runtime payment method.
+# Optional custom domains — Cloudflare Pages
+Default registration, subscription and storefront URLs remain unchanged. No Buildzy-owned purchased domain is required.
 
-## Infrastructure setup (not provisioned by this commit)
-1. Purchase/control a platform DNS zone, enable Cloudflare for SaaS, and configure a proxied fallback origin and customer CNAME target. Follow the official Worker-as-origin guide: https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/advanced-settings/worker-as-origin/
-2. Assign the appropriate environment API Worker as the fallback route. Use separate hostnames/zones and D1 databases for DEV/QA/MAIN. Ensure no platform-admin host is routed as a customer storefront.
-3. Set these Worker bindings/vars in the environment-specific Wrangler config (no real credentials in Git):
-   - CUSTOM_DOMAIN_API_HOST: the canonical workers.dev API hostname (host only)
-   - CUSTOM_DOMAIN_TARGET: the SaaS customer CNAME target (host only)
-   - CUSTOM_DOMAIN_ZONE_ID: the Cloudflare SaaS zone ID
-   - CUSTOM_DOMAIN_TEMPLATE_URL: fixed HTTPS URL ending in /domain-storefront.html from this environment's Pages build
-   - CUSTOM_DOMAIN_TOKEN: secret, a least-privilege zone-scoped API token with custom hostname read permission. Set via Wrangler secret or dashboard; never put it in a vars block.
-4. Executive publishes a positive one-time fee and configures payment methods. Merchant submits reference; Executive verifies actual payment before approval. Historical simulated pending requests must be rejected; existing records are retained for review.
-5. Merchant enters www/shop subdomain; system reserves it and creates a random TXT challenge. Merchant adds DNS-only CNAME and TXT records as shown. Executive manually creates a Cloudflare custom hostname in the correct zone. Wait for hostname and SSL to become active. Executive selects Verify DNS & SSL, activate. The Worker checks TXT, CNAME and Cloudflare status using the read-only API before routing the domain.
-6. Test HTTPS, cross-store requests, Admin/Executive URL denial, product details, checkout, stock updates, and domain disconnect. Remove disconnected custom hostnames separately in Cloudflare. No automatic creation/deletion of Cloudflare hostname resources in this release. Root/apex domains and proxied customer CNAMEs are not supported in this first version. DNS/SSL can change after verification; the initial activation check is not continuous monitoring.
+## One-time platform setup
+For each DEV, QA and MAIN API Worker, configure CUSTOM_DOMAIN_ACCOUNT_ID (Cloudflare account ID) and CUSTOM_DOMAIN_TOKEN (secret, account Pages Write permission). Existing PAGES_ORIGIN identifies the environment Pages project; it must be the canonical https://<project>.pages.dev URL. Never commit the token. Bind Pages API service to the corresponding environment Worker. Configure Pages Functions to fail closed (not fail open), and deploy all-route hostname middleware before allowing merchant hostname registration. Verify every portal and API route on a customer hostname is denied except the store-specific storefront allowlist. Pages invocation quotas and custom-domain limits apply. Do not enable purchases until the end-to-end checks pass.
 
-Customer-host requests are bound to an approved active store and a small public API allowlist. The storefront bundle is public browser code only, no Admin/Executive entry points, credentials, or DB access. Repository source is currently public; making it private and reviewing export/supply-chain protections is separate work.
+## Merchant flow
+1. Register and use normal Buildzy store URL; no domain required.
+2. Purchase a subdomain's parent domain independently; pay optional one-time Buildzy entitlement fee and await Executive approval.
+3. Enter www/shop hostname; add ownership TXT. Click Connect domain to register the hostname in Pages. Set DNS-only CNAME to the environment Pages hostname. Retry Connect until Pages status is active and CNAME is verified.
+4. Primary link switches only after verification. Default Buildzy query/path links redirect with product/category/order query parameters preserved. Previous active hostname remains primary during replacement. After successful replacement, prior verified hostname redirects while its DNS and Pages registration remain intact. Retired history is retained even after cleanup. No automatic registrar updates or apex support.
+5. Saved store data changes appear via the same connected storefront; platform bundle updates use normal Pages deployments. Store data and IDs are not migrated.
 
-Cloudflare docs: https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/domain-support/hostname-validation/
+## Verification and operations
+Before production, test hostname registration, DNS, TLS, anonymous checkout, gift card, product detail redirects, tenant isolation, deactivated stores, failure modes, prior domain replacement, cleanup, and disconnect. Customer authentication may require Firebase authorized domains and additional auth testing. Executive can disconnect; Pages domain cleanup is manual. Remove obsolete custom domains in the correct Pages project, not the entire project. Historical DNS ownership is not continuously monitored; disconnect/clean up lost domains promptly. Existing SaaS-hosted domains require explicit migration review; no silent migration.
 
-## Changing a merchant hostname
-Admin selects Update domain name and confirms the replacement. The old hostname stops routing immediately; the paid license and canonical platform store URL remain unchanged. A new request ID and ownership TXT token are created. Executive must complete the DNS/SSL checklist and run Check DNS & SSL readiness before the activation button is enabled. Activation checks external DNS and Cloudflare again. Remove retired custom hostnames from the correct Cloudflare zone, address obsolete merchant DNS records and confirm cleanup in Executive. Retired hostnames cannot be reserved until cleanup is acknowledged. Cleanup acknowledgement is manual, not an API deletion. Never remove the active platform zone merely to clean up one merchant hostname.
+Official documentation: https://developers.cloudflare.com/pages/configuration/custom-domains/ and https://developers.cloudflare.com/api/resources/pages/subresources/projects/subresources/domains/

@@ -105,7 +105,7 @@ With Firebase Email/Password enabled, perform a staged test before taking old Co
 - Existing Executive Google sign-in: **must use a frontend pointed at the new Worker to test**. A separate temporary Pages branch or copy of the portal is safer than replacing your live `central-config.js` prematurely.
 - Executive Firebase password sign-in (if needed): matching Firebase user exists and email is verified.
 - Existing merchant Admin Firebase sign-in: create Firebase account with exactly the imported merchant's email, verify email, and confirm correct products, orders and stock.
-- New merchant registration → Firebase verification email → Pending → Executive approval → merchant login.
+- Eligible new merchant registration starts a 14-day Trial with no approval step. Production merchants verify their Firebase email and start the trial on their first verified sign-in; DEV and QA can start it immediately when their existing verification waiver applies. Existing pending or rejected registrations stay under Executive review.
 - One small **real** checkout → confirm matching Order ID, stock decreases exactly once. Keep a record/backup to reconcile any test order.
 - Password reset: **Forgot password? Send reset email** should send the Firebase reset link to a registered email.
 

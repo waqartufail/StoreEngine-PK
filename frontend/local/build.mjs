@@ -1,3 +1,17 @@
+import "../tests/manualSectionScope.mjs";
+import "../tests/devProductCertificate.mjs";
+import "../tests/certificatePdf.mjs";
+import "../tests/certificateDocument.mjs";
+import "../tests/certificateLocales.mjs";
+import "../tests/manualChecklistLocale.mjs";
+import "../tests/manualLearningProgress.mjs";
+import "../tests/providerGuideProgress.mjs";
+import "../tests/manualProgressPersistence.mjs";
+import "../tests/manualCertificationCoverage.mjs";
+import {assertManualCertificationInventory} from "../src/manualCertificationCoverage.mjs";
+import {publishPaymentCertificateLogos} from "./paymentCertificateLogoAssets.mjs";
+import {publishCertificateArtwork} from "./certificateAssets.mjs";
+import {buildMobileAssets} from "./mobileAssets.mjs";
 import { build } from "esbuild";
 import { writeFile, mkdir, copyFile, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -24,7 +38,7 @@ async function page(entry, role, extra = "", template = "") {
     .text.replace(/<\/script/gi, "<\\/script");
   const css = output.outputFiles.find((f) => f.path.endsWith(".css")).text;
   return (
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (role==="owner" ? "Store Engine" : role==="admin" ? "E-Com Store Engine" : "Store") + '</title><style>' +
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + (role==="owner" ? "Buildzy · Executive" : role==="admin" ? "Buildzy · Admin" : "Store") + '</title><style>' +
     css +
     '</style></head><body><div id="root"></div><noscript>Enable JavaScript to open the store.</noscript>' +
     extra +
@@ -34,6 +48,11 @@ async function page(entry, role, extra = "", template = "") {
   );
 }
 const root = new URL("../../", import.meta.url);
+const manualInventory=assertManualCertificationInventory();
+console.log("CERT-09-A: "+manualInventory.screens+" screen mappings, "+manualInventory.certificates+" certificate mappings; unresolved guide coverage: "+manualInventory.missingProviderGuides.join(", "));
+await publishCertificateArtwork(fileURLToPath(new URL("frontend/public/certificate-art/",root)),[fileURLToPath(new URL("github-pages/certificate-art/",root)),fileURLToPath(new URL("certificate-art/",root))]);
+await publishPaymentCertificateLogos(fileURLToPath(new URL("frontend/public/certificate-logos/payments/",root)),[fileURLToPath(new URL("github-pages/certificate-logos/payments/",root)),fileURLToPath(new URL("certificate-logos/payments/",root))]);
+const release = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "local";
 // Keep user-specific hosted service URLs and OAuth client IDs when rebuilding
 // generated HTML. The template config is only a default for fresh installs.
 const savedRootConfig = await readFile(new URL("central-config.js", root), "utf8").catch(() => null);
@@ -47,6 +66,7 @@ const blank = await page(
 );
 const landing = await page("local/shared-entry.js", "store");
 await mkdir(new URL("github-pages/", root), { recursive: true });
+for(const path of ["github-pages/password-reset.html","password-reset.html"])await copyFile(new URL("frontend/public/password-reset.html",root),new URL(path,root));
 await writeFile(new URL("github-pages/index.html", root), landing);
 // Customer-only bundle, without merchant or executive entry points.
 await writeFile(new URL("github-pages/domain-storefront.html", root), blank);
@@ -101,6 +121,10 @@ for (const file of ["index.html", "admin.html","executive.html"]) {
     ),
   );
 }
+await buildMobileAssets(root);
+await mkdir(new URL("github-pages/developer-sdk/",root),{recursive:true});
+for(const file of ["buildzy.mjs","buildzy.py","README.md"])await copyFile(new URL("developer-sdk/"+file,root),new URL("github-pages/developer-sdk/"+file,root));
+await writeFile(new URL("github-pages/buildzy-release.json",root),JSON.stringify({commit:release})+"\n");
 // The full-source repository can itself be the Pages publishing root.
 for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {
   await copyFile(new URL("github-pages/"+file,root),new URL(file,root));
@@ -136,3 +160,6 @@ if (process.env.NW_REBUILD_NODE_SERVICE === "1") {
     );
   }
 }
+
+// GitHub CI installs Chromium before the frontend build. Do not require browsers on Cloudflare build hosts.
+if(process.env.GITHUB_ACTIONS==="true"&&process.env.CI==="true")await import("../tests/certificatePdfBrowser.mjs");

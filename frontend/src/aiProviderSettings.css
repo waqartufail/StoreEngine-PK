@@ -1,0 +1,35 @@
+.bzAIProviderList {
+  display: grid;
+  gap: .65rem;
+  padding: 0;
+  margin: .75rem 0 1.25rem;
+  list-style: none;
+}
+.bzAIProviderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: .75rem 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: .75rem;
+}
+.bzAIProviderDetails {
+  display: grid;
+  gap: .22rem;
+  flex: 1 1 18rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bzAIProviderMeta { font-size: .9em; }
+.bzAIProviderDetails code { width: fit-content; max-width: 100%; }
+.bzAIProviderDetails p { margin: .2rem 0 0; }
+.bzAIProviderRow > .bzAIProviderTest {
+  flex: 0 1 15rem;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0 0 0 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

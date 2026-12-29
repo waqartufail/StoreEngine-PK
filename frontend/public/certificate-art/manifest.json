@@ -1,0 +1,422 @@
+{
+  "home": {
+    "file": "home.webp",
+    "sheet": 1,
+    "crop": [
+      33,
+      567,
+      505,
+      705
+    ],
+    "width": 472,
+    "height": 138,
+    "sha256": "83b67fb8453df065b984d4be64a62013044202fd9db40f7c1d13ae5c23bc8cac",
+    "gitBlobSha": "b86a4cadc5e5c2555df863148680e2faf5a8e263"
+  },
+  "products": {
+    "file": "products.webp",
+    "sheet": 1,
+    "crop": [
+      546,
+      567,
+      1023,
+      705
+    ],
+    "width": 477,
+    "height": 138,
+    "sha256": "78d3fd59e570b8ddd5dbfe718a955246deb3ca466bc0957b55d4d96fabc910e6",
+    "gitBlobSha": "937a1b4c2108a13c1ee94cf923fbb0f21f7e0bb0"
+  },
+  "sales": {
+    "file": "sales.webp",
+    "sheet": 1,
+    "crop": [
+      33,
+      1185,
+      505,
+      1362
+    ],
+    "width": 472,
+    "height": 177,
+    "sha256": "c5e6e0559ec31fe489ccb5552f3275c7e1bf3cff1930f878ded25d554f1649d8",
+    "gitBlobSha": "ac69407b5868d686b18c4bbd1b540a040838e1f1"
+  },
+  "design": {
+    "file": "design.webp",
+    "sheet": 1,
+    "crop": [
+      546,
+      1185,
+      1023,
+      1362
+    ],
+    "width": 477,
+    "height": 177,
+    "sha256": "8061b9848feeb6b2fdd52f78dd18628f5defed62ec24039bdc6bdb4a3c804f9b",
+    "gitBlobSha": "1cf331015249dca03f73bde888cc957a93e5a11d"
+  },
+  "seo": {
+    "file": "seo.webp",
+    "sheet": 2,
+    "crop": [
+      31,
+      428,
+      511,
+      589
+    ],
+    "width": 480,
+    "height": 161,
+    "sha256": "a503ee98ff63d2e7e59174d8b868c4eb1566caa4d864ff1890aecba2f6753fc9",
+    "gitBlobSha": "693a4a64a557dc2ddcbde36ddfacec7a6c459ade"
+  },
+  "marketing": {
+    "file": "marketing.webp",
+    "sheet": 2,
+    "crop": [
+      544,
+      428,
+      1025,
+      589
+    ],
+    "width": 481,
+    "height": 161,
+    "sha256": "a2c630cddda0d80729f360eb1a72f68ff7f869a10c1bfe0f1e4d003599e96326",
+    "gitBlobSha": "b71a99fde9fdd7cd8a04807433b593be393bae74"
+  },
+  "shipping": {
+    "file": "shipping.webp",
+    "sheet": 2,
+    "crop": [
+      31,
+      1165,
+      511,
+      1324
+    ],
+    "width": 480,
+    "height": 159,
+    "sha256": "782f0ad734762681b1f76e5c3b4fb4918b73efb8d758652788cbc77e68e1405e",
+    "gitBlobSha": "033cbe5bdc334fca107e5de2b46093d1b99a00e9"
+  },
+  "analytics": {
+    "file": "analytics.webp",
+    "sheet": 2,
+    "crop": [
+      544,
+      1165,
+      1025,
+      1324
+    ],
+    "width": 481,
+    "height": 159,
+    "sha256": "df38deb36749d548a38415b409b588b6260a49fdcb2d3b1efba78590e93a0a33",
+    "gitBlobSha": "7a8ad2ee2b7a2336994ed221fd129f92956fd546"
+  },
+  "domains": {
+    "file": "domains.webp",
+    "sheet": 3,
+    "crop": [
+      227,
+      456,
+      807,
+      620
+    ],
+    "width": 580,
+    "height": 164,
+    "sha256": "aec83012f8ae4870ca4a7fbea39e65f810d50e6d8867a22713ac27e9cb1a6ac9",
+    "gitBlobSha": "6bf9c38de30fe2073fbe5f1c523ab9975f65c532"
+  },
+  "developers": {
+    "file": "developers.webp",
+    "sheet": 3,
+    "crop": [
+      217,
+      1195,
+      807,
+      1364
+    ],
+    "width": 590,
+    "height": 169,
+    "sha256": "be020180b3d8a66e40c6dc439dc19b541d6f7d245d30ccb1393450d6245a2e96",
+    "gitBlobSha": "473f692fb7a2afb773a3db34ba62c07cff4cd87f"
+  },
+  "amazon": {
+    "file": "amazon.webp",
+    "sheet": 4,
+    "crop": [
+      45,
+      516,
+      497,
+      639
+    ],
+    "width": 452,
+    "height": 123,
+    "sha256": "e4ae683a5fb584965503cfb077ca38e164d232cabece69235ebe11c7ecf4f13b",
+    "gitBlobSha": "28ec1b0b35e741705934636c40806b374d825f61"
+  },
+  "tiktok": {
+    "file": "tiktok.webp",
+    "sheet": 4,
+    "crop": [
+      560,
+      516,
+      1006,
+      654
+    ],
+    "width": 446,
+    "height": 138,
+    "sha256": "f10e2529c83104c00257c8cfe8a088cbb309e4a1be7f67fb2e742785f0de7d42",
+    "gitBlobSha": "4129f3c30e9ff70252b0af2c2eb03a8968140393"
+  },
+  "facebook": {
+    "file": "facebook.webp",
+    "sheet": 4,
+    "crop": [
+      44,
+      1149,
+      499,
+      1284
+    ],
+    "width": 455,
+    "height": 135,
+    "sha256": "34163f4f2668a6b1cc4d1296f159b8043d5c6ba3d27e3422fe29e4d116a1b3d6",
+    "gitBlobSha": "dcde1fce9a5a2f497155b768437020ca713c8bdd"
+  },
+  "instagram": {
+    "file": "instagram.webp",
+    "sheet": 4,
+    "crop": [
+      556,
+      1149,
+      1011,
+      1296
+    ],
+    "width": 455,
+    "height": 147,
+    "sha256": "b9f0ee5cd705ec5ce920271b458b36a89d5bed17da208d69cefc7d68632ade36",
+    "gitBlobSha": "4bac18f9b4fdec0000e7063456a3c69a7a1f73f9"
+  },
+  "google": {
+    "file": "google.webp",
+    "sheet": 5,
+    "crop": [
+      773,
+      180,
+      1003,
+      381
+    ],
+    "width": 230,
+    "height": 201,
+    "sha256": "fb521f728744e92fe70827120d6af0c1cce2538894fedc30fbffdf172c535813",
+    "gitBlobSha": "a274774a3ee3366adffb6e573e88fabb173150c0"
+  },
+  "ebay": {
+    "file": "ebay.webp",
+    "sheet": 5,
+    "crop": [
+      774,
+      606,
+      1003,
+      859
+    ],
+    "width": 229,
+    "height": 253,
+    "sha256": "0dc4e0cfe6576494a8c30148861521c9f0b82ac619e9376f0c45c0f0f66e943e",
+    "gitBlobSha": "febd9b99d717281acd1a4df014f3641419d872bd"
+  },
+  "daraz": {
+    "file": "daraz.webp",
+    "sheet": 5,
+    "crop": [
+      769,
+      1104,
+      1003,
+      1340
+    ],
+    "width": 234,
+    "height": 236,
+    "sha256": "1ae43de31cde66d44bba5c89fe237e2c5b2522d5ac78ed86bed736dc6812535c",
+    "gitBlobSha": "b2980c453f7f22c513289f295b8c7ece89b5a9c0"
+  },
+  "safepay": {
+    "file": "safepay.webp",
+    "sheet": 6,
+    "crop": [
+      54,
+      553,
+      497,
+      682
+    ],
+    "width": 443,
+    "height": 129,
+    "sha256": "ab873efd61e505aff728ceec63db619626c78d821a4b5cdd3a16c87ae634d4b9",
+    "gitBlobSha": "9e9409d4cdfb50ffdc10951de4abe96767a7e115"
+  },
+  "jazzcash": {
+    "file": "jazzcash.webp",
+    "sheet": 6,
+    "crop": [
+      565,
+      553,
+      1009,
+      682
+    ],
+    "width": 444,
+    "height": 129,
+    "sha256": "fafbbb7ef6751d320253381f0bd0eeb41e8ead3fda077f89e923e71e1f3e3e71",
+    "gitBlobSha": "d44cf28f58f8d3d11906e38449db90935f9a6fbe"
+  },
+  "easypaisa": {
+    "file": "easypaisa.webp",
+    "sheet": 6,
+    "crop": [
+      56,
+      1166,
+      497,
+      1316
+    ],
+    "width": 441,
+    "height": 150,
+    "sha256": "7c18862329a66c40e2a72d14dacbb86b8555338734576db2954b266a6fe8189c",
+    "gitBlobSha": "77a9db71d13334c27a23b264abfe6144b07b0219"
+  },
+  "stripe": {
+    "file": "stripe.webp",
+    "sheet": 6,
+    "crop": [
+      561,
+      1166,
+      1009,
+      1316
+    ],
+    "width": 448,
+    "height": 150,
+    "sha256": "67d86b46a28f42a32681dc6b85c3a10168859ba5a001ead0a9c26403b9974603",
+    "gitBlobSha": "022f5211a76fc2157b50c0e751eb689115de94bf"
+  },
+  "paypal": {
+    "file": "paypal.webp",
+    "sheet": 7,
+    "crop": [
+      54,
+      520,
+      500,
+      646
+    ],
+    "width": 446,
+    "height": 126,
+    "sha256": "68cc63ed9c840a14aec08958a57c57fda63dd53f3551e48bb6d3bc887872ac65",
+    "gitBlobSha": "3fee9d1ace84dfc2a79618e5eed831c149e46f53"
+  },
+  "adyen": {
+    "file": "adyen.webp",
+    "sheet": 7,
+    "crop": [
+      557,
+      520,
+      1009,
+      646
+    ],
+    "width": 452,
+    "height": 126,
+    "sha256": "b2df3388338e063f2be0607ac270719da19e858f5d8314082434fd92167ad1d4",
+    "gitBlobSha": "33647965e7f3fc3d4ffea1a14ebceb1f6a9c5d1c"
+  },
+  "razorpay": {
+    "file": "razorpay.webp",
+    "sheet": 7,
+    "crop": [
+      54,
+      1164,
+      500,
+      1317
+    ],
+    "width": 446,
+    "height": 153,
+    "sha256": "4fb522a916c4dfb8403cba9c18f93301757b2d92d0475ffe31011539c1e7347b",
+    "gitBlobSha": "4066f5a2677f1586dcee41352479edb83460bb72"
+  },
+  "paytabs": {
+    "file": "paytabs.webp",
+    "sheet": 7,
+    "crop": [
+      557,
+      1164,
+      1009,
+      1317
+    ],
+    "width": 452,
+    "height": 153,
+    "sha256": "7eee2b559a93ec4f9a02f7f599a550e9a1238092aa07c4025822801045f05340",
+    "gitBlobSha": "33cb698537993cf8c6316387968413483c6a8d99"
+  },
+  "payu": {
+    "file": "payu.webp",
+    "sheet": 8,
+    "crop": [
+      389,
+      253,
+      510,
+      402
+    ],
+    "width": 121,
+    "height": 149,
+    "sha256": "6eed4e22fee9ce3cad823ceea000b12695db97bf626969529fd68a2800b42d7e",
+    "gitBlobSha": "6b0834f9fc1ff1cfae8175bb133031c89b8e345e"
+  },
+  "cashfree": {
+    "file": "cashfree.webp",
+    "sheet": 8,
+    "crop": [
+      911,
+      250,
+      1026,
+      401
+    ],
+    "width": 115,
+    "height": 151,
+    "sha256": "1401e409765373d5e448a9afcf2f249311f0ab42906472928e9939a632e99b24",
+    "gitBlobSha": "800d7d7dc5966bf9ebe08fb9cc21a95bff02874b"
+  },
+  "telr": {
+    "file": "telr.webp",
+    "sheet": 8,
+    "crop": [
+      388,
+      653,
+      510,
+      790
+    ],
+    "width": 122,
+    "height": 137,
+    "sha256": "3db7fc40d31d290bdb50cb118451bf97b0b2661279183bc15c9fe32415ec363f",
+    "gitBlobSha": "5e99a146dfe731475c905adce25f9b3deb42e018"
+  },
+  "hyperpay": {
+    "file": "hyperpay.webp",
+    "sheet": 8,
+    "crop": [
+      903,
+      656,
+      1027,
+      789
+    ],
+    "width": 124,
+    "height": 133,
+    "sha256": "2f18d353b5b2d17d09479f34631f185ff1af31dc414942b59adaba084b29f9eb",
+    "gitBlobSha": "b7f77fa3515a9661d936a8f39833e512d96539cd"
+  },
+  "moyasar": {
+    "file": "moyasar.webp",
+    "sheet": 8,
+    "crop": [
+      777,
+      1059,
+      1019,
+      1286
+    ],
+    "width": 242,
+    "height": 227,
+    "sha256": "4be7c4d536074a0a6339c16a6b67c5fd222c6dc17980b0edbea78e92944e8446",
+    "gitBlobSha": "e22a932c2e18b2e48684d5cf296e79e187f58077"
+  }
+}

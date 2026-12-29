@@ -1,3 +1,4 @@
+import {connectedStoreClient} from "./connectedStore.mjs";
 import { serviceClient, serviceOrigin } from "./checkoutClient";
 import { watchPublishedCatalog } from "./publishedUpdates";
 import logo from "../public/natur-wala.png";
@@ -8,9 +9,9 @@ const connection = JSON.parse(
   document.getElementById("connection-data").textContent,
 );
 const preview =
-  location.href === "about:srcdoc" &&
+  window.parent !== window && location.protocol === "about:" &&
   typeof connection.preview === "string" &&
-  /^(header|hero|collections|featured|catalog|story|footer|order|block-[a-z0-9-]{1,80})$/.test(
+  /^[a-z][a-z0-9-]{0,85}$/.test(
     connection.preview,
   ) &&
   connection.preview;
@@ -29,53 +30,18 @@ const slug =
     ? selected
     : connection.slug || catalog.brand.slug;
 if (!preview && selected !== undefined && validSlug(selected)) {
-  url.searchParams.set("store", selected);
+  if (connection.customDomain) url.searchParams.delete("store");
+  else url.searchParams.set("store", selected);
   // A copied link with conflicting store IDs must never open the other store's product.
   if (hashShop() && hashShop() !== selected) url.hash = "";
   history.replaceState(null, "", url);
 }
-async function connected(path, method = "GET", body) {
-  const origin = new URL(connection.apiOrigin);
-  if (
-    origin.protocol !== "https:" &&
-    !["localhost", "127.0.0.1"].includes(origin.hostname)
-  )
-    throw Error("Use an HTTPS API origin.");
-  if (
-    ![
-      "/stores/" + slug,
-      "/stores/" + slug + "/orders",
-      "/stores/" + slug + "/revision",
-      "/stores/" + slug + "/newsletter",
-      "/stores/" + slug + "/coupon",
-      "/stores/" + slug + "/traffic",
-    ].includes(path) &&
-    !(
-      path.startsWith("/stores/" + slug + "/products/") &&
-      /^\d+\/rating$/.test(
-        path.slice(("/stores/" + slug + "/products/").length),
-      )
-    )
-  )
-    throw Error("Store unavailable.");
-  const res = await fetch(origin.origin + "/api" + path, {
-    method,
-    credentials: "omit",
-    cache: "no-store",
-    headers: body
-      ? { "Content-Type": "application/json", "X-NW-Request": "portal" }
-      : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => null);
-  if (!res.ok)
-    throw Object.assign(Error(data?.message || "Store request failed."), {
-      status: res.status,
-    });
-  return data;
-}
+const connected=connection.apiOrigin?connectedStoreClient(connection.apiOrigin,slug):null;
 window.NW_LOCAL = {
   preview,
+  previewCustomer:preview&&connection.previewCustomer==="signed"?"signed":"guest",
+  previewPage:preview&&/^page-[a-z0-9-]{1,64}$/.test(connection.previewPage||"")?connection.previewPage:undefined,
+  previewProduct:preview&&Number.isSafeInteger(Number(connection.previewProduct))?String(connection.previewProduct):undefined,
   request: preview
     ? async (path, method = "GET") => {
         if (method !== "GET") throw Error("Layout preview is read-only.");
@@ -97,6 +63,8 @@ window.NW_LOCAL = {
   checkoutOrigin: service,
   published: true,
   fixedDomain: Boolean(connection.customDomain),
+  marketCountry: connection.customDomain&&/^[A-Z]{2}$/.test(connection.marketCountry||"")?connection.marketCountry:null,
+  authEnvironment: connection.customDomain?connection.authEnvironment:undefined,
   simulated: !connection.apiOrigin && !service,
 };
 if (preview) {

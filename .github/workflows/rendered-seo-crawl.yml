@@ -1,0 +1,45 @@
+name: Rendered storefront SEO crawl
+on:
+  workflow_dispatch:
+    inputs:
+      store:
+        description: DEV store slug (optional when using approved custom domain)
+        required: false
+        type: string
+      custom_domain:
+        description: Use Chai-Shai DEV custom domain
+        type: boolean
+        default: true
+      limit:
+        description: Maximum URLs
+        type: choice
+        options: ['25','50','100','200']
+        default: '50'
+permissions:
+  contents: read
+jobs:
+  crawl:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: node local/crawl-rendered-seo.mjs
+        env:
+          BUILDZY_TEST_STORE: ${{ inputs.store }}
+          BUILDZY_TEST_URL: ${{ inputs.custom_domain && 'https://buildzytest.runs-at.dev/' || 'https://storeengine-dev-web.pages.dev/' }}
+          BUILDZY_CRAWL_LIMIT: ${{ inputs.limit }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rendered-seo-report
+          path: frontend/rendered-seo-report.json
+          if-no-files-found: warn

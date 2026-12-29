@@ -5,10 +5,19 @@ export function link(path) {
   if (!local) return path;
   if (path.startsWith("/admin")) return "admin.html#" + path;
   const shop = path.match(/^\/store\/([a-z0-9-]+)(?:\/|$)/)?.[1];
-  if (shop && window.NW_LOCAL.multiStore)
-    return "index.html?store=" + shop + "#" + path;
+  if (shop && window.NW_LOCAL.multiStore) {
+    const product=path.match(/\/products\/(\d+)$/)?.[1];
+    const lang=new URLSearchParams(location.search).get("lang");
+    if (window.NW_LOCAL.fixedDomain) return "/"+(product?"?product="+product:"")+(lang?(product?"&":"?")+"lang="+encodeURIComponent(lang):"");
+    return "index.html?store="+encodeURIComponent(shop)+(product?"&product="+product:"")+(lang?"&lang="+encodeURIComponent(lang):"");
+  }
   if (shop && !window.NW_LOCAL.published) return "store.html?store="+encodeURIComponent(shop)+"#"+path;
   return (window.NW_LOCAL.published ? "index.html" : "store.html") + "#" + path;
+}
+// Store Designer renders a read-only sandboxed srcdoc. Its about: URL
+// cannot resolve relative storefront links. Use an inert base in that preview.
+export function storefrontUrl(href) {
+  return new URL(href, window.NW_LOCAL?.preview ? "https://preview.invalid/" : location.href);
 }
 export function currentPath() {
   return (

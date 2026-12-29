@@ -1,0 +1,5 @@
+export const contentGroups={store:["header"],hero:["hero"],collections:["collections"],featured:["featured"],catalog:["catalog","card","sharing"],story:["story"],footer:["footer"]};
+export const checkoutPages=[["bag","Bag"],["checkout","Checkout"],["journey-customer","Customer Information"],["journey-shipping","Shipping"],["journey-discounts","Promotions & Gift Cards"],["journey-payment","Payment"],["journey-review","Review Order"],["receipt","Thank You Page"],["customer-portal","Customer Account"],["customer-order","Order Details"]];
+export function contentTarget(id,section){const prefix={store:["header"],hero:["hero"],collections:["collections"],featured:["featured"],catalog:["catalog","filters","card"],story:["story"],footer:["footer"]}[section]||[];return prefix.some(k=>id===k||id.startsWith(k+"-"));}
+export const isCheckoutTarget=id=>["bag","checkout","receipt"].includes(id)||/^(journey-|checkout-|receipt-|customer-)/.test(id);
+export function checkoutTarget(id,page){return id===page||id.startsWith(page+"-")||(page==="checkout"&&id.startsWith("checkout-"));}

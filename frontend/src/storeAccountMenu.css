@@ -1,0 +1,7 @@
+.top .nav .storeAccountMenu{position:relative;flex:0 0 auto;min-width:0;z-index:20}
+.top .nav button.storeAccountTrigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 9px;border:0;background:transparent;color:inherit;box-shadow:none;white-space:nowrap}
+.top .nav .storeAccountDropdown{position:absolute;inset-inline-end:0;top:calc(100% + 8px);width:190px;max-width:calc(100vw - 32px);padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 8px 24px #0002;z-index:100;display:grid;gap:3px}
+.top .nav .storeAccountDropdown button{display:flex;align-items:center;gap:10px;width:100%;padding:10px;text-align:start;background:transparent;color:var(--ink);border:0;box-shadow:none;border-radius:7px;white-space:nowrap;font-size:.88rem}
+.top .nav .storeAccountDropdown button:hover,.top .nav .storeAccountDropdown button:focus-visible{background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--ink)}
+.top .nav .storeAccountDropdown button:last-child{border-top:1px solid var(--line)}
+@media(max-width:560px){.top .nav button.storeAccountTrigger{padding:4px;gap:4px;font-size:.78rem}.top .nav .storeAccountTrigger svg{width:19px;height:19px}}

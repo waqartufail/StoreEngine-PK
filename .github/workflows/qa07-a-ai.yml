@@ -1,0 +1,52 @@
+name: Buildzy QA-07-A AI verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/qa07-a-ai.yml'
+      - 'frontend/tests/qa07LiveAI.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa07-a-dev
+  cancel-in-progress: false
+jobs:
+  automated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test cloudflare/aiCenter.test.mjs checkout-service/aiCanvasDraft.test.mjs
+  live-dev:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright-core install chromium
+      - name: Run QA-07-A live DEV
+        env:
+          QA_EXPECTED_RELEASE: ${{ github.sha }}
+        run: node tests/qa07LiveAI.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa07-a-live-dev-evidence
+          path: frontend/qa-evidence/qa07-a-live-dev.json
+          retention-days: 7
+          if-no-files-found: warn

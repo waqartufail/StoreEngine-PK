@@ -1,0 +1,284 @@
+.bzCanvasPublishedPage,.bzCanvasStyledBlock{min-width:0;background-position:center;background-size:cover}
+.bzCanvasPublishedPage{max-width:100%;padding-top:1px}
+.bzCanvasPublishedSlot{width:var(--bz-canvas-width,100%);margin-inline-start:var(--bz-canvas-left,0%);min-width:0}
+.bzCanvasStyledBlock{margin:0;padding:15px clamp(12px,4vw,35px);overflow-wrap:anywhere}
+.bzCanvasStyledBlock p{white-space:pre-wrap}.bzCanvasStyledBlock dialog img{max-width:min(85vw,850px);max-height:75vh}
+.bzCanvasStyledBlock .bzCanvasFakeButton{display:inline-block;padding:8px 16px;border-radius:10px;background:#732ae1;color:white}
+.bzCanvasHeroBlock{position:relative;display:flex;align-items:center;overflow:hidden;isolation:isolate;background:#412b51;color:white}
+.bzCanvasHeroMedia{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none}
+.bzCanvasHeroBlock:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#16101aac 0%,#16101a25 82%);z-index:-1;pointer-events:none}
+.bzCanvasHeroCopy{width:100%;padding:24px clamp(15px,5vw,68px);overflow-wrap:anywhere}
+.bzCanvasHeroCopy h2{font-size:clamp(1.5rem,5vw,3.25rem);margin:0}.bzCanvasHeroCopy p{white-space:pre-wrap}
+.bzCanvasSlideButtons{position:absolute;right:12px;bottom:12px}
+.bzCanvasHeroBlock .bzCanvasSlideButtons{left:12px;right:auto}
+.bzCanvasSlideButtons{display:flex;gap:6px}.bzCanvasStyledBlock:has(.bzCanvasSlideButtons){position:relative;padding-bottom:56px}
+.bzCanvasGallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.bzCanvasGallery[data-layout=slider]{grid-template-columns:minmax(0,1fr)}
+.bzCanvasGallery[data-layout=mosaic]>:first-child{grid-column:span 2}
+.bzCanvasGallery button,.bzCanvasGallery>div{padding:0;min-height:0;min-width:0;overflow:hidden;border-radius:10px}
+.bzCanvasGallery img,.bzCanvasImageBlock img{display:block;width:100%;object-fit:cover}
+.bzCanvasGallery img{aspect-ratio:4/3}.bzCanvasGallery[data-layout=slider] img{aspect-ratio:16/7}
+.bzCanvasGallery img,.bzCanvasImageBlock img{transition:transform .23s,opacity .23s}
+.bzCanvasProduct{min-width:0;text-align:center;padding:5px;overflow-wrap:anywhere}
+.bzCanvasCardFace{position:relative;overflow:hidden;min-height:210px;aspect-ratio:1 / 1;display:grid;grid-template:1fr/1fr;place-items:center;background:var(--bz-canvas-card-bg);border-radius:16px}
+.bzCanvasProduct[data-shape=square] .bzCanvasCardFace{border-radius:0}.bzCanvasProduct[data-shape=circle] .bzCanvasCardFace{border-radius:50%;min-height:0}
+.bzCanvasCardActions,.bzCanvasCardExtras{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px}
+.bzCanvasCardActions :is(button,a){font-size:.82rem;padding:.38rem .58rem}
+.bzCanvasShare{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:6px}
+.bzCanvasShare>button,.bzCanvasShareMenu{display:flex;align-items:center;gap:4px}
+.bzCanvasShareMenu{flex-wrap:wrap;justify-content:center}.bzCanvasShareMenu :is(a,button){display:grid;place-items:center;min-width:34px;min-height:34px;padding:4px}
+.bzCanvasShareMenu svg{width:19px;height:19px;fill:currentColor}.bzCanvasShareMenu button svg{fill:none}
+.bzCanvasIconImage{width:21px;height:21px;object-fit:contain}
+:root .bzCanvasLogoApplied.top[data-desktop]{background:var(--bz-logo-bg);color:var(--bz-logo-color)}
+.bzCanvasLogoApplied .brand .logo{width:var(--bz-logo-width);height:auto;max-height:64px;object-fit:contain}
+.bzCanvasLogoApplied .brand .logo[data-shape=circle]{aspect-ratio:1;object-fit:cover}
+.bzCanvasLogoApplied[data-desktop=center] .brand{margin-inline:auto}.bzCanvasLogoApplied[data-desktop=right] .brand{order:2}
+@keyframes bzCanvasFade{from{opacity:0}to{opacity:1}}
+@keyframes bzCanvasSlide{from{opacity:.4;transform:translateX(25px)}to{opacity:1;transform:translateX(0)}}
+@keyframes bzCanvasFlip{from{opacity:.45;transform:perspective(500px) rotateY(-75deg)}to{opacity:1;transform:perspective(500px) rotateY(0)}}
+@keyframes bzCanvasZoom{from{opacity:.4;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
+@media(max-width:650px){
+ .bzCanvasPublishedSlot{width:100%;margin-inline-start:0}
+ .bzCanvasGallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bzCanvasGallery[data-layout=slider]{grid-template-columns:minmax(0,1fr)}
+ .bzCanvasLogoApplied .brand .logo{width:var(--bz-logo-mobile);max-height:50px}
+ .bzCanvasLogoApplied[data-mobile=left] .brand{margin-inline:0 auto;order:0}
+ .bzCanvasLogoApplied[data-mobile=center] .brand{margin-inline:auto;order:0}
+ .bzCanvasLogoApplied[data-mobile=right] .brand{margin-inline:auto 0;order:2}
+}
+@media(prefers-reduced-motion:reduce){.bzCanvasReveal,.bzCanvasCardFace .bzCanvasCardBack{animation:none!important}.bzCanvasGallery img,.bzCanvasImageBlock img{transition:none;transform:none!important}}
+.bzCanvasLiveProducts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.bzCanvasLiveProducts[data-layout=vertical]{grid-template-columns:minmax(0,1fr)}.bzCanvasLiveProducts[data-layout=horizontal]{grid-auto-flow:column;grid-auto-columns:minmax(200px,1fr);overflow:auto}
+@media(min-width:651px){
+ .bzCanvasPublishedPage[data-layout=free]{position:relative;min-height:160px;isolation:isolate}
+ .bzCanvasPublishedPage[data-layout=free]::before{content:"";display:block;height:var(--bz-canvas-content-height,0px)}
+ .bzCanvasPublishedPage[data-layout=free]>.bzCanvasPublishedSlot{position:absolute;left:var(--bz-canvas-left);top:var(--bz-canvas-fit-top,var(--bz-canvas-top));margin:0}
+}
+
+/* Both hero faces occupy the same grid cell. The cover rotates out as the promo rotates in. */
+.bzCanvasHeroBlock{display:grid;perspective:1000px;color:#fff}
+.bzCanvasHeroBlock:after{content:none}
+.bzCanvasHeroFaces{display:grid;min-height:inherit;transform-style:preserve-3d}
+.bzCanvasHeroFront,.bzCanvasHeroBack{grid-area:1/1;position:relative;display:grid;align-items:center;min-width:0;isolation:isolate;backface-visibility:hidden;transition:transform .45s,opacity .35s;background-color:#412b51}
+.bzCanvasHeroFront::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#16101aac,#16101a25 82%);z-index:-1;pointer-events:none}
+.bzCanvasHeroBack{opacity:0;pointer-events:none;text-align:center;background:#20172a;padding:18px}
+.bzCanvasHeroBack .bzCanvasHeroMedia{z-index:0;pointer-events:auto;border:0}
+.bzCanvasHeroBlock[data-reveal=true] .bzCanvasHeroBack{opacity:1;pointer-events:auto}
+.bzCanvasHeroBlock[data-reveal=true] .bzCanvasHeroFront{opacity:0;pointer-events:none}
+.bzCanvasHeroBlock[data-motion=flip] .bzCanvasHeroBack{transform:rotateY(-180deg);opacity:1}
+.bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroBack{transform:rotateY(0deg)}
+.bzCanvasHeroBlock[data-motion=flip][data-reveal=true] .bzCanvasHeroFront{transform:rotateY(180deg);opacity:1}
+.bzCanvasProduct .bzCanvasCardFace{min-height:0;aspect-ratio:auto;min-block-size:clamp(155px,22vw,245px)}
+.bzCanvasProduct:is([data-shape=circle],[data-shape=square]) .bzCanvasCardFace{aspect-ratio:1;min-block-size:0}
+.bzCanvasCardBack{background-position:center;background-size:cover}
+.bzCanvasCardBackInfo{width:100%;padding:8px 10%;display:grid;justify-items:center;gap:4px}
+.bzCanvasCardBackInfo p{margin:0;font-size:.8rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bzCanvasShare>button{min-height:32px;padding:2px 6px}
+.bzCanvasCardFace .bzCanvasShare{margin-top:1px}
+.bzCanvasCardFace .bzCanvasShareMenu{gap:2px}
+.bzCanvasCardFace .bzCanvasShareMenu :is(a,button){min-width:27px;min-height:28px;padding:3px}
+.bzCanvasCardGrid{display:grid;grid-template-columns:repeat(var(--bz-card-desktop,4),minmax(0,1fr));gap:10px;align-items:start}
+.bzCanvasCardGrid>.bzCanvasGridFull{grid-column:1/-1}
+@media(max-width:650px){.bzCanvasCardGrid{grid-template-columns:repeat(var(--bz-card-mobile,2),minmax(0,1fr));gap:5px}}
+.bzVisualStage[data-device=mobile] .bzCanvasCardGrid{grid-template-columns:repeat(var(--bz-card-mobile,2),minmax(0,1fr));gap:5px}
+@media(prefers-reduced-motion:reduce){.bzCanvasHeroFront,.bzCanvasHeroBack{transition:none}}
+
+.bzCanvasScreenReader{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:is(.bzCanvasHeroBlock,.bzCanvasProduct)[data-interactive=true]{cursor:pointer}
+:is(.bzCanvasHeroBlock,.bzCanvasProduct):focus-visible{outline:2px solid var(--accent,#7335d4);outline-offset:2px}
+/* Leave a strip of the banner itself tappable without covering the provider controls. */
+.bzCanvasHeroBlock[data-media=embed] .bzCanvasHeroBack iframe{height:calc(100% - 32px)}
+.bzCanvasCardFront[inert],.bzCanvasCardBack[inert]{visibility:hidden;pointer-events:none}
+/* Keep the complete back panel within the same physical face as the front. */
+.bzCanvasCardBack{color:var(--bz-canvas-back-ink)}
+.bzCanvasCardBack[data-layout=cover][data-photo=true] .bzCanvasCardBackContent{border-radius:10px;background:color-mix(in srgb,var(--bz-canvas-back-tint) 88%,transparent)}
+.bzCanvasCardBackHeader{display:grid;gap:3px;align-items:center}
+.bzCanvasCardBack[data-layout=split][data-photo=true] .bzCanvasCardBackHeader:has(img + div){grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.bzCanvasCardBack[data-layout=split][data-photo=true] .bzCanvasCardBackInfo{text-align:start;justify-items:start}
+.bzCanvasCardBackHeader>img{width:100%;height:clamp(26px,4vw,64px);object-fit:cover;border-radius:6px}
+.bzCanvasProduct .bzCanvasCardBackInfo{padding:0 2px;gap:2px;font-size:.82rem}
+.bzCanvasCardControls:not(:empty){display:grid;gap:7px;padding:7px}
+.bzCanvasCardControls:empty{display:none}
+.bzCanvasCardControls .bzVariantSelector :is(select,.bzVariantSelectLabel){width:100%;min-width:0}
+.bzCanvasCardControls[data-side=back]:not(:empty){gap:7px;padding:2px}
+.bzCanvasCardControls .bzCanvasCardVariant{display:grid;min-width:0}
+.bzCanvasCardControls .bzCanvasCardVariant .bzVariantSelector{height:auto;margin:0;padding:0}
+.bzCanvasCardControls[data-side=back] .bzVariantLabel{font-size:.72rem;margin:0}
+.bzCanvasCardControls[data-side=back] .bzVariantSelector select{min-height:28px;padding:2px 4px;font-size:.76rem}
+.bzCanvasCardControls[data-side=back] .bzCanvasCardActions{gap:2px}
+.bzCanvasCardControls[data-side=back] .bzCanvasCardActions :is(button,a){min-width:0;max-width:100%;min-height:26px;font-size:.76rem;line-height:1.1;padding:4px 5px;text-align:center;white-space:normal}
+.bzCanvasCardBackHeader .bzCanvasCardBackInfo{line-height:1.12}
+.bzCanvasCardControls[data-side=back] .bzVariantSelectLabel{display:grid;gap:2px;line-height:1.1}
+.bzCanvasCardControls[data-side=back] .bzCanvasCardActions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:stretch}
+.bzCanvasCardControls[data-side=back] .bzCanvasCardActions :is(button,a){display:grid;place-items:center;width:100%;margin:0;overflow-wrap:anywhere}
+
+.bzCanvasProduct[data-shape=circle] .bzCanvasCardBackName{display:block;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Both faces clip their full-bleed image, text, and controls to the card shape. */
+.bzCanvasCardFront,.bzCanvasCardBack{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
+.bzCanvasCardFrontPhoto{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center var(--bz-canvas-image-position,center)}
+.bzCanvasCardFrame{position:relative;display:flex;flex-direction:column;width:calc(100% - 18px);height:calc(100% - 18px);min-width:0;padding:2px}
+.bzCanvasProduct[data-shape=circle] .bzCanvasCardFrame{width:72%;height:68%}
+.bzCanvasCardFaceScroll{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.bzCanvasCardBackContent{margin-block:auto;min-width:0}
+.bzCanvasCardFrontContent{margin-block-start:auto;min-width:0}
+.bzCanvasCardFrontText{padding:4px 6px;border-radius:8px;line-height:1.15;display:grid;gap:2px;justify-items:center}
+.bzCanvasCardFront[data-photo=true][data-contrast=soft] .bzCanvasCardFrontContent{background:color-mix(in srgb,var(--bz-canvas-card-tint) 85%,transparent);border-radius:8px}
+.bzCanvasCardFront[data-photo=true][data-contrast=dark] .bzCanvasCardFrontContent{background:#120c1bcc;border-radius:8px}
+.bzCanvasCardFrontText h3{margin:0;max-width:100%;font-size:clamp(.78rem,2vw,1.12rem)}
+.bzCanvasCardFrontText h3 a{color:var(--bz-canvas-name);font:inherit;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bzCanvasCardFrontPrice{color:var(--bz-canvas-price);font-size:.82rem}
+.bzCanvasCardFrontPrice.bzCanvasPriceOverlay{border-radius:999px;padding:2px 6px;background:var(--bz-canvas-card-bg)}
+.bzCanvasCardFrame>.bzCanvasShare{margin:1px 0 0;flex:none;z-index:2;line-height:1}
+.bzCanvasCardFrame>.bzCanvasShare>button{display:flex;gap:3px;min-height:24px;padding:2px 5px;font-size:.72rem;line-height:1;max-width:100%}
+.bzCanvasCardFrame>.bzCanvasShare>button :is(svg,img){width:14px;height:14px;flex:none}
+.bzCanvasCardFrame .bzCanvasShareMenu{flex:none;align-self:stretch;justify-content:center;max-block-size:46px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;gap:0;background:transparent}
+.bzCanvasCardFaceScroll::-webkit-scrollbar,.bzCanvasCardFrame .bzCanvasShareMenu::-webkit-scrollbar{display:none}
+.bzCanvasCardFrame .bzCanvasShareMenu :is(a,button){min-width:22px;min-height:22px;padding:3px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:inherit}
+.bzCanvasCardFrame .bzCanvasShareMenu :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.bzCanvasCardFrame .bzCanvasShareMenu svg{width:16px;height:16px}
+.bzCanvasCardFrame .bzCanvasShareMenu [data-channel]:not([data-channel=copy]) svg{filter:drop-shadow(0 0 1px #fff)}
+.bzCanvasCardFrame .bzCanvasShareError{position:absolute;inset-inline:0;bottom:100%;background:var(--surface,#fff);color:var(--ink,#22152f);padding:2px;font-size:.67rem;line-height:1.15}
+@keyframes bzCanvasFlipVertical{from{opacity:.55;transform:perspective(560px) rotateX(78deg)}to{opacity:1;transform:perspective(560px) rotateX(0)}}
+@keyframes bzCanvasSlideUp{from{opacity:.3;transform:translateY(24%)}to{opacity:1;transform:translateY(0)}}
+@keyframes bzCanvasTilt{from{opacity:.35;transform:rotate(-9deg) scale(.88)}to{opacity:1;transform:rotate(0) scale(1)}}
+@keyframes bzCanvasUnblur{from{opacity:.4;filter:blur(7px)}to{opacity:1;filter:blur(0)}}
+@keyframes bzCanvasBounce{0%{opacity:.35;transform:scale(.8)}65%{opacity:1;transform:scale(1.055)}100%{opacity:1;transform:scale(1)}}
+@keyframes bzCanvasWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+
+.bzCanvasHeroBlock[data-motion=none] :is(.bzCanvasHeroFront,.bzCanvasHeroBack){transition:none}
+.bzCanvasStyledBlock[data-canvas-hover=none] .bzCanvasEffectTarget{animation:none}
+/* One registry of motion presets. Reveals animate the new face; single-face
+   elements use a shorter emphasis on their content, without moving controls. */
+:is([data-motion=flip],[data-canvas-hover=flip]){--bz-motion:bzCanvasFlip;--bz-emphasis:bzEmphasisFlip}
+:is([data-motion=flip-vertical],[data-canvas-hover=flip-vertical]){--bz-motion:bzCanvasFlipVertical;--bz-emphasis:bzEmphasisFlipVertical}
+:is([data-motion=fade],[data-canvas-hover=fade]){--bz-motion:bzCanvasFade;--bz-emphasis:bzEmphasisFade}
+:is([data-motion=slide],[data-canvas-hover=slide]){--bz-motion:bzCanvasSlide;--bz-emphasis:bzEmphasisSlide}
+:is([data-motion=slide-up],[data-canvas-hover=slide-up]){--bz-motion:bzCanvasSlideUp;--bz-emphasis:bzEmphasisSlideUp}
+:is([data-motion=zoom],[data-canvas-hover=zoom]){--bz-motion:bzCanvasZoom;--bz-emphasis:bzEmphasisZoom}
+:is([data-motion=tilt],[data-canvas-hover=tilt]){--bz-motion:bzCanvasTilt;--bz-emphasis:bzEmphasisTilt}
+:is([data-motion=blur],[data-canvas-hover=blur]){--bz-motion:bzCanvasUnblur;--bz-emphasis:bzEmphasisBlur}
+:is([data-motion=bounce],[data-canvas-hover=bounce]){--bz-motion:bzCanvasBounce;--bz-emphasis:bzEmphasisBounce}
+:is([data-motion=wipe],[data-canvas-hover=wipe]){--bz-motion:bzCanvasWipe;--bz-emphasis:bzEmphasisWipe}
+:is([data-motion=none],[data-canvas-hover=none]){--bz-motion:none;--bz-emphasis:none}
+.bzCanvasHeroBlock[data-reveal=true]:not([data-motion=flip],[data-motion=flip-vertical]) .bzCanvasReveal,
+.bzCanvasCardFace[data-back=true] .bzCanvasCardBack{animation:var(--bz-motion,none) .34s ease-out}
+.bzCanvasHeroBlock[data-motion=flip-vertical] .bzCanvasHeroBack{transform:rotateX(-180deg);opacity:1}
+.bzCanvasHeroBlock[data-motion=flip-vertical][data-reveal=true] .bzCanvasHeroBack{transform:rotateX(0)}
+.bzCanvasHeroBlock[data-motion=flip-vertical][data-reveal=true] .bzCanvasHeroFront{transform:rotateX(180deg);opacity:1}
+.bzCanvasHeroBlock .bzCanvasHeroCopy{color:inherit}
+.bzCanvasHeroBlock[style*="background"] .bzCanvasHeroFront:not(:has(.bzCanvasHeroMedia))::after{content:none}
+:where(.bzCanvasStyledBlock,.bzCanvasHeroBlock,.bzCanvasLogoApplied,.bzVisualHeader,.bzCanvasCartSummary)[data-canvas-hover]:is(:hover,:focus-within) .bzCanvasEffectTarget,
+.bzCanvasGallery[data-canvas-hover]>:is(:hover,:focus-visible)>img,
+.bzCanvasImageBlock[data-canvas-hover]:is(:hover,:focus-within)>img,
+.shopMenu[data-canvas-hover] :is(.shopMenuLinks a,.shopMenuGroup>summary,.shopMenuToggle):is(:hover,:focus-visible){animation:var(--bz-emphasis,none) .45s ease-out}
+@keyframes bzEmphasisFlip{50%{transform:perspective(500px) rotateY(-26deg)}}
+@keyframes bzEmphasisFlipVertical{50%{transform:perspective(500px) rotateX(28deg)}}
+@keyframes bzEmphasisFade{45%{opacity:.62}}
+@keyframes bzEmphasisSlide{45%{transform:translateX(6px)}}
+@keyframes bzEmphasisSlideUp{45%{transform:translateY(-6px)}}
+@keyframes bzEmphasisZoom{45%{transform:scale(1.045)}}
+@keyframes bzEmphasisTilt{45%{transform:rotate(-4deg)}}
+@keyframes bzEmphasisBlur{40%{filter:blur(2px)}}
+@keyframes bzEmphasisBounce{30%{transform:translateY(-6px)}65%{transform:translateY(2px)}}
+@keyframes bzEmphasisWipe{from{clip-path:inset(0 45% 0 0)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){[data-canvas-hover],[data-motion]{--bz-motion:none!important;--bz-emphasis:none!important}}
+.overlay[data-cart-display=left-drawer]{justify-content:flex-start}
+.overlay[data-cart-display=right-drawer]{justify-content:flex-end}
+.overlay:is([data-cart-display=left-drawer],[data-cart-display=right-drawer])>.drawer{width:min(530px,100%);max-width:100%;box-sizing:border-box}
+.bzCanvasSummaryContents{min-width:0;display:grid;gap:10px}
+.bzCanvasSummaryContents h3,.bzCanvasCartTotals{margin:0}
+.bzCanvasCartTotals>div{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding-block:.4rem}
+.bzCanvasCartTotals dd{margin:0;font-variant-numeric:tabular-nums;text-align:end;white-space:nowrap;font-weight:600}
+.bzCanvasCartTotals [data-summary-row=total]{border-top:1px solid currentColor;font-weight:700}
+.bzUniversalStore .drawer[data-cart-amount=false] :is(.bzCheckoutItemHeader,.bzCheckoutItem){grid-template-columns:minmax(0,1fr) auto}
+
+/* A template's photo and copy can be separate columns or the usual cover. */
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch;
+}
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia)::after{content:none}
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{
+  position:relative;inset:auto;min-height:0;height:100%;max-height:var(--bz-hero-image-cap,420px);z-index:auto;
+}
+.bzCanvasHeroFront[data-composition=right] .bzCanvasHeroMedia{order:2}
+.bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroCopy{align-self:center;padding:clamp(15px,4vw,36px)}
+.bzCanvasHeroFront[data-composition=right] .bzCanvasSlideButtons{right:12px;left:auto}
+@media(max-width:650px){
+  .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){grid-template-columns:1fr}
+  .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{order:0;max-height:260px;aspect-ratio:16/9}
+}
+.bzVisualStage[data-device=mobile] .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]):has(.bzCanvasHeroMedia){grid-template-columns:1fr}
+.bzVisualStage[data-device=mobile] .bzCanvasHeroFront:is([data-composition=left],[data-composition=right]) .bzCanvasHeroMedia{order:0;max-height:260px;aspect-ratio:16/9}
+
+/* A section layout affects the intro; product grids and galleries stay intact. */
+.bzCanvasSectionComposition{display:grid;min-width:0;margin-bottom:12px;position:relative;isolation:isolate;align-items:center}
+.bzCanvasSectionComposition[data-has-photo=true]:is([data-composition=left],[data-composition=right]){grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,3vw,36px)}
+.bzCanvasSectionComposition[data-composition=right]>.bzCanvasSectionPhoto{order:2}
+.bzCanvasSectionPhoto{display:block;width:100%;height:var(--bz-section-photo-height);max-height:580px;border-radius:10px}
+.bzCanvasSectionComposition[data-composition=cover][data-has-photo=true]{min-height:clamp(160px,32vw,420px);color:#fff;overflow:hidden;border-radius:10px}
+.bzCanvasSectionComposition[data-composition=cover]>.bzCanvasSectionPhoto{position:absolute;inset:0;width:100%;height:100%;max-height:none;z-index:-2}
+.bzCanvasSectionComposition[data-composition=cover][data-has-photo=true]::before{content:"";position:absolute;inset:0;background:#100c18a6;z-index:-1}
+.bzCanvasSectionComposition[data-composition=cover][data-has-photo=true]>.bzCanvasSectionCopy{padding:clamp(14px,4vw,40px)}
+.bzCanvasSectionComposition[data-composition=above]>.bzCanvasSectionCopy{margin-top:12px}
+.bzCanvasHeroFront[data-composition=above] .bzCanvasHeroMedia{position:relative;min-height:0;max-height:var(--bz-hero-photo-height,420px);height:100%;aspect-ratio:16/7;z-index:auto}
+.bzCanvasHeroFront[data-composition=above]::after,.bzCanvasHeroFront[data-composition=text]::after{display:none}
+.bzCanvasHeroFront[data-composition=above] .bzCanvasSlideButtons{top:12px;bottom:auto;align-self:start}
+.bzCanvasSectionCopy,.bzCanvasHeroCopy{min-width:0;overflow-wrap:anywhere}
+:is(.bzCanvasSectionCopy,.bzCanvasStyledBlock,.bzCanvasHeroCopy) .bzRichContent{max-width:100%;overflow-x:auto;color:inherit;text-align:inherit}
+:is(.bzCanvasStyledBlock,.bzCanvasHeroCopy) .bzRichContent table{width:max-content;min-width:min(100%,260px)}
+@media(max-width:650px){
+ .bzCanvasSectionComposition[data-has-photo=true]:is([data-composition=left],[data-composition=right]){grid-template-columns:minmax(0,1fr)}
+ .bzCanvasSectionPhoto{max-height:310px}
+ .bzCanvasSectionComposition[data-composition=right]>.bzCanvasSectionPhoto{order:0}
+}
+.bzVisualStage[data-device=mobile] .bzCanvasSectionComposition[data-has-photo=true]:is([data-composition=left],[data-composition=right]){grid-template-columns:minmax(0,1fr)}
+.bzVisualStage[data-device=mobile] .bzCanvasSectionComposition[data-composition=right]>.bzCanvasSectionPhoto{order:0}
+.bzVisualStage[data-device=mobile] .bzCanvasSectionPhoto{max-height:310px}
+.bzCanvasHeroFront[data-composition=photo]::after{display:none}
+.bzCanvasSectionComposition[data-composition=photo]>.bzCanvasSectionPhoto{border-radius:0}
+:root .top.bzCanvasSearchHeader{display:flex;flex-wrap:wrap;min-height:70px;height:auto;gap:8px}
+.top.bzCanvasSearchHeader>.brand{order:0}
+.top.bzCanvasSearchHeader>.bzCanvasHeaderSearch{order:1;flex:0 1 clamp(155px,24vw,320px);max-width:100%;min-width:0}
+.top.bzCanvasSearchHeader>.nav{order:2}
+.top.bzCanvasSearchHeader>.bzSecondNav{order:4;flex:1 0 100%}
+.top.bzCanvasSearchHeader[data-search-slot=left]>.bzCanvasHeaderSearch{order:-1}
+.top.bzCanvasSearchHeader[data-search-slot=right]>.bzCanvasHeaderSearch{order:3}
+.top.bzCanvasSearchHeader .bzCatalogSearch{min-width:0;width:100%;margin:0}
+
+/* Search and optional action links form one flexible header group. */
+.top.bzCanvasSearchHeader>.bzCanvasHeaderSearch,.bzVisualHeader>.bzCanvasHeaderSearch{
+  display:flex;flex:1 1 auto;align-items:center;gap:clamp(6px,1vw,18px);flex-wrap:wrap;min-width:0;max-width:100%;
+}
+.bzCanvasHeaderSearch>.bzCanvasHeaderField{flex:1 1 clamp(140px,21vw,340px);min-width:0;max-width:100%}
+.bzCanvasHeaderSearch .bzCatalogSearch input{min-width:0}
+.bzCanvasHeaderSearch>.bzCanvasHeaderAction{
+ display:inline-flex;flex:0 1 auto;align-items:center;gap:8px;min-height:40px;min-width:0;max-width:100%;padding:5px 8px;
+ color:inherit;text-align:start;text-decoration:none;line-height:1.18;border:1px solid transparent;border-radius:8px;
+}
+.bzCanvasHeaderSearch>.bzCanvasHeaderAction[data-style=button]{border-color:currentColor}
+.bzCanvasHeaderSearch>a.bzCanvasHeaderAction:hover{text-decoration:underline}
+.bzCanvasHeaderAction svg{flex:none}
+.bzCanvasHeaderAction span{min-width:0;overflow-wrap:anywhere}
+.bzCanvasHeaderSearch .bzCanvasHeaderAction small{display:block;position:static;color:inherit;background:none;padding:0;border-radius:0;opacity:.8}
+@media(max-width:760px){
+ .top.bzCanvasSearchHeader>.bzCanvasHeaderSearch{width:100%;flex-basis:100%}
+ .top.bzCanvasSearchHeader .bzCanvasHeaderField{flex-basis:100%}
+}
+.bzCanvasProductBadges{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;flex:none;min-width:0;padding-block-end:3px}
+.bzCanvasProductBadge{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(.625rem,1vw,.75rem);font-weight:700;line-height:1.25;padding:2px 6px;border:1px solid transparent;border-radius:999px;background:var(--bz-product-badge-bg);color:var(--bz-product-badge-color)}
+.bzCanvasProductBadge[data-shape=square]{border-radius:3px}
+.bzCanvasProductBadge[data-shape=outline]{border-color:var(--bz-product-badge-color)}
+.bzVisualCardBadges,.bzVisualCardBadge{min-width:0;display:grid;gap:7px}
+.bzVisualCardBadges p{margin:0}
+/* Each style keeps its text in the card's content frame, including on round cards. */
+.bzCanvasProductBadge[data-shape=ribbon]{border-radius:0;padding-inline:10px;clip-path:polygon(0 0,100% 0,calc(100% - 5px) 50%,100% 100%,0 100%,5px 50%)}
+.bzCanvasProductBadge[data-shape=tilt]{border-radius:3px;rotate:-7deg;max-width:calc(100% - 6px);margin:2px 3px 3px;box-shadow:0 2px 3px #0003}
+.bzCanvasProductBadge[data-shape=wrapped]{border-radius:0;max-width:calc(100% - 4px);padding:2px 11px 4px;background:
+  linear-gradient(142deg,#0005 53%,transparent 54%) left bottom/6px 5px no-repeat,
+  linear-gradient(218deg,#0005 53%,transparent 54%) right bottom/6px 5px no-repeat,
+  linear-gradient(to right,#0003 0 6px,transparent 6px calc(100% - 6px),#0003 calc(100% - 6px)),
+  var(--bz-product-badge-bg);
+  clip-path:polygon(0 13%,6px 13%,6px 0,calc(100% - 6px) 0,calc(100% - 6px) 13%,100% 13%,100% 100%,calc(100% - 6px) 78%,6px 78%,0 100%)}
+.bzCanvasProductBadge[data-shape=ticket]{border-radius:2px;outline:1px dashed currentColor;outline-offset:-3px;padding-inline:8px}
+.bzCanvasProductBadge[data-shape=stamp]{border-radius:2px;border:1px dotted currentColor;outline:1px solid var(--bz-product-badge-bg);outline-offset:-1px;box-shadow:inset 0 0 0 2px #fff2}
+.bzCanvasProductBadge[data-shape=cut]{border-radius:0;padding-inline:10px;clip-path:polygon(5px 0,calc(100% - 5px) 0,100% 5px,100% calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,0 calc(100% - 5px),0 5px)}

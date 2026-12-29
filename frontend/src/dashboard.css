@@ -107,3 +107,32 @@
 .executiveWorkspace :is(.statusPill,.domainNotice,.domainPrice,.planPaymentInstructions){background:var(--soft);color:var(--ink);border-color:var(--glass-line);}
 @media(max-width:850px){.executiveWorkspace .executiveNavigation[data-open=true]{background:var(--paper);color:var(--ink);border-color:var(--glass-line);}}
 @supports not (backdrop-filter:blur(1px)){:root[data-glass="true"][data-store-theme] .executiveWorkspace :is(.panel,.businessTemplateCard,.themeChoice,.executiveRail){background:var(--surface);}}
+
+/* Full available workspace width, excluding the navigation rail. */
+.bzWorkspace.merchantShell .merchantMain,.bzWorkspace.executiveWorkspace .executiveContent.wrap{width:100%;max-width:none;min-width:0;margin-inline:0;box-sizing:border-box;padding-inline:clamp(12px,2vw,32px)}
+.bzWorkspace :is(.merchantMain,.executiveContent)>:is(.panel,.form){width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+
+/* Executive store list filters and recoverable read state. */
+.bzExecutiveStores .bzExecutiveStoreFilters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end;margin:12px 0}
+.bzExecutiveStores .bzExecutiveStoreFilters label{min-width:0;color:var(--muted);font-weight:650;font-size:13px}
+.bzExecutiveStores .bzExecutiveStoreFilters :is(input,select){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:42px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--surface);color:var(--ink)}
+.bzExecutiveStores .bzExecutiveStoreFilters button{min-height:42px;white-space:normal}
+.bzExecutiveStores .bzExecutiveStoreCount{color:var(--muted);font-size:13px;margin:6px 0 12px}
+.bzExecutiveStores .bzExecutiveStoreError{display:grid;gap:8px;margin-bottom:12px;padding:12px;border:1px solid var(--line);border-left:4px solid #d97706;border-radius:10px;background:var(--soft);color:var(--ink);overflow-wrap:anywhere}
+.bzExecutiveStores .bzExecutiveStoreError button{justify-self:start}
+.bzExecutiveStores .executiveStoreCard{min-width:0;overflow-wrap:anywhere}
+@media(max-width:680px){.bzExecutiveStores .bzExecutiveStoreFilters{grid-template-columns:minmax(0,1fr)}.bzExecutiveStores .bzExecutiveStoreFilters button{justify-self:start}}
+
+/* Explicit in-page confirmation for reversible Executive lifecycle actions. */
+.bzStoreLifecycleDialog{box-sizing:border-box;width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);padding:0;box-shadow:0 24px 80px #0005}
+.bzStoreLifecycleDialog::backdrop{background:rgba(15,23,42,.68);backdrop-filter:blur(3px)}
+.bzStoreLifecycleInner{display:grid;gap:16px;padding:24px;overflow-wrap:anywhere}
+.bzStoreLifecycleHeading{display:flex;align-items:center;gap:12px}.bzStoreLifecycleHeading svg{flex:none;color:#d97706}.bzStoreLifecycleHeading h2{margin:0;font-size:21px}
+.bzStoreLifecycleIdentity{display:grid;gap:4px;padding:12px;border:1px solid var(--line);background:var(--soft);border-radius:10px}
+.bzStoreLifecycleIdentity small,.bzStoreLifecycleSummary span{color:var(--muted)}
+.bzStoreLifecycleDialog p,.bzStoreLifecycleDialog ul{margin:0}.bzStoreLifecycleDialog ul{padding-inline-start:20px;display:grid;gap:5px}
+.bzStoreLifecycleSummary{display:grid;grid-template-columns:1fr 1fr;gap:8px}.bzStoreLifecycleSummary>div{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:9px;min-width:0}
+.bzStoreLifecycleButtons{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}.bzStoreLifecycleButtons button{min-height:44px;white-space:normal}
+@media(max-width:480px){.bzStoreLifecycleInner{padding:16px;gap:12px}.bzStoreLifecycleSummary{grid-template-columns:1fr}.bzStoreLifecycleButtons button{flex:1}}
+
+.bzStoreLifecycleTyped{display:grid;gap:12px}.bzStoreLifecycleTyped label{display:grid;gap:6px;font-weight:650}.bzStoreLifecycleTyped input{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px}.bzStoreLifecycleTyped small{color:var(--muted)}

@@ -1,0 +1,25 @@
+.bzVisualStudio [data-bz-inline-copy]{cursor:text;text-underline-offset:.2em}
+.bzVisualStudio [data-bz-inline-copy]:hover{text-decoration:underline dotted;text-decoration-color:currentColor}
+.bzVisualStudio .bzCanvasTextButton{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;border-color:#c9afe7}
+.bzVisualStudio .bzCanvasInlineBlockText{position:absolute;z-index:5;right:8px;top:5px;background:#fff8ff;color:#40205f;font-size:.73rem;min-height:30px;padding:4px 8px}
+.bzVisualStudio .bzCanvasCopyDialog{
+  color:#241235;background:#fffafd;border:1px solid #d5c2e9;border-radius:14px;
+  width:min(540px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);padding:0;
+  margin-block:auto;margin-inline:clamp(1rem,calc(var(--bz-copy-x,50vw) - 270px),calc(100vw - min(540px,100vw - 2rem) - 1rem));
+  box-shadow:0 16px 60px #31203a66;
+}
+.bzCanvasCopyDialog::backdrop{background:#1d102c58}
+.bzCanvasCopyForm{display:grid;gap:12px;padding:16px}
+.bzCanvasCopyForm header,.bzCanvasCopyForm footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.bzCanvasCopyForm header h2{margin:0;font-size:1.15rem}
+.bzCanvasCopyForm header small,.bzCanvasCopyForm footer small{color:#594968}
+.bzCanvasCopyForm label{display:grid;gap:4px;font-weight:650;min-width:0}
+.bzCanvasCopyForm :is(input:not([type=color]),select,textarea){max-width:100%;min-width:0;border:1px solid #cbb9dd;border-radius:8px;background:#fff;color:#241235;padding:8px}
+.bzCanvasCopyForm .bzRichToolbar :is(button,select){min-height:32px;width:auto;padding:3px 6px}
+.bzCanvasCopyForm .bzRichInput{min-height:110px}
+.bzCanvasCopyForm footer{flex-wrap:wrap}
+.bzCanvasCopyForm footer .actions{margin-inline-start:auto}
+@media(max-width:600px){
+ .bzVisualStudio .bzCanvasCopyDialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);margin:0 8px 8px;inset:auto auto 0 0}
+ .bzCanvasCopyForm{padding:12px}
+}

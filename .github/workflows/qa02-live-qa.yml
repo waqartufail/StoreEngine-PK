@@ -1,0 +1,55 @@
+name: Buildzy QA-02 live DEV and QA (Playwright)
+on:
+  workflow_dispatch:
+    inputs:
+      use_live_quota:
+        description: "Run against deployed services and consume shared D1 quota"
+        type: boolean
+        required: true
+        default: false
+      target:
+        description: "Run one environment"
+        type: choice
+        required: true
+        options: [dev, qa]
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-manual-live-qa
+  cancel-in-progress: false
+jobs:
+  live:
+    if: github.ref == 'refs/heads/dev' && inputs.use_live_quota
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        target: ['${{ inputs.target }}']
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright-core install chromium
+      - name: Execute actual deployed QA tests
+        env:
+          QA_TARGET: ${{ matrix.target }}
+          QA_EXPECTED_RELEASE: ${{ matrix.target == 'dev' && github.sha || '3cb60896ff6bd33718ea667812702835c2df64a3' }}
+          QA_EXEC_EMAIL: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL || matrix.target == 'qa' && secrets.BUILDZY_QA_EXECUTIVE_EMAIL }}
+          QA_EXEC_PASSWORD: ${{ matrix.target == 'dev' && secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD || matrix.target == 'qa' && secrets.BUILDZY_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa02LiveQA.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa02-live-evidence-${{ matrix.target }}
+          path: frontend/qa-evidence/qa02-live-qa.json
+          retention-days: 7
+          if-no-files-found: warn

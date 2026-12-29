@@ -34,6 +34,25 @@ export default function StoreBrandFields({ brand, patch, onBusy, section }) {
       onBusy(false);
     }
   }
+  async function uploadGif(file) {
+    if(!file)return;
+    working(true);onBusy(true);say("");
+    try{
+      if(file.type!=="image/gif"||file.size>1024*1024)throw Error("Choose a banner GIF up to 1 MiB.");
+      const signature=await file.slice(0,6).text();
+      if(!["GIF87a","GIF89a"].includes(signature))throw Error("Invalid GIF file.");
+      const bitmap=await createImageBitmap(file);
+      bitmap.close();
+      const src=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result);
+        reader.onerror=()=>reject(Error("Could not read banner."));
+        reader.readAsDataURL(file);
+      });
+      patch("banner",src);
+    }catch(error){say(error.message);}
+    finally{working(false);onBusy(false);}
+  }
   function row(index, key, value) {
     patch(
       "socialLinks",
@@ -44,7 +63,10 @@ export default function StoreBrandFields({ brand, patch, onBusy, section }) {
     <>
       {section === "hero" && (
         <fieldset disabled={busy}>
-          <legend>Promotional banner video</legend>
+          <legend>Promotional banner media</legend>
+          <Field label="Upload banner GIF" type="file" accept="image/gif" onChange={e=>{uploadGif(e.target.files[0]);e.target.value=""}}/>
+          <small>Up to 1 MiB. Replaces the main banner image.</small>
+          {brand.banner?.startsWith("data:image/gif;")&&<img alt="GIF banner preview" style={{maxWidth:"100%",maxHeight:200}} src={brand.banner}/>}
           <p className="muted">
             Upload an MP4 or WebM up to 8 MiB, or paste a direct HTTPS video
             URL. Your banner image is the poster.

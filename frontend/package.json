@@ -7,7 +7,10 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "build:local": "node local/build.mjs"
+    "build:local": "node local/build.mjs",
+    "verify:certificate-art": "node local/certificateAssets.mjs",
+    "prebuild": "npm run verify:certificate-art && npm run verify:certificate-logos",
+    "verify:certificate-logos": "node local/paymentCertificateLogoAssets.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

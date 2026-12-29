@@ -22,6 +22,42 @@ textarea,
 select {
   font: inherit;
 }
+/* Low-specificity theme defaults: component-specific button rules win. */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+  min-height: 40px;
+  padding: 9px 15px;
+  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 35%, var(--line));
+  border-radius: 10px;
+  background: linear-gradient(145deg, var(--surface, #fff), var(--soft, #edf2f7));
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 #ffffff35, 0 3px 10px color-mix(in srgb, var(--accent, #2563eb) 10%, transparent);
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]):where(:hover:not(:disabled)) {
+  background: var(--soft, #edf2f7);
+  border-color: var(--accent, #2563eb);
+}
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]):where(:disabled) {
+  opacity: .58;
+  cursor: not-allowed;
+}
+:where(input[type="file"])::file-selector-button {
+  font: inherit;
+  font-weight: 650;
+  padding: 9px 14px;
+  margin-inline-end: 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent, #2563eb) 35%, var(--line));
+  background: linear-gradient(120deg, color-mix(in srgb,var(--accent,#2563eb) 72%,#152238),color-mix(in srgb,var(--accent2,#7c3aed) 67%,#152238));
+  color: white;
+  cursor: pointer;
+}
+:where(input[type="file"]:disabled)::file-selector-button { opacity:.58;cursor:not-allowed; }
+@media(prefers-reduced-motion:reduce){:where(button,input[type="button"],input[type="submit"],input[type="reset"]){transition:none;}}
 button {
   cursor: pointer;
 }
@@ -1276,7 +1312,8 @@ code {
 .coverHero .heroText {position:relative;z-index:1;text-align:start;align-self:center;padding:clamp(2rem,7vw,7rem) max(5vw,calc((100vw - 1100px)/2));width:100%;color:white;pointer-events:none;overflow-wrap:anywhere}
 .coverHero .heroText :is(.eyebrow,h1,em,p) {color:white}
 .coverHero .heroText h1 {max-width:19ch}.coverHero .heroText p {max-width:44ch}
-.coverHero .heroText .cta {pointer-events:auto}
+.coverHero .heroText .cta,
+.coverHero .heroText .bzCatalogSearch {pointer-events:auto}
 .coverHero .bannerStage .bannerControls {inset:auto 1rem .75rem auto;z-index:3}
 .homeBand {padding-block:clamp(1.7rem,4vw,3.5rem)}
 .homeBand h2 {margin:0 0 1.2rem}
@@ -1784,3 +1821,308 @@ code {
 
 /* Paid domain management */
 .domainPanel{display:grid;gap:14px}.domainHeading{display:flex;gap:14px;align-items:center}.domainHeading h2,.domainHeading p{margin:0}.domainHeading p{margin-top:6px}.domainPrice{display:flex;gap:14px;align-items:center;padding:20px;border-radius:16px;border:1px solid var(--line);background:linear-gradient(135deg,var(--soft),var(--surface))}.domainPrice h3{font-size:1.8rem;margin:8px 0}.domainPrice p{margin:0}.domainNotice{padding:12px;border-left:3px solid var(--accent);background:var(--soft);border-radius:8px}.domainUnlocked{display:flex;gap:8px;align-items:center;font-weight:700}.domainRecord,.domainRequest{min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:8px;background:var(--surface)}.domainRecord code,.domainRequest code{overflow-wrap:anywhere;white-space:normal}.domainButtons{display:flex;flex-wrap:wrap;gap:8px}.domainButtons button{min-height:40px}.domainPay{display:grid;gap:12px}.merchantSubmenu button svg{margin-left:auto;flex:none}
+
+/* Buildzy option 4 — adaptive Spark B identity, private portals only */
+.buildzyLogo{display:inline-flex;align-items:center;gap:.55em;min-width:0;color:inherit;letter-spacing:-.045em}
+.buildzyMark{display:block;width:2.65em;height:2.65em;flex:none;filter:drop-shadow(0 4px 9px color-mix(in srgb,var(--accent,#168bd6) 28%,transparent))}
+.buildzyType{display:flex;flex-direction:column;min-width:0}.buildzyType strong{font-family:system-ui,sans-serif;font-weight:850;font-style:italic;line-height:1.08;letter-spacing:-.055em}
+.buildzyType small{font-family:system-ui,sans-serif;font-size:.48em;letter-spacing:.14em;font-weight:750;margin-top:.45em;white-space:nowrap}
+.executiveBrand .buildzyLogo{font-size:1.45rem;flex:1}.executiveBrand .buildzyMark{width:44px;height:44px}.executiveBrand .buildzyType strong{font-size:1.45rem}.executiveBrand .buildzyType small{font-size:.56rem;letter-spacing:.12em}
+.authSceneBrand .buildzyLogo{font-size:1.55rem;color:#fff}.authMiniBrand .buildzyLogo{font-size:1.2rem}
+.buildzyLoading{min-height:100vh;min-height:100dvh;display:grid;place-items:center;position:relative;isolation:isolate;overflow:hidden;padding:24px;color:var(--bz-ink);background:radial-gradient(ellipse at 18% 12%,color-mix(in srgb,var(--bz-a) 22%,var(--bz-paper)),transparent 60%),radial-gradient(ellipse at 85% 80%,color-mix(in srgb,var(--bz-b) 24%,var(--bz-paper)),transparent 65%),var(--bz-paper)}
+.buildzyHalo{position:absolute;z-index:-1;width:min(80vw,680px);aspect-ratio:1;border-radius:50%;background:conic-gradient(from 45deg,transparent,var(--bz-a),transparent,var(--bz-b),transparent);opacity:.16;filter:blur(65px);animation:bzOrbit 10s linear infinite}
+.buildzyLoadingCard{width:min(100%,450px);padding:clamp(24px,6vw,50px) 24px;display:grid;justify-items:center;gap:16px;border:1px solid color-mix(in srgb,var(--bz-a) 25%,transparent);border-radius:30px;background:color-mix(in srgb,var(--bz-paper) 79%,transparent);box-shadow:0 22px 65px color-mix(in srgb,var(--bz-a) 17%,transparent),inset 0 1px 0 #ffffff45;backdrop-filter:blur(20px);text-align:center}
+.buildzyLoadingCard .buildzyLogo{font-size:clamp(1.8rem,7vw,2.7rem)}.buildzyLoadingCard .buildzyMark{width:1.8em;height:1.8em;animation:bzFloat 2.2s ease-in-out infinite;filter:drop-shadow(0 8px 13px color-mix(in srgb,var(--bz-a) 35%,transparent))}
+.buildzyConnector{height:35px;width:2px;background:linear-gradient(var(--bz-a),var(--bz-b));border-radius:3px;opacity:.7;position:relative}.buildzyConnector:after{content:"";position:absolute;left:-3px;bottom:0;width:8px;height:8px;border-radius:50%;background:var(--bz-b);animation:bzPulse 1.5s ease-in-out infinite}
+.buildzyMerchantMark{height:84px;width:84px;border-radius:24px;display:grid;place-items:center;overflow:hidden;background:color-mix(in srgb,var(--bz-paper) 82%,var(--bz-a));border:1px solid color-mix(in srgb,var(--bz-a) 35%,transparent);font-size:2.4rem;font-weight:800}.buildzyMerchantMark img{width:100%;height:100%;object-fit:contain;padding:6px}.buildzyMerchantName{font-size:clamp(1.05rem,5vw,1.5rem);overflow-wrap:anywhere;max-width:100%}
+.buildzyProgress{height:4px;width:min(220px,80%);overflow:hidden;border-radius:99px;background:color-mix(in srgb,var(--bz-a) 18%,transparent);position:relative;margin-top:12px}.buildzyProgress:after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,var(--bz-a),var(--bz-b),transparent);animation:storeTrack 1.65s ease-in-out infinite}
+.buildzyLoadingCard p{font-size:.85rem;color:inherit;opacity:.78;margin:0}
+@keyframes bzOrbit{to{transform:rotate(360deg)}}@keyframes bzFloat{50%{transform:translateY(-4px)}}@keyframes bzPulse{50%{opacity:.45;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.buildzyHalo,.buildzyLoadingCard .buildzyMark,.buildzyConnector:after,.buildzyProgress:after{animation:none!important}}
+
+/* Spark B: layered enamel/glass, subtle rim lighting and launch glint. */
+.buildzyMark{overflow:visible;filter:drop-shadow(0 3px 5px color-mix(in srgb,var(--bz-logo-a,#168bd6) 35%,transparent)) drop-shadow(0 1px 1px #11182724)}
+.buildzyType strong{font-weight:900;font-style:italic;letter-spacing:-.065em}
+.buildzyWordTail{color:color-mix(in srgb,var(--bz-word-b,var(--accent2,#8544ed)) 64%,currentColor)}
+.authSceneBrand .buildzyWordTail{color:inherit}
+.buildzyGlint{opacity:0;transform:translateX(-30px)}
+.buildzyLoadingCard .buildzyGlint{animation:bzGlassGlint 2.7s ease-in-out infinite}
+.buildzyLoadingCard .buildzySpark{transform-box:fill-box;transform-origin:center;animation:bzSparkGlow 2.7s ease-in-out infinite}
+@keyframes bzGlassGlint{0%,18%{transform:translateX(-30px);opacity:0}28%{opacity:.7}65%{transform:translateX(125px);opacity:0}100%{transform:translateX(125px);opacity:0}}
+@keyframes bzSparkGlow{0%,100%{opacity:.85;transform:scale(.96)}45%{opacity:1;transform:scale(1.09)}}
+.buildzyLoadingCard .buildzyLogo{gap:.35em}
+.buildzyLoadingCard .buildzyMark{width:2em;height:2em;filter:drop-shadow(0 7px 12px color-mix(in srgb,var(--bz-a) 35%,transparent))}
+@media(prefers-reduced-motion:reduce){.buildzyLoadingCard .buildzyGlint,.buildzyLoadingCard .buildzySpark{animation:none!important}}
+
+/* Buildzy's shared private workspace identity — all plan levels, no add-on.
+   Keep all overrides scoped to these shells, not merchant storefronts. */
+.bzWorkspace{position:relative;isolation:isolate;min-height:100dvh;--bz-line:color-mix(in srgb,var(--accent) 25%,var(--line));--bz-glass:linear-gradient(148deg,color-mix(in srgb,var(--surface) 94%,transparent),color-mix(in srgb,var(--soft) 44%,var(--surface)));--bz-active:linear-gradient(120deg,color-mix(in srgb,var(--accent) 68%,#111827),color-mix(in srgb,var(--accent2) 60%,#111827))}
+.bzWorkspace.merchantShell,:root[data-glass=true][data-store-theme] .bzWorkspace.executiveWorkspace[data-executive-theme],.bzRenewalWorkspace{background:radial-gradient(ellipse at 13% 0%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 48%),radial-gradient(ellipse at 97% 65%,color-mix(in srgb,var(--accent2) 19%,transparent),transparent 53%),linear-gradient(138deg,var(--paper),color-mix(in srgb,var(--soft) 65%,var(--paper)),var(--paper))}
+.bzAtmosphere{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;contain:paint}
+.bzOrbit{position:absolute;border:1px solid color-mix(in srgb,var(--accent2) 21%,transparent);border-radius:42%;transform:rotate(-24deg);box-shadow:inset 0 1px 0 #ffffff36,0 0 65px color-mix(in srgb,var(--accent) 8%,transparent)}
+.bzOrbitOne{width:850px;height:390px;top:-170px;right:-225px}.bzOrbitTwo{width:1050px;height:530px;top:110px;right:-640px}
+.bzDecor{position:absolute;display:grid;place-items:center;width:95px;height:95px;border-radius:26px;border:1px solid color-mix(in srgb,var(--accent) 18%,transparent);background:linear-gradient(145deg,#ffffff13,color-mix(in srgb,var(--accent2) 10%,transparent));color:var(--accent);opacity:.25;transform:rotate(-12deg)}
+.bzDecor svg{width:44%;height:44%;stroke-width:1.2}
+.bzDecorOne{right:3%;top:46px}.bzDecorTwo{right:18%;top:12px;width:68px;height:68px}.bzDecorThree{right:2%;top:430px;width:130px;height:130px}.bzDecorFour{right:11%;top:265px;width:56px;height:56px}
+.bzWorkspace .merchantRail,.bzWorkspace .executiveRail{padding:13px 10px;gap:10px}
+.bzPortalBrand{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:7px;flex:none;padding:14px 10px;border-radius:19px;border:1px solid var(--bz-line);background:var(--bz-glass);box-shadow:inset 0 1px 0 #ffffff55,0 7px 22px color-mix(in srgb,var(--accent) 12%,transparent)}
+.bzBrandAura{position:absolute;z-index:-1;inset:-60% -20% 0 20%;background:radial-gradient(ellipse,color-mix(in srgb,var(--accent2) 20%,transparent),transparent 65%);pointer-events:none}
+.bzBrandSignature{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;color:var(--ink)}
+.bzPortalBrand .buildzyLogo{font-size:1.35rem;gap:6px;max-width:100%}
+.bzPortalBrand .buildzyMark{width:43px;height:43px}
+.bzPortalBrand .buildzyType strong{font-size:1.45rem;line-height:1.12;color:var(--ink)}
+.bzPortalBrand .buildzyType small{font-size:.47rem;letter-spacing:.045em;white-space:normal;line-height:1.35;color:var(--muted)}
+.bzWorkspaceLabel{font-size:.7rem;font-weight:720;letter-spacing:.045em;color:var(--muted);margin-inline-start:2px}
+.bzWorkspace .bzMerchantIdentity{padding:9px;gap:9px;border-radius:13px;border:1px solid var(--bz-line);background:color-mix(in srgb,var(--surface) 80%,transparent);min-width:0}
+.bzMerchantIdentity img,.bzMerchantIdentity .merchantInitial{width:35px;height:35px;border-radius:9px}
+.bzMerchantIdentity>div{min-width:0}.bzMerchantIdentity strong{font-size:.88rem}.bzMerchantIdentity small{font-size:.72rem}
+.bzWorkspace .merchantNav,.bzWorkspace .executiveNavigation{min-height:0;overflow-y:auto;flex:1;align-content:start;padding:3px;scrollbar-width:thin;scrollbar-color:var(--accent) transparent}
+.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:background .18s,border-color .18s,box-shadow .18s}
+.bzWorkspace .merchantNav .merchantGroupToggle,.bzWorkspace .executiveNavigation :is(button,a){border-radius:13px;min-height:44px;background:var(--bz-glass);border:1px solid var(--bz-line);color:var(--ink);box-shadow:inset 0 1px #ffffff35}
+.bzWorkspace .merchantNav .merchantGroupToggle[aria-current=true],.bzWorkspace .executiveNavigation button[aria-pressed=true],.bzWorkspace .merchantNav .merchantSubmenu button[aria-pressed=true]{background:var(--bz-active);color:white;border-color:transparent;box-shadow:inset 0 1px #ffffff44,0 5px 14px color-mix(in srgb,var(--accent) 22%,transparent)}
+.bzWorkspace .merchantNav .merchantGroupToggle[aria-current=true]:hover,.bzWorkspace .executiveNavigation button[aria-pressed=true]:hover,.bzWorkspace .merchantNav .merchantSubmenu button[aria-pressed=true]:hover{background:var(--bz-active);color:white}
+.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bzWorkspaceRibbon{display:flex;align-items:center;flex-wrap:wrap;gap:9px;font-size:.77rem;color:var(--muted);min-width:0;margin-bottom:12px;line-height:1.4}
+.bzRibbonIcon{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--bz-glass);border:1px solid var(--bz-line);color:var(--ink)}
+.bzRibbonSlash{opacity:.6}.bzWorkspaceRibbon strong{color:var(--ink);overflow-wrap:anywhere}
+.bzWorkspace .merchantMain>h1,.bzWorkspace .executiveContent>.head h1{letter-spacing:-.045em}
+.bzWorkspace .merchantMain .metricTile{background:var(--bz-glass);border-color:var(--bz-line);box-shadow:inset 0 1px #ffffff55,0 9px 25px color-mix(in srgb,var(--accent) 9%,transparent)}
+.bzRenewalBrand{max-width:300px;padding:12px}
+@media(min-width:851px){.bzWorkspace.merchantShell,.bzWorkspace.executiveWorkspace{grid-template-columns:clamp(230px,19vw,280px) minmax(0,1fr)}}
+@media(max-width:850px){
+ .bzWorkspace.merchantShell,.bzWorkspace.executiveWorkspace{display:block}
+ .bzWorkspace.merchantShell .merchantRail,.bzWorkspace.executiveWorkspace .executiveRail{position:sticky;top:0;height:auto;padding:7px 10px;gap:5px;border-inline-end:0;border-bottom:1px solid var(--bz-line)}
+ .bzWorkspace .bzPortalBrand{padding:6px 9px;min-height:50px}
+ .bzWorkspace .bzPortalBrand .buildzyMark{width:32px;height:32px}
+ .bzWorkspace .bzPortalBrand .buildzyType strong{font-size:1.2rem}
+ .bzWorkspace .bzBrandSignature{gap:2px}
+ .bzWorkspace .bzWorkspaceLabel{font-size:.61rem}
+ .bzWorkspace .bzMenuToggle{display:grid;place-items:center;flex:none;min-width:42px;min-height:42px;color:var(--ink);margin:0}
+ .bzWorkspace .bzMerchantIdentity{padding:4px 9px}
+ .bzWorkspace .bzMerchantIdentity img,.bzWorkspace .bzMerchantIdentity .merchantInitial{width:26px;height:26px}
+ .bzWorkspace .merchantNav,.bzWorkspace .executiveNavigation{display:none}
+ .bzWorkspace .merchantNav[data-open=true],.bzWorkspace .executiveNavigation[data-open=true]{display:grid;position:absolute;inset-inline-start:0;top:100%;width:min(330px,88vw);max-height:calc(100dvh - 130px);padding:12px;overflow-y:auto;background:var(--paper);border:1px solid var(--bz-line);border-radius:0 0 18px 0;box-shadow:0 15px 35px #11182730}
+ .bzDecor{opacity:.12}.bzDecorTwo,.bzDecorThree{display:none}
+}
+@media(prefers-reduced-motion:reduce){.bzWorkspace :is(.merchantNav,.executiveNavigation) :is(button,a){transition:none}}
+
+/* Shared account toolbar */
+.portalHeaderRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px}.portalAccountActions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;margin-inline-start:auto}.portalAccountActions label{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:650}.portalAccountActions select{max-width:210px;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface);color:var(--ink)}.portalAccountActions button{display:inline-flex;align-items:center;gap:8px;max-width:100%;overflow-wrap:anywhere}.portalAccountActions .feedback{flex-basis:100%}@media(max-width:680px){.portalAccountActions{width:100%;justify-content:flex-end}.portalAccountActions label{flex:1 1 160px}.portalAccountActions select{min-width:0;max-width:100%;flex:1}}
+
+/* Warehouse table and compact account links */
+.portalThemePicker{position:relative;min-width:0}.portalThemePicker .portalThemeTrigger{display:flex;align-items:center;gap:9px;min-width:190px;max-width:100%;text-align:start}.portalThemeSwatches{display:inline-flex;align-items:center;gap:3px;flex:none;margin-inline-start:auto}.portalThemeSwatches i{display:block;width:14px;height:14px;border-radius:50%;border:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}.portalThemeOptions{position:absolute;inset-inline-end:0;top:calc(100% + 6px);z-index:30;width:min(280px,85vw);max-height:340px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 12px 32px #11182738}.portalThemeOptions button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;text-align:start;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--ink);box-shadow:none}.portalThemeOptions button:hover,.portalThemeOptions button[aria-pressed=true]{background:var(--soft);border-color:var(--accent)}.portalAccountActions .portalAccountLink{color:var(--ink);font-weight:650;text-decoration:none;overflow-wrap:anywhere;padding:8px 2px}.portalAccountActions .portalAccountLink:hover{text-decoration:underline;color:var(--accent)}.portalAccountDivider{color:var(--muted);opacity:.7}.warehouseStockHeading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.warehouseStockHeading h3{margin:0}.warehouseStockHeading span{font-size:.85rem;color:var(--muted)}.warehouseTableScroll{width:100%;min-width:0;max-width:100%;overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.warehouseStockTable{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;font-size:.9rem}.warehouseStockTable :is(th,td){padding:12px 15px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);border-inline-end:1px solid var(--line)}.warehouseStockTable :is(th,td):last-child{border-inline-end:0}.warehouseStockTable thead th{background:var(--soft);color:var(--ink);font-weight:750}.warehouseStockTable thead th:nth-child(-n+2),.warehouseStockTable tbody th,.warehouseStockTable tbody td:nth-child(2),.warehouseStockTable tfoot th{text-align:left}.warehouseStockTable tbody th{font-weight:650;min-width:150px;white-space:normal}.warehouseStockTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 45%,var(--surface))}.warehouseStockTable tbody tr:hover{background:var(--soft)}.warehouseStockTable .warehouseTotal{font-weight:750;color:var(--ink);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}.warehouseStockTable .warehouseZero{color:var(--muted)}.warehouseStockTable tfoot :is(th,td){background:var(--soft);font-weight:750;border-bottom:0;border-top:2px solid var(--accent)}.warehouseStockTable .warehouseEmpty{text-align:center;padding:24px;color:var(--muted)}@media(max-width:680px){.portalThemePicker .portalThemeTrigger{min-width:0}.warehouseStockTable :is(th,td){padding:10px 12px}}
+
+/* Compact Product Addition and Inventory Tools rows, scoped to their own screens. */
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow){display:grid;align-items:end;gap:12px;min-width:0;margin-block:8px;}
+.productAdditionLayout .productTwoColumns{grid-template-columns:repeat(2,minmax(0,1fr));}
+.productAdditionLayout .productCustomFieldRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(110px,.55fr);}
+.productAdditionLayout .inventoryCsvRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr);}
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow)>*{min-width:0;max-width:100%;}
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow) label{display:grid;gap:6px;min-width:0;margin:0;}
+.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow) :is(input,select){width:100%;min-width:0;max-width:100%;}
+.productAdditionLayout .inventoryCsvRow>button{min-height:44px;white-space:normal;}
+.productAdditionLayout .productCustomFieldRow>.remove{justify-self:start;min-height:40px;}
+.productAdditionLayout .productVariantRow{margin-block:12px;}
+.productAdditionLayout .productVariantRow>.secondary{justify-self:start;}
+@media(max-width:680px){.productAdditionLayout :is(.productTwoColumns,.productCustomFieldRow,.inventoryCsvRow){grid-template-columns:minmax(0,1fr);}.productAdditionLayout .productCustomFieldRow>.remove{justify-self:start;}}
+
+/* Promotions page: compact, theme-aware field rows without altering other forms. */
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3){display:grid;gap:14px;align-items:end;min-width:0;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) .promotionGrid2{grid-template-columns:repeat(2,minmax(0,1fr));}
+.marketingAdmin .promotionGrid3{grid-template-columns:repeat(3,minmax(0,1fr));}
+.marketingAdmin .promotionImageOnly{grid-template-columns:repeat(2,minmax(0,1fr));}
+.marketingAdmin .promotionDesignAssets:empty{display:none;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3)>*{min-width:0;max-width:100%;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3) label:not(.check){display:grid;gap:6px;min-width:0;margin:0;}
+:is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%;}
+.marketingAdmin .promotionGrid2 textarea{resize:vertical;}
+.marketingAdmin .promotionGrid3>button{min-height:40px;white-space:normal;}
+.marketingAdmin .promotionGrid3 .imageField{min-width:0;}
+.marketingAdmin .promotionGrid3 .imageField img{max-width:100%;height:auto;}
+.newsletterPromotionLayout .promotionCheckRow{align-items:start;}
+.newsletterPromotionLayout .promotionCheckRow .check{margin:0;}
+.promotionCustomDefault{display:grid;gap:12px;min-width:0;}
+@media(max-width:680px){
+  :is(.marketingAdmin,.newsletterPromotionLayout,.productPromotionLayout) :is(.promotionGrid2,.promotionGrid3){grid-template-columns:minmax(0,1fr);}
+}
+
+/* Warehouse transfer rows and borderless, filterable stock table. */
+.warehouseTransferPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:end;min-width:0}
+.warehouseTransferPair>*{min-width:0;max-width:100%}
+.warehouseTransferPair label{display:grid;gap:6px;margin:0;min-width:0}
+.warehouseTransferPair :is(input,select){width:100%;min-width:0;max-width:100%}
+.warehouseTableScroll{border:0}
+.warehouseStockTable :is(th,td),.warehouseStockTable tfoot :is(th,td){border:0}
+.warehouseStockTable thead th{vertical-align:top;min-width:130px}
+.warehouseStockTable thead th :is(input,select){display:block;width:100%;min-width:110px;max-width:220px;margin:8px 0 0 auto;padding:7px 9px;font:inherit;font-weight:400;font-size:.8rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:7px;text-align:start}
+.warehouseStockTable thead th:nth-child(-n+2) input{margin-inline:0 auto}
+.warehouseStockTable tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 40%,var(--surface))}
+.warehouseStockTable tbody tr:hover{background:var(--soft)}
+.warehouseStockTable .warehouseTotal{background:transparent}
+@media(max-width:680px){.warehouseTransferPair{grid-template-columns:minmax(0,1fr)}}
+
+/* Scoped responsive admin configuration layouts. */
+.adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;min-width:0}
+.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(3,minmax(0,1fr))}
+.adminCourierLayout>section>:is(h3,p,fieldset,.check),.adminCourierLayout fieldset>.check,.adminPostExGrid>:is(p,.feedback),.adminPaymentGrid>fieldset>.check,.adminHeroGrid>fieldset>:is(p,.galleryEdit,.promoPreview,.feedback,button),.adminHeroGrid>fieldset,.adminHeroGrid>button,.adminBrandGrid>:is(a,button),.adminDesignerFields>:is(.adminGridFull,.sectionOrder,.adminDesignerActions){grid-column:1/-1}
+.adminCourierLayout>section>.actions,.adminPaymentGrid>.actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.adminPaymentGrid>button{grid-column:1/-1}
+.adminPaymentGrid>fieldset{grid-column:1/-1;align-content:start;width:100%;box-sizing:border-box}
+.adminPostExGrid>button{grid-column:1/-1;width:100%;justify-self:stretch}
+.adminCourierLayout>section>.check,.adminCourierLayout fieldset>.check,.adminPaymentGrid fieldset>.check{justify-content:flex-start}
+:is(.adminCourierLayout,.adminPostExGrid,.adminPaymentGrid,.adminHeroGrid,.adminBrandGrid,.adminDesignerFields) :is(label,.imageField,fieldset){min-width:0;max-width:100%}
+:is(.adminCourierLayout,.adminPostExGrid,.adminPaymentGrid,.adminHeroGrid,.adminBrandGrid,.adminDesignerFields) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-width:0;max-width:100%}
+.adminHeroGrid .galleryEdit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.adminHeroGrid .galleryEdit img,.adminHeroGrid .promoPreview{max-width:100%}
+.adminDesignerLayout .designWorkspace{grid-template-columns:minmax(0,1fr)}
+.adminDesignerLayout .designPreview,.adminDesignerDialog .designPreview{position:static}
+.adminDesignerActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.adminDesignerPreviewHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.adminDesignerPreviewHeading h3{margin:0}
+.adminDesignerDialog{width:min(1200px,95vw);max-height:92dvh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px}
+.adminDesignerDialog::backdrop{background:#11182799;backdrop-filter:blur(3px)}
+.menuEditor .menuEditorEnabled{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px;text-align:left}
+.menuEditor .menuEditorEnabled input{margin:0;width:20px;height:20px}
+.menuEditor .menuEditorFields{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(150px,auto);align-items:end}
+.menuEditor .menuEditorRowActions{margin:0;justify-content:flex-end;align-items:center}
+.merchantPlanCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px;margin:16px 0}
+.merchantPlanCard{display:grid;align-content:start;gap:14px;padding:18px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--surface),var(--soft));min-width:0}
+.merchantPlanCardHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.merchantPlanCardHeading h3{margin:0}
+.merchantPlanCard.merchantPlanActive{border-color:#16a34a;box-shadow:0 0 0 1px #16a34a}
+.merchantActiveStatus{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;font-weight:750;color:var(--ink)}
+.merchantActiveStatus i{width:10px;height:10px;background:#22c55e;border-radius:50%;box-shadow:0 0 0 3px #22c55e25}
+.merchantPlanPrice{font-size:1.35rem;overflow-wrap:anywhere}
+.trafficStyleChart{display:block;width:100%;height:auto;max-height:360px;background:var(--surface);border-radius:10px}
+@media(max-width:1050px){.menuEditor .menuEditorFields{grid-template-columns:repeat(2,minmax(0,1fr))}.adminBrandGrid,.adminDesignerLayout .adminDesignerFields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.adminCourierLayout>section,.adminCourierLayout fieldset,.adminPostExGrid,.adminPaymentGrid,.adminPaymentGrid>fieldset,.adminHeroGrid,.adminHeroGrid>fieldset,.adminBrandGrid,.adminDesignerLayout .adminDesignerFields,.adminDesignerActions,.adminCourierLayout>section>.actions,.adminPaymentGrid>.actions,.menuEditor .menuEditorFields,.adminHeroGrid .galleryEdit{grid-template-columns:minmax(0,1fr)}.menuEditor .menuEditorRowActions{justify-content:flex-start}}
+
+/* Executive approval cards, plan forms, and payment configuration. */
+.executiveStoreCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+.executiveStoreCard{display:flex;flex-direction:column;gap:14px;text-align:left;align-items:stretch;min-width:0;padding:20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,var(--surface),var(--soft));color:var(--ink);box-shadow:none}
+.executiveStoreCard:hover{border-color:var(--accent);background:var(--soft)}
+.executiveStoreSummary{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.executiveStoreTitle{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.executiveStoreTitle>strong{font-size:1.15rem}
+.executivePresence{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:700}
+.executivePresence i{width:9px;height:9px;border-radius:50%;background:#94a3b8;flex:none}
+.executivePresence.online i{background:#22c55e;box-shadow:0 0 0 3px #22c55e25}
+.executiveStoreMeta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.executiveStoreMeta>span{display:grid;gap:4px;font-size:.8rem;color:var(--muted)}
+.executiveStoreMeta b{color:var(--ink);font-size:.9rem}
+.executiveStoreRequest{background:var(--soft);padding:10px;border-radius:8px;display:grid;gap:4px}
+.executiveStoreOpen{margin-top:auto;color:var(--accent);font-size:.85rem;font-weight:700}
+.executiveStoreDetail{display:grid;gap:20px;margin-top:18px;padding:20px;border:1px solid var(--line);border-radius:14px}
+.executiveStoreDetail>.actions{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.executivePlanSummary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:12px 0}
+.executivePlanSummary>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px;border-radius:10px;background:var(--soft);min-width:0}
+.executivePlanSummary span{font-size:.85rem;overflow-wrap:anywhere}
+.executivePlanEdit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.executivePlanEdit>button{grid-column:1/-1;width:100%}
+.executivePlanEdit label{min-width:0}
+.executivePlanEdit :is(input,select){width:100%;min-width:0}
+.execPaymentPanel .execPaymentGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.execPaymentPanel .execPaymentCard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}
+.execPaymentPanel .execPaymentEnabled{grid-column:1/-1}
+.execPaymentPanel .execPaymentCard label{min-width:0}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea){width:100%;min-width:0;max-width:100%}
+.execPaymentPanel form>button{width:100%}
+@media(max-width:1000px){.executivePlanSummary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.executivePlanSummary,.executivePlanEdit,.execPaymentPanel .execPaymentCard{grid-template-columns:minmax(0,1fr)}}
+
+/* Executive desktop cards and shared theme-aware payment controls. */
+.execPaymentPanel .execPaymentCard label:not(.execPaymentEnabled){display:grid;gap:6px;color:var(--muted);font-size:12px;min-width:0}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea){border:1px solid var(--line);border-radius:9px;padding:11px;background:var(--surface);color:var(--ink);min-height:42px;box-sizing:border-box}
+.execPaymentPanel .execPaymentCard :is(input:not([type=checkbox]),textarea):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.execPaymentPanel .execPaymentCard textarea{resize:vertical}
+.execPaymentPanel .execPaymentEnabled{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.execPaymentPanel .execPaymentEnabled input{accent-color:var(--accent);width:18px;height:18px;margin:0;flex:none}
+@media(max-width:1050px){.executiveStoreCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.executiveStoreCards{grid-template-columns:minmax(0,1fr)}}
+
+.customerCrmFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(100px,auto);gap:12px;align-items:end}.customerCrm .customerNameLink{background:none;border:0;box-shadow:none;color:var(--accent);padding:0;min-height:0;text-align:left;text-decoration:underline;white-space:normal}.customerCrm .warehouseStockTable tbody td:last-child{white-space:normal}.customerCrmFilters label{min-width:0}.customerCrmFilters :is(input,select){width:100%;min-width:0}@media(max-width:680px){.customerCrmFilters{grid-template-columns:minmax(0,1fr)}}
+
+.customerAccountDialog{width:min(650px,94vw);max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:22px;background:var(--surface);color:var(--ink)}.customerAccountDialog::backdrop{background:#11182799;backdrop-filter:blur(3px)}.customerAccountDialog>.actions{justify-content:space-between;align-items:center}.customerAccountDialog>.actions h2{margin:0}.customerAccountDialog article{margin-top:12px}.customerAccountDialog .form input{width:100%;min-width:0}.customerAccountDialog small{overflow-wrap:anywhere}.thankYou .panel input{max-width:100%;width:100%}
+
+.orderDocumentActions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.orderReturnGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.orderReturnWide{grid-column:1/-1}.orderReturnGrid label{min-width:0}.orderReturnGrid :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0}@media(max-width:680px){.orderDocumentActions,.orderReturnGrid{grid-template-columns:minmax(0,1fr)}}
+
+/* Shared UI spacing: action clusters, adjacent controls and section dividers.
+   Do not apply blanket button margins to segmented controls, navigation or embedded inputs. */
+:root{--bz-control-gap:12px;--bz-section-gap:16px}
+.actions,.form,.adminFilters,.orderDocumentActions,.orderReturnGrid,
+.domainButtons,.previewButtons,.smartPromotionActions,.businessTemplateActions,
+.businessTemplateStudioGrid .businessTemplateActions,.businessTemplateToolbar,
+.menuEditorRowActions,.menuEditorHeading,.adminDesignerActions,.portalAccountActions,
+.customerCrmFilters,.storeActionGrid,.instagramShareDialog[open]{
+ gap:var(--bz-control-gap);
+}
+.pair{display:grid;gap:var(--bz-control-gap);min-width:0;align-items:end}
+.pair>*{min-width:0;max-width:100%}
+:is(.actions,.adminFilters,.orderDocumentActions,.orderReturnGrid,.domainButtons,.menuEditorRowActions,.adminDesignerActions,.storeActionGrid)>:is(button,a,label,select,input){min-width:0;max-width:100%;box-sizing:border-box}
+:is(.actions,.adminFilters,.orderDocumentActions,.domainButtons,.menuEditorRowActions,.adminDesignerActions)>:is(button,a){white-space:normal;overflow-wrap:anywhere}
+:is(.form,.actions,.pair,.adminFilters,.orderReturnGrid,.orderDocumentActions) > label:not(.check){min-width:0}
+:is(.form,.actions,.pair,.adminFilters,.orderReturnGrid) > label:not(.check)>:is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-width:0;max-width:100%;box-sizing:border-box}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.panel,fieldset,form,article,section,details,div):not(:is(.form,.actions,.pair,.row,.qty,.nav,.tabs,.filters,.productShare,.merchantNav,.merchantSubmenu,.executiveNavigation,.thumbnails,.slideControls,.seoMetaInput,.productVariantColumns,.productCompactPair,.productSaveActions,.orderDocumentActions,.orderReturnGrid,.adminFilters,.domainButtons,.businessTemplateActions,.menuEditorRowActions,.menuEditorHeading,.adminDesignerActions,.portalAccountActions,.storeActionGrid,.smartPromotionActions,.previewButtons,.businessTemplateToolbar,.customerCrmFilters)):has(> :is(button.cta,button.secondary,button.remove) + :is(button.cta,button.secondary,button.remove)){
+ column-gap:var(--bz-control-gap);row-gap:var(--bz-control-gap)
+}
+ /* Fallback for ungrouped inline controls in ordinary block containers only. */
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(p,details,td) > :is(button.cta,button.secondary,button.remove,a.secondary) + :is(button.cta,button.secondary,button.remove,a.secondary){margin-inline-start:var(--bz-control-gap)}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.actions,.pair,.orderDocumentActions,.adminFilters,.orderBulkActions)+:is(.row,hr){margin-block-start:var(--bz-section-gap)}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) hr{margin-block:var(--bz-section-gap)}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) details>summary+button{margin-block-start:var(--bz-control-gap)}
+.orderBulkActions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:end;gap:var(--bz-control-gap);padding-block:12px 16px;margin-block:12px 0}
+.orderBulkActions>label:not(.check){display:grid;gap:6px;min-width:0}
+.orderBulkActions>label select{width:100%;min-width:0}
+.orderBulkActions>.check{display:flex;align-items:center;gap:8px;align-self:center}
+.orderBulkActions>.check input{width:18px;height:18px;margin:0;flex:none}
+.orderBulkActions>button{width:100%;margin:0}
+@media(max-width:680px){.orderBulkActions{grid-template-columns:minmax(0,1fr)}.pair{grid-template-columns:minmax(0,1fr)}}
+
+/* Explicit action groups for screens that previously relied on inline flow. */
+.bzSpacedActions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bz-control-gap);min-width:0;margin-block:var(--bz-control-gap)}
+.bzSpacedActions>*{min-width:0;max-width:100%}
+.bzSpacedActions>button{margin:0;white-space:normal}
+:is(.merchantMain,.executiveContent,.drawer,.customerAccountDialog) :is(.row,.panel,fieldset)> .bzSpacedActions:last-child{margin-block-end:0}
+@media(max-width:680px){.bzSpacedActions>button{flex:1 1 140px}}
+
+/* Order list and campaign report: use shared column alignment for headings and values. */
+.row.orderStatusRow{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(130px,auto);align-items:center;justify-content:initial;column-gap:14px;padding-block:14px}
+.row.orderStatusRow>input[type="checkbox"]{width:18px;height:18px;margin:0;justify-self:start}
+.row.orderStatusRow>.orderStatusInfo{min-width:0;text-align:left;overflow-wrap:anywhere}
+.row.orderStatusRow>select{width:100%;min-width:0;max-width:190px;justify-self:end;margin:0}
+.warehouseStockTable.campaignPerformanceTable :is(th,td){text-align:right;padding:14px 16px;vertical-align:middle}
+.warehouseStockTable.campaignPerformanceTable :is(th,td):first-child{text-align:left}
+.warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(2),
+.warehouseStockTable.campaignPerformanceTable :is(th,td):nth-child(3){text-align:center}
+@media(max-width:520px){.row.orderStatusRow{grid-template-columns:18px minmax(0,1fr);column-gap:10px;row-gap:10px}.row.orderStatusRow>select{grid-column:2;justify-self:start;max-width:100%;width:auto}}
+
+/* Payment records: consistent alignment for both header and body cells. */
+.warehouseStockTable:is(.paymentHistoryTable,.paymentReconciliationTable) :is(th,td){text-align:left;vertical-align:middle;padding:14px 16px}
+.warehouseStockTable.paymentHistoryTable :is(th,td):nth-child(4),
+.warehouseStockTable.paymentReconciliationTable :is(th,td):nth-child(2){text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.warehouseStockTable:is(.paymentHistoryTable,.paymentReconciliationTable) td{overflow-wrap:anywhere}
+.warehouseStockTable.paymentHistoryTable td:first-child small{display:block}
+
+/* Merchant logo only; existing Buildzy and storefront loading effects remain unchanged. */
+.storeLoadingMerchantMark{width:84px;height:84px;display:grid;place-items:center;perspective:520px;border-radius:24px;background:#ffffff12;border:1px solid #d2b77b55;overflow:hidden}
+.storeLoadingMerchantMark img{width:100%;height:100%;object-fit:contain;padding:6px}
+.loadingLogoFlip{transform-origin:center;animation-duration:2.2s;animation-timing-function:ease-in-out;animation-iteration-count:infinite;backface-visibility:visible}
+.loadingLogoFlip.vertical{animation-name:merchantLogoVertical}
+.loadingLogoFlip.horizontal{animation-name:merchantLogoHorizontal}
+@keyframes merchantLogoVertical{0%,18%{transform:perspective(520px) rotateX(0deg)}82%,100%{transform:perspective(520px) rotateX(360deg)}}
+@keyframes merchantLogoHorizontal{0%,18%{transform:perspective(520px) rotateY(0deg)}82%,100%{transform:perspective(520px) rotateY(360deg)}}
+@media(prefers-reduced-motion:reduce){.loadingLogoFlip{animation:none!important}}
+
+/* Mobile installation controls: touch friendly without obscuring Canvas or checkout. */
+.bzMobileControl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;position:relative}.bzMobileControl>button{min-height:44px;white-space:nowrap}.bzMobileHelp{position:fixed;z-index:10000;inset:auto 12px max(12px,env(safe-area-inset-bottom)) 12px;max-width:480px;margin:auto;padding:16px;border:1px solid #94a3b8;border-radius:12px;background:#fff;color:#172554;box-shadow:0 10px 32px #0004}.bzMobileHelp button{min-height:44px}.bzMobileControl>span{font-size:12px;color:inherit}@media(display-mode:standalone){body{padding-bottom:env(safe-area-inset-bottom)}}
+
+.bzMobileQuickNavigation{display:none}@media (max-width:680px) and (display-mode:standalone){.merchantMain{padding-bottom:calc(80px + env(safe-area-inset-bottom))}.bzMobileQuickNavigation{position:fixed;bottom:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));background:#172554;color:white;box-shadow:0 -3px 15px #0003}.bzMobileQuickNavigation button{min-width:0;min-height:44px;padding:4px 2px;font-size:12px;white-space:normal;color:inherit;background:transparent;border:1px solid transparent;border-radius:8px}.bzMobileQuickNavigation button[aria-current=page]{background:#ffffff24;border-color:#ffffff66;font-weight:700}}
+
+/* Shared CSV control fits the narrow Canvas inspector as well as Product Addition. */
+.bzProductCsv{min-width:0;overflow-wrap:anywhere}
+.bzProductCsv input[type=file]{display:block;width:100%;min-width:0;max-width:100%}
+.bzVisualPanel .bzProductCsv .inventoryCsvRow{display:grid;gap:8px;min-width:0}
+.bzProductCsv .actions{display:flex;flex-wrap:wrap;gap:8px}
+.bzProductCsv details{max-height:16rem;overflow:auto}
+.bzProductCsv summary{cursor:pointer;font-weight:600}
+.bzProductCsv [role=alert]{color:var(--ink,#23132e);border-inline-start:3px solid #bf3749;padding-inline-start:8px}

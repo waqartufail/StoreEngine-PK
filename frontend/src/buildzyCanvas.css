@@ -1,0 +1,27 @@
+.merchantShell[hidden]{display:none!important}
+.bzCanvasLaunchCard{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.bzCanvasLaunchCard :is(h2,p){margin:.3rem 0}
+.bzCanvasLaunchCard button{display:inline-flex;align-items:center;gap:8px}
+.bzCanvasWorkspace{min-height:100vh;width:100%;min-width:0;padding:0 clamp(10px,2vw,28px) 24px;background:radial-gradient(circle,#7a4bd644 1px,transparent 1px) 0 0/18px 18px,var(--paper,#f6f1ff)}
+.bzCanvasToolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px clamp(12px,2vw,30px);margin:0 calc(-1 * clamp(10px,2vw,28px)) 18px;background:#241136;color:white}
+.bzCanvasToolbar h1{font-size:clamp(1.15rem,2vw,1.5rem);color:white;margin:0}
+.bzCanvasToolbar nav{display:flex;gap:5px;flex-wrap:wrap}
+.bzCanvasToolbar button{min-height:40px;margin:0}
+.bzCanvasToolbar>.secondary,.bzCanvasToolbar nav button{display:inline-flex;align-items:center;gap:6px;background:#351944;border:1px solid #b6a0c7;color:white}
+.bzCanvasToolbar nav button[aria-pressed=true]{background:#674197}
+.bzCanvasToolbar .cta,.bzCanvasExitDialog .cta{background:#732ae1;border-color:#732ae1;color:white}
+.bzCanvasStatus{font-size:.85rem;margin-inline-start:auto}
+.bzCanvasWorkspace .bzDesignerStack{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(360px,40%)}
+.bzCanvasWorkspace .bzDesignerTabFrame{grid-column:2;grid-row:1;min-width:0}
+.bzCanvasWorkspace .bzSeparatePreview{grid-column:1;grid-row:1}
+.bzCanvasWorkspace .bzSeparatePreview .previewButtons{flex-wrap:wrap}
+.bzCanvasResume{margin-bottom:14px}
+.bzCanvasExitDialog{max-width:min(520px,calc(100% - 24px));border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);padding:22px}
+.bzCanvasExitDialog::backdrop{background:#160d22a8}
+.bzCanvasExitDialog .actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:920px){
+ .bzCanvasWorkspace .bzDesignerStack{grid-template-columns:minmax(0,1fr)}
+ .bzCanvasWorkspace .bzSeparatePreview{grid-column:1;grid-row:1}
+ .bzCanvasWorkspace .bzDesignerTabFrame{grid-column:1;grid-row:2}
+ .bzCanvasStatus{margin-inline-start:0}
+}

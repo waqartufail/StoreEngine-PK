@@ -1,0 +1,19 @@
+import React,{useId} from "react";
+// Vector reconstruction of approved purple/gold concepts, with editable text kept outside the art.
+// No recipient, certificate ID or verification result is baked into these decorative layers.
+export function CertificateFrame({variant="home"}){
+ const id=useId(),u=s=>"url(#"+id+s+")";
+ const flip=["design","analytics","developers","instagram","tiktok","stripe","paypal","paytabs","moyasar"].includes(variant);
+ return <svg className="bzCertFrame" viewBox="0 0 1400 1000" preserveAspectRatio="none" aria-hidden="true"><defs>
+ <linearGradient id={id+"purple"} x1="0" y1="0" x2="1" y2=".8"><stop stopColor="#260b4c"/><stop offset=".45" stopColor="#7519b5"/><stop offset="1" stopColor="#34095b"/></linearGradient>
+ <linearGradient id={id+"gold"} x1="0" y1="0" x2=".8" y2="1"><stop stopColor="#fff4ac"/><stop offset=".25" stopColor="#d19a24"/><stop offset=".5" stopColor="#fff0a0"/><stop offset=".8" stopColor="#a97418"/><stop offset="1" stopColor="#ffda70"/></linearGradient>
+ <radialGradient id={id+"paper"}><stop stopColor="#fff"/><stop offset=".64" stopColor="#f3eaff"/><stop offset="1" stopColor="#cfaaef"/></radialGradient>
+ <linearGradient id={id+"glass"}><stop stopColor="#a56cda" stopOpacity=".05"/><stop offset="1" stopColor="#a56cda" stopOpacity=".3"/></linearGradient>
+ </defs><rect width="1400" height="1000" fill={u("paper")}/><g transform={flip?"translate(1400 0) scale(-1 1)":undefined}><path d="M0 0H1400V153Q690 277 0 143Z" fill={u("purple")}/><path d="M0 143Q690 277 1400 153" fill="none" stroke={u("gold")} strokeWidth="10"/><path d="M0 0L470 0 180 191 0 147ZM1400 0H1120L800 209 1150 182Z" fill={u("glass")}/><path d="M0 480L310 280 150 570 400 730 0 910ZM1400 295L1100 560 1400 760Z" fill={u("glass")}/><path d="M0 850Q340 1020 750 930T1400 850V1000H0Z" fill={u("purple")}/><path d="M0 850Q340 1020 750 930T1400 850" fill="none" stroke={u("gold")} strokeWidth="7"/>{Array.from({length:9},(_,i)=><path key={i} d={"M0 "+(680+i*13)+"Q540 "+(1000-i*8)+" 1400 "+(420+i*22)} stroke="#fff" strokeOpacity=".35" fill="none"/>)}</g><path d="M64 18H1336Q1340 55 1382 62V938Q1340 945 1336 982H64Q60 945 18 938V62Q60 55 64 18Z" fill="none" stroke={u("gold")} strokeWidth="5"/></svg>;
+}
+export function CertificateMedal({children}){
+ const id=useId(),u=s=>"url(#"+id+s+")";
+ const points=Array.from({length:64},(_,i)=>{const a=i*Math.PI/32,r=i%2?92:100;return (110+r*Math.cos(a))+","+(110+r*Math.sin(a))}).join(" ");
+ return <div className="bzCertMedal"><svg viewBox="0 0 220 300" aria-hidden="true"><defs><linearGradient id={id+"gold"} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff7be"/><stop offset=".4" stopColor="#db9e20"/><stop offset=".58" stopColor="#ffec9b"/><stop offset="1" stopColor="#b47a15"/></linearGradient><linearGradient id={id+"ribbon"}><stop stopColor="#30094d"/><stop offset=".5" stopColor="#9f35e5"/><stop offset="1" stopColor="#4b0d7b"/></linearGradient></defs><path d="M49 168L15 289 55 268 83 294 113 183M113 183L144 294 173 268 207 289 175 168" fill={u("ribbon")} stroke={u("gold")} strokeWidth="4"/><polygon points={points} fill={u("gold")} stroke="#fff0a3" strokeWidth="3"/><circle cx="110" cy="110" r="83" fill="none" stroke="#9d6814" strokeWidth="2"/><circle cx="110" cy="110" r="77" fill="none" stroke="#fff1a7" strokeWidth="3"/>{[-1,1].map(side=><g key={side} transform={side===1?"translate(220 0) scale(-1 1)":undefined}>{Array.from({length:6},(_,i)=><ellipse key={i} cx={43+i*5} cy={88+i*12} rx="5" ry="10" fill="#a96a13" transform={"rotate("+(-35+i*9)+" "+(43+i*5)+" "+(88+i*12)+")"}/>)}</g>)}<path d="M110 164l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1Z" fill="#9d6814"/></svg><div className="bzCertMedalCenter">{children}</div></div>;
+}
+export function CertificateRibbon({children}){return <div className="bzCertRibbon"><span>{children}</span></div>}

@@ -49,3 +49,14 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   count INTEGER NOT NULL,
   window_end INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS admin_presence (
+ token_hash TEXT PRIMARY KEY,
+ store_id INTEGER NOT NULL,
+ session_version INTEGER NOT NULL,
+ last_seen INTEGER NOT NULL,
+ last_logout INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS admin_presence_store_version ON admin_presence(store_id,session_version);
+CREATE INDEX IF NOT EXISTS auth_sessions_store_role ON auth_sessions(store_id,role);

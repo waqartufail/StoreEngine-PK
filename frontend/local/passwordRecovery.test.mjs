@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {requestPasswordReset} from "./passwordRecovery.mjs";
+const reply=(status,message)=>new Response(JSON.stringify(message?{error:{message}}:{}),{status});
+test("valid recovery sends only email and reset request type",async()=>{let called=0;await requestPasswordReset(" person@example.test ",{apiKey:"test",fetcher:async(url,options)=>{called++;assert.match(url,/accounts:sendOobCode/);assert.deepEqual(JSON.parse(options.body),{requestType:"PASSWORD_RESET",email:"person@example.test"});return reply(200);}});assert.equal(called,1);});
+test("unknown and disabled identities receive identical generic responses",async()=>{const run=(status,code)=>requestPasswordReset("person@example.test",{apiKey:"test",fetcher:async()=>reply(status,code)});const expected=await run(200);for(const code of ["EMAIL_NOT_FOUND","USER_NOT_FOUND","USER_DISABLED"])assert.deepEqual(await run(400,code),expected);});
+test("invalid inputs, provider failure and quota are reported safely",async()=>{await assert.rejects(()=>requestPasswordReset("invalid",{apiKey:"test"}),/registered email/);await assert.rejects(()=>requestPasswordReset("a@b.test",{apiKey:""}),/not configured/);await assert.rejects(()=>requestPasswordReset("a@b.test",{apiKey:"test",fetcher:async()=>reply(429,"TOO_MANY_ATTEMPTS_TRY_LATER")}),/Too many/);await assert.rejects(()=>requestPasswordReset("a@b.test",{apiKey:"test",fetcher:async()=>{throw Error("network");}}),/unreachable/);});

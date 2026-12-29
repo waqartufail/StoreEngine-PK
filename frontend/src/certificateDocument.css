@@ -1,0 +1,78 @@
+.bzCertificateDocumentControls{display:grid;gap:12px;margin:0 auto 20px;max-width:1000px}.bzCertificateDocumentControls label{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.bzCertificateDocumentControls select{max-width:100%}.bzCertIssuedDetails{position:relative;margin:8px auto;color:#43125d;font-size:12px;overflow-wrap:anywhere}.bzCertIssuedDetails p{margin:3px 0}.bzCertificateDocumentPaper .bzCertProviderMark{direction:ltr}.bzCertificateDocumentPaper .bzCertHeadingCopy h2{letter-spacing:normal}.bzCertificateDocumentPaper [dir=rtl] .bzCertHeadingCopy,.bzCertificateDocumentPaper [dir=rtl] .bzCertIssuedDetails{direction:rtl}.bzCertificateDocumentPaper .bzCertificateV2{max-width:1000px}
+@media print{
+ @page{size:A4 landscape;margin:8mm}
+ body:has(.bzCertificateDocumentPage){background:white!important;color:black!important;min-width:0!important}
+ .bzCertificateDocumentPage{display:block!important;margin:0!important;padding:0!important;max-width:none!important}
+ .bzCertificateDocumentControls{display:none!important}
+ .bzCertificateDocumentPaper{margin:0!important;padding:0!important}
+ .bzCertificateDocumentPaper .bzCertificateV2{width:100%;box-sizing:border-box;margin:0!important;max-width:none!important;padding:8px 4% 12px;break-inside:avoid}
+ .bzCertificateDocumentPaper .bzCertBrand{min-height:75px;padding-bottom:12px}
+ .bzCertificateDocumentPaper .bzCertHeadingCopy h2{font-size:23px}
+ .bzCertificateDocumentPaper .bzCertHeadingCopy h3{font-size:30px}
+ .bzCertificateDocumentPaper .bzCertRibbon>span{font-size:21px;padding:8px 12px}
+ .bzCertificateDocumentPaper .bzCertApprovedScene-strip{max-height:220px;width:auto}
+ .bzCertificateDocumentPaper .bzCertApprovedScene-strip img{max-height:220px;width:auto;max-width:100%}
+ .bzCertificateDocumentPaper .bzCertApprovedScene-side img{max-height:190px}
+ .bzCertificateDocumentPaper .bzCertMedal{max-width:120px}
+ .bzCertificateDocumentPaper .bzCertIssuedDetails{font-size:11px}
+}
+
+.bzCertVerificationQr{display:inline-flex;flex-direction:column;align-items:center;gap:3px;margin:4px auto;color:#43125d;font-weight:700;text-decoration:none}.bzCertVerificationQr svg{display:block;width:105px;height:105px}.bzCertificateDocumentPaper .bzCertIssuedDetails:has(.bzCertVerificationQr){padding-inline:125px}.bzCertificateDocumentPaper .bzCertVerificationQr{position:absolute;inset-inline-end:0;top:0}@media(max-width:600px){.bzCertificateDocumentPaper .bzCertIssuedDetails:has(.bzCertVerificationQr){padding-inline:0}.bzCertificateDocumentPaper .bzCertVerificationQr{position:static}}@media print{.bzCertificateDocumentPaper .bzCertVerificationQr svg{width:83px;height:83px}}
+
+.profileCertificateRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line,#ddd)}.profileCertificateRow>span{min-width:0;overflow-wrap:anywhere}.profileCertificateRow>button{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}.profileCertificateRender{position:fixed;left:-20000px;top:0;width:1000px;pointer-events:none}
+
+/* Screen 1: themed achievement overview, separate from the printable certificate. */
+.bzCertificateDetailPage{max-width:1440px;width:100%;box-sizing:border-box;margin:0 auto;padding:clamp(16px,3vw,40px);display:grid;gap:20px;color:var(--ink)}
+.bzCertificateDetailPage>header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.bzCertificateDetailPage>header>a{color:var(--accent);font-weight:650}
+.bzCertificateDetailPage .bzManualHeadingRow{margin:0}
+.bzCertificateDetailPage .bzManualHeadingRow h1{font-size:clamp(24px,3vw,36px)}
+.bzCertificateHero{display:grid;grid-template-columns: minmax(140px,220px) minmax(0,1fr) minmax(180px,280px);align-items:center;gap:28px;padding:32px!important;min-height:240px;background:linear-gradient(125deg,var(--surface,#fff) 40%,var(--soft,#eee8fa))!important}
+.bzCertificateHeroBadge{display:grid;place-items:center;position:relative;isolation:isolate;width:168px;height:168px;margin:auto;color:#fff;background:radial-gradient(circle,#7940bd 0%,#381463 64%,#c89934 65%,#ffe19b 75%,#bd8524 85%);border:5px solid #d6ab53;border-radius:50%;box-shadow:0 10px 24px #25103b28,inset 0 0 0 4px #fff1b5}
+.bzCertificateHeroBadge:before,.bzCertificateHeroBadge:after{content:"";position:absolute;top:110px;width:42px;height:90px;background:linear-gradient(90deg,#54228c,#9761d8);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);z-index:-1;transform:rotate(20deg);left:28px}
+.bzCertificateHeroBadge:after{left:auto;right:28px;transform:rotate(-20deg)}
+.bzCertificateDetailPage .bzCertificateHero h2{font-size:clamp(22px,2.5vw,34px);margin:0 0 12px;line-height:1.2}
+.bzCertificateHero strong{display:inline-flex;background:#16834820;color:var(--ink);border:1px solid #16834855;border-radius:12px;padding:8px 14px}
+.bzCertificateHeroAction{display:grid;gap:12px;align-content:center}
+.bzCertificateHeroAction label{display:grid;gap:6px}
+.bzCertificateHeroAction button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px}
+.bzCertificateDetailGrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.bzCertificateDetailGrid>.panel{padding:24px;min-width:0}
+.bzCertificateDetailPage .bzCertificateDetailGrid h2{display:flex;align-items:center;gap:10px;font-size:20px;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line,#ddd)}
+.bzCertificateDetailGrid dl{margin:0}
+.bzCertificateDetailGrid dl>div{display:grid;grid-template-columns:minmax(100px,.8fr) minmax(0,1.2fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line,#ddd)}
+.bzCertificateDetailGrid dt{color:var(--muted);font-weight:500}.bzCertificateDetailGrid dd{margin:0;font-weight:650;overflow-wrap:anywhere}
+.bzCertificatePercent{font-size:clamp(34px,5vw,56px);font-weight:800;line-height:1.2}
+.bzCertificateDetailGrid progress{display:block;height:16px;width:100%;accent-color:#169c4d;margin:16px 0 24px;border:0;border-radius:99px;overflow:hidden}
+.bzCertificateDetailGrid progress::-webkit-progress-bar{background:var(--soft,#eee8fa)}
+.bzCertificateDetailGrid progress::-webkit-progress-value{background:#169c4d;border-radius:99px}
+.bzCertificateStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;text-align:center;margin-top:24px}
+.bzCertificateStats>div{display:grid;gap:4px;border-inline-end:1px solid var(--line,#ddd)}.bzCertificateStats>div:last-child{border:0}
+.bzCertificateDetailPage .bzCertificateStats strong{font-size:26px}.bzCertificateStats span{color:var(--muted)}
+.profileCertificateRow>a{color:var(--accent);min-width:0;overflow-wrap:anywhere;text-decoration:underline}
+@media(max-width:900px){.bzCertificateHero{grid-template-columns:150px minmax(0,1fr);gap:20px}.bzCertificateHeroBadge{width:128px;height:128px}.bzCertificateHeroBadge:before,.bzCertificateHeroBadge:after{top:80px;height:70px;width:32px}.bzCertificateHeroAction{grid-column:1/-1}.bzCertificateDetailGrid{grid-template-columns:1fr}}
+@media(max-width:520px){.bzCertificateHero{grid-template-columns:1fr;padding:20px!important;text-align:center}.bzCertificateHeroBadge{margin-bottom:20px}.bzCertificateDetailGrid>.panel{padding:16px}.bzCertificateDetailGrid dl>div{grid-template-columns:1fr;gap:4px}.bzCertificateStats{gap:4px}}
+
+/* Embedded certificate overview uses the same workspace chrome and attached tabs. */
+.bzCertificateEmbedded{max-width:none;padding:0;margin:0;gap:18px;min-width:0}
+.bzCertificateEmbedded .bzCertificateBack{justify-self:start;font-weight:600;color:var(--accent);text-decoration:underline}
+.bzCertificateDetailPage .bzCertificateHero{grid-template-columns:minmax(130px,200px) minmax(0,1fr) minmax(170px,250px);padding:26px!important;min-height:218px;overflow:hidden;border:1px solid var(--line)}
+.bzCertificateDetailPage .bzCertificateHeroBadge{width:170px;height:200px;background:none;border:0;border-radius:0;box-shadow:none;display:flex;align-items:center;justify-content:center}
+.bzCertificateDetailPage .bzCertificateHeroBadge:before,.bzCertificateDetailPage .bzCertificateHeroBadge:after{display:none}
+.bzCertificateHeroBadge .bzCertMedal{width:150px;max-width:100%;position:relative;margin:0}
+.bzCertificateHeroBadge .bzCertMedalCenter{display:flex;align-items:center;justify-content:center}
+.bzCertificateHeroBadge .bzCertMedalCenter .buildzyLogo{max-width:70px}
+.bzCertificateHeroBadge .bzCertMedalCenter svg{max-width:70px;max-height:70px}
+.bzCertificateDetailPage .bzCertificateHero h2{font-size:clamp(22px,2.2vw,31px);font-weight:800}
+.bzCertificateDetailPage .bzCertificateHeroAction button{background:var(--accent,#7544d8);color:#fff;font-weight:700;border:0;border-radius:12px}
+.bzCertificateDetailPage .bzCertificateHeroAction button:disabled{opacity:.55}
+.bzCertificateDetailPage .bzCertificateHero strong{color:#168348;background:#16834815;border:0}
+.bzCertificateDetailPage .bzCertificateDetailGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.bzCertificateDetailPage .bzCertificateDetailGrid dl>div{grid-template-columns:minmax(105px,.85fr) minmax(0,1.15fr)}
+.bzCertificateDetailPage .bzCertificateDetailGrid h2 svg{color:var(--accent)}
+@media(max-width:1100px){.bzCertificateDetailPage .bzCertificateHero{grid-template-columns:140px minmax(0,1fr)}.bzCertificateDetailPage .bzCertificateHeroBadge{width:130px;height:150px}.bzCertificateHeroAction{grid-column:1/-1}}
+@media(max-width:900px){.bzCertificateDetailPage .bzCertificateDetailGrid{grid-template-columns:1fr}}
+@media(max-width:520px){.bzCertificateDetailPage .bzCertificateHero{grid-template-columns:1fr;padding:16px!important}.bzCertificateDetailPage .bzCertificateDetailGrid dl>div{grid-template-columns:1fr}}
+
+/* The overview medal is outside .bzCertificateV2, so define its own geometry. */
+.bzCertificateHeroBadge .bzCertMedal{position:relative;display:block;flex:none;width:min(145px,100%);height:auto;aspect-ratio:220/300;max-height:100%}.bzCertificateHeroBadge .bzCertMedal>svg{display:block;width:100%;height:100%}.bzCertificateHeroBadge .bzCertMedalCenter{position:absolute;top:36.6667%;left:50%;transform:translate(-50%,-50%);width:54%;height:32%;display:grid;place-items:center;overflow:hidden}.bzCertificateHeroBadge .bzCertMedalCenter>.buildzyMark{display:block;width:75%;height:auto;max-width:70px;max-height:70px;flex:none;margin:0}.bzCertificateHeroBadge{overflow:hidden}

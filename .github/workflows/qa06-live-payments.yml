@@ -1,0 +1,42 @@
+name: Buildzy QA-06 live DEV payments
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/qa06-live-payments.yml'
+      - 'frontend/tests/qa06LivePayments.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: buildzy-qa06-live-payments
+  cancel-in-progress: false
+jobs:
+  live-dev:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx playwright-core install chromium
+      - name: DEV-06 through DEV-10
+        env:
+          QA_EXPECTED_RELEASE: ${{ github.sha }}
+          DEV_EXEC_EMAIL: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_EMAIL }}
+          DEV_EXEC_PASSWORD: ${{ secrets.BUILDZY_DEV_QA_EXECUTIVE_PASSWORD }}
+        run: node tests/qa06LivePayments.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa06-live-payments-evidence
+          path: frontend/qa-evidence/qa06-live-payments.json
+          if-no-files-found: warn

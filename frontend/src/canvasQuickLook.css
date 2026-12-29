@@ -1,0 +1,16 @@
+.bzCanvasQuickLookLayer{position:absolute;inset:0;z-index:3;pointer-events:none;display:grid;justify-items:center}
+.bzCanvasQuickLookLayer .bzCanvasQuickLook{position:absolute;pointer-events:auto;max-inline-size:82%}
+.bzCanvasProduct[data-shape=circle] .bzCanvasQuickLookLayer .bzCanvasQuickLook{max-inline-size:70%}
+.bzCanvasQuickAnchor{position:relative;min-inline-size:0}
+.bzCanvasQuickAnchor>.photo{display:block}
+button.bzCanvasQuickLook{display:block;margin:4px auto 0;padding:5px 12px;min-height:32px;min-width:0;border-radius:999px;border:1px solid currentColor;line-height:1.15;text-align:center;font-size:.8rem;font-weight:700;background:var(--surface,#fff);color:var(--ink,#191126);white-space:normal;overflow-wrap:anywhere}
+.bzCanvasQuickLook[data-placement=image]{inset-block-end:13%;margin:0}
+.bzCanvasQuickLook[data-placement=top]{inset-block-start:13%;margin:0}
+.bzCanvasQuickLook[data-style=solid]{background:var(--accent,#6d2bb7);color:var(--on-accent,#fff);border-color:transparent}
+.bzCanvasQuickLook[data-style=glass]{background:rgb(255 255 255 / 70%);color:#191126;border-color:rgb(255 255 255 / 78%);backdrop-filter:blur(9px) saturate(155%);box-shadow:0 2px 12px #15102637}
+.bzCanvasQuickLook:focus-visible{outline:2px solid var(--accent,#6d2bb7);outline-offset:2px}
+.bzCanvasQuickLookOverride{display:flex;align-items:center;gap:7px}
+@media(hover:hover) and (pointer:fine){
+ :is(.bzCanvasProduct,.bzIndependentCard):not(:hover) .bzCanvasQuickLook[data-reveal=hover]:not(:focus){opacity:0;pointer-events:none}
+}
+.bzVisualStage[data-device=mobile] .bzCanvasProduct .bzCanvasQuickLook[data-reveal=hover]{opacity:1;pointer-events:auto}
