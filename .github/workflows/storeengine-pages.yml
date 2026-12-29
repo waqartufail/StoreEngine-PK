@@ -38,6 +38,10 @@ jobs:
       - name: Test Firebase client
         run: node cloudflare/test-client.mjs
 
+      - name: Install Chromium for certificate PDF verification
+        working-directory: frontend
+        run: npx playwright-core install chromium
+
       - name: Build StoreEngine frontend
         run: npm run build:local --prefix frontend
 
