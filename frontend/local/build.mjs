@@ -50,8 +50,8 @@ async function page(entry, role, extra = "", template = "") {
 const root = new URL("../../", import.meta.url);
 const manualInventory=assertManualCertificationInventory();
 console.log("CERT-09-A: "+manualInventory.screens+" screen mappings, "+manualInventory.certificates+" certificate mappings; unresolved guide coverage: "+manualInventory.missingProviderGuides.join(", "));
-await publishCertificateArtwork(fileURLToPath(new URL("frontend/public/certificate-art/",root)),[fileURLToPath(new URL("github-pages/certificate-art/",root)),fileURLToPath(new URL("certificate-art/",root))]);
-await publishPaymentCertificateLogos(fileURLToPath(new URL("frontend/public/certificate-logos/payments/",root)),[fileURLToPath(new URL("github-pages/certificate-logos/payments/",root)),fileURLToPath(new URL("certificate-logos/payments/",root))]);
+await publishCertificateArtwork(fileURLToPath(new URL("frontend/public/certificate-art/",root)),[fileURLToPath(new URL("github-pages/certificate-art/",root)),fileURLToPath(new URL("certificate-art/",root)),fileURLToPath(new URL("_cfsite/certificate-art/",root))]);
+await publishPaymentCertificateLogos(fileURLToPath(new URL("frontend/public/certificate-logos/payments/",root)),[fileURLToPath(new URL("github-pages/certificate-logos/payments/",root)),fileURLToPath(new URL("certificate-logos/payments/",root)),fileURLToPath(new URL("_cfsite/certificate-logos/payments/",root))]);
 const release = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "local";
 // Keep user-specific hosted service URLs and OAuth client IDs when rebuilding
 // generated HTML. The template config is only a default for fresh installs.
@@ -125,6 +125,27 @@ await buildMobileAssets(root);
 await mkdir(new URL("github-pages/developer-sdk/",root),{recursive:true});
 for(const file of ["buildzy.mjs","buildzy.py","README.md"])await copyFile(new URL("developer-sdk/"+file,root),new URL("github-pages/developer-sdk/"+file,root));
 await writeFile(new URL("github-pages/buildzy-release.json",root),JSON.stringify({commit:release})+"\n");
+// Production Cloudflare Pages publishes _cfsite. Keep it independent of the
+// legacy copy commands in the project dashboard. Never publish the repo root.
+const publicDir = new URL("_cfsite/", root);
+await mkdir(publicDir, { recursive: true });
+const publicFiles = [
+  "index.html", "admin.html", "executive.html", "store.html", "central-config.js",
+  "domain-storefront.html", "password-reset.html", "buildzy-release.json",
+  "buildzy-mobile-sw.js", "buildzy-mobile-192.png", "buildzy-mobile-512.png",
+  "buildzy-mobile-maskable.png", "developer-sdk/README.md",
+  "developer-sdk/buildzy.mjs", "developer-sdk/buildzy.py",
+];
+await mkdir(new URL("developer-sdk/", publicDir), { recursive: true });
+for (const file of publicFiles) {
+  const source = new URL("github-pages/" + file, root);
+  const dest = new URL(file, publicDir);
+  await copyFile(source, dest);
+  const bytes = await readFile(dest);
+  if (!bytes.length || !bytes.equals(await readFile(source))) {
+    throw Error("Production Pages file mismatch: " + file);
+  }
+}
 // The full-source repository can itself be the Pages publishing root.
 for (const file of ["index.html","admin.html","executive.html","central-config.js"]) {
   await copyFile(new URL("github-pages/"+file,root),new URL(file,root));

@@ -1,0 +1,38 @@
+name: Release packaging packCandidate716
+on:
+  push:
+    branches: [test/retest26-packCandidate716]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          npm ci --prefix frontend
+          (cd frontend && npx playwright-core install chromium)
+          npm run build:local --prefix frontend
+          mkdir -p _site/staging
+          cp index.html admin.html executive.html store.html central-config.js _site/
+          cp _cfsite/{domain-storefront.html,password-reset.html,buildzy-release.json,buildzy-mobile-sw.js,buildzy-mobile-192.png,buildzy-mobile-512.png,buildzy-mobile-maskable.png} _site/
+          cp -r _cfsite/{developer-sdk,certificate-art,certificate-logos} _site/
+          node -e 'if (require("./_site/buildzy-release.json").commit !== process.env.GITHUB_SHA) throw Error("Incorrect Pages release")'
+          for file in password-reset.html buildzy-mobile-sw.js buildzy-mobile-192.png buildzy-mobile-512.png buildzy-mobile-maskable.png developer-sdk/README.md; do
+          cmp "github-pages/$file" "_site/$file"
+          done
+          cp index.html admin.html executive.html store.html _site/staging/
+          cp staging/central-config.js _site/staging/central-config.js
+          for name in _site _cfsite; do
+            test ! -e "$name/checkout-service"
+            test ! -e "$name/private"
+            test -s "$name/certificate-art/manifest.json"
+            test -d "$name/certificate-logos/payments"
+            node -e 'const fs=require("node:fs"),d=process.argv[1];const files=fs.readdirSync(d,{recursive:true}).filter(n=>fs.statSync(d+"/"+n).isFile()); console.log("PACK",d,files.length);if(files.some(n=>/\.token$|\.env$|wrangler|node_modules/.test(n)))throw Error("Invalid file");' "$name"
+          done

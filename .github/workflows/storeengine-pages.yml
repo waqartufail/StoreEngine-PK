@@ -49,8 +49,12 @@ jobs:
         run: |
           mkdir -p _site/staging
           cp index.html admin.html executive.html store.html central-config.js _site/
-          cp github-pages/domain-storefront.html _site/
-          cp -r github-pages/developer-sdk _site/
+          cp _cfsite/{domain-storefront.html,password-reset.html,buildzy-release.json,buildzy-mobile-sw.js,buildzy-mobile-192.png,buildzy-mobile-512.png,buildzy-mobile-maskable.png} _site/
+          cp -r _cfsite/{developer-sdk,certificate-art,certificate-logos} _site/
+          node -e 'if (require("./_site/buildzy-release.json").commit !== process.env.GITHUB_SHA) throw Error("Incorrect Pages release")'
+          for file in password-reset.html buildzy-mobile-sw.js buildzy-mobile-192.png buildzy-mobile-512.png buildzy-mobile-maskable.png developer-sdk/README.md; do
+            cmp "github-pages/$file" "_site/$file"
+          done
           cp index.html admin.html executive.html store.html _site/staging/
           cp staging/central-config.js _site/staging/central-config.js
 

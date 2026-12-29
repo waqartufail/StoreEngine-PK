@@ -6,10 +6,11 @@ The intended project name is `storeenginepk` (subject to availability). GitHub r
 - Connect existing repository `waqartufail/StoreEngine-PK` via Pages Git integration.
 - Production branch: main. Disable preview branch builds.
 - Framework preset: None. Root: repository root.
-- Build command (works with the current MAIN build and newer branches):
+- Build command for the production frontend:
   ```sh
-  npm ci --prefix frontend && npm run build:local --prefix frontend && mkdir -p _cfsite && cp github-pages/index.html github-pages/admin.html github-pages/executive.html github-pages/store.html github-pages/central-config.js _cfsite/ && cp frontend/public/store-template.html _cfsite/domain-storefront.html
+  npm ci --prefix frontend && npm run build:local --prefix frontend
   ```
+- The build stages the public files in `_cfsite`, including the release marker, password reset page, mobile assets, SDK and certificates. Older dashboard commands that copy the HTML files into that directory after building can remain until updated. Do not clear the directory after building.
 - Output directory: `_cfsite`. Node version: 24. Do not publish the full source tree or legacy checkout-service directory. The frontend already targets the production Worker directly; do not bind a QA API to this project.
 - Confirm the exact Pages hostname Cloudflare assigned. Creating the project alone does not make the production API accept it.
 
