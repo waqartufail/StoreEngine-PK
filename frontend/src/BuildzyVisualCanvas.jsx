@@ -113,8 +113,8 @@ function HeaderPreview({h,brand,device,pick=()=>{},selected="",menu,pages={},int
    <div className="bzVisualHeaderIcons">{[...(!phone?["wishlist"]:[]),...(searchIcon?["search"]:[]),"bag"].map(k=><button key={k} type="button" aria-label={k==="search"?"Edit right-side search":"Edit "+k+" icon"} aria-pressed={selected===(k==="search"?"search":"icon-"+k)} onClick={()=>pick(k==="search"?"search":"icon-"+k)}><CanvasIcon kind={k} header={h}/>{k==="bag"&&<small>2</small>}</button>)}</div>
  </div>{separate&&nav}</div>;
 }
-const cardScopes={default:"Default (all cards)",row:"Specific row",column:"Specific column",odd:"Odd rows (1, 3, 5…)",even:"Even rows (2, 4, 6…)"};
-const cardScopeLabel=(scope,index)=>scope==="row"?"Row "+index:scope==="column"?"Column "+index:cardScopes[scope];
+const cardScopes={product:"Specific product",default:"Default (all cards)",row:"Specific row",column:"Specific column",odd:"Odd rows (1, 3, 5…)",even:"Even rows (2, 4, 6…)"};
+const cardScopeLabel=(scope,index)=>scope==="product"?"Product #"+index:scope==="row"?"Row "+index:scope==="column"?"Column "+index:cardScopes[scope];
 const samples=[{id:"sample",name:"Karak Chai Blend",salePrice:850,imageUrl:""}];
 function PreviewProductCard({config,product,test=false,showBack=false,shelf,onQuick,hideQuick=false}){
  const [selected,setSelected]=useState("");
@@ -147,6 +147,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const studio=useRef(null),toolbar=useRef(null),controlsBar=useRef(null),toolPanel=useRef(null),propertiesPanel=useRef(null);
  const editor=useRef(null),exit=useRef(null),dialog=useRef(null),drag=useRef(null),op=useRef(false),resize=useRef(null),movePointer=useRef(null),headerRow=useRef(null),announcementRow=useRef(null);
  const [cardScope,setCardScope]=useState("default"),[cardRow,setCardRow]=useState(1),[cardColumn,setCardColumn]=useState(1);
+ const [cardProduct,setCardProduct]=useState(null);
  const [cardOrigin,setCardOrigin]=useState(null);
  const cardOriginBlock=cardOrigin?.page===page?canvas.pages[page]?.blocks.find(b=>b.id===cardOrigin.blockId):null;
  const [cardTemplateName,setCardTemplateName]=useState("");
@@ -156,7 +157,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  const activePage=canvas.pages[page]||emptyPage,block=activePage.blocks.find(b=>b.id===select);
  useCanvasAutoSize(editor,device==="desktop"&&activePage.layout==="free");
  const header=cleanCanvasHeader(canvas.header),baseCard=cleanCanvasCard(canvas.card);
- const cardTarget=cardScope==="column"?cardColumn:cardRow,ruleKey=canvasRuleKey(cardScope,cardTarget);
+ const targetProduct=catalog.find(p=>p.id===cardProduct);
+ const cardTarget=cardScope==="product"?cardProduct:cardScope==="column"?cardColumn:cardRow,ruleKey=canvasRuleKey(cardScope,cardTarget);
  const card=canvasCardForEditor(baseCard,cardScope,cardTarget),rule=baseCard.rules?.[ruleKey];
  // Keep trailing spaces in the active input while typing; the preview and
  // published design still use the normalized card label.
@@ -348,6 +350,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    updateCanvas(c=>({...c,cardTemplateId:c.cardTemplateId===id?undefined:c.cardTemplateId,cardTemplates:(c.cardTemplates||[]).filter(x=>x.id!==id)}));
  }
  function patchCard(key,value){
+   if(cardScope==="product"&&!targetProduct){B("Choose an available product first.");return;}
    if(cardScope==="default"||key==="desktopColumns"||key==="mobileColumns"){
      updateCanvas(c=>({...c,cardTemplateId:undefined,card:{...cleanCanvasCard(c.card),[key]:value}}));return;
    }
@@ -360,7 +363,8 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  function removeCardRule(){
    updateCanvas(c=>{const current=cleanCanvasCard(c.card),rules={...current.rules};delete rules[ruleKey];return {...c,cardTemplateId:undefined,card:{...current,rules}};});
  }
- function matchesCardTarget(index,columns){
+ function matchesCardTarget(index,columns,productId){
+   if(cardScope==="product")return productId===cardProduct;
    const {row,column}=canvasCardSlot(index,columns);
    return (cardScope==="row"&&row===cardRow)||(cardScope==="column"&&column===cardColumn)||(cardScope==="odd"&&row%2===1)||(cardScope==="even"&&row%2===0);
  }
@@ -625,6 +629,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  }
  function selectProductCard(b,product,index){
    if(select!=="card")setCardScope("default");
+   if(Number.isSafeInteger(product.id))setCardProduct(product.id);
    const {row,column}=canvasCardSlot(index??0,b.type==="shelf"?shelfColumns(b):previewColumns);
    setCardRow(row);setCardColumn(column);
    selectFromControlsBar("card");
@@ -632,11 +637,11 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
    revealCardProperties();
  }
  function renderProductCard(b,product,index,columns){
-   const view=<PreviewProductCard config={canvasCardForSlot(baseCard,index,columns)} product={product} test={preview}
+   const view=<PreviewProductCard config={canvasCardForSlot(baseCard,index,columns,product.id)} product={product} test={preview}
      shelf={b.type==="shelf"?b.shelf:undefined} onQuick={preview?()=>setQuickPreview(product):undefined}/>;
    if(preview)return view;
    const selected=select==="card"&&cardOriginBlock?.id===b.id&&cardOrigin?.product?.id===product.id;
-   return <div className="bzVisualGridCard bzVisualEditableCard" data-card-selected={selected} data-style-target={editingPattern&&matchesCardTarget(index,columns)}>
+   return <div className="bzVisualGridCard bzVisualEditableCard" data-card-selected={selected} data-style-target={editingPattern&&matchesCardTarget(index,columns,product.id)}>
      {view}
      <button type="button" className="bzVisualEditCardTrigger" aria-pressed={selected}
        aria-label={"Edit product card style: "+product.name+" in "+(b.label||canvasBlocks[b.type])}
@@ -816,7 +821,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          {!preview&&!activePage.blocks.length&&<button type="button" className="bzVisualEmpty" onClick={()=>{pick("page");K({index:0,parent:""});openToolsForInsert();}}><Plus/> Start with a blank page<br/><small>Drag a control here or choose one from the Toolbox.</small></button>}
          {renderControls()}
          {!preview&&activePage.blocks.length>0&&<button type="button" className="bzVisualInsert" onDragOver={e=>e.preventDefault()} onDrop={e=>drop(e,activePage.blocks.length)} onClick={()=>{if(select.startsWith("icon-"))pick("page");K({index:activePage.blocks.length,parent:""});openToolsForInsert();}}>＋ Add a block here</button>}
-         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardOriginBlock&&cardOrigin?.product||cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardOriginBlock&&cardOrigin?.product||cardSample} showBack/></div></div>}
+         {select==="card"&&!preview&&<div className="bzVisualCards"><div><p>Front · {cardScopeLabel(cardScope,cardTarget)}</p><PreviewProductCard config={card} product={cardScope==="product"?targetProduct||cardSample:cardOriginBlock&&cardOrigin?.product||cardSample}/></div><div><p>Back · On hover</p><PreviewProductCard config={card} product={cardScope==="product"?targetProduct||cardSample:cardOriginBlock&&cardOrigin?.product||cardSample} showBack/></div></div>}
        </div>
        {nativePreview}
        {(showFooter||storefrontPage&&!preview)&&<div className="bzVisualStoreFooter" data-selected={!preview&&select==="store-footer"} aria-label="Store footer preview">
@@ -1035,16 +1040,23 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
          </fieldset>
          <div className="bzVisualCardTargets" tabIndex={-1} data-inspector-section="card-scope">
            <Select label="Style applies to" value={cardScope} choices={cardScopes} edit={scope=>{
+             if(scope==="product")setCardProduct(targetProduct?.id??cardOrigin?.product?.id??catalog[0]?.id??null);
              if(originSlot&&scope==="row")setCardRow(originSlot.row);
              if(originSlot&&scope==="column")setCardColumn(originSlot.column);
              setCardScope(scope);
            }}/>
+           {cardScope==="product"&&<label>Product
+             <select aria-label="Style product" value={cardProduct??""} onChange={e=>setCardProduct(Number(e.target.value))}>
+               {!targetProduct&&<option value={cardProduct??""} disabled>{catalog.length?"Choose a product":"No products available"}</option>}
+               {catalog.map(p=><option key={p.id} value={p.id}>{p.name} · #{p.id}</option>)}
+             </select>
+           </label>}
            {cardScope==="row"&&<Input label="Row number" type="number" min={1} max={999} value={cardRow} edit={n=>setCardRow(Math.min(999,Math.max(1,Math.trunc(n)||1)))}/>}
            {cardScope==="column"&&<Select label="Column number" value={cardColumn} choices={["1","2","3","4","5","6"]} edit={v=>setCardColumn(Number(v))}/>}
            {cardScope!=="default"&&<p>{rule?"Custom style applied.":"Uses the inherited style until you change a setting."} {cardScope==="column"&&cardColumn>originColumns?"This column is not present at the current preview width.":""}</p>}
            {rule&&<button type="button" onClick={removeCardRule}>Remove this style override</button>}
-           {!!Object.keys(baseCard.rules||{}).length&&<Select label="Jump to a saved style" value={rule?ruleKey:""} choices={Object.fromEntries([["","Choose a style"],...Object.keys(baseCard.rules).map(k=>{const [scope,n]=k.split(":");return [k,cardScopeLabel(scope,n)];})])} edit={v=>{if(!v)return;const [scope,n]=v.split(":");setCardScope(scope);if(scope==="row")setCardRow(Number(n));if(scope==="column")setCardColumn(Number(n));}}/>}
-           <small>Specific rows override matching columns, then odd/even rows, then the default, for the settings you change. Products can move between rows on mobile.</small>
+           {!!Object.keys(baseCard.rules||{}).length&&<Select label="Jump to a saved style" value={rule?ruleKey:""} choices={Object.fromEntries([["","Choose a style"],...Object.keys(baseCard.rules).map(k=>{const [scope,n]=k.split(":");return [k,cardScopeLabel(scope,n)];})])} edit={v=>{if(!v)return;const [scope,n]=v.split(":");setCardScope(scope);if(scope==="product")setCardProduct(Number(n));if(scope==="row")setCardRow(Number(n));if(scope==="column")setCardColumn(Number(n));}}/>}
+           <small>Product settings take priority over rows, columns, alternating rows and defaults. They stay with the product when the grid changes.</small>
            {editingPattern&&stagedProducts.length>canvasProducts.length&&<small>Sample cards are shown here only to help you design the grid.</small>}
          </div>
 

@@ -2350,6 +2350,11 @@ function product(s, state, id, b, method, query) {
     const image=mediaUrl(v.imageUrl===undefined?previous?.variants?.find(old=>old.id===v.id)?.imageUrl:v.imageUrl);
     return {id:v.id,label:v.label.trim(),sku,stock:v.stock,...(image?{imageUrl:image}:{})};
   });
+  const defaultVariantId = Object.hasOwn(b,"defaultVariantId")
+    ? b.defaultVariantId
+    : ids.has(previous?.defaultVariantId) ? previous.defaultVariantId : "";
+  if (typeof defaultVariantId !== "string" || (defaultVariantId && !ids.has(defaultVariantId)))
+    fail("Select a default variant from this product.");
   if ((previous?.variants || []).some(v => !ids.has(v.id) && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=> (i.productId ?? i.id) === id && i.variantId === v.id)))) fail("Cannot remove a variant referenced by an existing order.",409);
   if (!previous?.variants?.length && cleanVariants.length && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=>(i.productId ?? i.id)===id && !i.variantId))) fail("Cannot convert a product with existing non-cancelled orders to variants.",409);
   const list = cents(b.price);
@@ -2367,7 +2372,7 @@ function product(s, state, id, b, method, query) {
     salePrice: sale / 100,
     sku: normalizedSku,
     barcode, published, productType, publishAt, customFields:customFields.map(f=>({label:f.label.trim(),value:f.value.trim()})), bundleItems:bundleItems.map(i=>({productId:i.productId,quantity:i.quantity})),
-    variants: cleanVariants,
+    variants: cleanVariants, defaultVariantId,
     variantOptionName:variantOptionName.trim(), variantPlaceholder:variantPlaceholder.trim(),
     stock: cleanVariants.length ? cleanVariants.reduce((sum,v)=>sum+v.stock,0) : b.stock,
     costPrice,
@@ -2732,7 +2737,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       try {
         if (!row || typeof row !== "object") fail("Invalid product.");
         if (b.mode === "create") {
-          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published","tags"];
+          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","defaultVariantId","barcode","published","tags"];
           const data = Object.fromEntries(allowed.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
           return product(s,state,0,{...data,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:""},"POST",query);
         }
