@@ -1,4 +1,4 @@
-import VariantSelector from "./VariantSelector.jsx";
+import VariantSelector,{useVariantSelection} from "./VariantSelector.jsx";
 import { ProductRating } from "./CustomerFeatures";
 import NetSize from "./NetSize";
 import { categories } from "./categories";
@@ -39,9 +39,9 @@ export default function ProductPage({
   renderSuggestedCard,
   cardGridStyle,
 }) {
-  const [selected, choose] = useState(0);
+  const [selected, choose] = useState(null);
   const [recent, setRecent] = useState([]);
-  const [variantId, setVariantId] = useState("");
+  const [variantId, setVariantId] = useVariantSelection(p);
   useEffect(() => {
     if (p) setRecent(rememberProduct(historyKey, p.id));
   }, [historyKey, p?.id]);
@@ -60,7 +60,7 @@ export default function ProductPage({
   const photos = [
     ...new Set([p.imageUrl, ...(p.gallery || []),...(p.variants||[]).map(v=>v.imageUrl)].filter(Boolean)),
   ];
-  const index = Math.min(selected, Math.max(0, photos.length - 1));
+  const index = Math.min(selected ?? Math.max(0,photos.indexOf(variant?.imageUrl)), Math.max(0, photos.length - 1));
   return (
     <main className="wrap">
       <a href={back}>← {t("Back to store")}</a>

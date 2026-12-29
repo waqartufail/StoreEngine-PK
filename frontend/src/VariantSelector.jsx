@@ -1,4 +1,12 @@
 import React,{useId} from "react";
+export function useVariantSelection(product){
+  const [picked,setPicked]=React.useState(null);
+  const id=product?.id;
+  const initial=product?.variants?.find(v=>v.id===product.defaultVariantId&&v.stock>0)?.id||"";
+  // Preserve explicit choices, including clearing the selection, on stock refresh.
+  const selected=picked&&picked.id===id?picked.value:initial;
+  return [selected,value=>setPicked({id,value})];
+}
 export default function VariantSelector({product,mode="select",value,onChange,t=x=>x,compact=false}){
  const name=useId(), variants=product.variants||[];
  if(!variants.length)return null;
