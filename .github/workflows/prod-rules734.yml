@@ -1,0 +1,44 @@
+name: PROD qualification rules734
+on:
+  push:
+    branches: [test/prod-suite-rules734]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: [0,1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned test definitions and exact production source
+        run: |
+          mkdir -p suite/source
+          git archive 75b9a050ae239bd7158bba8bb7305348f58a2674 | tar -x -C suite/source
+          npm ci --prefix frontend
+          (cd frontend && npx playwright-core install chromium)
+          python suite/run.py prepare ${{ matrix.shard }}
+          ln -s "$PWD/frontend/node_modules" suite/source/frontend/node_modules
+          (cd suite/source && GITHUB_ACTIONS=false npm run build:local --prefix frontend)
+          unlink suite/source/frontend/node_modules
+          if [ "${{ matrix.shard }}" = 1 ]; then
+            dev=2446377d37d898bd3ee8bcf7685eb1fe76c52b15
+            git fetch --quiet --depth=1 origin "$dev"
+            mkdir -p suite/source/devcopy
+            git archive "$dev" | tar -x -C suite/source/devcopy
+            python -c 'import json,subprocess as s,sys,re; f=lambda sha:{r.split("\t")[1]:r.split("\t")[0] for r in s.check_output(["git","ls-tree","-r",sha],text=True).splitlines() if re.search(r"^cloudflare/.*(migrat|schema|partition-storage|\.sql$)",r.split("\t")[1],re.I)}; a,b=map(f,sys.argv[1:]);print(json.dumps(dict(files=list(a),changed=[p for p in a.keys()|b.keys() if a.get(p)!=b.get(p)])))' "$dev" 75b9a050ae239bd7158bba8bb7305348f58a2674 > suite/source/baseline.json
+          fi
+      - name: Per-case replay in an offline network namespace
+        run: |
+          sudo unshare --net bash -ec 'ip link set lo up; exec setpriv --no-new-privs --reuid="$1" --regid="$2" --clear-groups env -i HOME="$3" PATH="$4" CI=true GITHUB_RUN_ID="$5" GITHUB_RUN_ATTEMPT=1 xvfb-run -a python3 -u suite/run.py execute "$6"' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$GITHUB_RUN_ID" "${{ matrix.shard }}"
