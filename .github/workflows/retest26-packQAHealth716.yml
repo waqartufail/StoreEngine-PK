@@ -1,0 +1,23 @@
+name: Production smoke packQAHealth716
+on:
+  push:
+    branches: [test/retest26-packQAHealth716]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          export QA_SHA=460bb8612d5e40e3790ce68b2afd20c9a9f8ba7d
+          node tests/packQAHealth716.mjs
