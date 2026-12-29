@@ -1,0 +1,23 @@
+name: Production smoke prodSmoke713
+on:
+  push:
+    branches: [test/retest26-prodSmoke713]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          export EXPECT_RELEASE=ae855055f4236a90ae1edb6cb7e2fa497a6751f1
+          node tests/prodSmoke713.mjs
