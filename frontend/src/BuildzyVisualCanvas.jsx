@@ -629,7 +629,7 @@ export default function BuildzyVisualCanvas({brand,savedLayout,busy,save,canvasE
  }
  function selectProductCard(b,product,index){
    if(select!=="card")setCardScope("default");
-   if(Number.isSafeInteger(product.id))setCardProduct(product.id);
+   setCardProduct(Number.isSafeInteger(product?.id) && catalog.some(p=>p.id===product.id) ? product.id : null);
    const {row,column}=canvasCardSlot(index??0,b.type==="shelf"?shelfColumns(b):previewColumns);
    setCardRow(row);setCardColumn(column);
    selectFromControlsBar("card");
