@@ -184,8 +184,8 @@ function cleanCanvasCardStyle(raw={}){
   };
 }
 export const canvasRuleLimit=32;
-export const canvasRuleKey=(scope,index)=>scope==="row"||scope==="column"?scope+":"+index:scope;
-const validRuleKey=key=>/^(odd|even|row:[1-9]\d{0,2}|column:[1-6])$/.test(key);
+export const canvasRuleKey=(scope,index)=>scope==="row"||scope==="column"||scope==="product"?scope+":"+index:scope;
+const validRuleKey=key=>/^product:[1-9]\d{0,15}$/.test(key)&&Number.isSafeInteger(Number(key.slice(8)))||/^(odd|even|row:[1-9]\d{0,2}|column:[1-6])$/.test(key);
 export function cleanCanvasCard(raw={}){
   const base=cleanCanvasCardStyle(raw),source=raw?.rules;
   if(!source||typeof source!=="object"||Array.isArray(source))return base;
@@ -213,10 +213,12 @@ export function canvasCardSlot(index,columns){
   const count=num(columns,1,6,4),i=Number.isSafeInteger(index)&&index>=0?index:0;
   return {row:Math.floor(i/count)+1,column:i%count+1};
 }
-export function canvasCardForSlot(config,index,columns){
+export function canvasCardForSlot(config,index,columns,productId){
   if(!config?.rules)return config;
-  const {row,column}=canvasCardSlot(index,columns),rules=config.rules;
-  return {...config,...rules[row%2?"odd":"even"],...rules[canvasRuleKey("column",column)],...rules[canvasRuleKey("row",row)]};
+  const rules=config.rules,product=rules[canvasRuleKey("product",productId)];
+  if(!Number.isInteger(index))return product?{...config,...product}:config;
+  const {row,column}=canvasCardSlot(index,columns);
+  return {...config,...rules[row%2?"odd":"even"],...rules[canvasRuleKey("column",column)],...rules[canvasRuleKey("row",row)],...product};
 }
 export function canvasCardForEditor(config,scope,index){
   if(!config?.rules||scope==="default")return config;

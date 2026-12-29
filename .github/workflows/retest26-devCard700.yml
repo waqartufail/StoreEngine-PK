@@ -1,0 +1,23 @@
+name: QA workbook devCard700
+on:
+  push:
+    branches: [test/retest26-devCard700]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: |
+          node --test checkout-service/productCardScope.test.mjs
+          cd frontend
+          npm ci
+          npx playwright-core install chromium
+          node tests/devCard700.mjs

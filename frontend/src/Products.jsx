@@ -18,6 +18,7 @@ const blank = {
   variants: [],
   variantOptionName: "",
   variantPlaceholder: "",
+  defaultVariantId: "",
   costPrice: 0,
   lowStockThreshold: 5,
   netQuantity: "",
@@ -49,6 +50,7 @@ export default function Products({ products, reload }) {
       variants: row.variants || [],
       variantOptionName: row.variantOptionName || "",
       variantPlaceholder: row.variantPlaceholder || "",
+      defaultVariantId: row.defaultVariantId || "",
       costPrice: row.costPrice ?? 0,
       lowStockThreshold: row.lowStockThreshold ?? 5,
       netQuantity: row.netQuantity ?? "",
@@ -90,6 +92,7 @@ export default function Products({ products, reload }) {
       ])
         payload[k] = Number(payload[k]);
       payload.bundleItems=(p.bundleItems||[]).map(i=>({productId:Number(i.productId),quantity:Number(i.quantity)}));
+      payload.defaultVariantId = p.variants?.some(v=>v.id===p.defaultVariantId) ? p.defaultVariantId : "";
       payload.variants = (p.variants || []).map(v=>({...v,stock:Number(v.stock)}));
       if(payload.variants.length) payload.stock = payload.variants.reduce((sum,v)=>sum+v.stock,0);
       await api(
@@ -163,11 +166,18 @@ export default function Products({ products, reload }) {
               <div className="productTwoColumns">{field("variantOptionName","Variant dropdown label",{maxLength:80,placeholder:"e.g. Flavor, Size, Packaging"})}{field("variantPlaceholder","Default dropdown text",{maxLength:120,placeholder:"e.g. Select your flavor"})}</div>
               <small>Customize the dropdown label and initial prompt for this product. Leave blank for a generic option selector. Customers must select an available variant.</small>
               <small>Each combination has its own SKU and stock. All variants use the product price.</small>
+              {!!p.variants?.length&&<label>Default variant
+                <select value={p.defaultVariantId||""} onChange={e=>{const defaultVariantId=e.target.value;set(old=>({...old,defaultVariantId}));}}>
+                  <option value="">Let the customer choose</option>
+                  {p.variants.map((v,i)=><option key={v.id} value={v.id}>{v.label||"Variant "+(i+1)}{Number(v.stock)>0?"":" (out of stock)"}</option>)}
+                </select>
+                <small>Customers choose an option if the default is out of stock.</small>
+              </label>}
               {(p.variants || []).map((v,i)=><div key={v.id} className="panel form productVariantRow">
                 <div className="productVariantColumns">
                 {["label","sku","stock"].map(k=><Field key={k} label={k==="label"?(p.variantOptionName.trim()||"Variant")+" value":k==="sku"?"Variant SKU":"Variant stock"} value={v[k]} required type={k==="stock"?"number":"text"} min={k==="stock"?0:undefined} onChange={e=>set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,[k]:e.target.value}:row)}))}/>)}
                 <Field label="Variant image URL (optional)" type="url" maxLength={800} value={v.imageUrl||""} onChange={e=>{const imageUrl=e.target.value;set(old=>({...old,variants:old.variants.map((row,j)=>j===i?{...row,imageUrl}:row)}))}}/>
-                <button type="button" className="secondary variantRemoveAligned" onClick={()=>set(old=>({...old,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
+                <button type="button" className="secondary variantRemoveAligned" onClick={()=>set(old=>({...old,defaultVariantId:old.defaultVariantId===v.id?"":old.defaultVariantId,variants:old.variants.filter(row=>row.id!==v.id)}))}>Remove variant</button>
                 </div>
               </div>)}
               <button type="button" className="secondary" disabled={(p.variants || []).length>=100} onClick={()=>set(old=>({...old,variants:[...(old.variants || []),{id:crypto.randomUUID(),label:"",sku:"",stock:0}]}))}>Add variant</button>
