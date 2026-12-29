@@ -1,0 +1,19 @@
+name: PROD qualification inventory717
+on:
+  push:
+    branches: [test/prod-suite-inventory717]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve earlier test definitions without running them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u suite/inventory.py
