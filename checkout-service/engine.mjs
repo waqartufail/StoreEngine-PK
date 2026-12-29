@@ -2329,6 +2329,18 @@ function product(s, state, id, b, method, query) {
     if(!url||url.length>800||video&&!/\.(mp4|webm)$/i.test(new URL(url).pathname))fail(video?"Use a secure MP4 or WebM product video URL.":"Use a secure variant image URL.");
     return url;
   };
+  if (b.imageUrl != null && b.imageUrl !== "") {
+    const value = b.imageUrl;
+    const invalid = () => fail("Choose a secure product image URL or upload a PNG, JPEG or WebP image.");
+    if (typeof value !== "string" || value.length > 1400000) invalid();
+    if (!/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)) {
+      if (value.length > 8192 || /[\s"'\\<>\u0000-\u001f\u007f]/.test(value) ||
+          !/^(?:https:\/\/[^/]|\/(?!\/))/i.test(value)) invalid();
+      let url;
+      try { url = new URL(value, "https://store.invalid"); } catch { invalid(); }
+      if (url.protocol !== "https:" || url.username || url.password) invalid();
+    }
+  }
   if(Object.hasOwn(b,"cardVideo"))b={...b,cardVideo:mediaUrl(b.cardVideo,true)};
   const cleanVariants = variants.map(v => {
     if (!v || typeof v.id !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(v.id) || ids.has(v.id) || !text(v.label,120) || labels.has(v.label.trim().toLowerCase()) || typeof v.sku !== "string" || v.sku.length > 80 || !Number.isSafeInteger(v.stock) || v.stock < 0 || v.stock > 10000000) fail("Check variant label, SKU and stock.");
@@ -2338,6 +2350,11 @@ function product(s, state, id, b, method, query) {
     const image=mediaUrl(v.imageUrl===undefined?previous?.variants?.find(old=>old.id===v.id)?.imageUrl:v.imageUrl);
     return {id:v.id,label:v.label.trim(),sku,stock:v.stock,...(image?{imageUrl:image}:{})};
   });
+  const defaultVariantId = Object.hasOwn(b,"defaultVariantId")
+    ? b.defaultVariantId
+    : ids.has(previous?.defaultVariantId) ? previous.defaultVariantId : "";
+  if (typeof defaultVariantId !== "string" || (defaultVariantId && !ids.has(defaultVariantId)))
+    fail("Select a default variant from this product.");
   if ((previous?.variants || []).some(v => !ids.has(v.id) && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=> (i.productId ?? i.id) === id && i.variantId === v.id)))) fail("Cannot remove a variant referenced by an existing order.",409);
   if (!previous?.variants?.length && cleanVariants.length && s.orders.some(o=>o.status !== "Cancelled" && (o.items || []).some(i=>(i.productId ?? i.id)===id && !i.variantId))) fail("Cannot convert a product with existing non-cancelled orders to variants.",409);
   const list = cents(b.price);
@@ -2355,7 +2372,7 @@ function product(s, state, id, b, method, query) {
     salePrice: sale / 100,
     sku: normalizedSku,
     barcode, published, productType, publishAt, customFields:customFields.map(f=>({label:f.label.trim(),value:f.value.trim()})), bundleItems:bundleItems.map(i=>({productId:i.productId,quantity:i.quantity})),
-    variants: cleanVariants,
+    variants: cleanVariants, defaultVariantId,
     variantOptionName:variantOptionName.trim(), variantPlaceholder:variantPlaceholder.trim(),
     stock: cleanVariants.length ? cleanVariants.reduce((sum,v)=>sum+v.stock,0) : b.stock,
     costPrice,
@@ -2720,7 +2737,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       try {
         if (!row || typeof row !== "object") fail("Invalid product.");
         if (b.mode === "create") {
-          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","barcode","published","tags"];
+          const allowed = ["name","description","category","price","stock","sku","costPrice","lowStockThreshold","weightKg","shippingCharge","netQuantity","netUnit","variants","variantOptionName","variantPlaceholder","defaultVariantId","barcode","published","tags"];
           const data = Object.fromEntries(allowed.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]));
           return product(s,state,0,{...data,promoKind:"None",promoValue:0,promoLabel:"",imageUrl:""},"POST",query);
         }

@@ -1,0 +1,5 @@
+/* Match the glass theme's scope so the merchant's explicit canvas palette wins. */
+:root[data-glass="true"][data-store-theme] .top.bzCanvasLogoApplied[data-desktop] {
+  background: var(--bz-logo-bg);
+  color: var(--bz-logo-color);
+}

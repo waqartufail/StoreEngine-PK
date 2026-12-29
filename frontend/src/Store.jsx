@@ -1,3 +1,4 @@
+import "./storeHeaderColors.css";
 import {visiblePoll} from "../local/polling.mjs";
 import PaymentIdentity from "./PaymentIdentity";
 import {CanvasLookbook} from "./CanvasLookbook";
@@ -23,7 +24,7 @@ import {cleanAdvancedStore} from "../../checkout-service/advancedStore.mjs";
 import {AnnouncementBar,SearchModal,useWishlist,WishButton,WishlistModal,CategoryCards,CollectionShelves,PolicyPage,WishlistPage,wishlistUrl,MissingPage,ConsentBanner,analyticsAllowed} from "./AdvancedStore";
 import {Heart} from "lucide-react";
 import {useProgressiveList} from "./useProgressiveList.js";
-import VariantSelector from "./VariantSelector.jsx";
+import VariantSelector,{useVariantSelection} from "./VariantSelector.jsx";
 import {CanvasProductsList} from "./CanvasProductsList";
 import CustomerPreview from "./CustomerPreview";
 import {flowSteps,stepNames} from "./checkoutJourney.js";
@@ -122,7 +123,7 @@ export function Directory() {
   return <StoreStatus mode="welcome"/>;
 }
 function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,reserveVariant,wish,discovery,canvasSlot,sectionPromo,shelf}){
-  const [selected,setSelected]=useState("");
+  const [selected,setSelected]=useVariantSelection(p);
   const variants=p.variants||[];
   const variant=variants.find(v=>v.id===selected);
   const itemId=variant?p.id+":"+variant.id:p.id;
@@ -143,14 +144,14 @@ function CatalogCard({p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change,re
     Share:home?.productShareEnabled==="on"&&design.sharePosition!=="hidden"?<ProductShare home={home} slug={slug} product={p} t={t}/>:null
   };
   if(design.canvas?.card){
-    const config=canvasSlot?canvasCardForSlot(design.canvas.card,canvasSlot.index,canvasSlot.columns):design.canvas.card;
+    const config=canvasCardForSlot(design.canvas.card,canvasSlot?.index,canvasSlot?.columns,p.id);
     const cardMode=detailMode?"select":design.cardVariantMode;
     const variantPicker=requiresChoice?<VariantSelector product={p} mode={cardMode} value={variant?.id||""} onChange={setSelected} t={t} compact/>:null;
     const quick=canvasQuickLookFor(config,shelf?.quickLook,shelf?shelf.quickView:discovery?.config.quick);
     return <CanvasProductCard quick={quick} onQuick={quick?()=>discovery?.openQuick(p):undefined} config={config} product={{...p,imageUrl:p.imageUrl||p.gallery?.[0]||brand.logo||logo}}
       url={storefrontUrl(detailUrl).href} price={fmt(p.salePrice)}
       preview={Boolean(window.NW_LOCAL?.preview)} test
-      add={<button type="button" className="cta" aria-label={"Add "+p.name+" to bag"} disabled={(requiresChoice&&!variant)||available<=(bag.items[itemId]||0)} onClick={()=>change(itemId,(bag.items[itemId]||0)+1)}>{canvasAddText(config,t)}</button>}
+      add={<button type="button" className="cta" aria-label={"Add "+p.name+" to bag"} disabled={(requiresChoice&&!variant)||available<=(bag.items[itemId]||0)} onClick={()=>change(itemId,(bag.items[itemId]||0)+1)}>{available<=0 && (!requiresChoice||variant) ? t("Out of stock") : canvasAddText(config,t)}</button>}
       variantControl={variantPicker} wishlist={wish&&<WishButton product={p} wish={wish}/>}/>;
   }
   const quick=shelf?canvasQuickLookFor(null,shelf.quickLook,shelf.quickView):null;
