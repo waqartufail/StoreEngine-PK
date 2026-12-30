@@ -1553,7 +1553,8 @@ const worker = {
         // are being published. Only restart a fresh, unpinned first-page GET.
         // Never advance a caller's snapshot or replay a mutation.
         const restartable=pagination.page===1 && !url.searchParams.has("snapshot");
-        for(let attempt=0;attempt<2;attempt++){
+        // At most two fresh reads after the original. Skip projection writes on both.
+        for(let attempt=0;attempt<3;attempt++){
           if(attempt){
             const current=await readSession(env.DB,pageToken);
             if(current?.role!=="admin" || current.store_id!==session.store_id ||
