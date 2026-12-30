@@ -1,0 +1,1 @@
+if(+process.argv[2]<9)await import('./perfweb.mjs');else await import('./perfapi.mjs')
