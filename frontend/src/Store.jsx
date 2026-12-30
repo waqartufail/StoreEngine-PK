@@ -314,18 +314,42 @@ export default function Store({ slug, productId: requestedProduct }) {
   const activeMarket=data?.marketRules?.find(r=>r.country===country&&r.enabled),preferredLanguage=marketCommerce(activeMarket).language;
   const lang = window.NW_LOCAL?.preview&&Object.hasOwn(cfg.packs,chosen)?chosen:requestedLang&&Object.hasOwn(cfg.packs,requestedLang)?requestedLang:preferredLanguage&&Object.hasOwn(cfg.packs,preferredLanguage)?preferredLanguage:cfg.default;
   const t = useMemo(()=>translator(lang, cfg),[lang,cfg]);
-  const products = useMemo(()=>(data?.products||[]).filter(p=>marketProductAllowed(activeMarket,p.id)).map(p=>({...p,price:Math.max(p.price,marketPrice(activeMarket,p)),salePrice:marketPrice(activeMarket,p),stock:p.marketStock?.[country]?.stock??p.stock,variants:(p.variants||[]).map(v=>({...v,stock:p.marketStock?.[country]?.variants?.[v.id]??v.stock})),...Object.fromEntries(["name","description","details","disclosures","promoLabel"].map(k=>[k,t("p:"+p.id+":"+k,p[k]||"")]))})),[data?.products,t,activeMarket,country,data?.revision]);
+  const products = useMemo(()=>{
+    const at=Date.now();
+    return (data?.products||[]).filter(p=>marketProductAllowed(activeMarket,p.id)).map(p=>{
+      const salePrice=marketPrice(activeMarket,p,at);
+      const stock=p.marketStock?.[country];
+      const variants=p.variants||[];
+      const local=(field)=>t("p:"+p.id+":"+field,p[field]||"");
+      return {...p,price:Math.max(p.price,salePrice),salePrice,stock:stock?.stock??p.stock,
+        variants:stock?.variants?variants.map(v=>({...v,stock:stock.variants[v.id]??v.stock})):variants,
+        name:local("name"),description:local("description"),details:local("details"),
+        disclosures:local("disclosures"),promoLabel:local("promoLabel")};
+    });
+  },[data?.products,t,activeMarket,country,data?.revision]);
   function chooseMarket(value){if(window.NW_LOCAL?.marketCountry||data?.regionalDomainCountry)return;setCountry(value);setFulfillment("delivery");setCouponQuote(null);setAutoQuote(null);try{sessionStorage.setItem("buildzy.market."+slug,value);const u=new URL(location.href);u.searchParams.set("market",value);history.replaceState(history.state,"",u);}catch{}}
   const discoveryConfig=cleanAdvancedStore(data?.brand?.homepage?.advancedStore).discovery;
   const productDiscovery=useProductDiscovery(slug,discoveryConfig,productId,products,bag,setBag,freshId,x=>{const item=analyticsItem(x.variantId?x.productId+":"+x.variantId:x.productId,x.quantity);if(item)analyticsEvent("add_to_cart",{currency:"PKR",value:item.price*item.quantity,items:[item]});});
   const suggestions = useMemo(()=>search.trim()?discover(products,search).slice(0,5):[],[products,search]);
   const effectiveCategory=Object.entries(data?.brand?.seo?.contentSeo?.category||{}).find(([name,v])=>name===category||v.urlSlug===category||v.slugHistory?.includes(category))?.[0]||category;
   const matches = useMemo(()=>discover(products.filter(p=>matchesCategory(p.category,effectiveCategory)),search,{inStock,min:Number(minPrice)||0,max:maxPrice===""?Infinity:Number(maxPrice)}),[products,effectiveCategory,search,inStock,minPrice,maxPrice]);
-  const catalogDesign=useMemo(()=>readDesign(data?.brand?.homepage?.layout),[data?.brand?.homepage?.layout]);
+  const catalogDesign=designConfig;
   const filtered=useMemo(()=>search.trim()&&sort==="relevance"?matches:sortProducts(matches,sort==="relevance"?"new":sort),[search,sort,matches]);
-  const batch=Number(catalogDesign.catalogInitialCount.slice(1))||12;
-  const catalogReset=JSON.stringify([slug,country,lang,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading]);
-  const progressive=useProgressiveList(filtered.length,batch,catalogDesign.catalogLazyLoading==="on",catalogReset);
+  // Keep the full result set for search and sorting. Bound initial card work even
+  // on large legacy grids, retaining the observer and keyboard fallback.
+  const lazy=catalogDesign.catalogLazyLoading==="on";
+  // readDesign fills in "off" even for an unset preference. Only adapt
+  // unconfigured grids. Preserve the merchant's explicit "show all" choice.
+  const rawLayout=data?.brand?.homepage?.layout;
+  const showAll=useMemo(()=>{
+    try{return JSON.parse(rawLayout||"{}")?.catalogLazyLoading==="off";}
+    catch{return false;}
+  },[rawLayout]);
+  const largeGrid=!lazy&&!showAll&&filtered.length>200;
+  const batch=largeGrid?48:(Number(catalogDesign.catalogInitialCount.slice(1))||12);
+  const hasVariants=useMemo(()=>filtered.some(p=>p.variants?.length>0),[filtered]);
+  const catalogReset=JSON.stringify([slug,country,lang,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading,largeGrid]);
+  const progressive=useProgressiveList(filtered.length,batch,lazy||largeGrid,catalogReset);
   const lastSearch=useRef("");
   useEffect(()=>{lastSearch.current="";},[slug]);
   useEffect(()=>{const term=search.trim().toLowerCase();if(!term){lastSearch.current="";return;}if(!data||!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled)||productId||receipt||window.NW_LOCAL?.preview||term.length<2||term===lastSearch.current)return;const timer=setTimeout(()=>{if(!analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled))return;lastSearch.current=term;api(path+"/search-analytics","POST",{analyticsConsent:analyticsAllowed(slug,cleanAdvancedStore(data?.brand?.homepage?.advancedStore).consent.enabled),term,noResults:discover(products,term).length===0}).catch(()=>{});},1200);return()=>clearTimeout(timer);},[search,products,data,productId,receipt,path]);
@@ -977,9 +1001,9 @@ export default function Store({ slug, productId: requestedProduct }) {
                   <div className="bzPriceTools">{design.priceFilter!=="off"&&<><label className="bzPriceField">{t("Minimum price")}<input type="number" min="0" value={minPrice} onChange={e=>setMinPrice(e.target.value)}/></label><label className="bzPriceField">{t("Maximum price")}<input type="number" min="0" value={maxPrice} onChange={e=>setMaxPrice(e.target.value)}/></label></>}{design.stockFilter!=="off"&&<label className="bzStockCheck"><input type="checkbox" checked={inStock} onChange={e=>setInStock(e.target.checked)}/> {t("In stock only")}</label>}<button type="button" className="bzClearFilters" onClick={()=>{find("");pickCategory("");setMinPrice("");setMaxPrice("");setInStock(false);setSort("relevance");}}><RotateCcw size={16}/>{t("Clear filters")}</button></div>{design.priceFilter!=="off"&&<div className="bzPriceSlider"><input aria-label="Maximum price slider" type="range" min="0" max={priceCeiling} step="1" value={maxPrice===""?priceCeiling:Math.min(priceCeiling,Number(maxPrice)||0)} onChange={e=>setMaxPrice(e.target.value)}/></div>}</aside>}
                   <div className="bzCatalogResults"><p role="status">{filtered.length} products found</p>
                   {recent.length>0&&<section><h3>Recently viewed</h3><div className="filters">{recent.map(p=><a key={p.id} href={link("/store/"+slug+"/products/"+p.id)}>{p.name}</a>)}</div><button type="button" className="secondary" onClick={()=>{try{sessionStorage.removeItem(key+".views");}catch{}setHistoryVersion(v=>v+1);}}>Clear history</button></section>}
-                  <div className={canvas?.card?"bzCanvasCardGrid":"grid"} style={canvasGridStyle(canvas?.card)} data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&filtered.some(p=>p.variants?.length>0)?"true":"false"}>
+                  <div className={canvas?.card?"bzCanvasCardGrid":"grid"} style={canvasGridStyle(canvas?.card)} data-shelf={design.productLayout} data-reserve-variant={design.cardVariantMode!=="detail"&&hasVariants?"true":"false"}>
                     {filtered.slice(0,progressive.count).map((p,index) => (
-                      <CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&filtered.some(x=>x.variants?.length>0)}/>
+                      <CatalogCard key={p.id} canvasSlot={{index,columns:canvasColumns}} {...{p,slug,brand,logo,home,design,t,fmt,catLabel,bag,change}} discovery={productDiscovery} wish={advanced.wishlist.enabled?wish:null} reserveVariant={design.cardVariantMode!=="detail"&&hasVariants}/>
                     ))}
                   </div>
                   {progressive.more&&<div className="bzProgressiveMore" ref={progressive.sentinel}><button type="button" className="secondary" onClick={progressive.load}>{t("Load more products")}</button><small>{progressive.count} / {filtered.length}</small></div>}
