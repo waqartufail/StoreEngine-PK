@@ -1,0 +1,26 @@
+name: Read-only release check
+on:
+  push:
+    branches: [test/apimarker774]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive 24aec63b4498254713ba8d2849fb5c11e022d159 | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=24aec63b4498254713ba8d2849fb5c11e022d159
+          
+          node tests/audit.mjs
