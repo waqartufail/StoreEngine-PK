@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import {setup} from "../../cloudflare/canvasFixture.mjs";
+import {packageFeatures,packageGrants} from "../../checkout-service/packageFeatures.mjs";
+import {packageGrants as prior} from "../../checkout-service/prior.mjs";
+let checks=0;
+for(let plan of ["Launch","Momentum","Scale","Apex","Custom"]){
+ for(let rows of [[],packageFeatures.map(({key},i)=>({plan,feature:key,enabled:i%2})),[{plan,feature:'products',enabled:0},{plan,feature:'products',enabled:1},{plan:"other",feature:"staff",enabled:0}],[]]){
+ let g=packageGrants(rows,plan);assert.deepEqual(g,prior(rows,plan));g.products=false;g.staff=false;checks++;
+ }
+}
+for(let mode of [false,true]){
+ const {api,login,db}=await setup({plan:"Apex"},mode)
+ let a=(await login("a")).data.token,b=(await login("b")).data.token
+ const get=t=>api('/admin/profile','GET',undefined,t),put=(name,t=a)=>api('/admin/profile','PUT',{name},t)
+ const before=await get(b);assert.equal(before.code,200)
+ assert.equal((await put("   ")).code,400)
+ assert.equal((await put("invalid","invalid")).code,401)
+ assert.equal((await put("  Edited  ")).data.name,"Edited")
+ assert.deepEqual(await get(b),before)
+ const list=()=>api('/admin/products?page=1&limit=50','GET',undefined,a)
+ assert.equal((await list()).code,200)
+ db.db.exec("INSERT OR REPLACE INTO package_feature_policy VALUES ('Apex','products',0)")
+ assert.equal((await list()).code,403)
+ db.db.exec("DELETE FROM package_feature_policy WHERE plan='Apex' AND feature='products'")
+ assert.equal((await list()).code,200)
+ const original=db.batch.bind(db);let raced=0
+ db.batch=async statements=>{
+ if(statements.some(s=>/UPDATE workspace_meta SET revision/.test(s.sql)) && raced++===0){
+ db.db.exec("UPDATE workspace_meta SET revision=revision+1 WHERE id=1")
+ }
+ return original(statements)
+ }
+ assert.equal((await put("After retry")).code,200);assert.ok(raced>=2)
+ assert.equal((await get(a)).data.name,"After retry");assert.deepEqual(await get(b),before)
+ console.log("METRIC "+JSON.stringify({type:"regression",mode,checks,raced}))
+}
