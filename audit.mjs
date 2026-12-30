@@ -1,0 +1,2 @@
+import assert from 'node:assert/strict';const site="https://storeengine-qa-web.pages.dev";
+for(let i=0;i<12;i++){try{let r=await fetch(site+"/buildzy-release.json?v="+Date.now());let sha=(await r.json()).commit;console.log("QA_SHA",sha);assert.equal(sha,process.env.EXPECT_RELEASE);const html=await (await fetch(site+'/admin.html?v='+Date.now())).text();assert.ok(html.includes(' hex value')&&html.includes(' picker'));console.log("QA bundle includes color controls");break}catch(e){if(i===11)throw e;await new Promise(r=>setTimeout(r,10000))}}

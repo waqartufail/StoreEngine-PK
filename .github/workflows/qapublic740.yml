@@ -1,0 +1,26 @@
+name: Read-only release check
+on:
+  push:
+    branches: [test/qapublic740]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive e652239f1ed8fc50b1c613eda118f9f3c9f2b9b1 | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=e652239f1ed8fc50b1c613eda118f9f3c9f2b9b1
+          
+          node tests/audit.mjs
