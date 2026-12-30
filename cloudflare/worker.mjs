@@ -1549,18 +1549,38 @@ const worker = {
             return await respond(cached.result,cached.revision);
           }
         }
-        const full=await readWorkspace(env.DB,{id:session.store_id,tenantOnly:true},generation);
-        if(!full)fail("StoreEngine backend has not been initialized.",503);
-        const shop=authorized(full.data,session);
-        await allowPage(shop);
-        const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
-        const response=await respond(paginate(rows,pagination),full.revision);
-        if(!full.generation)await publishStoreModel(env.DB,full.revision,full.data);
-        await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
-        const after=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
-        if(after?.revision!==full.revision)fail("Collection changed. Reload to continue.",409);
-        authorized(full.data,session);
-        return response;
+        // A concurrent edit can invalidate the page while optional projections
+        // are being published. Only restart a fresh, unpinned first-page GET.
+        // Never advance a caller's snapshot or replay a mutation.
+        const restartable=pagination.page===1 && !url.searchParams.has("snapshot");
+        // At most two fresh reads after the original. Skip projection writes on both.
+        for(let attempt=0;attempt<3;attempt++){
+          if(attempt){
+            const current=await readSession(env.DB,pageToken);
+            if(current?.role!=="admin" || current.store_id!==session.store_id ||
+              current.session_version!==session.session_version || current.expires_at<=Date.now() ||
+              isStaffSession(current))fail("Please sign in to an active store.",401);
+            await gate(current.store_id,false);
+            if(await activeGeneration(env.DB)!==generation)fail("Storage generation changed.",409);
+          }
+          const full=await readWorkspace(env.DB,{id:session.store_id,tenantOnly:true},generation);
+          if(!full)fail("StoreEngine backend has not been initialized.",503);
+          const shop=authorized(full.data,session);
+          await allowPage(shop);
+          const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
+          const response=await respond(paginate(rows,pagination),full.revision);
+          if(!attempt){
+            if(!full.generation)await publishStoreModel(env.DB,full.revision,full.data);
+            await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
+          }
+          const after=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
+          if(after?.revision===full.revision){
+            authorized(full.data,session);
+            return response;
+          }
+          if(!restartable)break;
+        }
+        fail("Collection changed. Reload to continue.",409);
       }
       // Password reset delivery needs only rate-limit rows and email configuration.
       if(url.pathname==="/api/auth/password-reset"&&request.method==="POST"&&emailEnvironment(env)&&allowed.length){
