@@ -1,0 +1,47 @@
+name: Isolated release verification
+on:
+  push:
+    branches: [test/matched768]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: [6,7,8,9,10,11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned test definitions and exact production source
+        run: |
+          mkdir -p suite/source
+          git archive 8b31893145b5fdf5100e1418f53ae3d3b071f1f4 | tar -x -C suite/source
+          npm ci --prefix frontend
+          (cd frontend && npx playwright-core install chromium)
+          cp suite/canvasFixture.mjs suite/source/cloudflare/
+          git fetch --no-tags --depth=1 origin 3885464fce02b1b4791e3016b3cca340fad59774
+          mkdir -p suite/prior
+          git archive 3885464fce02b1b4791e3016b3cca340fad59774 | tar -x -C suite/prior
+          cp suite/canvasFixture.mjs suite/prior/cloudflare/
+          ln -s "$PWD/frontend/node_modules" suite/prior/frontend/node_modules
+          (cd suite/prior && GITHUB_ACTIONS=false npm run build:local --prefix frontend)
+          kind=simple
+          if [ "${{ matrix.shard }}" -ge 9 ]; then kind=variant; fi
+          for dir in source prior; do cp "suite/$kind.mjs" suite/$dir/frontend/tests/test.mjs; done
+          ln -s "$PWD/frontend/node_modules" suite/source/frontend/node_modules
+          (cd suite/source && GITHUB_ACTIONS=false npm run build:local --prefix frontend)
+
+      - name: Per-case replay in an offline network namespace
+        run: |
+          cd suite
+          sudo unshare --net bash -ec 'ip link set lo up; exec setpriv --no-new-privs --reuid="$1" --regid="$2" --clear-groups env -i HOME="$3" PATH="$4" CI=true GITHUB_RUN_ID="$5" GITHUB_RUN_ATTEMPT=1 test -z "$(ip route)"; dirs="prior source"; if [ "$6" = 7 ] || [ "$6" = 10 ]; then dirs="source prior"; fi; for dir in $dirs; do (cd "$dir/frontend" && xvfb-run -a node --expose-gc tests/test.mjs "$((6+$6%3))" "$dir"); done' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$GITHUB_RUN_ID" "${{ matrix.shard }}"
