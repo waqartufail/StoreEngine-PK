@@ -236,7 +236,7 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null) {
     return fn(snapshot.data);
   }
   for (let tries = 0; tries < 5; tries++) {
-    // A profile edit can reuse the request's private snapshot once. The atomic
+    // A single-step edit can reuse the request's private snapshot once. The atomic
     // revision guard still rejects a racing write. Always reload on retry.
     const snapshot = tries===0 && initialSnapshot ? initialSnapshot : await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
@@ -495,7 +495,7 @@ async function runCommerceMaintenance(env){
  if(sandboxAvailable(env)&&shop.growth?.payoutProvider?.automatic&&shop.growth?.commissions?.some(c=>c.status==="Approved"&&!c.testPayout))try{await runAffiliateTestTransfer(env,shop.id,undefined,true);}catch{}
  }finally{await releaseTenantOperation(db,lease);}
 }
-async function dispatch(request, env, data, selector=null, validatedSession=undefined, profileSnapshot=null) {
+async function dispatch(request, env, data, selector=null, validatedSession=undefined, editSnapshot=null) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
   const webhookRequest=method==="POST"&&/^\/api\/stores\/[a-z0-9-]+\/payment-webhook$/.test(path);
@@ -516,7 +516,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   }
   const login=async(role,store,version)=>{if(role==="admin")await assertTenantAvailable(db,store);const trusted=await trustedLogin(env,role,store,version,b.trustedDevice);if(trusted){const result=await createSession(db,role,store,version);await stampSession(db,result.token,trusted.actor,trusted.revision);await bindTrustedSession(db,result.token,trusted.digest);await audit(db,role,store,version,"Trusted device login","Success",env,request);return result;}const challenge=await loginChallenge(env,role,store,version);if(challenge)return challenge;const result=await createSession(db,role,store,version);await audit(db,role,store,version,"Login","Success",env,request);return result;};
   if(method==="POST"&&["/auth/admin/mfa","/auth/owner/mfa"].includes(api)){const role=api.includes("/admin/")?"admin":"executive";await throttle(db,"portal-mfa:"+role,120);const validate=async ch=>{let version=ch.session_version;if(role==="admin"){await assertTenantAvailable(db,ch.store_id);const shop=state.stores.find(x=>x.id===ch.store_id);if(staffIdFromVersion(version)){if(!shop||!active(shop)||!staffPrincipal(shop,{role:"admin",store_id:ch.store_id,session_version:version}))fail("Staff access changed.",401);}else{if(!shop||shop.status!=="Active"||["Suspended","Deleted"].includes(shop.adminAccountStatus)||String(shop.sessionVersion)!==version)fail("Store access changed.",401);version=shop.sessionVersion;}}else if(!executiveEmails(state,state.executive.email).includes(version))fail("Executive access changed.",401);return version;};if(b.enrollment===true)return completeRequiredEnrollment(env,role,b.challenge,b.code,validate);const ch=await verifyChallenge(env,role,b.challenge,b.code),version=await validate(ch);const result=await createSession(db,role,ch.store_id,version);await stampSession(db,result.token,ch.actor,ch.revision);await audit(db,role,ch.store_id,version,"2FA login","Success",env,request);if(b.remember===true&&/^\d{6}$/.test(b.code)){const device=await createTrustedDevice(env,ch,auditDevice(request.headers.get("User-Agent")||""));if(device)result.trustedDevice=device;}return result;}
-  const txn = (write, fn) => write ? transaction(db, true, fn, selector) : fn(state);
+  const txn = (write, fn, initial=null) => write ? transaction(db, true, fn, selector, initial) : fn(state);
   const selfService=env.CUSTOM_DOMAIN_SELF_SERVICE==="true";
   const publicApi = publicRequest(txn);
   if(api==="/domain-route"&&method==="GET"){
@@ -1026,7 +1026,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         }
         return {name:shop.adminName,email:shop.email,certificateAccess:certificatePaid};
       };
-      return method==="PUT" ? transaction(db,true,profile,selector,profileSnapshot) : profile(state);
+      return method==="PUT" ? transaction(db,true,profile,selector,editSnapshot) : profile(state);
     }
     if(api==="/admin/payment-gateway-catalog"&&method==="GET")return {...merchantGatewayCatalog(state,authorized(state,session)),limits:planLimits(accessShop.plan)};
     if(api==="/admin/payment-providers/test"&&method==="POST"){
@@ -1141,7 +1141,13 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
         return result;
       });
     }
-    const result=await txn(method !== "GET", (d) => {const shop=authorized(d,session,renewal);if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);});
+    // Only single-step online edits receive an initial snapshot. Offline
+    // receipts above retain their independent transaction and replay checks.
+    const result=await txn(method !== "GET", d=>{
+      const shop=authorized(d,session,renewal);
+      if(api==="/admin/settings"&&method==="PUT")validateRegionalCourierSettings(d,shop,b.config);
+      return route(d,api.slice(1).split("/"),url.searchParams,method,b,shop);
+    },editSnapshot);
     if(api==="/admin/plans"&&method==="GET"){const policy=(await db.prepare("SELECT plan,feature,enabled FROM package_feature_policy").all()).results||[];return {...result,plans:result.plans.map(p=>({...p,limits:planLimits(p.name),permissions:packageGrants(policy,p.name)})),paymentMethods:result.paymentMethods.filter(m=>m.type!=="api"||subscriptionRuntime(env))};}
     if(api==="/admin/custom-domains")return {...result,routingReady:domainRoutingReady(env),dnsTarget:domainTarget(env),paymentMethods:domainRoutingReady(env)?result.paymentMethods:[]};
     return result;
@@ -1649,7 +1655,7 @@ const worker = {
       else if(url.pathname.startsWith("/api/admin/")){if(validatedSession===undefined)validatedSession=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));const adminSession=validatedSession;if(adminSession?.role==="admin"&&adminSession.expires_at>Date.now())await gate(adminSession.store_id,request.method!=="GET"||!/^\/api\/admin\/(package-access|products|orders|customers|settings|profile|dashboard|custom-domains|staff-access|subscription-payments|plans)$/.test(url.pathname));}
       if(tenantLease){const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();if(current?.revision!==snapshot.revision)fail("Store changed while opening the request. Please retry.",409);}
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
-      const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?(validatedSession!==undefined?validatedSession:await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""))):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null,validatedSession!==undefined?validatedSession:audited?candidateActor:undefined,url.pathname==="/api/admin/profile" && request.method==="PUT" ? snapshot : null);}catch(e){if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);}catch{console.error("Portal audit rejection write failed");}throw e;}if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);}catch{console.error("Portal audit outcome write failed");}
+      const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?(validatedSession!==undefined?validatedSession:await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""))):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null,validatedSession!==undefined?validatedSession:audited?candidateActor:undefined,request.method==="PUT" && ["/api/admin/profile","/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname) ? snapshot : null);}catch(e){if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);}catch{console.error("Portal audit rejection write failed");}throw e;}if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);}catch{console.error("Portal audit outcome write failed");}
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });
