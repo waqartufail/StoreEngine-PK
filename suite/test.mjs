@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";import {setup} from "../../cloudflare/canvasFixture.mjs";
+import os from 'node:os';
+const shard=Number(process.argv[2]),rep=shard%3+1,mode=Math.floor(shard/3),size=100,now=()=>performance.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const log=console.log.bind(console);console.log=()=>{};
+const emit=obj=>log("METRIC "+JSON.stringify({side:process.argv[3],shard,rep,size,...obj}));
+emit({type:"runner",node:process.version,cpu:os.cpus()[0].model,cores:os.cpus().length,ram:os.totalmem(),arch:os.arch(),kernel:os.release(),sqlite:process.versions.sqlite,platform:os.platform()});
+const startDate=new Date().toISOString()
+const tag="Amber",n=100;
+const products=Array.from({length:n},(_,i)=>({id:i+1,version:1,name:tag+" Tea "+i,category:i%2?"Black":"Green",sku:tag+i,stock:100,weightKg:1,salePrice:500,price:500,published:true,variants:[],gallery:[],description:"Single estate tea",imageUrl:"https://example.com/tea.png"})),orders=Array.from({length:1000},(_,i)=>({...products[i%100],id:i+1})).map(p=>({id:p.id,requestId:crypto.randomUUID(),customerName:"Sample",phone:"03000000000",status:"Delivered",paymentMethod:"Cash on Delivery",total:500,subtotal:500,createdAt:startDate,items:[{productId:p.id,productName:p.name,quantity:1,unitPrice:500}]}))
+
+import {checkout} from '../../checkout-service/engine.mjs'
+const clients=[100,500,1000,200,2000][mode],shoppers=clients/2
+globalThis.merchants=shoppers
+const x=await setup({slug:"amber",plan:"Apex",storefrontPublished:true,products,orders},true)
+const tokens=[]
+for(const shop of globalThis.tenants){
+ const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
+ const digest=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))).toString('hex')
+ await x.db.prepare("INSERT INTO auth_sessions(token_hash,role,store_id,session_version,expires_at) VALUES(?,?,?,?,?)").bind(digest,"admin",shop.id,shop.sessionVersion,Date.now()+3600000).run()
+ tokens.push(token)
+}
+const get=(i,path,body)=>x.api('/admin/'+path,body?'PUT':'GET',body,tokens[i])
+const store='/stores/amber'
+const order={customerName:'Sample Buyer',phone:'03000000000',address:'Sample Street 123',country:'PK',city:'Lahore',paymentMethod:x.a.config.payments.find(row=>row.kind==='cod'&&row.enabled).name,requestId:crypto.randomUUID(),items:[{productId:1,quantity:1}]}
+order.expectedTotal=checkout(structuredClone(x.a),structuredClone(x.initial),structuredClone(order),null,true).total
+const sign=i=>x.buyer('/auth/signup',{name:'Startup '+i,adminName:'Synthetic Owner',email:'new'+i+'@example.com',businessCountry:'PK'},'new'+i)
+
+let cust=(await get(0,'customers')).data[0],st=(await get(2,'settings')).data,se=(await get(1,'settings')).data
+const duration=Number(process.argv[3]||12),hits={},bad={},placed=[],timers={}
+let active=0,peak=0,rss=0;const go=async (key,fn,verify)=>{
+ peak=Math.max(++active,peak);let t=now();let r=await fn();let ms=now()-t;active--;rss=Math.max(rss,process.memoryUsage().rss)
+ if(r.code!==200){let msg=key+' '+r.code+' '+r.data.message;bad[msg]=(bad[msg]||0)+1;return}
+ verify?.(r.data);(hits[key]??=[]).push(ms)
+}
+const edit=async i=>go('SEO',()=>get(1,'seo/store',{version:se.version,seo:{title:'Tea shop '+i}}),v=>se.version=v.version)
+const studio=async i=>go('Studio',()=>get(2,'brand',{...st.brand,version:st.version,browserTitle:'New design '+i}),v=>st.version=v.version)
+const crm=async i=>go('CRM',()=>get(0,'customers/contact',{id:cust.id,revision:cust.contactRevision,name:'Customer '+i,phone:'03000000000',city:'Lahore'}),v=>cust.contactRevision=v.contactRevision)
+const channel=async i=>go('Channel',()=>get(3,'marketplaces',{channel:'ebay',environment:'sandbox',token:crypto.randomUUID()}),v=>assert.equal(v.configured,true))
+const create=async i=>go('Signup',()=>sign(i),v=>assert.equal(v.planSelectionRequired,true))
+const browse=async id=>go('Shop',()=>x.api('/stores/qa-tenant-'+id),v=>{assert.equal(v.products.length,100);assert.ok(v.products.some(p=>p.name==="Tenant "+id))})
+const buy=async (idx=0)=>go('Order',()=>x.api((idx?'/stores/qa-tenant-'+(idx+2):store)+'/orders','POST',{...order,requestId:crypto.randomUUID()}),v=>{assert.equal(v.total,order.expectedTotal);placed.push({idx,id:v.id})})
+const list=async id=>go('Inventory',()=>get(id-1,'products?page=1&limit=50'),v=>{assert.equal(v.items.length,50);assert.ok(v.items.some(p=>p.name==="Tenant "+id))})
+const buying=2
+const begin=now()
+async function lane(fn,delay,gap){if(delay)await sleep(delay);for(let i=0;now()-begin<duration*1000;i++){await fn(i);await sleep(Math.min(gap,Math.max(0,duration*1000-(now()-begin))))}}
+await Promise.all([lane(edit,0,2770),lane(studio,0,3110),lane(crm,0,3480),lane(channel,0,7300),lane(create,0,7700),...Array.from({length:shoppers-5},(_,i)=>lane(()=>list(i+6),0,1800+i%4*120)),...Array.from({length:buying},(_,i)=>lane(()=>buy(i),0,2010+130*i)),...Array.from({length:shoppers-buying},(_,i)=>lane(()=>browse(i+3),0,1600+i%4*140))])
+const elapsed=(now()-begin)/1000
+for(let idx=0;idx<buying;idx++){
+ const buys=placed.filter(o=>o.idx===idx)
+ assert.equal(new Set(buys.map(o=>o.id)).size,buys.length)
+ const id=idx?idx+1:0
+ const prod=(await get(id,'products')).data.find(p=>p.id===1)
+ assert.equal(prod.stock,100-buys.length)
+ const totals=(await get(id,'financial-reports')).data.totals
+ assert.equal(totals.orders,(idx?0:1000)+buys.length)
+ assert.equal(totals.netOrderValue,(idx?0:50000000)+buys.length*order.expectedTotal*100)
+}
+assert.equal((await get(1,'products')).data.find(p=>p.id===1).stock,100)
+const stats=Object.fromEntries(Object.entries(hits).map(([key,a])=>{a.sort((a,b)=>a-b);return [key,{n:a.length,p50:a[Math.ceil(a.length*.5)-1],p95:a[Math.ceil(a.length*.95)-1],max:a.at(-1)}]}))
+emit({type:"market",stats,bad,buying,shoppers,merchants:shoppers,peak,rss,clients,elapsed,orders:placed.length})
+assert.equal(peak,clients)
