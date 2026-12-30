@@ -338,7 +338,14 @@ export default function Store({ slug, productId: requestedProduct }) {
   // Keep the full result set for search and sorting. Bound initial card work even
   // on large legacy grids, retaining the observer and keyboard fallback.
   const lazy=catalogDesign.catalogLazyLoading==="on";
-  const largeGrid=!lazy&&filtered.length>200;
+  // readDesign fills in "off" even for an unset preference. Only adapt
+  // unconfigured grids. Preserve the merchant's explicit "show all" choice.
+  const rawLayout=data?.brand?.homepage?.layout;
+  const showAll=useMemo(()=>{
+    try{return JSON.parse(rawLayout||"{}")?.catalogLazyLoading==="off";}
+    catch{return false;}
+  },[rawLayout]);
+  const largeGrid=!lazy&&!showAll&&filtered.length>200;
   const batch=largeGrid?48:(Number(catalogDesign.catalogInitialCount.slice(1))||12);
   const hasVariants=useMemo(()=>filtered.some(p=>p.variants?.length>0),[filtered]);
   const catalogReset=JSON.stringify([slug,country,lang,category,search,sort,inStock,minPrice,maxPrice,batch,catalogDesign.catalogLazyLoading,largeGrid]);
