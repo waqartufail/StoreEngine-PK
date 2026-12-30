@@ -2,6 +2,10 @@ import {useEffect,useRef,useState,useCallback} from "react";
 // Progressive rendering, independent of the transport. Always retain manual fallback.
 export function useProgressiveList(total,batch,enabled,key,auto=true){
  const [state,setState]=useState({key,count:batch});
+ // Forget the previous expansion when filters change, including A → B → A.
+ useEffect(()=>{
+   setState(old=>old.key===key?old:{key,count:batch});
+ },[key,batch]);
  const count=enabled?Math.min(total,state.key===key?Math.max(batch,state.count):batch):total;
  const more=enabled&&count<total;
  const sentinel=useRef(null);
