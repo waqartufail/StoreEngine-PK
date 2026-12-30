@@ -1,0 +1,39 @@
+name: Isolated release verification
+on:
+  push:
+    branches: [test/devreset757]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: [6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned test definitions and exact production source
+        run: |
+          mkdir -p suite/source
+          git archive 12b30f61e3db8ba415d8e8042e743cbfe04468c8 | tar -x -C suite/source
+          npm ci --prefix frontend
+          (cd frontend && npx playwright-core install chromium)
+          cp suite/canvasFixture.mjs suite/source/cloudflare/
+          cp suite/test.mjs suite/source/frontend/tests/
+          ln -s "$PWD/frontend/node_modules" suite/source/frontend/node_modules
+          (cd suite/source && GITHUB_ACTIONS=false npm run build:local --prefix frontend)
+
+      - name: Per-case replay in an offline network namespace
+        run: |
+          cd suite/source/frontend
+          sudo unshare --net bash -ec 'ip link set lo up; exec setpriv --no-new-privs --reuid="$1" --regid="$2" --clear-groups env -i HOME="$3" PATH="$4" CI=true GITHUB_RUN_ID="$5" GITHUB_RUN_ATTEMPT=1 xvfb-run -a node tests/test.mjs "$6"' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$GITHUB_RUN_ID" "${{ matrix.shard }}"
