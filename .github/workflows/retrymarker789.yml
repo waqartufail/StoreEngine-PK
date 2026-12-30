@@ -1,0 +1,26 @@
+name: Read-only release check
+on:
+  push:
+    branches: [test/retrymarker789]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive 992527ebe817f33a214597a03594055c52b04b2d | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=992527ebe817f33a214597a03594055c52b04b2d
+          
+          node tests/audit.mjs
