@@ -10,7 +10,26 @@ const scaleOnly=new Set(["developers.ai-center","navigation.aiCenter","navigatio
 const momentumOnly=new Set(["products.supplier-api","products.supplier-api-orders","channels.marketplace-replenishment","design.launch-studio","navigation.launchStudio","navigation.launchStudioJourney","design.design-recovery","staff","staff.staff-access","staff.staff-workspace","navigation.staffAccess","products.supplier-procurement"]);
 const apexOnly=new Set(["channels.channel-requests","navigation.channel-custom","navigation.channel-new","developers.public-api","developers.webhooks","developers.developer-center","navigation.publicApi","navigation.webhooks","navigation.developerCenter","design.design-schedule","navigation.designSchedule"]);
 export function defaultTierGrant(plan,key){if(!isTier(plan))return true;if(key.startsWith("navigation.channel-")&&!defaultChannelAllowed(plan,key.slice(19)))return false;const rank=["Launch","Momentum","Scale","Apex"].indexOf(plan);const level=k=>apexOnly.has(k)?3:scaleOnly.has(k)?2:momentumOnly.has(k)?1:0;const route=key.startsWith("navigation.")?pageRoutes[key.slice(11)]:null;return rank>=Math.max(level(key),route?level(route):0);}
-export function packageGrants(rows,plan){const grants=Object.fromEntries(packageFeatures.map(f=>{const row=rows.find(r=>r.plan===plan&&r.feature===f.key);return [f.key,row?row.enabled!==0:defaultTierGrant(plan,f.key)];}));const l=planLimits(plan);if(l){const enabled=builtinChannels.filter(c=>grants["navigation.channel-"+c]);const explicit=enabled.filter(c=>rows.some(r=>r.plan===plan&&r.feature==="navigation.channel-"+c&&r.enabled!==0));const allowed=new Set([...explicit,...enabled.filter(c=>!explicit.includes(c))].slice(0,l.channels));for(const c of builtinChannels)grants["navigation.channel-"+c]=allowed.has(c);if(!l.customChannels){grants["navigation.channel-custom"]=false;grants["navigation.channel-new"]=false;grants["channels.channel-requests"]=false;}}return grants;}
+// Only static tier defaults are shared. Policy overrides and channel limits
+// are applied to a fresh object for each request, including after revocation.
+const tierDefaults=new Map();
+function defaultGrants(plan){
+ const key=["Launch","Momentum","Scale","Apex"].includes(plan)?plan:null;
+ if(key && tierDefaults.has(key))return {...tierDefaults.get(key)};
+ const defaults=Object.fromEntries(packageFeatures.map(f=>[f.key,defaultTierGrant(plan,f.key)]));
+ if(!key)return defaults;
+ tierDefaults.set(key,Object.freeze(defaults));
+ return {...defaults};
+}
+export function packageGrants(rows,plan){
+ const grants=defaultGrants(plan);
+ // Preserve the first matching row when callers supply duplicate settings.
+ for(let i=rows.length-1;i>=0;i--){
+  const row=rows[i];
+  if(row.plan===plan && typeof row.feature==="string" && Object.hasOwn(grants,row.feature))
+   grants[row.feature]=row.enabled!==0;
+ }
+ const l=planLimits(plan);if(l){const enabled=builtinChannels.filter(c=>grants["navigation.channel-"+c]);const explicit=enabled.filter(c=>rows.some(r=>r.plan===plan&&r.feature==="navigation.channel-"+c&&r.enabled!==0));const allowed=new Set([...explicit,...enabled.filter(c=>!explicit.includes(c))].slice(0,l.channels));for(const c of builtinChannels)grants["navigation.channel-"+c]=allowed.has(c);if(!l.customChannels){grants["navigation.channel-custom"]=false;grants["navigation.channel-new"]=false;grants["channels.channel-requests"]=false;}}return grants;}
 export function featureAllowed(grants,key){return !key||(grants?.[key]!==false&&(!key.includes('.')||grants?.[key.split('.')[0]]!==false));}
 export function routeAllowed(grants,api){return featureAllowed(grants,routeSubFeature(api));}
 
