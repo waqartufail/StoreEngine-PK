@@ -249,13 +249,14 @@ async function bootstrapWorkspace(db, data) {
     throw e;
   }
 }
-async function transaction(db, write, fn, selector=null, initialSnapshot=null) {
+async function transaction(db, write, fn, selector=null, initialSnapshot=null, checkoutWrite=false) {
   if (!write) {
     const snapshot = await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     return fn(snapshot.data);
   }
-  for (let tries = 0; tries < 5; tries++) {
+  const attempts=checkoutWrite?12:5;
+  for (let tries = 0; tries < attempts; tries++) {
     // A single-step edit can reuse the request's private snapshot once. The atomic
     // revision guard still rejects a racing write. Always reload on retry.
     const snapshot = tries===0 && initialSnapshot ? initialSnapshot : await readWorkspace(db,selector);
@@ -274,7 +275,14 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null) {
       else await writeWorkspace(db, snapshot.revision, next,webhookExtra);
       return result;
     } catch (e) {
-      if (e.status !== 409 || tries === 4) throw e;
+      if (e.status !== 409 || tries+1===attempts) throw e;
+      if(checkoutWrite){
+        // Only a failed atomic revision guard is replayable. Business
+        // conflicts and ambiguous failures must reach the caller unchanged.
+        if(e.message!=="The workspace changed concurrently.")throw e;
+        const wait=1+Math.floor(Math.random()*Math.min(64,4*2**tries));
+        await new Promise(resolve=>setTimeout(resolve,wait));
+      }
     }
   }
 }
@@ -1370,7 +1378,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
       return {paymentPending:true,paymentId:payment.id,adapterId:client.id,...await client.checkoutDescriptor({...payment,transactionId:tracker,providerShopperId},{successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
-    const placed=await txn(true,d=>{
+    const placed=await transaction(db,true,d=>{
       const shop=bySlug(d,slug);
       if(shop.sandboxPayments?.some(p=>p.id===order.requestId&&p.status!=="failed"))fail("This bag has a gateway payment in progress.",409);
       if(!active(shop))fail("Store unavailable.",404);
@@ -1381,7 +1389,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(!prior)rejectBlockedCheckout(shop,order);
       // Use the existing transactional checkout rather than duplicating inventory logic.
       if(order.redeemPoints)reconcileGrowth(shop);const placed=customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});return prior?placed:requireRegionalDispatch(d,shop,placed);
-    });
+    },selector,null,true);
     const merchant=bySlug(state,slug);
     if(merchant?.autoPostEx&&!fraudHeld(placed)&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
@@ -1421,6 +1429,42 @@ async function publishListing(db,full,shop,kind){
     if(!full.generation)await publishStoreModel(db,full.revision,full.data);
     await publishEntityPage(db,full.revision,full.data,shop,kind);
   }finally{active.delete(key);}
+}
+// Only anonymous, complete public catalog responses are retained. Key by
+// concrete D1 binding, host, slug and release settings. Never cache headers,
+// identity, pending promises or workspace snapshots.
+const publicCatalogs=new WeakMap();
+async function publicCatalogWindow(request,url,env,allowed,origin,gate){
+  if(request.method!=="GET"||!env.PAGES_ORIGIN||!allowed.length||
+    (origin&&!allowed.includes(origin))||env.AI_CENTER_ENABLED==="true"||
+    url.search||request.headers.has("Authorization")||request.headers.has("Cookie")||
+    !/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname))return null;
+  const db=bindingKey(env.DB),key=JSON.stringify([url.origin,url.pathname,env.PAGES_ORIGIN,env.FIREBASE_PROJECT_ID,env.GOOGLE_CLIENT_ID]);
+  let entries=publicCatalogs.get(db);
+  if(!entries)publicCatalogs.set(db,entries=new Map());
+  const generation=await activeGeneration(env.DB);
+  const meta=await env.DB.prepare("SELECT revision,write_token FROM workspace_meta WHERE id=1").first();
+  if(!meta?.write_token)return null;
+  const stamp=JSON.stringify([generation,meta.revision,meta.write_token]);
+  const item=entries.get(key);
+  if(item?.stamp===stamp && Date.now()<item.until){
+    await gate(item.id,false);
+    if(Date.now()<item.until){
+      const headers=cors(origin,allowed);headers.set("Content-Type","application/json");
+      return {response:new Response(item.body,{headers})};
+    }
+  }
+  const now=Date.now();
+  return {save(shop,snapshot,body){
+    if(!shop||snapshot.revision!==meta.revision||(snapshot.generation||null)!==(generation||null)||
+      body.length>160000||!active(shop)||shop.storefrontPublished===false)return;
+    let until=Math.min(now+10000,now-now%60000+60000,shop.expiresAt?Date.parse(shop.expiresAt):Infinity);
+    for(const p of shop.products||[])if(p.publishAt&&Date.parse(p.publishAt)>now)until=Math.min(until,Date.parse(p.publishAt));
+    if(until>Date.now()){
+      if(entries.size>=24)entries.delete(entries.keys().next().value);
+      entries.set(key,{stamp,id:shop.id,body,until});
+    }
+  }};
 }
 async function serveRequest(request,env){
   if(!env.DB)return worker.handle(request,env);
@@ -1721,6 +1765,8 @@ const worker = {
         ["/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname))
         selector.singleStoreEdit=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
+      const catalog=storeMatch?await publicCatalogWindow(request,url,env,allowed,origin,gate):null;
+      if(catalog?.response)return catalog.response;
       let snapshot = await readWorkspace(env.DB,headerOnly?{...selector,headerOnly:true}:selector);
       if(headerOnly && snapshot?.generation && !snapshot.data.stores[0]?.adminAccountStatus)
         snapshot=await readWorkspace(env.DB,selector,snapshot.generation);
@@ -1753,6 +1799,12 @@ const worker = {
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });
+      }
+      if(catalog && result?.brand && Array.isArray(result.products)){
+        const body=JSON.stringify(result);
+        catalog.save(findStoreBySlug(snapshot.data,storeMatch[1]),snapshot,body);
+        headers.set("Content-Type","application/json");
+        return new Response(body,{headers});
       }
       return result === undefined ? new Response(null, { status: 204, headers }) :
         Response.json(result, { headers });
