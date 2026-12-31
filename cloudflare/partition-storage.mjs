@@ -37,10 +37,14 @@ export async function readPartition(db,generation,selector=null){
  const globalOnly=selector?.globalOnly===true, narrow=selector?.tenantOnly===true;
  if(globalOnly && !selector.summaryOnly || narrow && !selector.slug && selector.id==null)
   throw Error("Invalid partition selector.");
- const filter=!narrow?"":selector.slug
+ const brandEdit=selector?.brandEdit===true;
+ if(brandEdit && (selector.slug || !Number.isSafeInteger(selector.id) || selector.id<1 ||
+    selector.summaryOnly || header || narrow || globalOnly))throw Error("Invalid brand edit scope.");
+ const single=narrow||brandEdit;
+ const filter=!single?"":selector.slug
    ?" AND store_id=(SELECT store_id FROM partition_slugs WHERE generation=? AND slug=?)"
    :" AND store_id=?";
- const directoryArgs=!narrow?[]:selector.slug?[generation,selector.slug]:[selector.id];
+ const directoryArgs=!single?[]:selector.slug?[generation,selector.slug]:[selector.id];
  const [meta,mode,chunks,directory]=await db.batch([
   db.prepare("SELECT revision FROM workspace_meta WHERE id=1"),
   db.prepare("SELECT generation FROM partition_mode WHERE id=1"),
@@ -76,7 +80,8 @@ export async function readPartition(db,generation,selector=null){
   return store;
  });
  if(groups.size!==loadedIds.length+1)invalid();
- return {data:{...global,stores},readOnly:narrow||globalOnly,revision:meta.results[0].revision,generation,loadedIds};
+ if(brandEdit && loadedIds.length && (loadedIds.length!==1 || loadedIds[0]!==selector.id))invalid();
+ return {data:{...global,stores},readOnly:narrow||globalOnly||(brandEdit&&!loadedIds.length),...(brandEdit?{scoped:true}:{}),revision:meta.results[0].revision,generation,loadedIds};
 }
 export function partitionWriteStatements(db,generation,revision,state,split,loadedIds=null){
  const token=crypto.randomUUID();
