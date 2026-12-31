@@ -2480,6 +2480,12 @@ function executiveRoute(state, [, section, arg], method, b) {
   s.sessionVersion++;
   return;
 }
+// Guest contact keys group orders only inside the authorized store.
+function crmCustomerKey(o) {
+  const raw = String(o.phone || "").replace(/[^0-9]/g, "");
+  const phoneKey = raw.replace(/^0092/, "92").replace(/^03(?=\d{9}$)/, "923");
+  return phoneKey ? "phone:" + phoneKey : "order:" + o.id;
+}
 function route(state, parts, query, method, b, authorizedShop) {
   const [area, section, arg, action] = parts;
   if (area === "owner") {
@@ -2765,12 +2771,15 @@ function route(state, parts, query, method, b, authorizedShop) {
     return product(s, state, Number(arg), b, method, query);
   if(section==="customers"&&method==="PUT"&&arg==="contact"){
     // CRM overrides are local to this shop. Original orders and login identities stay unchanged.
-    const row=route(state,["admin","customers"],query,"GET",{},s).find(c=>c.id===b.id);
-    if(!row)fail("Customer unavailable.",404);
-    if(b.revision!==row.contactRevision)stale();
+    // A contact edit needs membership and the current revision, not every
+    // customer's sorted order history. Never trust an orphaned override.
+    if(typeof b.id!=="string" || !s.orders.some(o=>crmCustomerKey(o)===b.id))
+      fail("Customer unavailable.",404);
+    const revision=s.crmContacts?.[b.id]?.contactRevision ?? 0;
+    if(b.revision!==revision)stale();
     if(!text(b.name,160)||!text(b.city,160)||!text(b.phone,32)||!/^\+?[0-9 ()-]+$/.test(b.phone.trim())||b.phone.replace(/\D/g,"").length<7)fail("Check contact name, phone and city.");
-    const contact={name:b.name.trim(),phone:b.phone.trim(),city:b.city.trim(),contactRevision:row.contactRevision+1};
-    (s.crmContacts??={})[row.id]=contact;
+    const contact={name:b.name.trim(),phone:b.phone.trim(),city:b.city.trim(),contactRevision:revision+1};
+    (s.crmContacts??={})[b.id]=contact;
     return contact;
   }
   if(section==="customers"&&method==="PUT"&&arg==="tags"){
@@ -2809,9 +2818,7 @@ function route(state, parts, query, method, b, authorizedShop) {
     // normalized contact number for the merchant's CRM, never for authorization.
     const customers = new Map();
     for (const o of s.orders) {
-      const raw = String(o.phone || "").replace(/[^0-9]/g, "");
-      const phoneKey = raw.replace(/^0092/, "92").replace(/^03(?=\d{9}$)/, "923");
-      const key = phoneKey ? "phone:" + phoneKey : "order:" + o.id;
+      const key = crmCustomerKey(o);
       let c = customers.get(key);
       if (!c) {
         c = { id:key, name:o.customerName || "", phone:o.phone || "", city:o.city || "", lastOrderAt:o.createdAt,
