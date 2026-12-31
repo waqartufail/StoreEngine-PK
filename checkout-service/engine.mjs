@@ -2641,7 +2641,8 @@ function route(state, parts, query, method, b, authorizedShop) {
       if (video && !(isHttps(video) && video.length <= 8192) && !(video.length <= 11184840 && /^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/.test(video)))
         fail("Choose an MP4 or WebM file or a public HTTPS video URL.");
       const oldLayout=s.brand.homepage?.layout||"{}";
-      const nextDesign=readDesign(homepage.layout),oldDesign=readDesign(oldLayout);
+      const oldDesign=readDesign(oldLayout);
+      const nextDesign=homepage.layout===oldLayout?oldDesign:readDesign(homepage.layout);
       const canvasTemplate=nextDesign.canvas?.templateId;
       if(canvasTemplate&&canvasTemplate!==oldDesign.canvas?.templateId){
         const item=templateFor(state,canvasTemplate),fee=tierTemplateFee(state,s,item),license=s.templateLicenses?.[item.id];
@@ -2651,7 +2652,7 @@ function route(state, parts, query, method, b, authorizedShop) {
         if(fee!==0&&!existing)fail("Executive approval is required for this template.",409);
         if(fee===0&&!existing&&!(s.plan==="Apex"&&item.collection==="professional"))(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       }
-      if(homepage.layout!==undefined&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
+      if(homepage.layout!==undefined&&oldDesign!==nextDesign&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
         const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
         const versions=[{at:new Date().toISOString(),layout:oldDesign},...(recovery.versions||[])].slice(0,10);
         while(JSON.stringify(versions).length>300000&&versions.length>1)versions.pop();

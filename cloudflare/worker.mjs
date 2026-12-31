@@ -1573,8 +1573,17 @@ const worker = {
           if(!full)fail("StoreEngine backend has not been initialized.",503);
           const shop=authorized(full.data,session);
           await allowPage(shop);
-          const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
-          const response=await respond(paginate(rows,pagination),full.revision);
+          // As on cache hits, linearize fresh reads at the final revision
+          // check. Hashing a continuation token can otherwise queue behind
+          // unrelated writes. Pinned pages must still validate before publish.
+          const buildPage=()=>{
+            const products=entityKind==="products";
+            const rows=products?shop.products:route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
+            const page=paginate(rows,pagination);
+            if(products)page.items=page.items.map(p=>({...p,tags:p.tags||[]}));
+            return respond(page,full.revision);
+          };
+          const response=restartable?null:await buildPage();
           if(!attempt){
             if(!full.generation)await publishStoreModel(env.DB,full.revision,full.data);
             await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
@@ -1582,7 +1591,7 @@ const worker = {
           const after=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
           if(after?.revision===full.revision){
             authorized(full.data,session);
-            return response;
+            return restartable?await buildPage():response;
           }
           if(!restartable)break;
         }
@@ -1626,6 +1635,10 @@ const worker = {
       const globalAuth=request.method==="POST" && ["/api/auth/owner/login","/api/auth/admin/logout","/api/auth/owner/logout"].includes(url.pathname);
       if(request.method==="OPTIONS" || url.pathname==="/health" || globalRead || globalAuth)
         selector={summaryOnly:true,globalOnly:true};
+      // Brand edits operate on one complete store plus global template policy.
+      // Do not read every merchant's directory entry for a Studio save.
+      if(request.method==="PUT" && url.pathname==="/api/admin/brand" && selector?.id!=null)
+        selector.brandEdit=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
       let snapshot = await readWorkspace(env.DB,headerOnly?{...selector,headerOnly:true}:selector);
       if(headerOnly && snapshot?.generation && !snapshot.data.stores[0]?.adminAccountStatus)
