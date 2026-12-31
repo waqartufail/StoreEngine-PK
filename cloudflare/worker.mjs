@@ -1642,7 +1642,14 @@ const worker = {
       if(isFrozen(cutover)){const headers=cors(origin,allowed);headers.set("X-Buildzy-Environment",deploymentEnvironment);headers.set("Retry-After","60");return Response.json({message:"Database recovery maintenance is in progress.",status:"maintenance"},{status:503,headers});}
       env=await routedEnvironment(env,cutover);
       if(request.method==="POST"&&["/api/auth/login-challenge","/api/auth/login-exchange"].includes(url.pathname)){
-        if(!origin||!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        if(!origin||!allowed.includes(origin)){
+          if(!env.CUSTOM_DOMAIN_API_HOST||url.hostname===env.CUSTOM_DOMAIN_API_HOST||origin!==url.origin||url.protocol!=="https:"||!domainRoutingReady(env))
+            fail("Unknown Pages origin.",403);
+          const directory=await readWorkspace(env.DB,{summaryOnly:true});
+          const tenant=domainStore(directory?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
+          if(!tenant||!active(tenant))fail("Store unavailable.",404);
+          await gate(tenant.id,false);
+        }
         return Response.json(await protectedLogin(request,env,origin,url.pathname.endsWith("-challenge")),{headers:cors(origin,allowed)});
       }
       if(url.pathname==="/api/cert"&&request.method==="GET"){
