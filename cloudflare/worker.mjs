@@ -630,7 +630,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   if(method==="POST"&&["/auth/admin/login","/auth/owner/login"].includes(api)&&Object.hasOwn(b||{},"password"))
-    fail("Use protected login.",400);
+    fail("Use protected login.",401);
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
