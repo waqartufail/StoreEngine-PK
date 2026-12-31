@@ -1,3 +1,5 @@
+import {loginProviderMock} from "./loginProviderMock.mjs";
+const envelope=loginProviderMock();
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {serviceClient} from "./checkoutClient.js";
@@ -14,7 +16,7 @@ for(const path of ["/auth/signup","/owner/executives"])for(const status of [0,40
  if(identities)return Response.json({error:{message:"EMAIL_EXISTS"}},{status:400});
  identities++;return Response.json({idToken:"fixture",localId:"created"});
  }
- if(String(url).includes(":signInWithPassword?"))return data.password==="different-identity"?Response.json({idToken:"changed",localId:"other"}):data.password===form.password?Response.json({idToken:"verified",localId:"created"}):Response.json({error:{message:"INVALID_PASSWORD"}},{status:400});
+ if(String(url).includes("/api/auth/login-"))return envelope(url,opts,data=>data.password==="different-identity"?Response.json({idToken:"changed",localId:"other"}):data.password===form.password?Response.json({idToken:"verified",localId:"created"}):Response.json({error:{message:"INVALID_PASSWORD"}},{status:400}));
  assert.equal(url,origin+"/api"+path);assert.ok(!Object.hasOwn(data,"password"));requests++;
  if(requests===1){if(!status)throw Error("offline");return Response.json({message:"Interrupted"},{status});}
  assert.equal(data.firebaseIdToken,"verified");writes++;return Response.json({saved:true});

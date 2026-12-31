@@ -43,12 +43,50 @@ function firebaseMode() {
 export async function firebasePassword(action, email, password) {
   return (await passwordIdentity(action, email, password)).idToken;
 }
+// Short-lived ECDH keys. Keep the private half server-side. Only the first
+// matching request can consume a challenge, including across Worker isolates.
+const loginCurve={name:"ECDH",namedCurve:"P-256"};
+const loginBytes=text=>new TextEncoder().encode(text);
+const loginEncode=value=>btoa(String.fromCharCode(...new Uint8Array(value)));
+const loginDecode=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+async function loginKey(privateKey,peer,id){
+  const publicKey=await crypto.subtle.importKey("raw",loginDecode(peer),loginCurve,false,[]);
+  const shared=await crypto.subtle.deriveBits({name:"ECDH",public:publicKey},privateKey,256);
+  const material=await crypto.subtle.importKey("raw",shared,"HKDF",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:loginBytes(id),info:loginBytes("Buildzy login v1")},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function protectedIdentity(email,password){
+  const base=requestOrigin(serviceOrigin());
+  const temporary="Authentication is temporarily unavailable. Try again later.";
+  async function post(path,data){
+    const response=await fetch(base+"/api/auth/login-"+path,{method:"POST",credentials:"omit",redirect:"error",
+      headers:{"Content-Type":"application/json","X-NW-Request":"portal"},cache:"no-store",body:JSON.stringify(data),signal:AbortSignal.timeout(25000)});
+    if(response.status===429)throw Error("Too many sign-in attempts. Try again later.");
+    if(!response.ok)throw Error(temporary);
+    return response.json();
+  }
+  const {id,publicKey}=await post("challenge",{});
+  if(typeof id!=="string"||id.length!==36||typeof publicKey!=="string")throw Error(temporary);
+  const pair=await crypto.subtle.generateKey(loginCurve,false,["deriveBits"]);
+  const key=await loginKey(pair.privateKey,publicKey,id);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:loginBytes("request:"+id)},key,loginBytes(JSON.stringify({email:email.trim(),password})));
+  const sealed=await post("exchange",{id,publicKey:loginEncode(await crypto.subtle.exportKey("raw",pair.publicKey)),iv:loginEncode(iv),ciphertext:loginEncode(ciphertext)});
+  const value=await crypto.subtle.decrypt({name:"AES-GCM",iv:loginDecode(sealed.iv),additionalData:loginBytes("response:"+id)},key,loginDecode(sealed.ciphertext));
+  const data=JSON.parse(new TextDecoder().decode(value));
+  if(data.error==="rate")throw Error("Too many sign-in attempts. Try again later.");
+  if(data.error==="invalid")throw Error("Check your email and password in Firebase Authentication.");
+  if(!data.idToken)throw Error(temporary);
+  return data;
+}
 async function passwordIdentity(action, email, password) {
   const apiKey = firebaseSettings().apiKey;
   if (typeof apiKey !== "string" || !apiKey.trim())
     throw Error("Firebase email/password login is not configured.");
   if (typeof email !== "string" || typeof password !== "string")
     throw Error("Enter your email and password.");
+  if(action==="signInWithPassword")return protectedIdentity(email,password);
+  if(action!=="signUp")throw Error("Unknown authentication operation.");
   if (action === "signUp" && (password.length < 12 || password.length > 128))
     throw Error("Choose a password between 12 and 128 characters.");
   let response;
