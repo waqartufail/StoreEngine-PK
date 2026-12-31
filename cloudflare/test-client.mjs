@@ -1,3 +1,5 @@
+import {loginProviderMock} from "../frontend/local/loginProviderMock.mjs";
+const protectedLoginMock=loginProviderMock();
 import assert from "node:assert/strict";
 import { serviceClient, serviceOrigin, firebaseSettings, requiresEmailVerification, firebaseGoogle, sendPasswordReset } from "../frontend/local/checkoutClient.js";
 
@@ -31,6 +33,11 @@ globalThis.fetch = async (input, options) => {
   const url = String(input);
   const body = JSON.parse(options?.body || "{}");
   observed.push({ url, body, headers: options?.headers });
+  if (url.includes("/api/auth/login-"))return protectedLoginMock(url,options,credentials=>{
+    assert.equal(credentials.email,"test@example.com");
+    assert.equal(credentials.password,"my-strong-password");
+    return Response.json({idToken:"temporary-firebase-token"});
+  });
   if (url.includes("identitytoolkit.googleapis.com")) {
     if (url.includes("sendOobCode")) return Response.json({ email: "test@example.com" });
     return Response.json({ idToken: "temporary-firebase-token" });
@@ -58,8 +65,10 @@ const client = serviceClient("https://storeengine-api.test", true);
 assert.equal((await client("/auth/owner/login", "POST", {
   email: "test@example.com", password: "my-strong-password",
 })).token, "storeengine-owner-session");
-assert.equal(observed[0].body.password, "my-strong-password");
-assert.equal(observed[1].body.firebaseIdToken, "temporary-firebase-token");
+assert.equal(observed.length,3);
+assert.ok(!JSON.stringify(observed).includes("my-strong-password"));
+assert.ok(observed[1].body.ciphertext);
+assert.equal(observed[2].body.firebaseIdToken, "temporary-firebase-token");
 assert.equal((await client("/auth/signup", "POST", {
   name: "New Store", adminName: "Manager", email: "new@example.com", slug:"new-boutique", password: "my-strong-password",
 })).slug, "new-store-1");
@@ -89,11 +98,10 @@ try{
  await assert.rejects(sendPasswordReset("test@example.com"),/could not be requested/);
 }finally{globalThis.fetch=resetFetch;}
 globalThis.NATUR_WALA_AUTH_MODE = "";
-await client("/auth/owner/login", "POST", {
-  email: "test@example.com", password: "legacy-password",
-});
-assert.equal(observed.at(-1).body.password, "legacy-password");
-console.log("StoreEngine Firebase browser client: login, signup, verification, password reset and legacy fallback passed.");
+const countBefore=observed.length;
+await assert.rejects(client("/auth/owner/login","POST",{email:"test@example.com",password:"legacy-password"}),/protected login/i);
+assert.equal(observed.length,countBefore);
+console.log("StoreEngine Firebase browser client: login, signup, verification, password reset and plaintext rejection passed.");
 
 // Custom domains must use hostname identity without a tenant query parameter.
 globalThis.window={NW_LOCAL:{fixedDomain:true,multiStore:true,published:true}};

@@ -176,6 +176,8 @@ export function serviceClient(origin, merchant = false) {
     return { token: identity.idToken, pending };
   }
   const sendRequest=async (path, method = "GET", body, offlineId, expectedToken) => {
+    if(!firebaseMode()&&method==="POST"&&["/auth/owner/login","/auth/admin/login"].includes(path)&&body?.password!==undefined)
+      throw Error("Protected login is unavailable. Check the authentication configuration.");
     if (firebaseMode() && path === "/auth/password-reset" && method === "POST")
       return sendPasswordReset(body?.email);
     // Hosted DEV/QA store uploads are externalized before business mutations.

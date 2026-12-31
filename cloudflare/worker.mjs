@@ -629,6 +629,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const b = method === "GET" ? {} : await readBody(request,  ["/api/admin/platform-support","/api/owner/platform-support"].includes(path) ? 280_000 : /^\/api\/stores\/[^/]+\/support$/.test(path) ? 220_000 : path==="/api/admin/workspace-help" ? 840_000 : path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  if(method==="POST"&&["/auth/admin/login","/auth/owner/login"].includes(api)&&Object.hasOwn(b||{},"password"))
+    fail("Use protected login.",400);
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
