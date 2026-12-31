@@ -1407,8 +1407,31 @@ const environmentOf=env=>env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.d
 // Only counters cross request boundaries. Each request owns its timers
 // and all D1 work. A bounded wait fails open under sustained load.
 const adminListingLoad=new WeakMap(), publicListingLoad=new WeakMap();
+const editing=new WeakMap(),publishing=new WeakMap();
+// Only suppress duplicate optional work. Each reader still obtains and
+// validates its own snapshot. No pending I/O crosses request boundaries.
+async function publishListing(db,full,shop,kind){
+  const binding=bindingKey(db);
+  let active=publishing.get(binding);
+  if(!active)publishing.set(binding,active=new Set());
+  const key=JSON.stringify([full.generation,full.revision,shop.id,kind]);
+  if(active.has(key))return;
+  active.add(key);
+  try{
+    if(!full.generation)await publishStoreModel(db,full.revision,full.data);
+    await publishEntityPage(db,full.revision,full.data,shop,kind);
+  }finally{active.delete(key);}
+}
 async function serveRequest(request,env){
-  if(request.method!=="GET" || !env.DB)return worker.handle(request,env);
+  if(!env.DB)return worker.handle(request,env);
+  if(request.method!=="GET"){
+    if(request.method!=="PUT" || !new URL(request.url).pathname.startsWith("/api/admin/"))
+      return worker.handle(request,env);
+    const db=bindingKey(env.DB);
+    editing.set(db,(editing.get(db)||0)+1);
+    try{return await worker.handle(request,env);}
+    finally{editing.set(db,editing.get(db)-1);}
+  }
   const path=new URL(request.url).pathname;
   if(path!=="/api/admin/products" && !/^\/api\/stores\/[a-z0-9-]+$/.test(path))
     return worker.handle(request,env);
@@ -1417,7 +1440,7 @@ async function serveRequest(request,env){
   const listingLoad=admin?adminListingLoad:publicListingLoad;
   let load=listingLoad.get(db);
   if(!load)listingLoad.set(db,load={active:0});
-  for(let turn=0;load.active>=(admin?32:96) && turn<24;turn++)
+  for(let turn=0;turn<24 && load.active>=(turn<4 && editing.get(db)?(admin?4:8):(admin?32:96));turn++)
     await new Promise(resolve=>setTimeout(resolve,Math.min(8,turn+1)));
   load.active++;
   try{return await worker.handle(request,env);}
@@ -1629,8 +1652,7 @@ const worker = {
           const response=restartable?null:await buildPage();
           if(!attempt && !admission?.bypass){
             admission?.miss();
-            if(!full.generation)await publishStoreModel(env.DB,full.revision,full.data);
-            await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
+            await publishListing(env.DB,full,shop,entityKind);
           }
           const after=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
           if(after?.revision===full.revision){
@@ -1679,10 +1701,10 @@ const worker = {
       const globalAuth=request.method==="POST" && ["/api/auth/owner/login","/api/auth/admin/logout","/api/auth/owner/logout"].includes(url.pathname);
       if(request.method==="OPTIONS" || url.pathname==="/health" || globalRead || globalAuth)
         selector={summaryOnly:true,globalOnly:true};
-      // Brand edits operate on one complete store plus global template policy.
-      // Do not read every merchant's directory entry for a Studio save.
-      if(request.method==="PUT" && url.pathname==="/api/admin/brand" && selector?.id!=null)
-        selector.brandEdit=true;
+      // These edits need one complete tenant and global policy only.
+      if(request.method==="PUT" && selector?.id!=null &&
+        ["/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname))
+        selector.singleStoreEdit=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
       let snapshot = await readWorkspace(env.DB,headerOnly?{...selector,headerOnly:true}:selector);
       if(headerOnly && snapshot?.generation && !snapshot.data.stores[0]?.adminAccountStatus)
