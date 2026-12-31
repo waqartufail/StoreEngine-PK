@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";import {setup} from "../../cloudflare/canvasFixture.mjs";
+import os from 'node:os';
+const shard=Number(process.argv[2]),rep=shard%3+1,mode=Math.floor(shard/3),size=1000,now=()=>performance.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const log=console.log.bind(console);console.log=()=>{};
+const emit=obj=>log("METRIC "+JSON.stringify({side:process.argv[3],shard,rep,size,...obj}));
+emit({type:"runner",node:process.version,cpu:os.cpus()[0].model,cores:os.cpus().length,ram:os.totalmem(),arch:os.arch(),kernel:os.release(),sqlite:process.versions.sqlite,platform:os.platform()});
+const startDate=new Date().toISOString()
+const tag="Amber",n=1000;
+const products=Array.from({length:n},(_,i)=>({id:i+1,version:1,name:tag+" Tea "+i,category:i%2?"Black":"Green",sku:tag+i,stock:100,weightKg:1,salePrice:500,price:500,published:true,variants:[],gallery:[],description:"Single estate tea",imageUrl:"https://example.com/tea.png"})),orders=products.map(p=>({id:p.id,requestId:crypto.randomUUID(),customerName:"Sample",phone:"03000000000",status:"Delivered",paymentMethod:"Cash on Delivery",total:500,subtotal:500,createdAt:startDate,items:[{productId:p.id,productName:p.name,quantity:1,unitPrice:500}]}))
+
+import {checkout} from '../../checkout-service/engine.mjs'
+const x=await setup({slug:"amber",plan:"Apex",storefrontPublished:true,products,orders},true)
+const extra=[0,4,14][Math.floor(shard/3)]
+const ids=['a','b','m3','m4','m5',...Array.from({length:extra},(_,i)=>"m"+(6+i))],tokens=[]
+for(let id of ids){let login=await x.login(id);assert.equal(login.code,200);tokens.push(login.data.token)}
+const get=(i,path,body)=>x.api('/admin/'+path,body?'PUT':'GET',body,tokens[i])
+const store='/stores/amber'
+const order={customerName:'Sample Buyer',phone:'03000000000',address:'Sample Street 123',country:'PK',city:'Lahore',paymentMethod:x.a.config.payments.find(row=>row.kind==='cod'&&row.enabled).name,requestId:crypto.randomUUID(),items:[{productId:1,quantity:1}]}
+order.expectedTotal=checkout(structuredClone(x.a),structuredClone(x.initial),structuredClone(order),null,true).total
+const sign=i=>x.buyer('/auth/signup',{name:'Startup '+i,adminName:'Synthetic Owner',email:'new'+i+'@example.com',businessCountry:'PK'},'new'+i)
+
+
+for(let [prefix,paths,token] of [['admin',["access","settings","plans","start-tier-trial","subscription-payments","subscription-renewal","workspace-help","brand","staff-workspace","package-access","certificate-document","certification-status","certification-recheck","manual-progress","profile","ai-center","app-marketplace-subscriptions","app-marketplace","developer-center","webhooks","public-api","mobile-push","mobile-app","wholesale","pos","platform-support","support","fraud","staff-access","regional-custom-domains","security","audit","launch-studio","channel-requests","google-catalog-sync","meta-checkout","meta-order-report","meta-catalog-sync","ebay-stock-sync","supplier-api","supplier-api-orders","supplier-procurement","courier-fulfillment","daraz-writes","channel-price-policy","channel-listing-create","ebay-sandbox-writes","ebay-payout-reconciliation","billing-integration","bank-integration","daraz-payouts","channel-finance-sync","tiktok-writes","marketplace-replenishment","channel-reservations","channel-stock-ledger","other-order-sync","amazon-writes","amazon-order-sync","amazon-finance","account-enumeration","account-payouts","amazon-orders","marketplace-operations-review","channel-orders","channel-reconciliation","marketplace-oauth","marketplace-read","google-merchant","marketplaces","payout-providers","affiliates","growth","marketing-providers","exchange-rates","marketing-automation","fonts","design-schedule","search-console","design-recovery","retention-report","custom-reports","acquisition-recovery","advertising-spend","acquisition-spend","performance-reports","financial-reports","search-analytics","payment-gateway-catalog","payment-providers","payment-gateway","region","payment-reconciliation","sandbox-payments","payment-history","storefront-visibility","custom-domains","templates","payment-methods","fees","google","seo","slug","market-rules","market-commerce","overview","traffic","import-public","subscribers","campaign-report","marketing","newsletter-rule","warehouses","products","customers","abandoned","gift-cards","draft-orders","orders","dashboard","reports","categories","promotions","campaigns","inventory","staff-workspace?view=orders","orders?page=1&limit=50","customers?page=1&limit=50"],tokens[0]],['owner',["auth-email","access","executive-permissions","activity-history","presence","admin-status","staff-status","package-features","ai-provider","app-marketplace-subscriptions","app-marketplace-live-payouts","app-marketplace-payouts","app-marketplace","platform-support","tenant-maintenance","sql-archives","backups","security-policy","security","audit-access","audit","system-health","profile","executive-directory","executive-status","executives","channel-requests","regional-custom-domains","global-markets","payment-providers","payment-methods","subscription-renewal","payment-gateway","payment-history","subscription-payments","google","plans","fees","custom-domains","templates","stores"],x.executive],['stores/amber',['revision','seo','wholesale','customer/account','support','gift-card','tracking','customer/history','customer/wishlist','customer/addresses','customer/payments','customer/marketing','customer/rewards','payment-status','events'],undefined]]){
+let found={}
+for(let p of paths){
+try{let t=await x.api('/'+prefix+'/'+p,'GET',undefined,token);found[p]=t.code}catch{found[p]=-1}
+}
+emit({type:'probe',prefix,found})}
