@@ -1,0 +1,33 @@
+name: Isolated release verification
+on:
+  push:
+    branches: [test/tscope961]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: [0]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned test definitions and exact production source
+        run: |
+          mkdir -p suite/source
+          git archive 4fd58e3dee84d51ee290e48fa4c862a04c62dd34 | tar -x -C suite/source
+          cd suite/source
+          git --version
+          grep -nrE 'signInWithPassword|firebasePassword\\?\(' frontend --include='*.mjs' --include='*.js' --include='*.jsx' | cut -c1-150 | head -60
+          find frontend -iname '*worker*' -o -iname '*path*' -o -iname '*proxy*'
+          grep -nE 'firebase|login|cloudflare/|auth' .github/workflows/*ci*.yml |cut -c1-150 | head -40
