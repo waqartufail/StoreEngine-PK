@@ -1,0 +1,26 @@
+name: Verify login challenge
+on:
+  push:
+    branches: [test/tdevlogin966]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive 67a1b89a1759ec61def6598a6a9e1b95d008f59f | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=67a1b89a1759ec61def6598a6a9e1b95d008f59f
+          
+          node tests/audit.mjs
