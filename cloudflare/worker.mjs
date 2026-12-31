@@ -1443,11 +1443,20 @@ async function serveRequest(request,env){
   // A wave of already queued reads can otherwise drain between I/O
   // callbacks even when the instantaneous active counter looks low.
   const burst=load.active>=(admin?4:8);
-  for(let turn=0;turn<24;turn++){
-    const yieldToEdits=burst && turn<3 && editing.get(db)>0;
-    if(!yieldToEdits && load.active<(admin?32:96))break;
-    await new Promise(resolve=>setTimeout(resolve,yieldToEdits?4:Math.min(8,turn+1)));
-  }
+  // Spread synchronized readers over short turns. In particular, a
+  // backlog of storefront timers must not drain in one uninterrupted
+  // wave while inventory is waiting on session and snapshot I/O.
+  const queued=load.waiting||0;
+  load.waiting=queued+1;
+  try{
+    const waves=burst?Math.min(8,Math.floor(queued/64)):0;
+    for(let turn=0;turn<24;turn++){
+      const yieldToEdits=burst && turn<3 && editing.get(db)>0;
+      const yieldToInventory=!admin && turn<waves && adminListingLoad.get(db)?.active>0;
+      if(!yieldToEdits && !yieldToInventory && load.active<(admin?64:96))break;
+      await new Promise(resolve=>setTimeout(resolve,yieldToEdits?4:Math.min(8,turn+1)));
+    }
+  }finally{load.waiting--;}
   load.active++;
   try{return await worker.handle(request,env);}
   finally{load.active--;}
