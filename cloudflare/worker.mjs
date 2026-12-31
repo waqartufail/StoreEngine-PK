@@ -1,7 +1,7 @@
 import {quotaError,retrySeconds} from "./d1Budget.mjs";
 import {observe,usageView} from "./d1Observations.mjs";
 import {ensureSchema,staticConfig} from "./staticCache.mjs";
-import {instrumentBindings,routeLabel} from "./d1Metrics.mjs";
+import {bindingKey,instrumentBindings,routeLabel} from "./d1Metrics.mjs";
 import {authEmailSettings,deliverResetEmail,emailEnvironment} from "./authEmail.mjs";
 import {validEmail as validResetEmail} from "../checkout-service/authEmailTemplate.mjs";
 import {portalPasswordReset,resetInput} from "./passwordReset.mjs";
@@ -168,6 +168,26 @@ function splitJson(data) {
   }
   if(chunks.length>maxWorkspaceChunks) fail("Workspace exceeds the free-tier D1 atomic-write limit. Export media to external URLs first.",413);
   return chunks;
+}
+// A busy workspace can invalidate a listing before it is read even once.
+// Keep only bounded admission counters, never rows, permissions or responses.
+// A bypass always uses the current authoritative partition with full checks.
+const projectionHistory=new WeakMap();
+function productProjection(db,generation,id){
+  let history=projectionHistory.get(bindingKey(db));
+  if(!history)projectionHistory.set(bindingKey(db),history=new Map());
+  const key=JSON.stringify([generation,id]),now=Date.now();
+  const recent=history.get(key);
+  const streak=recent && now-recent.at<10000 ? recent.misses : 0;
+  return {
+    bypass:streak>=3,
+    hit(){history.delete(key);},
+    miss(){
+      history.delete(key);
+      if(history.size>=2048)history.delete(history.keys().next().value);
+      history.set(key,{at:now,misses:streak+1});
+    }
+  };
 }
 async function readWorkspace(db,selector=null,knownGeneration=undefined) {
   const generation=knownGeneration===undefined?await activeGeneration(db):knownGeneration;
@@ -1546,12 +1566,15 @@ const worker = {
           const policy=await env.DB.prepare("SELECT plan,feature,enabled FROM package_feature_policy WHERE plan=?").bind(shop.plan||"").all();
           if(!routeAllowed(packageGrants(policy.results||[],shop.plan),url.pathname))fail("Functionality disabled for your current package.",403,"PACKAGE_FEATURE_DISABLED");
         };
-        const cached=await readEntityPage(env.DB,session.store_id,entityKind,pagination,{generation});
+        const admission=generation && entityKind==="products" && pagination.page===1 && !url.searchParams.has("snapshot")
+          ? productProjection(env.DB,generation,session.store_id) : null;
+        const cached=admission?.bypass?null:await readEntityPage(env.DB,session.store_id,entityKind,pagination,{generation});
         if(cached){
           await allowPage(authorized({stores:[cached.shop]},session));
           const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
           if(current?.revision===cached.revision){
             authorized({stores:[cached.shop]},session);
+            admission?.hit();
             return await respond(cached.result,cached.revision);
           }
         }
@@ -1573,16 +1596,26 @@ const worker = {
           if(!full)fail("StoreEngine backend has not been initialized.",503);
           const shop=authorized(full.data,session);
           await allowPage(shop);
-          const rows=route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
-          const response=await respond(paginate(rows,pagination),full.revision);
-          if(!attempt){
+          // As on cache hits, linearize fresh reads at the final revision
+          // check. Hashing a continuation token can otherwise queue behind
+          // unrelated writes. Pinned pages must still validate before publish.
+          const buildPage=()=>{
+            const products=entityKind==="products";
+            const rows=products?shop.products:route(full.data,["admin",entityKind],url.searchParams,"GET",{},shop);
+            const page=paginate(rows,pagination);
+            if(products)page.items=page.items.map(p=>({...p,tags:p.tags||[]}));
+            return respond(page,full.revision);
+          };
+          const response=restartable?null:await buildPage();
+          if(!attempt && !admission?.bypass){
+            admission?.miss();
             if(!full.generation)await publishStoreModel(env.DB,full.revision,full.data);
             await publishEntityPage(env.DB,full.revision,full.data,shop,entityKind);
           }
           const after=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();
           if(after?.revision===full.revision){
             authorized(full.data,session);
-            return response;
+            return restartable?await buildPage():response;
           }
           if(!restartable)break;
         }
@@ -1626,6 +1659,10 @@ const worker = {
       const globalAuth=request.method==="POST" && ["/api/auth/owner/login","/api/auth/admin/logout","/api/auth/owner/logout"].includes(url.pathname);
       if(request.method==="OPTIONS" || url.pathname==="/health" || globalRead || globalAuth)
         selector={summaryOnly:true,globalOnly:true};
+      // Brand edits operate on one complete store plus global template policy.
+      // Do not read every merchant's directory entry for a Studio save.
+      if(request.method==="PUT" && url.pathname==="/api/admin/brand" && selector?.id!=null)
+        selector.brandEdit=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
       let snapshot = await readWorkspace(env.DB,headerOnly?{...selector,headerOnly:true}:selector);
       if(headerOnly && snapshot?.generation && !snapshot.data.stores[0]?.adminAccountStatus)
