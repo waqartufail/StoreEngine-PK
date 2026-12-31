@@ -1,0 +1,34 @@
+name: Isolated release verification
+on:
+  push:
+    branches: [test/dleg916]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix:
+        shard: [12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare pinned test definitions and exact production source
+        run: |
+          mkdir -p suite/source
+          git archive cfab3863633316b0bf36d6d30a05f71cb0b72de3 | tar -x -C suite/source
+          git fetch --no-tags --depth=1 origin 36d78c7541ba0d2b4b842181c0cccb39b83bb01d
+          mkdir -p suite/prior
+          git archive 36d78c7541ba0d2b4b842181c0cccb39b83bb01d | tar -x -C suite/prior
+          cd suite
+          for dir in prior source; do cp canvasFixture.mjs $dir/cloudflare/; cp test.mjs $dir/frontend/tests/; done
+          sudo unshare --net bash -ec 'ip link set lo up; test "$(wc -l < /proc/net/dev)" = 3; test -z "$(ip route)"; exec setpriv --no-new-privs --reuid="$1" --regid="$2" --clear-groups env -i HOME="$3" PATH="$4" CI=true GITHUB_RUN_ID="$5" GITHUB_RUN_ATTEMPT=1 bash paired.sh "$6"' -- "$(id -u)" "$(id -g)" "$HOME" "$PATH" "$GITHUB_RUN_ID" "${{ matrix.shard }}"
