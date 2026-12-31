@@ -193,6 +193,28 @@ function productProjection(db,generation,id){
 // from one authoritative read. Missing index (including cold starts and
 // recovery) always falls back to decoding the entire workspace.
 const legacyOffsets=new WeakMap();
+async function legacyDigest(raw){
+  return loginEncode(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw)));
+}
+// Reuse unchanged store bytes only for online brand saves, only after
+// validating the entire input against a previously committed encoding.
+function spliceBrand(data,token,edit){
+  const {raw,index,id}=edit,shop=data.stores[0],span=index.ids.get(id);
+  if(!span||data.stores.length!==1||shop?.id!==id||index.slugs.get(shop.slug)!==span)
+    fail("Invalid edit scope.",409);
+  const encoded=JSON.stringify(shop),delta=encoded.length-(span[1]-span[0]);
+  const json=raw.slice(0,span[0])+encoded+raw.slice(span[1]);
+  const positions=new Map();
+  function move(entries){
+    const result=new Map();
+    for(const [key,p] of entries){
+      if(!positions.has(p))positions.set(p,p===span?[p[0],p[1]+delta]:p[0]>span[0]?[p[0]+delta,p[1]+delta]:p);
+      result.set(key,positions.get(p));
+    }
+    return result;
+  }
+  return {chunks:splitEncoded(json),index:{token,ids:move(index.ids),slugs:move(index.slugs),start:index.start,length:json.length}};
+}
 function encodeLegacy(data,token){
   if(!Array.isArray(data.stores)||data.stores.length<2||data.stores.length>512)
     return {chunks:splitJson(data)};
@@ -207,6 +229,7 @@ function encodeLegacy(data,token){
     offset+=item.length+1;
     return item;
   });
+  if(ids.size!==stores.length||slugs.size!==stores.length)return {chunks:splitJson(data)};
   const json=prefix+parts.join(",")+"]}";
   return {chunks:splitEncoded(json),index:{token,ids,slugs,start:prefix.length,length:json.length}};
 }
@@ -225,23 +248,26 @@ async function readWorkspace(db,selector=null,knownGeneration=undefined) {
     fail("Stored workspace is incomplete.", 503);
   let data;
   const raw=rows.map(r=>r.content).join("");
-  const index=selector?.tenantOnly&&selector?.indexedRead&&legacyOffsets.get(bindingKey(db));
+  const index=((selector?.tenantOnly&&selector?.indexedRead)||selector?.brandWrite)&&legacyOffsets.get(bindingKey(db));
   if(index && meta.write_token===index.token && raw.length===index.length){
     const span=selector.slug?index.slugs.get(selector.slug):index.ids.get(selector.id);
     if(span)try{
       const scoped=JSON.parse(raw.slice(0,index.start)+raw.slice(...span)+"]}");
       const shop=scoped.stores[0];
-      if(scoped.stores.length===1 && (selector.slug?shop.slug===selector.slug:shop.id===selector.id))
-        return {data:scoped,revision:meta.revision,readOnly:true};
+      if(scoped.stores.length===1 && (selector.slug?shop.slug===selector.slug:shop.id===selector.id)){
+        if(!selector.brandWrite)return {data:scoped,revision:meta.revision,readOnly:true};
+        if(index.digest)
+          return {data:scoped,revision:meta.revision,scoped:true,loadedIds:[shop.id],legacyEdit:{raw,index,id:shop.id}};
+      }
     }catch{/* Let authoritative decoding diagnose invalid chunks. */}
   }
   try { data = JSON.parse(raw); }
   catch { fail("Stored workspace could not be read.", 503); }
   return { data, revision: meta.revision };
 }
-async function writeWorkspace(db, expectedRevision, data, extra=[], before=[]) {
+async function writeWorkspace(db, expectedRevision, data, extra=[], before=[], edit=null) {
   const token = crypto.randomUUID();
-  const {chunks,index}=encodeLegacy(data,token);
+  const {chunks,index}=edit?spliceBrand(data,token,edit):encodeLegacy(data,token);
   const statements = [
     ...before,
     db.prepare("UPDATE workspace_meta SET revision=revision+1,chunk_count=?,write_token=? WHERE id=1 AND revision=?")
@@ -256,7 +282,11 @@ async function writeWorkspace(db, expectedRevision, data, extra=[], before=[]) {
     if (String(e).includes("workspace_conflict")) fail("The workspace changed concurrently.", 409);
     throw e;
   }
-  if(index)legacyOffsets.set(bindingKey(db),index);
+  if(index){
+    legacyOffsets.set(bindingKey(db),index);
+    // An optional accelerator must never change a committed result.
+    try{index.digest=await legacyDigest(chunks.join(""));}catch{}
+  }
   else legacyOffsets.delete(bindingKey(db));
 }
 async function bootstrapWorkspace(db, data) {
@@ -289,7 +319,7 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null, c
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     return fn(snapshot.data);
   }
-  const attempts=checkoutWrite?12:5;
+  const attempts=checkoutWrite||initialSnapshot?.legacyEdit?12:5;
   for (let tries = 0; tries < attempts; tries++) {
     // A single-step edit can reuse the request's private snapshot once. The atomic
     // revision guard still rejects a racing write. Always reload on retry.
@@ -297,6 +327,8 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null, c
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     // readWorkspace returns a private freshly parsed snapshot; no shared mutation.
     if(snapshot.readOnly)fail("Incomplete transaction scope.",409);
+    if(snapshot.legacyEdit&&await legacyDigest(snapshot.legacyEdit.raw)!==snapshot.legacyEdit.index.digest)
+      fail("Stored workspace verification failed.",503);
     const next = snapshot.data;
     const registrationAppend=!!(snapshot.generation&&selector?.registrationAppend);
     const previousIds=registrationAppend?next.stores.map(s=>s.id):null;
@@ -306,11 +338,11 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null, c
     try {
       if(registrationAppend)await appendPartitionStore(db,snapshot,next,splitJson,previousIds);
       else if(snapshot.generation)await writePartition(db,snapshot,next,splitJson,webhookExtra);
-      else await writeWorkspace(db, snapshot.revision, next,webhookExtra);
+      else await writeWorkspace(db, snapshot.revision, next,webhookExtra,[],snapshot.legacyEdit);
       return result;
     } catch (e) {
       if (e.status !== 409 || tries+1===attempts) throw e;
-      if(checkoutWrite){
+      if(checkoutWrite||initialSnapshot?.legacyEdit){
         // Only a failed atomic revision guard is replayable. Business
         // conflicts and ambiguous failures must reach the caller unchanged.
         if(e.message!=="The workspace changed concurrently.")throw e;
@@ -1642,7 +1674,14 @@ const worker = {
       if(isFrozen(cutover)){const headers=cors(origin,allowed);headers.set("X-Buildzy-Environment",deploymentEnvironment);headers.set("Retry-After","60");return Response.json({message:"Database recovery maintenance is in progress.",status:"maintenance"},{status:503,headers});}
       env=await routedEnvironment(env,cutover);
       if(request.method==="POST"&&["/api/auth/login-challenge","/api/auth/login-exchange"].includes(url.pathname)){
-        if(!origin||!allowed.includes(origin))fail("Unknown Pages origin.",403);
+        if(!origin||!allowed.includes(origin)){
+          if(!env.CUSTOM_DOMAIN_API_HOST||url.hostname===env.CUSTOM_DOMAIN_API_HOST||origin!==url.origin||url.protocol!=="https:"||!domainRoutingReady(env))
+            fail("Unknown Pages origin.",403);
+          const directory=await readWorkspace(env.DB,{summaryOnly:true});
+          const tenant=domainStore(directory?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
+          if(!tenant||!active(tenant))fail("Store unavailable.",404);
+          await gate(tenant.id,false);
+        }
         return Response.json(await protectedLogin(request,env,origin,url.pathname.endsWith("-challenge")),{headers:cors(origin,allowed)});
       }
       if(url.pathname==="/api/cert"&&request.method==="GET"){
@@ -1867,6 +1906,8 @@ const worker = {
       if(request.method==="PUT" && selector?.id!=null &&
         ["/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname))
         selector.singleStoreEdit=true;
+      if(selector?.singleStoreEdit && url.pathname==="/api/admin/brand" && !request.headers.has("X-Buildzy-Offline-Id"))
+        selector.brandWrite=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
       if(selector?.tenantOnly && (url.pathname==="/api/admin/settings"||/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname)))
         selector.indexedRead=true;
@@ -1900,7 +1941,7 @@ const worker = {
       else if(url.pathname.startsWith("/api/admin/")){if(validatedSession===undefined)validatedSession=await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""));const adminSession=validatedSession;if(adminSession?.role==="admin"&&adminSession.expires_at>Date.now())await gate(adminSession.store_id,request.method!=="GET"||!/^\/api\/admin\/(package-access|products|orders|customers|settings|profile|dashboard|custom-domains|staff-access|subscription-payments|plans)$/.test(url.pathname));}
       if(tenantLease){const current=await env.DB.prepare("SELECT revision FROM workspace_meta WHERE id=1").first();if(current?.revision!==snapshot.revision)fail("Store changed while opening the request. Please retry.",409);}
       globalThis.NATUR_WALA_GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
-      const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?(validatedSession!==undefined?validatedSession:await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""))):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, snapshot.generation&&selector&&!selector.summaryOnly?selector:null,validatedSession!==undefined?validatedSession:audited?candidateActor:undefined,request.method==="PUT" && ["/api/admin/profile","/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname) ? snapshot : null);}catch(e){if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);}catch{console.error("Portal audit rejection write failed");}throw e;}if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);}catch{console.error("Portal audit outcome write failed");}
+      const audited=request.method!=="GET"&&/^\/api\/(admin|owner)\//.test(url.pathname);const candidateActor=audited?(validatedSession!==undefined?validatedSession:await readSession(env.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,""))):null;const actor=candidateActor&&candidateActor.expires_at>Date.now()?candidateActor:null;const action=request.method+" "+url.pathname.replace(/[^a-zA-Z0-9/_-]/g,"").slice(0,120);if(actor&&actor.expires_at>Date.now())await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Attempt",env,request);let result;try{result=await dispatch(request, env, snapshot.data, (snapshot.generation||snapshot.legacyEdit)&&selector&&!selector.summaryOnly?selector:null,validatedSession!==undefined?validatedSession:audited?candidateActor:undefined,request.method==="PUT" && ["/api/admin/profile","/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname) ? snapshot : null);}catch(e){if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Rejected",env,request);}catch{console.error("Portal audit rejection write failed");}throw e;}if(actor)try{await audit(env.DB,actor.role,actor.store_id,actor.session_version,action,"Response returned",env,request);}catch{console.error("Portal audit outcome write failed");}
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });
