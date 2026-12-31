@@ -1,0 +1,26 @@
+name: Read-only release check
+on:
+  push:
+    branches: [test/crmlive811]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive 36d78c7541ba0d2b4b842181c0cccb39b83bb01d | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=36d78c7541ba0d2b4b842181c0cccb39b83bb01d
+          npm ci && npx playwright-core install chromium && GITHUB_ACTIONS=false npm run build:local
+          node tests/audit.mjs
