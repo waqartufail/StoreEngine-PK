@@ -1541,11 +1541,22 @@ async function publicCatalogWindow(request,url,env,allowed,origin,gate){
   const db=bindingKey(env.DB),key=JSON.stringify([url.origin,url.pathname,env.PAGES_ORIGIN,env.FIREBASE_PROJECT_ID,env.GOOGLE_CLIENT_ID]);
   let entries=publicCatalogs.get(db);
   if(!entries)publicCatalogs.set(db,entries=new Map());
-  const generation=await activeGeneration(env.DB);
-  const meta=await env.DB.prepare("SELECT revision,write_token FROM workspace_meta WHERE id=1").first();
+  const item=entries.get(key);
+  // Read both version markers from one snapshot on a warm partition.
+  // A removed partition table must go back through generation discovery.
+  let meta,generation;
+  if(item?.partitioned){
+    try{
+      meta=await env.DB.prepare("SELECT revision,write_token,(SELECT generation FROM partition_mode WHERE id=1) AS generation FROM workspace_meta WHERE id=1").first();
+      generation=meta?.generation||null;
+    }catch(e){if(!/no such table:\s*partition_mode\b/i.test(String(e)))throw e;}
+  }
+  if(!meta){
+    generation=await activeGeneration(env.DB);
+    meta=await env.DB.prepare("SELECT revision,write_token FROM workspace_meta WHERE id=1").first();
+  }
   if(!meta?.write_token)return null;
   const stamp=JSON.stringify([generation,meta.revision,meta.write_token]);
-  const item=entries.get(key);
   if(item?.stamp===stamp && Date.now()<item.until){
     await gate(item.id,false);
     if(Date.now()<item.until){
@@ -1561,7 +1572,7 @@ async function publicCatalogWindow(request,url,env,allowed,origin,gate){
     for(const p of shop.products||[])if(p.publishAt&&Date.parse(p.publishAt)>now)until=Math.min(until,Date.parse(p.publishAt));
     if(until>Date.now()){
       if(entries.size>=24)entries.delete(entries.keys().next().value);
-      entries.set(key,{stamp,id:shop.id,body,until});
+      entries.set(key,{stamp,partitioned:!!generation,id:shop.id,body,until});
     }
   }};
 }
@@ -1575,7 +1586,7 @@ async function serveRequest(request,env){
     try{return await worker.handle(request,env);}
     finally{editing.set(db,editing.get(db)-1);}
   }
-  const path=new URL(request.url).pathname;
+  const parsed=new URL(request.url),path=parsed.pathname;
   if(path==="/api/admin/settings"){
     const db=bindingKey(env.DB);
     settingsReads.set(db,(settingsReads.get(db)||0)+1);
@@ -1586,13 +1597,10 @@ async function serveRequest(request,env){
     return worker.handle(request,env);
   // Browsers must not queue behind an unrelated admin inventory burst.
   const db=bindingKey(env.DB),admin=path==="/api/admin/products";
-  // During a Studio fan-out, give settings reads and the ensuing
-  // versioned saves a short turn before catalog work fills the queue.
-  // Cap the delay even if writers are continuously arriving.
-  if(!admin && settingsReads.get(db)>=3){
-    for(let i=0;i<4 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
-      await new Promise(resolve=>setTimeout(resolve,2));
-  }
+  // Give concurrent Studio reads a turn without polling on every
+  // shopper. Followers yield to their own catalog builder below.
+  if(!admin && settingsReads.get(db)>=3 && !catalogBuilds.get(db)?.has(path))
+    await new Promise(resolve=>setTimeout(resolve,1));
   const listingLoad=admin?adminListingLoad:publicListingLoad;
   let load=listingLoad.get(db);
   if(!load)listingLoad.set(db,load={active:0});
@@ -1618,7 +1626,7 @@ async function serveRequest(request,env){
   // maintenance and revision checks. Never share a promise or a Response.
   let builds,leader=false;
   if(!admin && !request.headers.has("Authorization") && !request.headers.has("Cookie") &&
-    env.AI_CENTER_ENABLED!=="true" && !new URL(request.url).search){
+    env.AI_CENTER_ENABLED!=="true" && !parsed.search){
     builds=catalogBuilds.get(db);
     if(!builds)catalogBuilds.set(db,builds=new Set());
     if(builds.has(path)){
@@ -1630,7 +1638,7 @@ async function serveRequest(request,env){
     }
   }
   load.active++;
-  try{return await worker.handle(request,env);}
+  try{return await worker.handle(request,env,parsed);}
   finally{load.active--;if(leader)builds.delete(path);}
 }
 const worker = {
@@ -1655,8 +1663,7 @@ const worker = {
       }
     }
   },
-  async handle(request, env) {
-    const url = new URL(request.url);
+  async handle(request, env, url = new URL(request.url)) {
     const origin = request.headers.get("Origin");
     let allowed = frontendOrigins(env),tenantLease=null,leaseDb=null;
     const gate=async(id,hold=true)=>{if(!id)return;if(hold){if(tenantLease){if(tenantLease.storeId!==Number(id))fail("Tenant request scope changed.",409);return;}leaseDb=env.DB;tenantLease=await acquireTenantOperation(leaseDb,id);}else await assertTenantAvailable(env.DB,id);};
