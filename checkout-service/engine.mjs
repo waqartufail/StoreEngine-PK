@@ -1492,15 +1492,16 @@ function cleanStylePresets(raw){if(!Array.isArray(raw))return [];const seen=new 
 
 // Compact a normalized Studio snapshot only if its sparse representation
 // decodes to the exact same layout. Keep all visible versions on the API.
-function sparseDesign(input){
+let designDefaults;
+function sparseDesign(input,raw){
   function trim(value){
     if(!value||typeof value!=="object")return value;
     if(Array.isArray(value))return value.map(trim);
     return Object.fromEntries(Object.entries(value).filter(([k,x])=>x!==""&&x!=null&&x!==false&&(!Array.isArray(x)||x.length)).map(([k,x])=>[k,trim(x)]));
   }
-  const base=readDesign("{}");
-  const simple=Object.fromEntries(Object.entries(input).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(base[k])));
-  const raw=JSON.stringify(input);
+  // These immutable strings describe only the built-in empty layout.
+  designDefaults??=new Map(Object.entries(readDesign("{}")).map(([k,v])=>[k,JSON.stringify(v)]));
+  const simple=Object.fromEntries(Object.entries(input).filter(([k,v])=>JSON.stringify(v)!==designDefaults.get(k)));
   for(const test of [trim(simple),simple]){
     const candidate=JSON.stringify(test);
     if(candidate.length+100<raw.length&&JSON.stringify(readDesign(candidate))===raw)return {layout:test,normalized:1,expandedLength:raw.length};
@@ -2681,9 +2682,10 @@ function route(state, parts, query, method, b, authorizedShop) {
         if(fee!==0&&!existing)fail("Executive approval is required for this template.",409);
         if(fee===0&&!existing&&!(s.plan==="Apex"&&item.collection==="professional"))(s.templateLicenses??={})[item.id]={status:"Approved",fee:0,requestId:crypto.randomUUID(),grantedFree:true};
       }
-      if(homepage.layout!==undefined&&oldDesign!==nextDesign&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
+      const priorLayout=homepage.layout!==undefined&&oldDesign!==nextDesign?JSON.stringify(oldDesign):null;
+      if(priorLayout!==null&&priorLayout!==JSON.stringify(nextDesign)){
         const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
-        const versions=[{at:new Date().toISOString(),...sparseDesign(oldDesign)},...(recovery.versions||[])].slice(0,10);
+        const versions=[{at:new Date().toISOString(),...sparseDesign(oldDesign,priorLayout)},...(recovery.versions||[])].slice(0,10);
         // Apply the original limit to the expanded response, even for sparse versions.
         const size=v=>v.normalized===1&&Number.isSafeInteger(v.expandedLength)
           ? JSON.stringify({at:v.at,layout:null}).length-4+v.expandedLength : JSON.stringify(v).length;

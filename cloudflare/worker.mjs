@@ -1532,7 +1532,7 @@ async function publishListing(db,full,shop,kind){
 // Only anonymous, complete public catalog responses are retained. Key by
 // concrete D1 binding, host, slug and release settings. Never cache headers,
 // identity, pending promises or workspace snapshots.
-const publicCatalogs=new WeakMap();
+const publicCatalogs=new WeakMap(),catalogBuilds=new WeakMap();
 async function publicCatalogWindow(request,url,env,allowed,origin,gate){
   if(request.method!=="GET"||!env.PAGES_ORIGIN||!allowed.length||
     (origin&&!allowed.includes(origin))||env.AI_CENTER_ENABLED==="true"||
@@ -1600,9 +1600,25 @@ async function serveRequest(request,env){
       await new Promise(resolve=>setTimeout(resolve,yieldToEdits?4:Math.min(8,turn+1)));
     }
   }finally{load.waiting--;}
+  // Give one anonymous request a short head start to populate a cold
+  // catalog. Followers still perform independent authorization, expiry,
+  // maintenance and revision checks. Never share a promise or a Response.
+  let builds,leader=false;
+  if(!admin && !request.headers.has("Authorization") && !request.headers.has("Cookie") &&
+    env.AI_CENTER_ENABLED!=="true" && !new URL(request.url).search){
+    builds=catalogBuilds.get(db);
+    if(!builds)catalogBuilds.set(db,builds=new Set());
+    if(builds.has(path)){
+      for(let turn=0;turn<3 && builds.has(path);turn++)
+        await new Promise(resolve=>setTimeout(resolve,1<<turn));
+    }else if(builds.size<128){
+      builds.add(path);
+      leader=true;
+    }
+  }
   load.active++;
   try{return await worker.handle(request,env);}
-  finally{load.active--;}
+  finally{load.active--;if(leader)builds.delete(path);}
 }
 const worker = {
   async scheduled(controller,env,ctx){if(env.DB){const cutover=await readCutover(env.DB);if(isFrozen(cutover))return;env=await routedEnvironment(env,cutover);}if(controller.cron==="2-59/5 * * * *"){if(env.DB)ctx.waitUntil(runMarketplaceLivePayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace dedicated payout maintenance failed")));return;}ctx.waitUntil(monitorService(env));if(env.DB)ctx.waitUntil(runMarketplaceLivePayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-live-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace live payout maintenance failed")));if(env.DB)ctx.waitUntil(runMarketplaceTestPayouts(env,{guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"marketplace-test-payout",fn,{skip:true})}).catch(()=>console.error("Marketplace sandbox transfer maintenance failed")));if(env.DB)ctx.waitUntil(runWebhookDeliveries(env,{load:async id=>{const snap=await readWorkspace(env.DB,{id:Number(id),tenantOnly:true});return active(snap?.data.stores.find(s=>s.id===Number(id)));},guard:(id,fn)=>withTenantOperation(env.DB,Number(id),"webhook",fn,{skip:true})}).catch(()=>console.error("Webhook delivery maintenance failed")));if(env.DB)ctx.waitUntil(runMobilePush(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id),tenantOnly:true});const shop=snap?.data.stores.find(s=>s.id===Number(id));return shop&&active(shop)?shop:null;}).catch(()=>console.error("Mobile push maintenance failed")));if(env.DB&&env.WORKSPACE_BACKUPS)ctx.waitUntil(cleanupRecoveryCandidates(env).then(()=>runScheduledBackups(env,readWorkspace)).catch(()=>console.error("Workspace backup or recovery cleanup failed")));if(env.DB)ctx.waitUntil(runCommerceMaintenance(env).catch(e=>console.error("Commerce maintenance",e.message)));if(env.DB)ctx.waitUntil(runMarketing(env,async id=>{const snap=await readWorkspace(env.DB,{id:Number(id)||id,tenantOnly:true});const shop=snap?.data.stores.find(x=>String(x.id)===id);return shop&&active(shop)?shop:null;},(id,fn)=>withTenantOperation(env.DB,Number(id),"marketing",fn,{skip:true})).catch(e=>console.error("Marketing automation",e.message)));if(env.DB)ctx.waitUntil(runDesignSchedule(env.DB,async(job,payload)=>transaction(env.DB,true,d=>{const shop=d.stores.find(s=>String(s.id)===job.store_id);if(!shop)fail("Store unavailable",404);if(!active(shop))fail("Store is not active",403);if(shop.lastDesignSchedule===job.id)return;if(job.kind==="banner"){shop.brand.banner=payload.banner;shop.brand.bannerSlides=[];}else{const recovery=shop.designRecovery||{revision:0,draft:null,library:[],versions:[]};shop.designRecovery={...recovery,revision:recovery.revision+1,versions:[{at:new Date().toISOString(),layout:JSON.parse(shop.brand.homepage?.layout||"{}")},...(recovery.versions||[])].slice(0,10)};shop.brand.homepage={...shop.brand.homepage,layout:payload.layout};}shop.lastDesignSchedule=job.id;shop.version++;},{id:Number(job.store_id)||job.store_id}),(id,fn)=>withTenantOperation(env.DB,Number(id),"design",fn,{skip:true})).catch(e=>console.error("Design schedule",e.message)));if(env.DB)ctx.waitUntil(ensureDatabaseIndexes(env.DB).then(result=>console.log("Buildzy database indexes",JSON.stringify(result))).catch(e=>console.error("Buildzy database index maintenance failed",e.message)));},
