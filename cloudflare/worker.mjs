@@ -1631,7 +1631,7 @@ async function serveRequest(request,env,requestUrl){
   const recent=recentCatalogReads.get(db);
   if(!admin && settingsReads.get(db)>=3 && !(recent?.get(path)>Date.now())){
     await new Promise(resolve=>setTimeout(resolve,1));
-    if(editing.get(db)>0)
+    if(settingsReads.get(db)>0 || editing.get(db)>0)
       await new Promise(resolve=>setTimeout(resolve,1));
   }
   const listingLoad=admin?adminListingLoad:publicListingLoad;
