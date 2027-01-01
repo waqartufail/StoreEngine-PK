@@ -2,7 +2,7 @@
 // failures to show a message. Never retry a mutation from this module.
 let collecting;
 export function observeRequest(promise) {
-  if (collecting) collecting.push(promise.then(()=>0,error=>error?.code==="D1_DAILY_QUOTA"?Math.max(1,Math.min(86400,Number(error.retryAfter)||120)):1));
+  if (collecting) collecting.push(promise.then(()=>0,error=>error?.status===429?Math.max(1,Math.min(120,Number(error.retryAfter)||61)):error?.code==="D1_DAILY_QUOTA"?Math.max(1,Math.min(86400,Number(error.retryAfter)||120)):1));
   return promise;
 }
 
