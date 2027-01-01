@@ -1,0 +1,1 @@
+import assert from 'node:assert/strict'; const base="https://storeengine-qa-web.pages.dev";for(let i=0;i<18;i++){try{let m=await fetch(base+"/buildzy-release.json?v="+Date.now());let s=(await m.json()).commit;console.log("DEPLOY",s);assert.equal(s,process.env.EXPECT_RELEASE);break}catch(e){if(i===17)throw e;await new Promise(r=>setTimeout(r,10000))}}
