@@ -1,0 +1,26 @@
+name: Read-only release check
+on:
+  push:
+    branches: [test/fmarker1028]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive 14505fbb4b3e16cb9a2e670bb7ea236a8cc4214f | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=14505fbb4b3e16cb9a2e670bb7ea236a8cc4214f
+          
+          node tests/audit.mjs
