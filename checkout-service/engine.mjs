@@ -1490,6 +1490,30 @@ function cleanStudio(raw,blocks={},pages={}){
 function cleanDesignTokens(raw){const out={};for(const k of ["primary","surface","accent","text"]){const v=raw?.[k];if(typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))out[k]=v;}for(const [k,max] of [["radius",60],["spacing",100]]){const v=raw?.[k];if(v!==""&&v!=null&&/^\d+$/.test(String(v))&&Number(v)<=max)out[k]=Number(v);}return out;}
 function cleanStylePresets(raw){if(!Array.isArray(raw))return [];const seen=new Set();return raw.slice(0,20).flatMap(p=>{if(!p||typeof p.id!=="string"||!/^preset-[a-z0-9-]{1,80}$/.test(p.id)||seen.has(p.id)||typeof p.name!=="string"||!p.name.trim())return [];const row={};for(const [k,,type,low,high] of studioFields){const v=p.style?.[k];if(["banner","bannerPosition","image","order","visibility"].includes(k)||v==null||v==="")continue;if(type==="color"&&typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))row[k]=v;if(type==="choice"&&low.includes(String(v)))row[k]=String(v);if(type==="number"&&/^\d+$/.test(String(v))&&Number(v)>=low&&Number(v)<=high)row[k]=Number(v);}if(!Object.keys(row).length)return [];seen.add(p.id);return [{id:p.id,name:p.name.trim().slice(0,60),style:row}];});}
 
+// Compact a normalized Studio snapshot only if its sparse representation
+// decodes to the exact same layout. Keep all visible versions on the API.
+function sparseDesign(input){
+  function trim(value){
+    if(!value||typeof value!=="object")return value;
+    if(Array.isArray(value))return value.map(trim);
+    return Object.fromEntries(Object.entries(value).filter(([k,x])=>x!==""&&x!=null&&x!==false&&(!Array.isArray(x)||x.length)).map(([k,x])=>[k,trim(x)]));
+  }
+  const base=readDesign("{}");
+  const simple=Object.fromEntries(Object.entries(input).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(base[k])));
+  const raw=JSON.stringify(input);
+  for(const test of [trim(simple),simple]){
+    const candidate=JSON.stringify(test);
+    if(candidate.length+100<raw.length&&JSON.stringify(readDesign(candidate))===raw)return {layout:test,normalized:1};
+  }
+  return {layout:input};
+}
+function viewDesignRecovery(recovery){
+  if(!recovery.versions?.some(v=>v.normalized===1))return recovery;
+  return {...recovery,versions:recovery.versions.map(v=>{
+    if(v.normalized!==1)return v;
+    return {at:v.at,layout:readDesign(JSON.stringify(v.layout))};
+  })};
+}
 function readDesign(raw) {
   let data;
   try {
@@ -2497,14 +2521,14 @@ function route(state, parts, query, method, b, authorizedShop) {
   const s = authorizedShop ?? admin(state, renewal);
   if(section==="design-recovery"&&["GET","PUT"].includes(method)){
     const current=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
-    if(method==="GET")return current;
+    if(method==="GET")return viewDesignRecovery(current);
     if(b.revision!==current.revision)stale();
     const layout=v=>{const raw=JSON.stringify(v);if(!v||typeof v!=="object"||Array.isArray(v)||raw.length>48000)fail("Invalid recovery layout.");return readDesign(raw);};
     const draft=b.draft?{at:new Date().toISOString(),layout:layout(b.draft.layout)}:null;
     if(!Array.isArray(b.library)||b.library.length>20)fail("Invalid section library.");
     const library=b.library.map(x=>{if(typeof x.id!=="string"||x.id.length>80||typeof x.title!=="string"||x.title.length>100)fail("Invalid section library entry.");const l=layout(x.layout);const ids=Object.keys(l.blocks);if(ids.length!==1)fail("A reusable section must contain exactly one section.");return {id:x.id,title:x.title,layout:{blocks:l.blocks,studio:l.studio,order:ids}};});
     if(JSON.stringify({draft,library}).length>300000)fail("Design recovery storage limit exceeded. Remove unused sections.");
-    s.designRecovery={...current,revision:current.revision+1,draft,library};return s.designRecovery;
+    s.designRecovery={...current,revision:current.revision+1,draft,library};return viewDesignRecovery(s.designRecovery);
   }
   if(section==="seo"&&method==="PUT"){
     if(arg==="store"){if(s.version!==b.version)stale();const next=cleanSeo(b.seo);const prior=s.brand.seo||{};next.redirects=prior.redirects||[];if(b.seo.redirects!==undefined){if(!Array.isArray(b.seo.redirects)||b.seo.redirects.length>200)fail("Maximum 200 redirects.");const seen=new Set();next.redirects=b.seo.redirects.map(row=>{const from=row?.from,to=row?.to;if(typeof from!=="string"||typeof to!=="string"||from.length>500||to.length>500||!from.startsWith("/")||!to.startsWith("/")||from.startsWith("//")||to.startsWith("//")||/[\\#\r\n]/.test(from+to)||from===to||seen.has(from))fail("Use unique relative paths for redirects.");const a=new URL(from,"https://store.invalid"),z=new URL(to,"https://store.invalid");if(a.origin!==z.origin||!["/","/index.html","/store.html"].includes(z.pathname)||/^\/(api|admin|owner|executive|assets)(\/|\.|$)/.test(a.pathname))fail("Redirect destination must be a storefront page.");const source=a.pathname+a.search;if(seen.has(source))fail("Use unique relative paths for redirects.");seen.add(source);return {from:source,to:z.pathname+z.search};});if(next.redirects.some(row=>next.redirects.some(other=>other.from===row.to)))fail("Redirect chains and loops are not allowed.");}next.robotsRules=prior.robotsRules||"";if(b.seo.robotsRules!==undefined){if(typeof b.seo.robotsRules!=="string"||b.seo.robotsRules.length>4000||b.seo.robotsRules.split("\n").some(line=>line.trim()&&!/^(?:Allow|Disallow):\s*\/[^\r\n]*$/i.test(line.trim())))fail("Use Allow or Disallow rules, one per line.");next.robotsRules=b.seo.robotsRules;}next.searchConsoleClientId=prior.searchConsoleClientId||"";if(b.seo.searchConsoleClientId!==undefined){const id=b.seo.searchConsoleClientId;if(typeof id!=="string"||id.length>250||!/^(?:[A-Za-z0-9_-]+\.apps\.googleusercontent\.com)?$/.test(id))fail("Invalid Google OAuth web client ID.");next.searchConsoleClientId=id;}next.gtmId=prior.gtmId||"";next.gtmMode=prior.gtmMode||"off";if(b.seo.gtmId!==undefined){if(typeof b.seo.gtmId!=="string"||!/^(?:GTM-[A-Z0-9]{4,20})?$/.test(b.seo.gtmId))fail("Invalid Google Tag Manager container ID.");next.gtmId=b.seo.gtmId;}if(b.seo.gtmMode!==undefined){if(!["off","analytics"].includes(b.seo.gtmMode))fail("Invalid Tag Manager mode.");next.gtmMode=b.seo.gtmMode;}if(!next.gtmId)next.gtmMode="off";next.analyticsId=prior.analyticsId||"";if(b.seo.analyticsId!==undefined){if(typeof b.seo.analyticsId!=="string"||!/^(?:G-[A-Z0-9]{4,20})?$/.test(b.seo.analyticsId))fail("Invalid GA4 measurement ID.");next.analyticsId=b.seo.analyticsId;}next.blog=prior.blog||[];if(b.seo.blog!==undefined){if(!Array.isArray(b.seo.blog)||b.seo.blog.length>40)fail("Maximum 40 blog articles.");const seen=new Set();next.blog=b.seo.blog.map(v=>{if(!v||typeof v.slug!=="string"||!/^[a-z0-9-]{1,100}$/.test(v.slug)||seen.has(v.slug)||typeof v.title!=="string"||!v.title.trim()||v.title.length>120||typeof v.body!=="string"||v.body.length>12000)fail("Check article title, unique slug and content.");seen.add(v.slug);return {slug:v.slug,title:v.title.trim(),body:v.body,published:v.published===true,seo:cleanSeo(v.seo)};});}next.contentSeo=prior.contentSeo||{};next.sitemapExcluded=prior.sitemapExcluded||[];if(b.seo.contentSeo!==undefined){const input=b.seo.contentSeo;if(!input||typeof input!=="object"||Array.isArray(input))fail("Invalid content SEO.");const out={};for(const kind of ["category","collection"]){const entries=Object.entries(input[kind]||{});if(entries.length>200)fail("Too many SEO records.");const reserved=new Set();out[kind]=Object.fromEntries(entries.map(([id,value])=>{if(!id||id.length>180||["__proto__","constructor","prototype"].includes(id))fail("Invalid content identifier.");const v=cleanSeo(value);const old=prior.contentSeo?.[kind]?.[id];v.slugHistory=[...new Set([...(old?.slugHistory||[]),old?.urlSlug].filter(x=>x&&x!==v.urlSlug))].slice(-30);for(const slug of [v.urlSlug,...v.slugHistory].filter(Boolean)){if(reserved.has(slug))fail("Duplicate content URL slug.",409);reserved.add(slug);}return [id,v];}));}next.contentSeo=out;}if(b.seo.sitemapExcluded!==undefined){if(!Array.isArray(b.seo.sitemapExcluded)||b.seo.sitemapExcluded.length>1000||b.seo.sitemapExcluded.some(x=>typeof x!=="string"||x.length>240))fail("Invalid sitemap exclusions.");next.sitemapExcluded=[...new Set(b.seo.sitemapExcluded)];}s.brand.seo=next;return {version:++s.version};}
@@ -2654,7 +2678,7 @@ function route(state, parts, query, method, b, authorizedShop) {
       }
       if(homepage.layout!==undefined&&oldDesign!==nextDesign&&JSON.stringify(oldDesign)!==JSON.stringify(nextDesign)){
         const recovery=s.designRecovery||{revision:0,draft:null,library:[],versions:[]};
-        const versions=[{at:new Date().toISOString(),layout:oldDesign},...(recovery.versions||[])].slice(0,10);
+        const versions=[{at:new Date().toISOString(),...sparseDesign(oldDesign)},...(recovery.versions||[])].slice(0,10);
         while(JSON.stringify(versions).length>300000&&versions.length>1)versions.pop();
         s.designRecovery={...recovery,revision:recovery.revision+1,versions};
       }
