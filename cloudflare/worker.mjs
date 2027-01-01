@@ -1532,7 +1532,7 @@ async function publishListing(db,full,shop,kind){
 // Only anonymous, complete public catalog responses are retained. Key by
 // concrete D1 binding, host, slug and release settings. Never cache headers,
 // identity, pending promises or workspace snapshots.
-const publicCatalogs=new WeakMap(),catalogBuilds=new WeakMap();
+const recentCatalogReads=new WeakMap(),publicCatalogs=new WeakMap(),catalogBuilds=new WeakMap();
 async function publicCatalogWindow(request,url,env,allowed,origin,gate){
   if(request.method!=="GET"||!env.PAGES_ORIGIN||!allowed.length||
     (origin&&!allowed.includes(origin))||env.AI_CENTER_ENABLED==="true"||
@@ -1601,9 +1601,13 @@ async function serveRequest(request,env,requestUrl){
   const db=bindingKey(env.DB),admin=path==="/api/admin/products";
   // Give concurrent Studio reads a turn without prolonged polling per
   // shopper. Followers yield to their own catalog builder below.
-  if(!admin && settingsReads.get(db)>=3){
+  // Avoid repeating Studio scheduling waits on immediate follow-up
+  // reads. This hint never supplies data or skips a freshness check.
+  const recent=recentCatalogReads.get(db);
+  if(!admin && settingsReads.get(db)>=3 && !(recent?.get(path)>Date.now())){
     await new Promise(resolve=>setTimeout(resolve,1));
-    if(editing.get(db)>0)await new Promise(resolve=>setTimeout(resolve,1));
+    for(let i=0;i<2 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
+      await new Promise(resolve=>setTimeout(resolve,1));
   }
   const listingLoad=admin?adminListingLoad:publicListingLoad;
   let load=listingLoad.get(db);
@@ -1642,7 +1646,16 @@ async function serveRequest(request,env,requestUrl){
     }
   }
   load.active++;
-  try{return await worker.handle(request,env,parsed);}
+  try{
+    const response=await worker.handle(request,env,parsed);
+    if(leader && response.ok){
+      let hints=recentCatalogReads.get(db);
+      if(!hints)recentCatalogReads.set(db,hints=new Map());
+      if(hints.size>=24 && !hints.has(path))hints.delete(hints.keys().next().value);
+      hints.set(path,Date.now()+16);
+    }
+    return response;
+  }
   finally{load.active--;if(leader)builds.delete(path);}
 }
 const worker = {
