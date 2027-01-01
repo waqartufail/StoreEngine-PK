@@ -1,0 +1,26 @@
+name: Read-only release check
+on:
+  push:
+    branches: [test/ulive989]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          mkdir target
+          git archive ef8f67131feaa9254c99c344eb8b29235eb3bb85 | tar -x -C target
+          cp audit.mjs target/frontend/tests/
+          cd target/frontend
+          export EXPECT_RELEASE=ef8f67131feaa9254c99c344eb8b29235eb3bb85
+          npm ci && npx playwright-core install chromium && GITHUB_ACTIONS=false npm run build:local
+          node tests/audit.mjs
