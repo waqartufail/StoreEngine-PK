@@ -1,3 +1,4 @@
+import {paceRequests} from "./requestPacing.mjs";
 import {coalesceReads,visiblePoll} from "./polling.mjs";
 import {exchangeGoogleToken} from "./googleAuthentication.mjs";
 import {requestPasswordReset} from "./passwordRecovery.mjs";
@@ -254,7 +255,8 @@ export function serviceClient(origin, merchant = false) {
       sessionStorage.removeItem(key);
     return result;
   };
-  const request=coalesceReads(sendRequest,path=>merchant?sessionStorage.getItem(roleKey(/^\/owner(?:\/|$)/.test(path)?"owner":"admin")):null);
+  const currentSession=path=>merchant?sessionStorage.getItem(roleKey(/^\/owner(?:\/|$)/.test(path)?"owner":"admin")):null;
+  const request=coalesceReads(paceRequests(sendRequest,currentSession),currentSession);
   // Only enable on DEV/QA hosted admin sessions with IndexedDB support.
   if(!merchant||endpoint===origin||typeof indexedDB==="undefined"||typeof window==="undefined")return request;
   const sync=createOfflineSync({endpoint,getToken:()=>sessionStorage.getItem(roleKey("admin")),send:request,notify:(state)=>window.dispatchEvent(new CustomEvent("buildzy-offline-sync",{detail:state}))});

@@ -1943,6 +1943,10 @@ const worker = {
       else if (status === 500) console.error("StoreEngine Worker failure:", e?.message || e);
       const headers = cors(origin, allowed);
       if(env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-dev")headers.set("X-Buildzy-Environment","dev");else if(env.PAGES_ORIGIN==="https://storeengine-qa-web.pages.dev"&&env.FIREBASE_PROJECT_ID==="buildzy-qa")headers.set("X-Buildzy-Environment","qa");
+      if(status===429){
+        headers.set("Retry-After","61");
+        headers.set("Access-Control-Expose-Headers","Retry-After");
+      }
       if(quotaExhausted){headers.set("Retry-After",String(retrySeconds(Date.now())));headers.set("X-Buildzy-D1-Quota","exhausted");headers.set("Cache-Control","no-store");}
       if(e.tenantMaintenance){headers.set("Retry-After","60");headers.set("X-Robots-Tag","noindex");}
       return Response.json({...(quotaExhausted?{code:"D1_DAILY_QUOTA"}:{}),message:quotaExhausted?"Database daily capacity reached. Please retry after the daily reset.":status===500?"The service could not complete the request.":e.message,...(e.tenantMaintenance?{status:"tenant-maintenance"}:{})},{status,headers});
