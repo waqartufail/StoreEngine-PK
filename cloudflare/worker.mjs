@@ -1570,10 +1570,17 @@ async function publicCatalogWindow(request,url,env,allowed,origin,gate){
   // Read both version markers from one snapshot on a warm partition.
   // A removed partition table must go back through generation discovery.
   let meta,generation;
-  if(item?.partitioned){
+  if(item){
     try{
-      meta=await env.DB.prepare("SELECT revision,write_token,(SELECT generation FROM partition_mode WHERE id=1) AS generation,(SELECT enabled FROM tenant_maintenance WHERE store_id=?) AS held FROM workspace_meta WHERE id=1").bind(item.id).first();
-      generation=meta?.generation||null;
+      if(item.partitioned){
+        meta=await env.DB.prepare("SELECT revision,write_token,(SELECT generation FROM partition_mode WHERE id=1) AS generation,(SELECT enabled FROM tenant_maintenance WHERE store_id=?) AS held FROM workspace_meta WHERE id=1").bind(item.id).first();
+        generation=meta?.generation||null;
+      }else{
+        // Always rediscover switches to partitioned storage. Read the
+        // Legacy version and maintenance status in a single statement.
+        generation=await activeGeneration(env.DB);
+        meta=await env.DB.prepare("SELECT revision,write_token,(SELECT enabled FROM tenant_maintenance WHERE store_id=?) AS held FROM workspace_meta WHERE id=1").bind(item.id).first();
+      }
     }catch(e){if(!/no such table:\s*(?:partition_mode|tenant_maintenance)\b/i.test(String(e)))throw e;}
   }
   if(!meta){
@@ -1583,11 +1590,13 @@ async function publicCatalogWindow(request,url,env,allowed,origin,gate){
   if(!meta?.write_token)return null;
   const stamp=JSON.stringify([generation,meta.revision,meta.write_token]);
   if(item?.stamp===stamp && Date.now()<item.until){
-    // A warm partition also checks the tenant hold in this same read.
-    // Use the canonical gate for legacy, fallback, or a reported hold.
+    // A warm catalog also checks the tenant hold in this same read.
+    // Use the canonical gate for a fallback or a reported hold.
     if(meta.held===undefined || meta.held===1)await gate(item.id,false);
     if(Date.now()<item.until){
-      const headers=cors(origin,allowed);headers.set("Content-Type","application/json");
+      // Construct fresh headers per request. Origin was checked above.
+      const headers={"Content-Type":"application/json","Cache-Control":"no-store","Vary":"Origin"};
+      if(origin)headers["Access-Control-Allow-Origin"]=origin;
       return {response:new Response(item.body,{headers})};
     }
   }
@@ -1617,7 +1626,7 @@ async function serveRequest(request,env,requestUrl){
   if(path==="/api/admin/settings"){
     const db=bindingKey(env.DB);
     settingsReads.set(db,(settingsReads.get(db)||0)+1);
-    try{return await worker.handle(request,env);}
+    try{return await worker.handle(request,env,parsed);}
     finally{settingsReads.set(db,settingsReads.get(db)-1);}
   }
   if(path!=="/api/admin/products" && !/^\/api\/stores\/[a-z0-9-]+$/.test(path))
@@ -1630,8 +1639,9 @@ async function serveRequest(request,env,requestUrl){
   // reads. This hint never supplies data or skips a freshness check.
   const recent=recentCatalogReads.get(db);
   if(!admin && settingsReads.get(db)>=3 && !(recent?.get(path)>Date.now())){
-    await new Promise(resolve=>setTimeout(resolve,1));
-    if(editing.get(db)>0)
+    // Yield to the settings read, versioned save and preview, with a
+    // fixed cap so a steady stream of edits cannot block the catalog.
+    for(let i=0;i<4 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
       await new Promise(resolve=>setTimeout(resolve,1));
   }
   const listingLoad=admin?adminListingLoad:publicListingLoad;
@@ -1720,6 +1730,12 @@ const worker = {
       if(url.pathname==="/api/owner/database-cutover"&&["GET","OPTIONS"].includes(request.method)){if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);const headers=cors(origin,allowed);if(request.method==="OPTIONS"){headers.set("Access-Control-Allow-Headers","Authorization, Content-Type, X-NW-Request, X-Buildzy-Offline-Id, X-Buildzy-Expected-Environment");headers.set("Access-Control-Allow-Methods","GET, OPTIONS");return new Response(null,{status:204,headers});}const authEnv=isFrozen(cutover)?env:await routedEnvironment(env,cutover),session=await readSession(authEnv.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,"")),snap=await readWorkspace(authEnv.DB,{summaryOnly:true});if(session?.role!=="executive"||session.expires_at<=Date.now()||session.session_version!==snap?.data?.executive?.email)fail("Primary Executive required.",403);return Response.json(await cutoverView(env),{headers});}
       if(isFrozen(cutover)){const headers=cors(origin,allowed);headers.set("X-Buildzy-Environment",deploymentEnvironment);headers.set("Retry-After","60");return Response.json({message:"Database recovery maintenance is in progress.",status:"maintenance"},{status:503,headers});}
       env=await routedEnvironment(env,cutover);
+      // Only unambiguous platform catalog URLs can take this early path.
+      // Custom domains must resolve their tenant before any catalog lookup.
+      const platformCatalog=request.method==="GET" && /^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname) &&
+        (!env.CUSTOM_DOMAIN_API_HOST || url.hostname===env.CUSTOM_DOMAIN_API_HOST || url.origin===env.PAGES_ORIGIN);
+      const earlyCatalog=platformCatalog?await publicCatalogWindow(request,url,env,allowed,origin,gate):null;
+      if(earlyCatalog?.response)return earlyCatalog.response;
       if(request.method==="POST"&&["/api/auth/login-challenge","/api/auth/login-exchange"].includes(url.pathname)){
         if(!origin||!allowed.includes(origin)){
           if(!env.CUSTOM_DOMAIN_API_HOST||url.hostname===env.CUSTOM_DOMAIN_API_HOST||origin!==url.origin||url.protocol!=="https:"||!domainRoutingReady(env))
@@ -1957,7 +1973,7 @@ const worker = {
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
       if(selector?.tenantOnly && (url.pathname==="/api/admin/settings"||/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname)))
         selector.indexedRead=true;
-      const catalog=storeMatch?await publicCatalogWindow(request,url,env,allowed,origin,gate):null;
+      const catalog=platformCatalog?earlyCatalog:storeMatch?await publicCatalogWindow(request,url,env,allowed,origin,gate):null;
       if(catalog?.response)return catalog.response;
       let snapshot = await readWorkspace(env.DB,headerOnly?{...selector,headerOnly:true}:selector);
       if(headerOnly && snapshot?.generation && !snapshot.data.stores[0]?.adminAccountStatus)
