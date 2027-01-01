@@ -155,8 +155,8 @@ const adminRoutes = {
 function fail(message, status = 400, code) {
   throw Object.assign(new Error(message), { status, code });
 }
-function splitJson(data) {
-  const json = JSON.stringify(data);
+function splitJson(data) {return splitEncoded(JSON.stringify(data));}
+function splitEncoded(json) {
   if (json.length > maxWorkspaceChars) fail("Workspace exceeds the free-tier D1 atomic-write limit. Export media to external URLs first.", 413);
   const chunks = [];
   for (let start = 0; start < json.length;) {
@@ -189,12 +189,33 @@ function productProjection(db,generation,id){
     }
   };
 }
+// Ephemeral offsets, never tenant records. Chunks and metadata still come
+// from one authoritative read. Missing index (including cold starts and
+// recovery) always falls back to decoding the entire workspace.
+const legacyOffsets=new WeakMap();
+function encodeLegacy(data,token){
+  if(!Array.isArray(data.stores)||data.stores.length<2||data.stores.length>512)
+    return {chunks:splitJson(data)};
+  const {stores,...global}=data;
+  const root=JSON.stringify(global);
+  const prefix=root.slice(0,-1)+(root==="{}"?"":",")+'"stores":[';
+  const ids=new Map(),slugs=new Map();
+  let offset=prefix.length;
+  const parts=stores.map(shop=>{
+    const item=JSON.stringify(shop),span=[offset,offset+item.length];
+    ids.set(shop.id,span);slugs.set(shop.slug,span);
+    offset+=item.length+1;
+    return item;
+  });
+  const json=prefix+parts.join(",")+"]}";
+  return {chunks:splitEncoded(json),index:{token,ids,slugs,start:prefix.length,length:json.length}};
+}
 async function readWorkspace(db,selector=null,knownGeneration=undefined) {
   const generation=knownGeneration===undefined?await activeGeneration(db):knownGeneration;
   if(generation){const snapshot=await readPartition(db,generation,selector);snapshot.scoped=!!selector&&!selector.summaryOnly;return snapshot;}
   // D1 batch reads the metadata and chunks from one transaction snapshot.
   const result = await db.batch([
-    db.prepare("SELECT revision,chunk_count FROM workspace_meta WHERE id=1"),
+    db.prepare("SELECT revision,chunk_count,write_token FROM workspace_meta WHERE id=1"),
     db.prepare("SELECT chunk_no,content FROM workspace_chunks ORDER BY chunk_no"),
   ]);
   const meta = result[0].results[0];
@@ -203,13 +224,24 @@ async function readWorkspace(db,selector=null,knownGeneration=undefined) {
   if (rows.length !== meta.chunk_count || rows.some((r, i) => r.chunk_no !== i))
     fail("Stored workspace is incomplete.", 503);
   let data;
-  try { data = JSON.parse(rows.map((r) => r.content).join("")); }
+  const raw=rows.map(r=>r.content).join("");
+  const index=selector?.tenantOnly&&selector?.indexedRead&&legacyOffsets.get(bindingKey(db));
+  if(index && meta.write_token===index.token && raw.length===index.length){
+    const span=selector.slug?index.slugs.get(selector.slug):index.ids.get(selector.id);
+    if(span)try{
+      const scoped=JSON.parse(raw.slice(0,index.start)+raw.slice(...span)+"]}");
+      const shop=scoped.stores[0];
+      if(scoped.stores.length===1 && (selector.slug?shop.slug===selector.slug:shop.id===selector.id))
+        return {data:scoped,revision:meta.revision,readOnly:true};
+    }catch{/* Let authoritative decoding diagnose invalid chunks. */}
+  }
+  try { data = JSON.parse(raw); }
   catch { fail("Stored workspace could not be read.", 503); }
   return { data, revision: meta.revision };
 }
 async function writeWorkspace(db, expectedRevision, data, extra=[], before=[]) {
-  const chunks = splitJson(data);
   const token = crypto.randomUUID();
+  const {chunks,index}=encodeLegacy(data,token);
   const statements = [
     ...before,
     db.prepare("UPDATE workspace_meta SET revision=revision+1,chunk_count=?,write_token=? WHERE id=1 AND revision=?")
@@ -224,6 +256,8 @@ async function writeWorkspace(db, expectedRevision, data, extra=[], before=[]) {
     if (String(e).includes("workspace_conflict")) fail("The workspace changed concurrently.", 409);
     throw e;
   }
+  if(index)legacyOffsets.set(bindingKey(db),index);
+  else legacyOffsets.delete(bindingKey(db));
 }
 async function bootstrapWorkspace(db, data) {
   if (!data || !Array.isArray(data.stores) || !data.executive?.identity?.digest ||
@@ -249,13 +283,14 @@ async function bootstrapWorkspace(db, data) {
     throw e;
   }
 }
-async function transaction(db, write, fn, selector=null, initialSnapshot=null) {
+async function transaction(db, write, fn, selector=null, initialSnapshot=null, checkoutWrite=false) {
   if (!write) {
     const snapshot = await readWorkspace(db,selector);
     if (!snapshot) fail("StoreEngine backend has not been initialized.", 503);
     return fn(snapshot.data);
   }
-  for (let tries = 0; tries < 5; tries++) {
+  const attempts=checkoutWrite?12:5;
+  for (let tries = 0; tries < attempts; tries++) {
     // A single-step edit can reuse the request's private snapshot once. The atomic
     // revision guard still rejects a racing write. Always reload on retry.
     const snapshot = tries===0 && initialSnapshot ? initialSnapshot : await readWorkspace(db,selector);
@@ -274,7 +309,14 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null) {
       else await writeWorkspace(db, snapshot.revision, next,webhookExtra);
       return result;
     } catch (e) {
-      if (e.status !== 409 || tries === 4) throw e;
+      if (e.status !== 409 || tries+1===attempts) throw e;
+      if(checkoutWrite){
+        // Only a failed atomic revision guard is replayable. Business
+        // conflicts and ambiguous failures must reach the caller unchanged.
+        if(e.message!=="The workspace changed concurrently.")throw e;
+        const wait=1+Math.floor(Math.random()*Math.min(64,4*2**tries));
+        await new Promise(resolve=>setTimeout(resolve,wait));
+      }
     }
   }
 }
@@ -515,6 +557,69 @@ async function runCommerceMaintenance(env){
  if(sandboxAvailable(env)&&shop.growth?.payoutProvider?.automatic&&shop.growth?.commissions?.some(c=>c.status==="Approved"&&!c.testPayout))try{await runAffiliateTestTransfer(env,shop.id,undefined,true);}catch{}
  }finally{await releaseTenantOperation(db,lease);}
 }
+// Short-lived ECDH keys. Keep the private half server-side. Only the first
+// matching request can consume a challenge, including across Worker isolates.
+const loginCurve={name:"ECDH",namedCurve:"P-256"};
+const loginBytes=text=>new TextEncoder().encode(text);
+const loginEncode=value=>btoa(String.fromCharCode(...new Uint8Array(value)));
+const loginDecode=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+async function loginKey(privateKey,peer,id){
+  const publicKey=await crypto.subtle.importKey("raw",loginDecode(peer),loginCurve,false,[]);
+  const shared=await crypto.subtle.deriveBits({name:"ECDH",public:publicKey},privateKey,256);
+  const material=await crypto.subtle.importKey("raw",shared,"HKDF",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:loginBytes(id),info:loginBytes("Buildzy login v1")},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function protectedLogin(request,env,origin,issue){
+  const db=env.DB,ip=request.headers.get("CF-Connecting-IP")||"unknown";
+  if(!env.FIREBASE_API_KEY||!env.FIREBASE_PROJECT_ID)fail("Login unavailable.",503);
+  if(request.headers.get("X-NW-Request")!=="portal")fail("Invalid login request.",403);
+  const data=await readBody(request,8192);
+  if(!data||typeof data!=="object"||Array.isArray(data)||Object.hasOwn(data,"password"))fail("Invalid login request.",400);
+  await throttle(db,"protected-login:"+(issue?"key:":"use:")+ip,40);
+  await ensureSchema(db,"login-envelope-v1",()=>db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS login_envelopes(id TEXT PRIMARY KEY, secret TEXT NOT NULL, origin TEXT NOT NULL, expires INTEGER NOT NULL)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS login_envelopes_expiry ON login_envelopes(expires)")
+  ]));
+  if(issue){
+    if(Object.keys(data).length)fail("Invalid login request.",400);
+    const pair=await crypto.subtle.generateKey(loginCurve,true,["deriveBits"]);
+    const id=crypto.randomUUID(),expires=Date.now()+60000;
+    const secret=loginEncode(await crypto.subtle.exportKey("pkcs8",pair.privateKey));
+    await db.batch([
+      db.prepare("DELETE FROM login_envelopes WHERE expires<=?").bind(Date.now()),
+      db.prepare("INSERT INTO login_envelopes(id,secret,origin,expires) VALUES(?,?,?,?)").bind(id,secret,origin,expires)
+    ]);
+    return {id,publicKey:loginEncode(await crypto.subtle.exportKey("raw",pair.publicKey))};
+  }
+  const {id,publicKey,iv,ciphertext}=data;
+  if(Object.keys(data).length!==4||![id,publicKey,iv,ciphertext].every(v=>typeof v==="string"&&v.length>0)||
+    id.length!==36||publicKey.length!==88||iv.length!==16)fail("Invalid login request.",400);
+  const row=await db.prepare("DELETE FROM login_envelopes WHERE id=? AND origin=? AND expires>? RETURNING secret").bind(id,origin,Date.now()).first();
+  if(!row)fail("Login expired. Try again.",400);
+  let key,credentials;
+  try{
+    const privateKey=await crypto.subtle.importKey("pkcs8",loginDecode(row.secret),loginCurve,false,["deriveBits"]);
+    key=await loginKey(privateKey,publicKey,id);
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:loginDecode(iv),additionalData:loginBytes("request:"+id)},key,loginDecode(ciphertext));
+    credentials=JSON.parse(new TextDecoder().decode(plain));
+  }catch{fail("Invalid login request.",400);}
+  const {email,password}=credentials||{};
+  if(typeof email!=="string"||!email.trim()||email.length>320||typeof password!=="string"||!password||password.length>4096)fail("Invalid login request.",400);
+  let result;
+  try{
+    const response=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(env.FIREBASE_API_KEY),{
+      method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({email:email.trim(),password,returnSecureToken:true}),signal:AbortSignal.timeout(18000)
+    });
+    const value=await response.json();
+    if(!response.ok||typeof value?.idToken!=="string"||!value.idToken){
+      result={error:response.status===429||String(value?.error?.message).startsWith("TOO_MANY_ATTEMPTS")?"rate":response.status>=500?"unavailable":"invalid"};
+    }else result={idToken:value.idToken,localId:value.localId};
+  }catch{fail("Login provider unavailable.",503);}
+  const nonce=crypto.getRandomValues(new Uint8Array(12));
+  const sealed=await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:loginBytes("response:"+id)},key,loginBytes(JSON.stringify(result)));
+  return {iv:loginEncode(nonce),ciphertext:loginEncode(sealed)};
+}
 async function dispatch(request, env, data, selector=null, validatedSession=undefined, editSnapshot=null) {
   const db = env.DB;
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -524,6 +629,8 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
   const b = method === "GET" ? {} : await readBody(request,  ["/api/admin/platform-support","/api/owner/platform-support"].includes(path) ? 280_000 : /^\/api\/stores\/[^/]+\/support$/.test(path) ? 220_000 : path==="/api/admin/workspace-help" ? 840_000 : path.startsWith("/api/admin/") ? maxBodyBytes : 64 * 1024);
   const api = path.slice(4);
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  if(method==="POST"&&["/auth/admin/login","/auth/owner/login"].includes(api)&&Object.hasOwn(b||{},"password"))
+    fail("Use protected login.",401);
   const primaryAuth=method==="POST"&&["/auth/admin/login","/auth/owner/login","/auth/owner/google","/auth/admin/mfa","/auth/owner/mfa","/auth/signup"].includes(api);
   const session = primaryAuth||api==="/auth/owner/google"&&method==="GET"?null:validatedSession!==undefined?validatedSession:await readSession(db, token);
   const state = data;
@@ -1370,7 +1477,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       const callback=new URL(checkoutOrigin===env.PAGES_ORIGIN?"/index.html":"/",checkoutOrigin);if(checkoutOrigin===env.PAGES_ORIGIN)callback.searchParams.set("store",slug);callback.searchParams.set("buildzyPayment",payment.id);
       return {paymentPending:true,paymentId:payment.id,adapterId:client.id,...await client.checkoutDescriptor({...payment,transactionId:tracker,providerShopperId},{successUrl:callback.href,cancelUrl:callback.href,trustedStoreOrigin:checkoutOrigin})};
     }
-    const placed=await txn(true,d=>{
+    const placed=await transaction(db,true,d=>{
       const shop=bySlug(d,slug);
       if(shop.sandboxPayments?.some(p=>p.id===order.requestId&&p.status!=="failed"))fail("This bag has a gateway payment in progress.",409);
       if(!active(shop))fail("Store unavailable.",404);
@@ -1381,7 +1488,7 @@ async function dispatch(request, env, data, selector=null, validatedSession=unde
       if(!prior)rejectBlockedCheckout(shop,order);
       // Use the existing transactional checkout rather than duplicating inventory logic.
       if(order.redeemPoints)reconcileGrowth(shop);const placed=customerCheckout(shop,d,{...order,customerUid:customer?.uid||null,customerEmail:customer?.email||null});return prior?placed:requireRegionalDispatch(d,shop,placed);
-    });
+    },selector,null,true);
     const merchant=bySlug(state,slug);
     if(merchant?.autoPostEx&&!fraudHeld(placed)&&placed.courier==="PostEx"&&(placed.isCod||placed.paymentVerified)&&placed.booking==="Unbooked"){
       try{await bookPostEx(env,merchant.id,placed.id);}catch{/* Order remains valid; merchant can review booking. */}
@@ -1421,6 +1528,42 @@ async function publishListing(db,full,shop,kind){
     if(!full.generation)await publishStoreModel(db,full.revision,full.data);
     await publishEntityPage(db,full.revision,full.data,shop,kind);
   }finally{active.delete(key);}
+}
+// Only anonymous, complete public catalog responses are retained. Key by
+// concrete D1 binding, host, slug and release settings. Never cache headers,
+// identity, pending promises or workspace snapshots.
+const publicCatalogs=new WeakMap();
+async function publicCatalogWindow(request,url,env,allowed,origin,gate){
+  if(request.method!=="GET"||!env.PAGES_ORIGIN||!allowed.length||
+    (origin&&!allowed.includes(origin))||env.AI_CENTER_ENABLED==="true"||
+    url.search||request.headers.has("Authorization")||request.headers.has("Cookie")||
+    !/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname))return null;
+  const db=bindingKey(env.DB),key=JSON.stringify([url.origin,url.pathname,env.PAGES_ORIGIN,env.FIREBASE_PROJECT_ID,env.GOOGLE_CLIENT_ID]);
+  let entries=publicCatalogs.get(db);
+  if(!entries)publicCatalogs.set(db,entries=new Map());
+  const generation=await activeGeneration(env.DB);
+  const meta=await env.DB.prepare("SELECT revision,write_token FROM workspace_meta WHERE id=1").first();
+  if(!meta?.write_token)return null;
+  const stamp=JSON.stringify([generation,meta.revision,meta.write_token]);
+  const item=entries.get(key);
+  if(item?.stamp===stamp && Date.now()<item.until){
+    await gate(item.id,false);
+    if(Date.now()<item.until){
+      const headers=cors(origin,allowed);headers.set("Content-Type","application/json");
+      return {response:new Response(item.body,{headers})};
+    }
+  }
+  const now=Date.now();
+  return {save(shop,snapshot,body){
+    if(!shop||snapshot.revision!==meta.revision||(snapshot.generation||null)!==(generation||null)||
+      body.length>160000||!active(shop)||shop.storefrontPublished===false)return;
+    let until=Math.min(now+10000,now-now%60000+60000,shop.expiresAt?Date.parse(shop.expiresAt):Infinity);
+    for(const p of shop.products||[])if(p.publishAt&&Date.parse(p.publishAt)>now)until=Math.min(until,Date.parse(p.publishAt));
+    if(until>Date.now()){
+      if(entries.size>=24)entries.delete(entries.keys().next().value);
+      entries.set(key,{stamp,id:shop.id,body,until});
+    }
+  }};
 }
 async function serveRequest(request,env){
   if(!env.DB)return worker.handle(request,env);
@@ -1498,6 +1641,17 @@ const worker = {
       if(url.pathname==="/api/owner/database-cutover"&&["GET","OPTIONS"].includes(request.method)){if(origin&&!allowed.includes(origin))fail("Unknown Pages origin.",403);const headers=cors(origin,allowed);if(request.method==="OPTIONS"){headers.set("Access-Control-Allow-Headers","Authorization, Content-Type, X-NW-Request, X-Buildzy-Offline-Id, X-Buildzy-Expected-Environment");headers.set("Access-Control-Allow-Methods","GET, OPTIONS");return new Response(null,{status:204,headers});}const authEnv=isFrozen(cutover)?env:await routedEnvironment(env,cutover),session=await readSession(authEnv.DB,(request.headers.get("Authorization")||"").replace(/^Bearer /,"")),snap=await readWorkspace(authEnv.DB,{summaryOnly:true});if(session?.role!=="executive"||session.expires_at<=Date.now()||session.session_version!==snap?.data?.executive?.email)fail("Primary Executive required.",403);return Response.json(await cutoverView(env),{headers});}
       if(isFrozen(cutover)){const headers=cors(origin,allowed);headers.set("X-Buildzy-Environment",deploymentEnvironment);headers.set("Retry-After","60");return Response.json({message:"Database recovery maintenance is in progress.",status:"maintenance"},{status:503,headers});}
       env=await routedEnvironment(env,cutover);
+      if(request.method==="POST"&&["/api/auth/login-challenge","/api/auth/login-exchange"].includes(url.pathname)){
+        if(!origin||!allowed.includes(origin)){
+          if(!env.CUSTOM_DOMAIN_API_HOST||url.hostname===env.CUSTOM_DOMAIN_API_HOST||origin!==url.origin||url.protocol!=="https:"||!domainRoutingReady(env))
+            fail("Unknown Pages origin.",403);
+          const directory=await readWorkspace(env.DB,{summaryOnly:true});
+          const tenant=domainStore(directory?.data,url.hostname,env.CUSTOM_DOMAIN_SELF_SERVICE==="true");
+          if(!tenant||!active(tenant))fail("Store unavailable.",404);
+          await gate(tenant.id,false);
+        }
+        return Response.json(await protectedLogin(request,env,origin,url.pathname.endsWith("-challenge")),{headers:cors(origin,allowed)});
+      }
       if(url.pathname==="/api/cert"&&request.method==="GET"){
         if(origin&&!allowed.includes(origin))fail("Unavailable.",403);
         await throttle(env.DB,"cert-verify:"+String(request.headers.get("CF-Connecting-IP")||"unknown"),60);
@@ -1721,6 +1875,10 @@ const worker = {
         ["/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname))
         selector.singleStoreEdit=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
+      if(selector?.tenantOnly && (url.pathname==="/api/admin/settings"||/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname)))
+        selector.indexedRead=true;
+      const catalog=storeMatch?await publicCatalogWindow(request,url,env,allowed,origin,gate):null;
+      if(catalog?.response)return catalog.response;
       let snapshot = await readWorkspace(env.DB,headerOnly?{...selector,headerOnly:true}:selector);
       if(headerOnly && snapshot?.generation && !snapshot.data.stores[0]?.adminAccountStatus)
         snapshot=await readWorkspace(env.DB,selector,snapshot.generation);
@@ -1753,6 +1911,12 @@ const worker = {
       if (result?.sse) {
         headers.set("Content-Type", "text/event-stream");
         return new Response("retry: 30000\ndata: ready\n\n", { headers });
+      }
+      if(catalog && result?.brand && Array.isArray(result.products)){
+        const body=JSON.stringify(result);
+        catalog.save(findStoreBySlug(snapshot.data,storeMatch[1]),snapshot,body);
+        headers.set("Content-Type","application/json");
+        return new Response(body,{headers});
       }
       return result === undefined ? new Response(null, { status: 204, headers }) :
         Response.json(result, { headers });

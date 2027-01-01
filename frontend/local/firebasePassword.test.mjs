@@ -1,3 +1,5 @@
+import {loginProviderMock} from "./loginProviderMock.mjs";
+const envelope=loginProviderMock();
 import test from "node:test";
 import assert from "node:assert/strict";
 import {firebasePassword} from "./checkoutClient.js";
@@ -10,7 +12,7 @@ test("Firebase password login separates temporary failures from invalid credenti
     else delete globalThis.NATUR_WALA_FIREBASE_API_KEY;
   });
   let response;
-  const transport = t.mock.method(globalThis, "fetch", async () => response);
+  const transport = t.mock.method(globalThis, "fetch", async (url,opts) => envelope(url,opts,()=>response));
   const attempt = () => firebasePassword("signInWithPassword", "merchant@example.com", "synthetic-password");
   for (const [status, message] of [
     [400, /Check your email and password/],
@@ -25,5 +27,5 @@ test("Firebase password login separates temporary failures from invalid credenti
   }
   response = Response.json({idToken: "synthetic-token"});
   assert.equal(await attempt(), "synthetic-token");
-  assert.equal(transport.mock.callCount(), 7);
+  assert.equal(transport.mock.callCount(), 14);
 });
