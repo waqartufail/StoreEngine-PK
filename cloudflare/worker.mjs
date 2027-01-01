@@ -193,6 +193,23 @@ function productProjection(db,generation,id){
 // from one authoritative read. Missing index (including cold starts and
 // recovery) always falls back to decoding the entire workspace.
 const legacyOffsets=new WeakMap();
+// Only brand editing can reuse the untouched parts of a verified legacy
+// snapshot. Keep the raw payload private to the request. The cross-request
+// index holds only offsets, the write token and a digest.
+async function workspaceDigest(json){
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(json));
+  return Array.from(new Uint8Array(bytes)).join(".");
+}
+function encodeBrandEdit(data,token,edit){
+  const {stores,...global}=data,shop=stores?.[0];
+  const {index,raw,id,slug,root}=edit;
+  if(stores?.length!==1 || shop?.id!==id || shop.slug!==slug || JSON.stringify(global)!==root)
+    fail("Unexpected store edit scope.",409);
+  const [begin,end]=index.ids.get(id),item=JSON.stringify(shop);
+  const json=raw.slice(0,begin)+item+raw.slice(end),delta=json.length-raw.length;
+  const shift=map=>new Map(Array.from(map,([key,[a,b]])=>[key,[a>=end?a+delta:a,b>=end?b+delta:b]]));
+  return {chunks:splitEncoded(json),index:{token,start:index.start,length:json.length,ids:shift(index.ids),slugs:shift(index.slugs)}};
+}
 function encodeLegacy(data,token){
   if(!Array.isArray(data.stores)||data.stores.length<2||data.stores.length>512)
     return {chunks:splitJson(data)};
@@ -225,7 +242,20 @@ async function readWorkspace(db,selector=null,knownGeneration=undefined) {
     fail("Stored workspace is incomplete.", 503);
   let data;
   const raw=rows.map(r=>r.content).join("");
-  const index=selector?.tenantOnly&&selector?.indexedRead&&legacyOffsets.get(bindingKey(db));
+  const offsets=legacyOffsets.get(bindingKey(db));
+  if(selector?.brandEdit && selector.singleStoreEdit && Number.isSafeInteger(selector.id) &&
+     offsets?.digest && meta.write_token===offsets.token && raw.length===offsets.length){
+    const span=offsets.ids.get(selector.id);
+    if(span && await workspaceDigest(raw)===offsets.digest){
+      const data=JSON.parse(raw.slice(0,offsets.start)+raw.slice(...span)+"]}");
+      const {stores,...global}=data,shop=stores[0];
+      if(stores.length===1 && shop.id===selector.id && offsets.slugs.get(shop.slug)?.[0]===span[0]){
+        const edit={index:offsets,raw,id:shop.id,slug:shop.slug,root:JSON.stringify(global)};
+        return {data,revision:meta.revision,scoped:true,loadedIds:[shop.id],brandEdit:edit};
+      }
+    }
+  }
+  const index=selector?.tenantOnly&&selector?.indexedRead&&offsets;
   if(index && meta.write_token===index.token && raw.length===index.length){
     const span=selector.slug?index.slugs.get(selector.slug):index.ids.get(selector.id);
     if(span)try{
@@ -239,9 +269,10 @@ async function readWorkspace(db,selector=null,knownGeneration=undefined) {
   catch { fail("Stored workspace could not be read.", 503); }
   return { data, revision: meta.revision };
 }
-async function writeWorkspace(db, expectedRevision, data, extra=[], before=[]) {
+async function writeWorkspace(db, expectedRevision, data, extra=[], before=[], edit=null) {
   const token = crypto.randomUUID();
-  const {chunks,index}=encodeLegacy(data,token);
+  const {chunks,index}=edit?encodeBrandEdit(data,token,edit):encodeLegacy(data,token);
+  if(index)index.digest=await workspaceDigest(chunks.join(''));
   const statements = [
     ...before,
     db.prepare("UPDATE workspace_meta SET revision=revision+1,chunk_count=?,write_token=? WHERE id=1 AND revision=?")
@@ -306,7 +337,7 @@ async function transaction(db, write, fn, selector=null, initialSnapshot=null, c
     try {
       if(registrationAppend)await appendPartitionStore(db,snapshot,next,splitJson,previousIds);
       else if(snapshot.generation)await writePartition(db,snapshot,next,splitJson,webhookExtra);
-      else await writeWorkspace(db, snapshot.revision, next,webhookExtra);
+      else await writeWorkspace(db, snapshot.revision, next,webhookExtra,[],snapshot.brandEdit);
       return result;
     } catch (e) {
       if (e.status !== 409 || tries+1===attempts) throw e;
@@ -1606,7 +1637,7 @@ async function serveRequest(request,env,requestUrl){
   const recent=recentCatalogReads.get(db);
   if(!admin && settingsReads.get(db)>=3 && !(recent?.get(path)>Date.now())){
     await new Promise(resolve=>setTimeout(resolve,1));
-    for(let i=0;i<2 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
+    if(editing.get(db)>0)
       await new Promise(resolve=>setTimeout(resolve,1));
   }
   const listingLoad=admin?adminListingLoad:publicListingLoad;
@@ -1928,6 +1959,7 @@ const worker = {
       if(request.method==="PUT" && selector?.id!=null &&
         ["/api/admin/brand","/api/admin/customers/contact"].includes(url.pathname))
         selector.singleStoreEdit=true;
+      if(selector?.singleStoreEdit && url.pathname==='/api/admin/brand')selector.brandEdit=true;
       const headerOnly=selector?.tenantOnly && !isStaffSession(validatedSession) && ["/api/admin/access","/api/admin/package-access"].includes(url.pathname);
       if(selector?.tenantOnly && (url.pathname==="/api/admin/settings"||/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname)))
         selector.indexedRead=true;
