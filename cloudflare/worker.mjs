@@ -1557,16 +1557,21 @@ async function publishListing(db,full,shop,kind){
 // Only anonymous, complete public catalog responses are retained. Key by
 // concrete D1 binding, host, slug and release settings. Never cache headers,
 // identity, pending promises or workspace snapshots.
+const catalogEncoder=new TextEncoder();
 const recentCatalogReads=new WeakMap(),publicCatalogs=new WeakMap(),catalogBuilds=new WeakMap();
 async function publicCatalogWindow(request,url,env,allowed,origin,gate){
   if(request.method!=="GET"||!env.PAGES_ORIGIN||!allowed.length||
     (origin&&!allowed.includes(origin))||env.AI_CENTER_ENABLED==="true"||
     url.search||request.headers.has("Authorization")||request.headers.has("Cookie")||
     !/^\/api\/stores\/[a-z0-9-]+$/.test(url.pathname))return null;
-  const db=bindingKey(env.DB),key=JSON.stringify([url.origin,url.pathname,env.PAGES_ORIGIN,env.FIREBASE_PROJECT_ID,env.GOOGLE_CLIENT_ID]);
+  // The origin has no path. Keep deployment fields on the entry so
+  // matching them does not require allocating a JSON key per request.
+  const db=bindingKey(env.DB),key=url.origin+url.pathname;
   let entries=publicCatalogs.get(db);
   if(!entries)publicCatalogs.set(db,entries=new Map());
-  const item=entries.get(key);
+  const cached=entries.get(key);
+  const item=cached && cached.pages===env.PAGES_ORIGIN && cached.project===env.FIREBASE_PROJECT_ID &&
+    cached.client===env.GOOGLE_CLIENT_ID ? cached : null;
   // Read both version markers from one snapshot on a warm partition.
   // A removed partition table must go back through generation discovery.
   let meta,generation;
@@ -1588,8 +1593,8 @@ async function publicCatalogWindow(request,url,env,allowed,origin,gate){
     meta=await env.DB.prepare("SELECT revision,write_token FROM workspace_meta WHERE id=1").first();
   }
   if(!meta?.write_token)return null;
-  const stamp=JSON.stringify([generation,meta.revision,meta.write_token]);
-  if(item?.stamp===stamp && Date.now()<item.until){
+  if(item && item.generation===generation && item.revision===meta.revision &&
+    item.token===meta.write_token && Date.now()<item.until){
     // A warm catalog also checks the tenant hold in this same read.
     // Use the canonical gate for a fallback or a reported hold.
     if(meta.held===undefined || meta.held===1)await gate(item.id,false);
@@ -1608,7 +1613,11 @@ async function publicCatalogWindow(request,url,env,allowed,origin,gate){
     for(const p of shop.products||[])if(p.publishAt&&Date.parse(p.publishAt)>now)until=Math.min(until,Date.parse(p.publishAt));
     if(until>Date.now()){
       if(entries.size>=24)entries.delete(entries.keys().next().value);
-      entries.set(key,{stamp,partitioned:!!generation,id:shop.id,body,until});
+      // A fresh Response copies the bytes. Do not retain request objects,
+      // streams or origin-specific response headers in this cache.
+      entries.set(key,{generation,revision:meta.revision,token:meta.write_token,
+        pages:env.PAGES_ORIGIN,project:env.FIREBASE_PROJECT_ID,client:env.GOOGLE_CLIENT_ID,
+        partitioned:!!generation,id:shop.id,body:catalogEncoder.encode(body),until});
     }
   }};
 }
