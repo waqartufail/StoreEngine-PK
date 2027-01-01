@@ -1514,7 +1514,7 @@ const environmentOf=env=>env.PAGES_ORIGIN==="https://storeengine-dev-web.pages.d
 // Only counters cross request boundaries. Each request owns its timers
 // and all D1 work. A bounded wait fails open under sustained load.
 const adminListingLoad=new WeakMap(), publicListingLoad=new WeakMap();
-const editing=new WeakMap(),publishing=new WeakMap();
+const settingsReads=new WeakMap(),editing=new WeakMap(),publishing=new WeakMap();
 // Only suppress duplicate optional work. Each reader still obtains and
 // validates its own snapshot. No pending I/O crosses request boundaries.
 async function publishListing(db,full,shop,kind){
@@ -1576,10 +1576,23 @@ async function serveRequest(request,env){
     finally{editing.set(db,editing.get(db)-1);}
   }
   const path=new URL(request.url).pathname;
+  if(path==="/api/admin/settings"){
+    const db=bindingKey(env.DB);
+    settingsReads.set(db,(settingsReads.get(db)||0)+1);
+    try{return await worker.handle(request,env);}
+    finally{settingsReads.set(db,settingsReads.get(db)-1);}
+  }
   if(path!=="/api/admin/products" && !/^\/api\/stores\/[a-z0-9-]+$/.test(path))
     return worker.handle(request,env);
   // Browsers must not queue behind an unrelated admin inventory burst.
   const db=bindingKey(env.DB),admin=path==="/api/admin/products";
+  // During a Studio fan-out, give settings reads and the ensuing
+  // versioned saves a short turn before catalog work fills the queue.
+  // Cap the delay even if writers are continuously arriving.
+  if(!admin && settingsReads.get(db)>=3){
+    for(let i=0;i<4 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
+      await new Promise(resolve=>setTimeout(resolve,2));
+  }
   const listingLoad=admin?adminListingLoad:publicListingLoad;
   let load=listingLoad.get(db);
   if(!load)listingLoad.set(db,load={active:0});
