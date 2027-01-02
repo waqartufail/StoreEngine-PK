@@ -1638,15 +1638,22 @@ async function serveRequest(request,env,requestUrl){
   // Avoid repeating Studio scheduling waits on immediate follow-up
   // reads. This hint never supplies data or skips a freshness check.
   const recent=recentCatalogReads.get(db);
+  const listingLoad=admin?adminListingLoad:publicListingLoad;
+  let load=listingLoad.get(db);
+  if(!load)listingLoad.set(db,load={active:0,pending:0});
   if(!admin && settingsReads.get(db)>=3 && !(recent?.get(path)>Date.now())){
     // Yield to the settings read, versioned save and preview, with a
     // fixed cap so a steady stream of edits cannot block the catalog.
-    for(let i=0;i<4 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
-      await new Promise(resolve=>setTimeout(resolve,1));
+    load.pending++;
+    try{
+      for(let i=0;i<4 && (settingsReads.get(db)>0 || editing.get(db)>0);i++)
+        await new Promise(resolve=>setTimeout(resolve,1));
+    }finally{load.pending--;}
+  }else if(!admin && load.pending>=64 && recent?.get(path)>Date.now()){
+    // Under a large backlog give already waiting storefront visitors
+    // one turn before more reads of a freshly served catalog.
+    await new Promise(resolve=>setTimeout(resolve,1));
   }
-  const listingLoad=admin?adminListingLoad:publicListingLoad;
-  let load=listingLoad.get(db);
-  if(!load)listingLoad.set(db,load={active:0});
   // A wave of already queued reads can otherwise drain between I/O
   // callbacks even when the instantaneous active counter looks low.
   const burst=load.active>=(admin?4:8);
